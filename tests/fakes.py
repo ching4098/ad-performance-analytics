@@ -34,13 +34,21 @@ CRITEO_COLUMNS = [
 ]
 
 
-def criteo_zip() -> bytes:
+def criteo_tsv() -> str:
     rows = [
         [0, 101, 5, 1, 3600, 9001, 1, 1, 0, 1, 0.0012, 0.05, 120, *range(9)],
         [60, 102, 5, 0, -1, -1, 0, 0, -1, 0, 0.0009, 0.0, -1, *range(9)],
         [90, 101, 7, 0, -1, -1, 0, 1, 0, 1, 0.0015, 0.0, 30, *range(9)],
     ]
-    tsv = "\t".join(CRITEO_COLUMNS) + "\n" + "\n".join("\t".join(map(str, r)) for r in rows) + "\n"
+    return "\t".join(CRITEO_COLUMNS) + "\n" + "\n".join("\t".join(map(str, r)) for r in rows) + "\n"
+
+
+def criteo_tsv_gz() -> bytes:
+    return gzip.compress(criteo_tsv().encode())
+
+
+def criteo_zip() -> bytes:
+    tsv = criteo_tsv()
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w") as zf:
         zf.writestr(

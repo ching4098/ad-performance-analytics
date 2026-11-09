@@ -11,6 +11,7 @@ from adperf.sources.ga4_sample import Ga4Sample
 from tests.conftest import FIXTURES
 from tests.fakes import (
     FakeBigQuery,
+    criteo_tsv_gz,
     criteo_zip,
     install_fake_bigquery,
     install_fake_sklift,
@@ -81,10 +82,27 @@ def test_hf_reczoo_rejects_unknown_dataset(settings):
 
 def test_criteo_fetch_and_load(settings, make_client, con):
     def handler(request: httpx.Request) -> httpx.Response:
-        assert str(request.url) == "http://go.criteo.net/criteo-research-attribution-dataset.zip"
-        return httpx.Response(200, content=criteo_zip())
+        assert request.url.host == "huggingface.co"
+        assert request.url.path.endswith("/criteo_attribution_dataset.tsv.gz")
+        return httpx.Response(200, content=criteo_tsv_gz())
 
     src = get_source("criteo_attribution", settings=settings, client=make_client(handler))
+    files = src.fetch(settings.landing_dir(src.name))
+    assert [f.name for f in files] == ["criteo_attribution.parquet"]
+    src.load(con, files)
+    assert con.execute(
+        "SELECT sum(click), sum(conversion) FROM raw.criteo_attribution"
+    ).fetchone() == (2, 1)
+
+
+def test_criteo_zip_override(settings, make_client, con):
+    url = "https://example.org/criteo-research-attribution-dataset.zip"
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert str(request.url) == url
+        return httpx.Response(200, content=criteo_zip())
+
+    src = get_source("criteo_attribution", url=url, settings=settings, client=make_client(handler))
     files = src.fetch(settings.landing_dir(src.name))
     assert [f.name for f in files] == ["criteo_attribution.parquet"]
     src.load(con, files)

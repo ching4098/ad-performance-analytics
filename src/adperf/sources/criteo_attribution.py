@@ -9,7 +9,12 @@ from typing import Any
 from adperf.sources._files import csv_to_parquet, extract_members, gunzip
 from adperf.sources.base import Capability, Route, Source, SourceError, register
 
-URL = "http://go.criteo.net/criteo-research-attribution-dataset.zip"
+# Criteo's own go.criteo.net link returned 404 in Nov 2026; the Hugging Face mirror is
+# the same TSV, gzipped. Pass -o url=... to use a zip from elsewhere.
+URL = (
+    "https://huggingface.co/datasets/criteo/criteo-attribution-dataset"
+    "/resolve/main/criteo_attribution_dataset.tsv.gz"
+)
 
 
 @register
@@ -25,18 +30,19 @@ class CriteoAttribution(Source):
         self.url = url
 
     def fetch(self, dest_dir: Path) -> list[Path]:
-        archive = self.client.download(
-            self.url, dest_dir / "criteo-research-attribution-dataset.zip"
-        )
+        target = dest_dir / "criteo_attribution.parquet"
+        filename = self.url.rsplit("/", 1)[-1].split("?", 1)[0]
+        downloaded = self.client.download(self.url, dest_dir / filename)
+        if downloaded.name.endswith(".tsv.gz"):
+            return [csv_to_parquet(downloaded, target, delim="\t")]
         scratch = dest_dir / "_extract"
         try:
-            members = extract_members(archive, scratch, (".tsv", ".tsv.gz"))
+            members = extract_members(downloaded, scratch, (".tsv", ".tsv.gz"))
             if not members:
-                raise SourceError(f"{archive.name} contains no TSV file")
+                raise SourceError(f"{downloaded.name} contains no TSV file")
             tsv = members[0]
             if tsv.suffix == ".gz":
                 tsv = gunzip(tsv)
-            target = dest_dir / "criteo_attribution.parquet"
             return [csv_to_parquet(tsv, target, delim="\t")]
         finally:
             shutil.rmtree(scratch, ignore_errors=True)

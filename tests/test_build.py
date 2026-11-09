@@ -6,7 +6,7 @@ import pytest
 from adperf.build import run_build
 from adperf.sources.base import get_source
 from tests.conftest import FIXTURES
-from tests.fakes import FakeBigQuery, criteo_zip, install_fake_bigquery, install_fake_sklift
+from tests.fakes import FakeBigQuery, criteo_tsv_gz, install_fake_bigquery, install_fake_sklift
 
 
 def _upload(settings, con, name: str, platform: str, **kw) -> None:
@@ -118,7 +118,7 @@ def test_other_staging_views(settings, con, make_client, monkeypatch):
     criteo = get_source(
         "criteo_attribution",
         settings=settings,
-        client=make_client(lambda r: httpx.Response(200, content=criteo_zip())),
+        client=make_client(lambda r: httpx.Response(200, content=criteo_tsv_gz())),
     )
     criteo.load(con, criteo.fetch(settings.landing_dir(criteo.name)))
     install_fake_bigquery(monkeypatch)

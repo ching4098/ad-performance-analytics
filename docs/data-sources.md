@@ -40,7 +40,7 @@ SDK partner and is planned for a later phase.
   `-o route=tree`, which lists the repo (`/api/datasets/<repo>/tree/main`) and downloads the
   original CSV/TSV/Parquet files through `resolve/main`. Set `ADPERF_HF_TOKEN` for gated
   repos.
-- **criteo_attribution**: `http://go.criteo.net/criteo-research-attribution-dataset.zip`
+- **criteo_attribution**: Hugging Face mirror `criteo/criteo-attribution-dataset` (`criteo_attribution_dataset.tsv.gz`, about 650 MB). Criteo's old `go.criteo.net` zip link returned 404 in November 2026; override with `-o url=...` if you have another copy
   (verify: this is a redirect link and has moved before; override with `-o url=…`). The zip
   holds a gzipped TSV.
 - **ga4_sample**: `bigquery-public-data.ga4_obfuscated_sample_ecommerce.events_*`, one query
