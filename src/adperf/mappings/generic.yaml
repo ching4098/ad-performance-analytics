@@ -1,0 +1,21 @@
+# Any export already using the unified names, plus every platform's aliases (merged at load time).
+platform: generic
+percent_of_views: []
+columns:
+  date: ["date", "day", "日", "日付"]
+  account_id: ["account_id"]
+  campaign_id: ["campaign_id"]
+  campaign_name: ["campaign_name", "campaign"]
+  ad_id: ["ad_id"]
+  ad_name: ["ad_name"]
+  impressions: ["impressions", "インプレッション数"]
+  clicks: ["clicks", "クリック数"]
+  spend: ["spend", "cost", "消化金額", "費用"]
+  currency: ["currency"]
+  conversions: ["conversions"]
+  conversion_value: ["conversion_value"]
+  video_views: ["video_views"]
+  video_p25: ["video_p25"]
+  video_p50: ["video_p50"]
+  video_p75: ["video_p75"]
+  video_p100: ["video_p100"]

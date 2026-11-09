@@ -1,0 +1,22 @@
+# Google Ads report download (English and Japanese UI). Earlier aliases win.
+# "Video played to N%" columns are rates, so they are converted to counts with video_views.
+platform: google_ads
+percent_of_views: [video_p25, video_p50, video_p75, video_p100]
+columns:
+  date: ["Day", "日", "Date", "日付"]
+  account_id: ["Customer ID", "お客様 ID", "Account ID"]
+  campaign_id: ["Campaign ID", "キャンペーン ID"]
+  campaign_name: ["Campaign", "キャンペーン", "Campaign name"]
+  ad_id: ["Ad ID", "広告 ID"]
+  ad_name: ["Ad name", "Ad", "広告"]
+  impressions: ["Impr.", "Impressions", "表示回数"]
+  clicks: ["Clicks", "クリック数"]
+  spend: ["Cost", "費用"]
+  currency: ["Currency code", "Currency", "通貨コード"]
+  conversions: ["Conversions", "コンバージョン"]
+  conversion_value: ["Conv. value", "Conversion value", "コンバージョン値"]
+  video_views: ["Video views", "Views", "視聴回数", "動画の視聴回数"]
+  video_p25: ["Video played to 25%", "動画の再生率: 25%"]
+  video_p50: ["Video played to 50%", "動画の再生率: 50%"]
+  video_p75: ["Video played to 75%", "動画の再生率: 75%"]
+  video_p100: ["Video played to 100%", "動画の再生率: 100%"]

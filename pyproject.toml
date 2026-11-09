@@ -1,0 +1,51 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "adperf"
+version = "0.1.0"
+description = "Local-first ad performance analytics: ingest, warehouse and analyse ad datasets."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
+authors = [{ name = "Ching ZX" }]
+dependencies = [
+    "duckdb>=1.3",
+    "httpx>=0.27",
+    "numpy>=1.24",
+    "pandas>=2.0",
+    "pyarrow>=14",
+    "pydantic>=2.6",
+    "pydantic-settings>=2.2",
+    "pyyaml>=6.0",
+    "typer>=0.12",
+]
+
+[project.optional-dependencies]
+models = ["scikit-learn>=1.3", "scikit-uplift>=0.5"]
+scrape = ["playwright>=1.44"]
+mmm = ["pymc-marketing>=0.8"]
+hf = ["huggingface_hub>=0.23"]
+gcp = ["google-cloud-bigquery>=3.20", "db-dtypes>=1.2"]
+dev = ["pytest>=8", "ruff>=0.5", "scikit-learn>=1.3"]
+
+[project.scripts]
+adperf = "adperf.cli:app"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/adperf"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
+ignore = ["B008", "RUF001", "RUF002", "RUF003"]

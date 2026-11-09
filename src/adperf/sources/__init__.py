@@ -1,0 +1,27 @@
+"""Importing this package registers every built-in source."""
+
+from adperf.sources import (
+    criteo_attribution,
+    ga4_sample,
+    hf_reczoo,
+    kuairec,
+    lambda_memorability,
+    sklift_uplift,
+    upload_csv,
+)
+from adperf.sources.base import REGISTRY, Capability, Route, Source, get_source
+
+__all__ = [
+    "REGISTRY",
+    "Capability",
+    "Route",
+    "Source",
+    "criteo_attribution",
+    "ga4_sample",
+    "get_source",
+    "hf_reczoo",
+    "kuairec",
+    "lambda_memorability",
+    "sklift_uplift",
+    "upload_csv",
+]

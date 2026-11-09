@@ -1,0 +1,21 @@
+# TikTok Ads Manager custom report export (English and Japanese UI). Earlier aliases win.
+platform: tiktok
+percent_of_views: []
+columns:
+  date: ["By Day", "Date", "日", "日付"]
+  account_id: ["Advertiser ID", "広告主ID"]
+  campaign_id: ["Campaign ID", "キャンペーンID"]
+  campaign_name: ["Campaign name", "キャンペーン名"]
+  ad_id: ["Ad ID", "広告ID"]
+  ad_name: ["Ad name", "広告名"]
+  impressions: ["Impression", "Impressions", "インプレッション数"]
+  clicks: ["Clicks (Destination)", "Clicks", "Clicks (All)", "クリック数（遷移先）", "クリック数"]
+  spend: ["Cost", "Total cost", "コスト", "消化金額"]
+  currency: ["Currency", "通貨"]
+  conversions: ["Conversions", "コンバージョン数", "Results", "結果"]
+  conversion_value: ["Total complete payment value", "Complete payment value", "Purchase value"]
+  video_views: ["Video views", "動画再生数"]
+  video_p25: ["Video views at 25%", "動画再生数（25%）"]
+  video_p50: ["Video views at 50%", "動画再生数（50%）"]
+  video_p75: ["Video views at 75%", "動画再生数（75%）"]
+  video_p100: ["Video views at 100%", "動画再生数（100%）"]

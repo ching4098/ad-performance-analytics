@@ -1,0 +1,129 @@
+from __future__ import annotations
+
+import datetime as dt
+
+import pytest
+
+from adperf.mapping import (
+    UNIFIED_COLUMNS,
+    MappingError,
+    load_mapping,
+    map_export,
+    normalise_header,
+    parse_number,
+)
+from tests.conftest import FIXTURES
+
+
+def _map(name: str, platform: str, **kw):
+    return map_export((FIXTURES / name).read_bytes(), platform, **kw)
+
+
+def test_normalise_header_extracts_currency():
+    assert normalise_header("Amount spent (JPY)") == ("amount spent", "JPY")
+    assert normalise_header(" 消化金額（JPY） ") == ("消化金額", "JPY")
+    assert normalise_header("7 Day Total Orders (#)") == ("7 day total orders (#)", None)
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("12,345", 12345.0),
+        ("¥3,500", 3500.0),
+        ("１２,３４５", 12345.0),
+        (" --", None),
+        ("50.00%", 50.0),
+        ("(1,000)", -1000.0),
+        ("", None),
+        ("abc", None),
+    ],
+)
+def test_parse_number(raw, expected):
+    assert parse_number(raw) == expected
+
+
+def test_meta_export():
+    result = _map("meta_export.csv", "meta")
+    df = result.frame
+    assert list(df.columns) == list(UNIFIED_COLUMNS)
+    assert df["date"].tolist() == [
+        dt.date(2024, 1, 15),
+        dt.date(2024, 1, 16),
+    ]  # "Day", not "Reporting starts"
+    first = df.iloc[0]
+    assert first["spend"] == 45678.0 and first["currency"] == "JPY"
+    assert first["impressions"] == 12345.0
+    assert first["clicks"] == 321.0  # Link clicks beats Clicks (all)
+    assert first["video_p100"] == 1000.0
+    assert first["campaign_id"] == "120200000001"
+    assert result.matched["spend"] == "Amount spent (JPY)"
+
+
+def test_google_ads_utf16_with_titles_totals_and_percentages():
+    result = _map("google_ads_export.csv", "google_ads")
+    df = result.frame
+    assert len(df) == 2 and result.dropped_rows == 2  # two "Total:" rows
+    assert set(df["currency"]) == {"USD"}
+    search, video = df.iloc[0], df.iloc[1]
+    assert search["spend"] == 310.5 and search["conversion_value"] == 1200.0
+    assert search["video_views"] != search["video_views"]  # " --" -> NaN
+    assert video["impressions"] == 20000.0
+    assert video["video_p25"] == 4000.0  # 50% of 8,000 views
+    assert video["video_p100"] == 2000.0
+
+
+def test_tiktok_export():
+    row = _map("tiktok_export.csv", "tiktok").frame.iloc[0]
+    assert (row["impressions"], row["clicks"], row["spend"]) == (30000.0, 450.0, 12000.0)
+    assert row["currency"] == "JPY" and row["video_p75"] == 2500.0
+
+
+def test_japanese_meta_cp932_with_total_row():
+    result = _map("meta_ja_export.csv", "meta")
+    assert len(result.frame) == 1 and result.dropped_rows == 1
+    row = result.frame.iloc[0]
+    assert row["campaign_name"] == "冬セール"
+    assert row["impressions"] == 12345.0  # full-width digits
+    assert row["spend"] == 45678.0 and row["currency"] == "JPY"
+
+
+def test_generic_japanese_headers_and_cli_currency():
+    df = _map("generic_ja_export.csv", "generic", currency="jpy").frame
+    assert df["date"].tolist() == [dt.date(2024, 1, 15), dt.date(2024, 1, 16)]
+    assert df["spend"].tolist() == [3500.0, 4000.0]
+    assert df["clicks"].tolist() == [40.0, 55.0]
+    assert set(df["currency"]) == {"JPY"}
+
+
+def test_header_currency_beats_cli_currency():
+    df = _map("meta_export.csv", "meta", currency="USD").frame
+    assert set(df["currency"]) == {"JPY"}
+
+
+def test_generic_merges_platform_aliases():
+    generic = load_mapping("generic")
+    assert "Impr." in generic.columns["impressions"]
+    assert "Amount spent" in generic.columns["spend"]
+
+
+def test_custom_mapping_file(tmp_path):
+    custom = tmp_path / "line.yaml"
+    custom.write_text(
+        "platform: line\ndefault_currency: JPY\n"
+        "columns:\n  date: [日付]\n  impressions: [imp]\n  spend: [費用]\n",
+        encoding="utf-8",
+    )
+    export = '日付,imp,費用\n2024-02-01,"1,000",500\n'.encode()
+    df = map_export(export, "generic", mapping=load_mapping("generic", custom)).frame
+    assert df.iloc[0]["platform"] == "line" and df.iloc[0]["currency"] == "JPY"
+    assert df.iloc[0]["impressions"] == 1000.0
+
+
+def test_missing_date_column_is_an_error():
+    with pytest.raises(MappingError, match="date"):
+        map_export(b"Campaign,Impr.,Clicks\nA,1,1\n", "google_ads")
+
+
+def test_unknown_platform():
+    with pytest.raises(MappingError):
+        load_mapping("myspace")

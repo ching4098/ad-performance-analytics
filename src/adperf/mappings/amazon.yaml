@@ -1,0 +1,21 @@
+# Amazon Ads console reports (Sponsored Products/Brands daily, and DSP). Earlier aliases win.
+platform: amazon
+percent_of_views: []
+columns:
+  date: ["Date", "Day", "日付"]
+  account_id: ["Advertiser ID", "Profile ID", "Advertiser"]
+  campaign_id: ["Campaign ID", "Campaign Id", "Order ID"]
+  campaign_name: ["Campaign Name", "Campaign", "Order"]
+  ad_id: ["Ad ID", "Line item ID", "Advertised ASIN", "Advertised SKU"]
+  ad_name: ["Ad Name", "Line item", "Creative"]
+  impressions: ["Impressions", "インプレッション"]
+  clicks: ["Clicks", "Click-throughs", "クリック数"]
+  spend: ["Spend", "Total cost", "Total Cost", "広告費"]
+  currency: ["Currency", "通貨"]
+  conversions: ["7 Day Total Orders (#)", "14 Day Total Orders (#)", "Purchases", "Orders", "注文数"]
+  conversion_value: ["7 Day Total Sales", "14 Day Total Sales", "Total sales", "Sales", "売上"]
+  video_views: ["Video start", "Video starts"]
+  video_p25: ["Video first quartile", "Video first quartile views"]
+  video_p50: ["Video midpoint", "Video midpoint views"]
+  video_p75: ["Video third quartile", "Video third quartile views"]
+  video_p100: ["Video complete", "Video completes"]
