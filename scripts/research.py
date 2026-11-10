@@ -161,7 +161,7 @@ def uplift() -> dict:
             te = rng.random(len(df)) < 0.3
             tr = ~te
 
-            def fit(mask: np.ndarray, seed: int = seed) -> Gbm:
+            def fit(mask: np.ndarray, seed: int = seed, X: np.ndarray = X, y: np.ndarray = y) -> Gbm:
                 return Gbm(max_iter=150, learning_rate=0.08, random_state=seed).fit(X[mask], y[mask])
 
             m1, m0 = fit(tr & (t == 1)), fit(tr & (t == 0))
