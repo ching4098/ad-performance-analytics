@@ -44,6 +44,72 @@ adperf analyze ctr --dataset avazu_x1
 Run the tests with `pytest`. They are offline: network calls go through mocked transports
 and the fixtures in `tests/fixtures/`.
 
+## Pull the public data
+
+The repo holds no data. It is too big for GitHub and several datasets forbid
+redistribution, so every collaborator downloads their own copy from the original hosts.
+This is the exact sequence used for the first pass in
+[docs/findings/2026-11-first-pass.md](docs/findings/2026-11-first-pass.md).
+
+You need about 16 GB of free disk (7 GB of downloads, 9 GB for the warehouse), 8 GB of RAM,
+and Python 3.10+. Downloads take a few minutes each on a fast connection. Set
+`ADPERF_CONTACT` in `.env` first, because it goes into the User-Agent header.
+
+```bash
+pip install -e ".[models]"          # scikit-uplift is needed for the uplift datasets
+adperf init
+
+# 1. Fetch. These four can run at the same time.
+adperf fetch criteo_attribution     # 650 MB, CC BY-NC-SA 4.0
+adperf fetch hf_reczoo              # Avazu + TaobaoAd, 6 GB after unzipping
+adperf fetch kuairec                # 620 MB
+adperf fetch lambda_memorability    # 2.5 MB
+
+# 2. Uplift datasets. Run this one alone and skip X5, which needs more than 8 GB of RAM.
+adperf fetch sklift_uplift -o datasets=hillstrom,lenta,megafon
+
+# 3. Load into DuckDB. One at a time: DuckDB allows a single writer.
+for s in sklift_uplift lambda_memorability criteo_attribution kuairec hf_reczoo; do
+  adperf load $s
+done
+
+# 4. Build staging views and marts
+adperf build
+
+# 5. Check
+adperf query "SELECT dataset, split, count(*) FROM marts.fct_ctr_events GROUP BY 1, 2"
+```
+
+After this, `adperf build` skips three things because their inputs are not loaded:
+`stg_ga4_events` (needs a GCP project, see `ga4_sample`), `stg_uplift_x5`, and
+`stg_upload_delivery` plus `fct_ad_delivery_daily` (these need one of your own ad platform
+exports via `adperf ingest upload`). That is expected.
+
+Row counts you should see: Criteo 16,468,027; Avazu 40,428,967; TaobaoAd 25,029,426;
+KuaiRec interactions 17,207,376 (staging); Hillstrom 64,000; Lenta 687,029; MegaFon 600,000;
+LAMBDA 2,183.
+
+Then reproduce the findings:
+
+```bash
+python scripts/first_pass.py criteo     # also: kuairec, taobao, lambda
+adperf analyze uplift --dataset megafon --outcome conversion
+adperf analyze ctr --dataset avazu_x1
+```
+
+Things that go wrong:
+
+- **Killed or out of memory.** The X5 fetch and `adperf analyze ctr --dataset taobaoad_x1`
+  with a large `--limit` both exceeded 7 GB. Keep `--limit` at or below 100000 on a small
+  machine.
+- **"Could not set lock on file".** Another `adperf` process has the warehouse open. Wait
+  for it to finish, or open the file read-only from Python with
+  `duckdb.connect(path, read_only=True)`.
+- **A source 404s.** Hosts move files. The Criteo download once did. Override with
+  `-o url=...` and open an issue with the new address.
+- **Saving disk.** Once a source is loaded, `data/raw/<source>/` can be deleted. A reload
+  would need the fetch again.
+
 ## Commands
 
 | Command | What it does |
