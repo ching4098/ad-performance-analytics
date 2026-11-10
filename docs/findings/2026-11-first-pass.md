@@ -36,7 +36,7 @@ KuaiRec's small matrix is 99.6% dense: 1,411 users saw almost all 3,327 videos, 
 | over 60s | 116k | 7.5s | 0.3% |
 
 - 18.5% of views end within 5 seconds, at every video length.
-- The video explains 42% of the variance in early quitting (leaving before a quarter of the video). The viewer explains 6%.
+- Corrected 10 Nov: an earlier version said the video explains 42% of early quitting and the viewer 6%. That measured quitting as a share of video length, so it mostly measured length. On a fixed 5-second measure the viewer explains 16% and the video 0.2%. See [2026-11-research-questions.md](2026-11-research-questions.md).
 - Early-quit rate per viewer runs from 7% (10th percentile) to 24% (90th).
 
 These are organic short videos, not ads, so treat the 7.5 seconds as a ceiling for ad attention. For our own player, completion rate mostly measures video length. Log seconds watched.
@@ -80,7 +80,7 @@ Targeting quality (Qini, higher is better, 0 is random):
 | Hillstrom visit | 0.057 | 0.01 to 0.05 |
 | Lenta | -0.007 | -0.004 to 0.014 |
 
-MegaFon has strong non-linear differences between customers, and boosting captures five times more of them. On Hillstrom the simple model is as good or better. On Lenta neither beats random, so "who to target" is not answerable there with these learners.
+MegaFon has strong non-linear differences between customers, and boosting captures five times more of them. MegaFon is synthetic data (scikit-uplift says so), so read this as a test of the method, not as evidence about real customers. On Hillstrom the simple model is as good or better. On Lenta neither beats random, so "who to target" is not answerable there with these learners.
 
 ### Audience groups: differences are real but small
 
