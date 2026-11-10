@@ -1,8 +1,10 @@
 """Teads "Machine Learning Dataset #1": watch time on 3M outstream video-ad impressions.
 
 Teads hands the file out through a form on engineering.teads.com, so it cannot be fetched
-automatically. Download it (Teads' `dataset.csv.gz`, or the Kaggle copy "Video Ads
-Engagement Dataset", `archive.zip` holding `ad_df.csv`) and point this source at it:
+automatically. Download it yourself, either Teads' `dataset.csv.gz` or the Kaggle copy
+(`archive.zip` holding `ad_df.csv`) from
+https://www.kaggle.com/datasets/karnikakapoor/video-ads-engagement-dataset/data
+and point this source at it:
 
     adperf fetch teads_watchtime -o file=path/to/archive.zip
 """

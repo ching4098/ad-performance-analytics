@@ -108,7 +108,8 @@ These three need a file, a login or a token that only you can provide.
 
 **Teads watch time** (3M video-ad impressions with seconds played). Teads gives the file
 out through a form, so download it yourself: Teads' `dataset.csv.gz`, or the Kaggle copy
-"Video Ads Engagement Dataset" (`archive.zip`). Keep it out of the repo, then:
+[Video Ads Engagement Dataset](https://www.kaggle.com/datasets/karnikakapoor/video-ads-engagement-dataset/data)
+(`archive.zip`, needs a free Kaggle account). Keep it out of the repo, then:
 
 ```bash
 adperf fetch teads_watchtime -o file=path/to/archive.zip

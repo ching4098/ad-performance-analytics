@@ -6,7 +6,7 @@ Reproduce with `adperf fetch teads_watchtime -o file=archive.zip`, `adperf load 
 
 ## Source and licence
 
-Teads released the data under CC0 behind a form on its engineering blog. We used a Kaggle copy ("Video Ads Engagement Dataset", `archive.zip` holding `ad_df.csv`, SHA-256 `2C431706…E56A`). Its 3M rows and its columns match Teads' description, plus a `creative_id` column Teads did not list. We have not compared it byte for byte with Teads' original, and the Kaggle copy's terms are its uploader's. The file is not in the repo.
+Teads released the data under CC0 behind a form on its engineering blog. We used a Kaggle copy, [Video Ads Engagement Dataset](https://www.kaggle.com/datasets/karnikakapoor/video-ads-engagement-dataset/data) (`archive.zip` holding `ad_df.csv`, SHA-256 `2C431706…E56A`). The original announcement is at [engineering.teads.com](https://engineering.teads.com/2020/08/24/machine-learning-dataset-1-predicting-engagement-in-video-ads/). Its 3M rows and its columns match Teads' description, plus a `creative_id` column Teads did not list. We have not compared it byte for byte with Teads' original, and the Kaggle copy's terms are its uploader's. The file is not in the repo.
 
 ## Summary
 
