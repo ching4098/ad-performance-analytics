@@ -22,6 +22,10 @@ analyze_app = typer.Typer(help="Run starter analyses on the marts.", no_args_is_
 app.add_typer(sources_app, name="sources")
 app.add_typer(ingest_app, name="ingest")
 app.add_typer(analyze_app, name="analyze")
+secret_app = typer.Typer(
+    help="API tokens in the OS credential store, never in files.", no_args_is_help=True
+)
+app.add_typer(secret_app, name="secret")
 
 OptionsArg = typer.Option(None, "--option", "-o", help="Source option as key=value (repeatable).")
 
@@ -216,3 +220,42 @@ def analyze_uplift(
 
 if __name__ == "__main__":
     app()
+
+
+@secret_app.command("set")
+def secret_set(name: str) -> None:
+    """Store or replace a token. Paste it at the prompt, or pipe it on stdin."""
+    import sys
+
+    from adperf import secrets
+
+    with _friendly_errors():
+        interactive = sys.stdin.isatty()
+        value = typer.prompt(name, hide_input=True) if interactive else sys.stdin.read()
+        try:
+            secrets.set_secret(name, value)
+        except secrets.SecretError as exc:
+            raise ValueError(str(exc)) from exc
+    typer.echo(f"{name}: {secrets.describe(name)}")
+
+
+@secret_app.command("status")
+def secret_status() -> None:
+    """Show which tokens are set, without printing them."""
+    from adperf import secrets
+
+    for name, what in secrets.SECRETS.items():
+        typer.echo(f"{name:<12} {secrets.describe(name)}  ({what})")
+
+
+@secret_app.command("delete")
+def secret_delete(name: str) -> None:
+    """Remove a token from the OS credential store."""
+    from adperf import secrets
+
+    with _friendly_errors():
+        try:
+            removed = secrets.delete_secret(name)
+        except secrets.SecretError as exc:
+            raise ValueError(str(exc)) from exc
+    typer.echo(f"{name}: {'deleted' if removed else 'was not set'}")

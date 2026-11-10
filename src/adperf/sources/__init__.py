@@ -7,8 +7,10 @@ from adperf.sources import (
     hf_reczoo,
     kuairec,
     lambda_memorability,
+    meta_ad_library,
     open_bandit,
     sklift_uplift,
+    teads_watchtime,
     upload_csv,
 )
 from adperf.sources.base import REGISTRY, Capability, Route, Source, get_source
@@ -25,7 +27,9 @@ __all__ = [
     "hf_reczoo",
     "kuairec",
     "lambda_memorability",
+    "meta_ad_library",
     "open_bandit",
     "sklift_uplift",
+    "teads_watchtime",
     "upload_csv",
 ]

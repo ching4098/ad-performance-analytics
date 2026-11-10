@@ -102,6 +102,62 @@ adperf analyze uplift --dataset megafon --outcome conversion
 adperf analyze ctr --dataset avazu_x1
 ```
 
+### Sources that need you first
+
+These three need a file, a login or a token that only you can provide.
+
+**Teads watch time** (3M video-ad impressions with seconds played). Teads gives the file
+out through a form, so download it yourself: Teads' `dataset.csv.gz`, or the Kaggle copy
+"Video Ads Engagement Dataset" (`archive.zip`). Keep it out of the repo, then:
+
+```bash
+adperf fetch teads_watchtime -o file=path/to/archive.zip
+adperf load teads_watchtime && adperf build
+python scripts/teads.py overview        # also: curve, drivers, model
+```
+
+You should see 3,000,000 rows.
+
+**GA4 sample** (Google's demo store, BigQuery). Needs a Google Cloud project. A sandbox
+project with no billing account is enough: three months scan about 3.3 GB against a free
+1 TiB a month. Install the Google Cloud CLI, run `gcloud auth login`, then:
+
+```bash
+pip install -e ".[gcp]"
+adperf fetch ga4_sample -o start=2020-11-01 -o end=2021-01-31 -o project=<your-project-id>
+adperf load ga4_sample && adperf build
+```
+
+If you have no application-default credentials, the source borrows a one-hour token from
+your `gcloud` login. The full range takes about 40 minutes; rerun the same command to
+resume, since days already landed are skipped.
+
+**Meta Ad Library.** Needs a Meta account that has finished the Ad Library setup at
+facebook.com/ads/library/api, including identity confirmation. Coverage is ads of any kind
+shown in the EU or UK, and political or issue ads anywhere. Ordinary ads shown only in
+Japan are not in it. Store the token (see below), then:
+
+```bash
+adperf fetch meta_ad_library -o countries=DE,FR -o terms=sale -o pages=5
+adperf load meta_ad_library
+```
+
+### Tokens
+
+Tokens never go in `.env`, the repo or a URL. `adperf secret` keeps them in the OS
+credential store (Windows Credential Manager, macOS Keychain or the Linux Secret
+Service):
+
+```bash
+pip install -e ".[secrets]"
+adperf secret set meta-token     # paste at the prompt, or pipe it on stdin
+adperf secret status             # shows whether it is set, never the value
+adperf secret delete meta-token
+```
+
+Run `set` again to replace an expired token. An environment variable
+(`ADPERF_META_TOKEN`) overrides the stored one for a single shell.
+
 Things that go wrong:
 
 - **Killed or out of memory.** The X5 fetch and `adperf analyze ctr --dataset taobaoad_x1`

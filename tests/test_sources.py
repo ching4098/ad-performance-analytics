@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+from pathlib import Path
 
 import httpx
 import pytest
@@ -31,6 +32,8 @@ def test_registry_lists_all_sources():
             "criteo_attribution",
             "criteo_uplift",
             "open_bandit",
+            "meta_ad_library",
+            "teads_watchtime",
             "ga4_sample",
             "upload_csv",
         ]
@@ -211,7 +214,7 @@ def test_sklift_fetch_and_load(settings, monkeypatch, con):
         "uplift_x5_train.parquet",
     ]
     assert calls[0]["target_col"] == "all"
-    assert calls[0]["data_home"].endswith("cache/sklift")
+    assert Path(calls[0]["data_home"]).parts[-2:] == ("cache", "sklift")
     src.load(con, files)
     cols = {r[0] for r in con.execute("DESCRIBE raw.uplift_hillstrom").fetchall()}
     assert {"row_id", "segment", "visit", "conversion", "spend", "recency"} <= cols

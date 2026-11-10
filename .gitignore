@@ -16,3 +16,7 @@ dist/
 
 # notebooks
 .ipynb_checkpoints/
+
+# local inputs and scratch output
+archive.zip
+logs/

@@ -51,6 +51,34 @@ def _days(start: date, end: date) -> list[date]:
     return [start + timedelta(days=i) for i in range((end - start).days + 1)]
 
 
+def _credentials() -> Any:
+    """Application-default credentials, else a short-lived token from the gcloud login.
+
+    `gcloud auth login` alone does not create application-default credentials, and
+    making them needs a browser. The gcloud token lasts about an hour, enough for a fetch.
+    """
+    import shutil
+    import subprocess
+
+    auth = importlib.import_module("google.auth")
+    try:
+        creds, _ = auth.default()
+        return creds
+    except auth.exceptions.DefaultCredentialsError:
+        pass
+    gcloud = shutil.which("gcloud") or shutil.which("gcloud.cmd")
+    if not gcloud:
+        raise SourceError(
+            "no Google credentials: run `gcloud auth application-default login`, "
+            "or install gcloud and run `gcloud auth login`"
+        )
+    token = subprocess.run(
+        [gcloud, "auth", "print-access-token"], capture_output=True, text=True, check=True
+    ).stdout.strip()
+    oauth2 = importlib.import_module("google.oauth2.credentials")
+    return oauth2.Credentials(token)
+
+
 @register
 class Ga4Sample(Source):
     name = "ga4_sample"
@@ -81,7 +109,7 @@ class Ga4Sample(Source):
         if self._bq is None:
             if not self.project:
                 raise SourceError("set ADPERF_GCP_PROJECT or pass -o project=<gcp-project-id>")
-            self._bq = bigquery.Client(project=self.project)
+            self._bq = bigquery.Client(project=self.project, credentials=_credentials())
         return bigquery, self._bq
 
     def fetch(self, dest_dir: Path) -> list[Path]:
