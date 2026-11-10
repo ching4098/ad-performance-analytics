@@ -20,3 +20,8 @@ dist/
 # local inputs and scratch output
 archive.zip
 logs/
+
+# graphify: share the graph and report, keep local build state and cache out
+graphify-out/*
+!graphify-out/graph.json
+!graphify-out/GRAPH_REPORT.md

@@ -254,3 +254,53 @@ tests/               offline tests and fixtures
 ```
 
 See [docs/architecture.md](docs/architecture.md) for how the layers fit together.
+
+## Code knowledge graph (graphify)
+
+`graphify-out/graph.json` is a map of the code: every module, class, function and SQL
+model, and how they call and depend on each other. Use it to find your way around before
+reading files, and keep it current when you change code. `graphify-out/GRAPH_REPORT.md`
+summarises it: the most connected parts and the clusters they form.
+
+### Set up
+
+```bash
+uv tool install "graphifyy[sql]"     # the [sql] extra is needed for the staging and mart SQL
+graphify update .                    # builds graph.json, GRAPH_REPORT.md and graph.html
+```
+
+Open `graphify-out/graph.html` in a browser to explore the graph visually. It is rebuilt
+locally and not committed.
+
+### Use it
+
+```bash
+graphify query "how does a source get loaded into the warehouse"
+graphify explain "PoliteClient"         # a node and its neighbours
+graphify path "get_source()" "load_parquet()"   # how two things connect
+graphify affected "Settings"            # what a change to Settings could break
+graphify god-nodes                      # the most connected parts
+```
+
+Names shared by several files (every source has a `fetch`) give exit code 3 and a list of
+matches. Repeat the command with the node ID it prints, or a more specific name.
+
+If you work with Claude Code, `CLAUDE.md` and `.claude/settings.json` already tell it to
+query the graph before searching files, and to rebuild it after code changes.
+
+### Keep it current
+
+- **After changing code** (Python, SQL, config), run `graphify update .` and commit
+  `graphify-out/graph.json` and `GRAPH_REPORT.md` in the same commit as the code. It reads
+  code structure only, needs no API key and takes a few seconds.
+- **After adding knowledge** (a findings file in `docs/findings/`, a research note, a new
+  data source's documentation), the code-only update does not read Markdown. Run
+  `/graphify --update` in Claude Code, or `graphify extract .` with an LLM key set, to add
+  the documents to the graph. This calls an LLM and costs tokens.
+- **graph.json is rewritten whole on every build.** A large diff to it in a pull request
+  is expected. If two branches both changed it, rebuild with `graphify update .` after the
+  merge instead of resolving the conflict by hand. `graphify hook install` registers a
+  merge driver for `graph.json` and git hooks that rebuild the graph after commits,
+  checkouts and merges. It is optional and per clone.
+- Local build state (`graphify-out/cache`, `manifest.json`, `.graphify_*`) holds
+  machine-specific timestamps and stays out of git.
