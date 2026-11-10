@@ -43,7 +43,7 @@ Goal: a daily-updated library of ad creatives across EU, Japan and SEA.
 
 - Meta `ads_archive` client: EU commercial ads as the reference set, political ads for Japan and SEA. Needs a Meta developer app and identity confirmation, which takes days, so apply now.
 - BigQuery exports to Parquet: `google_ads_transparency_center` (EEA, Turkey) and `google_political_ads`.
-- Google Ads Transparency Center collector for JP and SEA regions under `docs/scraping-policy.md`. Try the SerpApi free tier (250 searches a month) first and write our own collector only if it falls short.
+- Google Ads Transparency Center collector for JP and SEA regions under `docs/scraping-policy.md`. Write our own collector, and use the SerpApi free tier (250 searches a month) for spot checks. No paid scraping service.
 - YouTube Data API stats for ad videos that are public.
 - `dim_creative` (hash of text and media) and `fct_library_sighting` (creative × source × region × snapshot date). Daily snapshots, because non-political ads drop out of the Meta library once they stop running.
 - Creative features: language, length, CTA, faces present (as a flag only), with an LLM or CLIP tagger behind an interface.
@@ -96,6 +96,26 @@ Runs on whatever data exists by then. Each item starts once its input is ready.
 - Bayesian dose-response for reward size versus opt-in
 - MMM with PyMC-Marketing on connected-account history (needs Python 3.12 or later, so use a separate environment)
 - A small local dashboard (Evidence or Streamlit) that labels every observational result as observational
+
+## Cost: free by default
+
+Nothing in Phases 1 to 3 costs money. Where a paid option exists, the free one is the default and the paid one is a fallback.
+
+| Need | Free default | Paid option, only if the free one falls short |
+|---|---|---|
+| Storage and compute | DuckDB and Parquet on your laptop | None needed |
+| Public datasets | Hugging Face, Criteo, scikit-uplift downloads | None |
+| BigQuery public tables | BigQuery sandbox (no card), export once to Parquet | Pay-as-you-go beyond the free monthly quota |
+| Ad library creatives (JP, SEA) | Our own polite collector, plus SerpApi's free 250 searches a month | SerpApi paid plan, Apify actors ($0.90 to $5 per 1,000 ads) |
+| Meta, YouTube, Google Ads, AdMob, e-Stat APIs | Free with an account | None |
+| Real delivery and conversion data | Exports and connected accounts from you and friends | Running your own small campaigns |
+| Creative tagging | Local open models (CLIP, a small local LLM) | Hosted LLM API |
+| MMM compute | PyMC-Marketing on CPU, or a free Colab GPU for Meridian | Paid GPU |
+| Event collector hosting | Run locally, or a free tier (Cloudflare Workers, Fly.io) | Small VPS |
+| Experiment participants | Friends, itch.io players, hobby communities | Prolific (a few hundred pounds per study) |
+| Game distribution | Web build on itch.io | Google Play ($25 once) or Apple ($99 a year) |
+
+The free defaults cost time and sample quality instead. Our own collector needs upkeep when a site changes, and unpaid volunteers arrive slowly and are not a representative sample. Treat Prolific as the one paid item worth reconsidering, and only when Phase 4 or 5 needs a sample you cannot recruit.
 
 ## Do these now (long lead times)
 
