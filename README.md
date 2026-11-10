@@ -51,7 +51,7 @@ redistribution, so every collaborator downloads their own copy from the original
 This is the exact sequence used for the first pass in
 [docs/findings/2026-11-first-pass.md](docs/findings/2026-11-first-pass.md).
 
-You need about 16 GB of free disk (7 GB of downloads, 9 GB for the warehouse), 8 GB of RAM,
+You need about 20 GB of free disk (8 GB of downloads, 11 GB for the warehouse), 8 GB of RAM,
 and Python 3.10+. Downloads take a few minutes each on a fast connection. Set
 `ADPERF_CONTACT` in `.env` first, because it goes into the User-Agent header.
 
@@ -59,17 +59,20 @@ and Python 3.10+. Downloads take a few minutes each on a fast connection. Set
 pip install -e ".[models]"          # scikit-uplift is needed for the uplift datasets
 adperf init
 
-# 1. Fetch. These four can run at the same time.
+# 1. Fetch. These can run at the same time.
 adperf fetch criteo_attribution     # 650 MB, CC BY-NC-SA 4.0
 adperf fetch hf_reczoo              # Avazu + TaobaoAd, 6 GB after unzipping
 adperf fetch kuairec                # 620 MB
 adperf fetch lambda_memorability    # 2.5 MB
+adperf fetch criteo_uplift          # 300 MB, CC BY-NC-SA 4.0
+adperf fetch open_bandit            # 1.2 GB download, 12 MB kept, CC BY 4.0
 
 # 2. Uplift datasets. Run this one alone and skip X5, which needs more than 8 GB of RAM.
 adperf fetch sklift_uplift -o datasets=hillstrom,lenta,megafon
 
 # 3. Load into DuckDB. One at a time: DuckDB allows a single writer.
-for s in sklift_uplift lambda_memorability criteo_attribution kuairec hf_reczoo; do
+for s in sklift_uplift lambda_memorability criteo_attribution criteo_uplift open_bandit \
+         kuairec hf_reczoo; do
   adperf load $s
 done
 
@@ -87,12 +90,14 @@ exports via `adperf ingest upload`). That is expected.
 
 Row counts you should see: Criteo 16,468,027; Avazu 40,428,967; TaobaoAd 25,029,426;
 KuaiRec interactions 17,207,376 (staging); Hillstrom 64,000; Lenta 687,029; MegaFon 600,000;
-LAMBDA 2,183.
+LAMBDA 2,183; Criteo Uplift 13,979,592; Open Bandit 2,691,861.
 
 Then reproduce the findings:
 
 ```bash
 python scripts/first_pass.py criteo     # also: kuairec, taobao, lambda
+python scripts/research.py delay        # also: quit, uplift, groups
+python scripts/delay_model.py
 adperf analyze uplift --dataset megafon --outcome conversion
 adperf analyze ctr --dataset avazu_x1
 ```

@@ -1,6 +1,6 @@
-# Four research questions on the public data (10 Nov 2026)
+# Research questions on the public data (10 Nov 2026)
 
-Each question was chosen because its answer decides something about what to build. Reproduce with `python scripts/research.py {delay|quit|uplift|groups}`.
+Each question was chosen because its answer decides something about what to build. Reproduce with `python scripts/research.py {delay|quit|uplift|groups}` and `python scripts/delay_model.py`.
 
 ## Summary
 
@@ -8,7 +8,9 @@ Each question was chosen because its answer decides something about what to buil
 |---|---|---|
 | Can you judge a campaign after one day? | The ranking holds. The volumes do not. | Early dashboards can rank campaigns but need a per-campaign delay correction before forecasting totals. |
 | When do people quit a video? | Between seconds 5 and 12, and it depends on the viewer, not the video. | Log seconds watched per viewer. Randomise by viewer and plan for 500 to 2,500 viewers per arm. |
-| Does uplift targeting beat targeting likely buyers? | Yes on synthetic data, no difference on the one real dataset. | Not proven. Do not build the project around it yet. |
+| Does uplift targeting beat targeting likely buyers? | No on real data. Yes only on synthetic data. | Rank by a plain conversion model first. Who you target matters far more than which of the two methods ranks them. |
+| Can a per-campaign delay model fix early forecasts? | Yes. Median error at day 1 falls from 26% to 7%. | Build it into any dashboard that reports recent campaigns. |
+| What drives clicks on a Japanese store? | The item, by a wide margin. Slot position barely matters. | Creative and product choice deserve more analysis time than placement. |
 | Do groups differ in what they click? | Yes, modestly, by category and price. | Segment analysis is worth doing at group by product level, not group level. |
 
 ## 1. Judging a campaign early (Criteo)
@@ -86,7 +88,18 @@ Hillstrom, site visit (real). Treating everyone gives 62 extra per 1,000.
 - On Hillstrom the two methods are level and both only slightly beat random. Hillstrom purchase gives the same picture with more noise.
 - Lenta showed no targeting signal in the first pass.
 
-The clear win is on synthetic data, built to have this structure. The real datasets here are small in features (Hillstrom has eight). The question stays open until there is a real experiment with rich features, such as Criteo Uplift v2.1 (14M rows, not yet fetched).
+Criteo Uplift v2.1 (real, 2M of 14M users sampled, three splits). Treating everyone gives 10.8 extra visits per 1,000.
+
+| Slice treated | Uplift | Likely buyer | Random |
+|---|---|---|---|
+| Top 10% | 6.2 | 5.5 | 1.1 |
+| Top 20% | 7.9 | 8.1 | 2.1 |
+| Top 50% | 9.5 | 10.3 | 5.0 |
+
+- Uplift is slightly ahead at the top 10% and behind everywhere else. For purchases, likely-buyer targeting is ahead at every slice (0.91 against 0.74 extra per 1,000 at the top 10%).
+- Both methods crush random. The top 20% of users carry about three quarters of the whole effect on visits.
+
+So on the two real datasets the simpler method is as good or better, and the clear uplift win is on synthetic data built to have that structure. This tested one uplift method (two separate boosted models). Others exist and might do better. The practical reading: start with a conversion model, and spend effort on targeting at all, since that is where the gain is.
 
 ## 4. Do groups differ in what they click? (TaobaoAd)
 
@@ -108,12 +121,45 @@ Low spenders click cheap products a third more often than expensive ones. High s
 
 Taobao chose which ad each person saw, so these are patterns in what was shown, not experiments.
 
+## 5. A per-campaign delay model (Criteo)
+
+History is clicks in days 0 to 14. The forecast is for 404 campaigns' clicks in days 15 to 30, which cover 97% of conversions in that period. Each forecast is compared with the true 30-day count.
+
+| Forecast | Median error, day 1 | Off by over 20%, day 1 | Median error, day 7 |
+|---|---|---|---|
+| Scale by the all-campaign average | 26% | 62% of campaigns | 12% |
+| Scale by the campaign's own delay curve | 10% | 20% | 6% |
+| No early read: clicks times past conversion rate | 12% | 30% | 12% |
+| Average of the last two | 7% | 11% | 7% |
+
+- The campaign's own history removes most of the error. Averaging it with the click-based estimate does best in the first three days.
+- By day 7 the campaign's own curve alone is best.
+- Total conversions across all campaigns come out within 3% for every method. The error is in the split between campaigns.
+
+One trap found on the way: the log ends at day 30, so "last click" means something different early and late in the data. A naive split made every forecast 13% too low. The script credits each conversion to its last click inside its own period, which removes the bias.
+
+## 6. Clicks on a Japanese fashion store (Open Bandit, ZOZOTOWN)
+
+2.7M impressions from one week in late 2019 where items were shown uniformly at random, so these differences are causal. This is the only Japanese data in the warehouse.
+
+- Click rates are low: 0.35% across all items, 0.51% in the men's campaign, 0.48% in the women's.
+- The item matters most. Across 80 items the best gets 0.78% and the median 0.33%, a factor of 2.4. The spread between items is 3.7 times what noise would give.
+- Position matters little. In the men's campaign the left slot gets 0.54% and the right 0.47%. In the women's campaign the three slots are level.
+- User and item features are hashed, so groups can be compared but not named.
+
+## Data we could not get
+
+- **Teads watch-time** (3M video-ad impressions, CC0). The download sits behind a form on Teads' site that asks for contact details. It needs a person to submit it. This is still the only public dataset with watch time on real ads.
+- **Cookie Cats** (mobile game test). Kaggle only, which needs an account.
+- **X5 RetailHero**. Too big for the 7 GB sandbox.
+
 ## What this means for the project
 
 1. Dashboards for real account data need a delay model per campaign. This is buildable now on Criteo and testable against the 30-day truth.
 2. The attention player should log seconds watched and viewer ID, randomise by viewer, and expect to need hundreds of viewers per arm.
-3. Uplift needs a better real dataset before it earns a central place. Criteo Uplift v2.1 is the next fetch.
+3. Targeting by a plain conversion model is the baseline to beat. Uplift modelling has not earned a central place.
 4. Audience analysis should be at group by product level.
+5. The item or creative shown matters more than where it is shown, on the one randomised dataset we have.
 
 ## Limits
 

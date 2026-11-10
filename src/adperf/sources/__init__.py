@@ -2,10 +2,12 @@
 
 from adperf.sources import (
     criteo_attribution,
+    criteo_uplift,
     ga4_sample,
     hf_reczoo,
     kuairec,
     lambda_memorability,
+    open_bandit,
     sklift_uplift,
     upload_csv,
 )
@@ -17,11 +19,13 @@ __all__ = [
     "Route",
     "Source",
     "criteo_attribution",
+    "criteo_uplift",
     "ga4_sample",
     "get_source",
     "hf_reczoo",
     "kuairec",
     "lambda_memorability",
+    "open_bandit",
     "sklift_uplift",
     "upload_csv",
 ]

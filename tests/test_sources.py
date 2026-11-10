@@ -29,6 +29,8 @@ def test_registry_lists_all_sources():
             "kuairec",
             "lambda_memorability",
             "criteo_attribution",
+            "criteo_uplift",
+            "open_bandit",
             "ga4_sample",
             "upload_csv",
         ]
@@ -256,3 +258,47 @@ def test_upload_csv_is_idempotent(settings, con):
     assert first[0].rows == 2 and second[0].skipped
     assert (dest / "originals").is_dir()
     assert con.execute("SELECT DISTINCT currency FROM raw.upload_delivery").fetchall() == [("JPY",)]
+
+
+def test_criteo_uplift_fetch_and_load(settings, make_client, con):
+    import gzip
+
+    csv = "f0,f1,treatment,conversion,visit,exposure\n1.5,2.0,1,0,1,1\n0.5,1.0,0,0,0,0\n"
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path.endswith("/criteo-research-uplift-v2.1.csv.gz")
+        return httpx.Response(200, content=gzip.compress(csv.encode()))
+
+    src = get_source("criteo_uplift", settings=settings, client=make_client(handler))
+    files = src.fetch(settings.landing_dir(src.name))
+    assert [f.name for f in files] == ["criteo_uplift.parquet"]
+    src.load(con, files)
+    assert con.execute("SELECT sum(treatment), sum(visit) FROM raw.criteo_uplift").fetchone() == (
+        1,
+        1,
+    )
+
+
+def test_open_bandit_fetch_and_load(settings, make_client, con):
+    log = (
+        ",timestamp,item_id,position,click,propensity_score,user_feature_0,user_feature_1,"
+        "user_feature_2,user_feature_3,user-item_affinity_0\n"
+        "0,2019-11-24 00:00:03+00:00,0,1,1,0.5,a,b,c,d,0.0\n"
+        "1,2019-11-24 00:00:04+00:00,1,3,0,0.5,a,b,c,d,1.0\n"
+    )
+    items = ",item_id,item_feature_0,item_feature_1,item_feature_2,item_feature_3\n0,0,0.1,x,y,z\n"
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert "/random/men/" in request.url.path
+        body = items if request.url.path.endswith("item_context.csv") else log
+        return httpx.Response(200, content=body.encode())
+
+    src = get_source("open_bandit", campaigns="men", settings=settings, client=make_client(handler))
+    files = src.fetch(settings.landing_dir(src.name))
+    assert sorted(f.name for f in files) == [
+        "open_bandit__random_men.parquet",
+        "open_bandit_items__random_men.parquet",
+    ]
+    src.load(con, files)
+    assert con.execute("SELECT count(*), sum(click) FROM raw.open_bandit").fetchone() == (2, 1)
+    assert con.execute("SELECT _part FROM raw.open_bandit_items").fetchone() == ("random_men",)

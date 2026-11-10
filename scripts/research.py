@@ -1,9 +1,9 @@
 """Research questions on the public datasets. Prints JSON.
 
-Usage: python scripts/research.py {delay|quit|uplift|groups}
+Usage: python scripts/research.py {delay|quit|uplift|groups} [uplift dataset]
   delay   Criteo: does a campaign ranking made after 1 day hold by day 30?
   quit    KuaiRec: when do viewers leave, second by second?
-  uplift  MegaFon, Hillstrom: uplift targeting against likely-buyer targeting.
+  uplift  MegaFon, Hillstrom, Criteo: uplift targeting against likely-buyer targeting.
   groups  TaobaoAd: do audience groups differ in what they click?
 """
 
@@ -143,20 +143,30 @@ def quit_curve() -> dict:
     return out
 
 
-def uplift() -> dict:
+def uplift(only: str | None = None) -> dict:
     from sklearn.ensemble import HistGradientBoostingClassifier as Gbm
 
     from adperf.analysis.uplift_qini import design_matrix, load_uplift_frame, qini_coefficient
 
     c = con()
     out: dict = {}
-    for ds, outcome in (("megafon", "conversion"), ("hillstrom", "visit"), ("hillstrom", "conversion")):
-        df, feats = load_uplift_frame(c, ds, outcome)
+    jobs = (
+        ("megafon", "conversion", 200_000, 5),
+        ("hillstrom", "visit", 200_000, 5),
+        ("hillstrom", "conversion", 200_000, 5),
+        # Small effects on a 15% control group need far more rows.
+        ("criteo", "visit", 2_000_000, 3),
+        ("criteo", "conversion", 2_000_000, 3),
+    )
+    for ds, outcome, limit, n_seeds in jobs:
+        if only and ds != only:
+            continue
+        df, feats = load_uplift_frame(c, ds, outcome, limit=limit)
         X = design_matrix(df, feats)
         y = df[outcome].to_numpy(dtype=int)
         t = df["treatment"].to_numpy(dtype=int)
         runs = []
-        for seed in range(5):
+        for seed in range(n_seeds):
             rng = np.random.default_rng(seed)
             te = rng.random(len(df)) < 0.3
             tr = ~te
@@ -250,4 +260,5 @@ def groups() -> dict:
 
 if __name__ == "__main__":
     fn = {"delay": delay, "quit": quit_curve, "uplift": uplift, "groups": groups}[sys.argv[1]]
-    print(json.dumps(fn(), indent=1, default=float))
+    result = fn(sys.argv[2]) if sys.argv[1] == "uplift" and len(sys.argv) > 2 else fn()
+    print(json.dumps(result, indent=1, default=float))
