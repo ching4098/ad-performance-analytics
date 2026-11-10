@@ -48,7 +48,7 @@ Goal: a daily-updated library of ad creatives across EU, Japan and SEA.
 - `dim_creative` (hash of text and media) and `fct_library_sighting` (creative × source × region × snapshot date). Daily snapshots, because non-political ads drop out of the Meta library once they stop running.
 - Creative features: language, length, CTA, faces present (as a flag only), with an LLM or CLIP tagger behind an interface.
 
-Exit: 30 consecutive days of snapshots for 3 regions with no policy stop events. The question at this point: how long do Japanese and SEA ads run, by advertiser category?
+Exit: 30 consecutive days of snapshots for 3 regions with no policy stop events, enough to measure how long Japanese and SEA ads run by advertiser category.
 
 ### Phase 3: Connected accounts and uploads
 
