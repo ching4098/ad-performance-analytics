@@ -1,17 +1,17 @@
 # Graph Report - ad-performance-analytics  (2026-11-11)
 
 ## Corpus Check
-- 93 files · ~63,196 words
+- 93 files · ~63,813 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 10 file(s) not represented in the graph (top: .csv 6, (none) 2, .example 1)
 
 ## Summary
-- 1222 nodes · 2726 edges · 91 communities (49 shown, 42 thin omitted)
-- Extraction: 89% EXTRACTED · 11% INFERRED · 0% AMBIGUOUS · INFERRED: 313 edges (avg confidence: 0.91)
+- 1240 nodes · 2789 edges · 87 communities (46 shown, 41 thin omitted)
+- Extraction: 89% EXTRACTED · 11% INFERRED · 0% AMBIGUOUS · INFERRED: 307 edges (avg confidence: 0.91)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `154a3bec`
+- Built from commit: `629ef8f8`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -22,7 +22,7 @@
 - cli.py
 - mapping.py
 - duckdb
-- warehouse.py
+- Shape
 - Build on authorized and first-party ad data
 - conftest.py
 - columns
@@ -63,14 +63,14 @@
 - stg_ctr_avazu_x1.sql
 - stg_ctr_taobaoad_x1.sql
 - ctr_baseline.py
-- TokenBucket
+- .__init__
 - engine/__init__.py
 - _types.py
 - Research questions on the public data (10 Nov 2026)
 - README.md
 - First pass on the public datasets (10 Nov 2026)
 - What the numbers say
-- _analyses.py
+- Requirement
 - Breakdown
 - Code knowledge graph (graphify)
 - _ledger.py
@@ -80,42 +80,37 @@
 - hf_reczoo.py
 - hf_hub.py
 - .__init__
-- Source
+- PoliteClient
 - install_fake_sklift
 - FakeBigQuery
 - fakes.py
 - Settings
-- adperf engine core: candidate 2, the two-ledger engine
-- _recommend
-- test_cli.py
-- CachedResponse
+- TokenBucket
 - OpenBandit
-- PlatformMapping
-- CriteoUplift
 
 ## God Nodes (most connected - your core abstractions)
-1. `SourceError` - 47 edges
-2. `Source` - 37 edges
+1. `SourceError` - 46 edges
+2. `Source` - 36 edges
 3. `Shape` - 34 edges
-4. `get_source()` - 30 edges
+4. `get_source()` - 29 edges
 5. `Capability` - 28 edges
-6. `Breakdown` - 26 edges
-7. `Route` - 26 edges
+6. `Route` - 26 edges
+7. `Breakdown` - 26 edges
 8. `register()` - 24 edges
-9. `ingest_rows()` - 23 edges
-10. `_from_row()` - 23 edges
+9. `_from_row()` - 23 edges
+10. `run()` - 23 edges
 
 ## Surprising Connections (you probably didn't know these)
-- `Problem` --references--> `load_parquet()`  [INFERRED]
-  docs/design/engine-core.md → src/adperf/warehouse.py
-- `Source registry` --references--> `Source`  [INFERRED]
-  docs/architecture.md → src/adperf/sources/base.py
 - `Layers` --references--> `PoliteClient`  [INFERRED]
   docs/architecture.md → src/adperf/http.py
+- `Source registry` --references--> `Source`  [INFERRED]
+  docs/architecture.md → src/adperf/sources/base.py
 - `Configuration` --references--> `Settings`  [INFERRED]
   docs/architecture.md → src/adperf/config.py
-- `Shape` --references--> `ingest_export()`  [INFERRED]
-  docs/design/engine-core.md → src/adperf/engine/__init__.py
+- `Shape` --references--> `Capability`  [INFERRED]
+  docs/design/engine-core.md → src/adperf/sources/base.py
+- `Rules` --references--> `StopCrawling`  [INFERRED]
+  docs/scraping-policy.md → src/adperf/http.py
 
 ## Import Cycles
 - 2-file cycle: `src/adperf/sources/__init__.py -> src/adperf/sources/base.py -> src/adperf/sources/__init__.py`
@@ -134,42 +129,42 @@
 - 4-file cycle: `src/adperf/sources/__init__.py -> src/adperf/sources/hf_reczoo.py -> src/adperf/sources/hf_hub.py -> src/adperf/sources/base.py -> src/adperf/sources/__init__.py`
 - 4-file cycle: `src/adperf/sources/__init__.py -> src/adperf/sources/kuairec.py -> src/adperf/sources/hf_hub.py -> src/adperf/sources/base.py -> src/adperf/sources/__init__.py`
 
-## Communities (91 total, 42 thin omitted)
+## Communities (87 total, 41 thin omitted)
 
 ### Community 0 - "base.py"
-Cohesion: 0.19
-Nodes (5): Capability, register(), Route, KuaiRec, LambdaMemorability
+Cohesion: 0.18
+Nodes (8): MappedExport, Capability, register(), Route, Source, KuaiRec, LambdaMemorability, UploadCsv
 
 ### Community 1 - "test_sources.py"
 Cohesion: 0.14
 Nodes (19): get_source(), kuairec_matrix(), parquet_bytes(), test_ctr_baseline_on_warehouse(), test_meta_token_goes_in_header_not_url(), test_teads_from_local_file(), _hf_parquet_handler(), handler() (+11 more)
 
 ### Community 2 - "numpy"
-Cohesion: 0.06
-Nodes (35): con(), delay(), groups(), quit_curve(), rows(), _spearman(), uplift(), _default_factory() (+27 more)
+Cohesion: 0.07
+Nodes (30): con(), delay(), groups(), quit_curve(), rows(), _spearman(), uplift(), _default_factory() (+22 more)
 
 ### Community 3 - "cli.py"
-Cohesion: 0.09
-Nodes (28): Reference architecture for one developer and a laptop, analyze_ctr(), analyze_uplift(), build(), fetch(), _friendly_errors(), ingest_upload(), init() (+20 more)
+Cohesion: 0.08
+Nodes (30): load_uplift_frame(), analyze_ctr(), analyze_uplift(), build(), capabilities_cmd(), _day(), _decide(), explain_cmd() (+22 more)
 
 ### Community 4 - "mapping.py"
-Cohesion: 0.10
-Nodes (25): _decode(), HeaderMatch, load_mapping(), map_export(), MappedExport, MappingError, match_header(), normalise_header() (+17 more)
+Cohesion: 0.07
+Nodes (28): _decode(), HeaderMatch, load_mapping(), map_export(), MappingError, match_header(), normalise_header(), normalise_value() (+20 more)
 
 ### Community 5 - "duckdb"
-Cohesion: 0.09
-Nodes (19): main(), con(), criteo(), kuairec(), lam(), rows(), taobao(), channels() (+11 more)
+Cohesion: 0.07
+Nodes (28): main(), con(), criteo(), kuairec(), lam(), rows(), taobao(), channels() (+20 more)
 
-### Community 6 - "warehouse.py"
-Cohesion: 0.29
-Nodes (8): _count(), file_checksum(), init_warehouse(), is_loaded(), _literal(), load_parquet(), qualified(), table_exists()
+### Community 6 - "Shape"
+Cohesion: 0.17
+Nodes (8): Shape, scorecard(), _stratum_order(), DatedRows, replay(), track_record(), Score, ScorecardRow
 
 ### Community 7 - "Build on authorized and first-party ad data"
 Cohesion: 0.06
 Nodes (31): 1. Delivery and cost metrics, 2. Conversion, affiliate, purchases and attribution, 3. Attention and engagement, 4. Audience segmentation, 5. Rewarded ads and value exchange, 6. Competitive and creative intelligence, Ad platform APIs (customer-authorized), Americas (+23 more)
 
 ### Community 8 - "conftest.py"
-Cohesion: 0.19
+Cohesion: 0.21
 Nodes (6): con(), fake_time(), FakeTime, make_client(), factory(), settings()
 
 ### Community 9 - "columns"
@@ -197,8 +192,8 @@ Cohesion: 0.13
 Nodes (17): _site(), test_cache_serves_repeat_gets(), test_crawl_delay_slows_host(), test_download_streams_to_file_and_skips_existing(), test_gives_up_after_max_retries(), test_missing_robots_allows_all(), test_other_4xx_raise_immediately(), test_rate_limit_is_per_host() (+9 more)
 
 ### Community 15 - "Personal ad analytics runs on donated data"
-Cohesion: 0.11
-Nodes (17): Conclusion, Data source catalogue with access steps, Feasibility matrix: capability by route, Out of reach, and why, Personal ad analytics runs on donated data, Regional coverage: global libraries everywhere, local ad data nowhere, Route 1: public APIs that need no advertiser account, Route 2: public datasets (+9 more)
+Cohesion: 0.09
+Nodes (27): Conclusion, Data source catalogue with access steps, Feasibility matrix: capability by route, Out of reach, and why, Personal ad analytics runs on donated data, Reference architecture for one developer and a laptop, Regional coverage: global libraries everywhere, local ad data nowhere, Route 1: public APIs that need no advertiser account (+19 more)
 
 ### Community 16 - "Which ads are better for whom, when and where (11 Nov 2026)"
 Cohesion: 0.15
@@ -213,16 +208,20 @@ Cohesion: 0.14
 Nodes (13): Cost: free by default, Do these now (long lead times), Out of scope, Parked product ideas, Phase 1: Data foundation (in progress), Phase 2: Public APIs and the creative library, Phase 3: Connected accounts and uploads, Phase 4: Self-generated attention data (+5 more)
 
 ### Community 20 - "PoliteClient"
-Cohesion: 0.15
-Nodes (4): Rules, HttpError, PoliteClient, StopCrawling
+Cohesion: 0.18
+Nodes (4): Rules, HttpError, StopCrawling, _with_params()
+
+### Community 21 - "SkliftUplift"
+Cohesion: 0.38
+Nodes (3): _sklift_datasets(), SkliftUplift, _write()
 
 ### Community 22 - "adperf"
 Cohesion: 0.17
 Nodes (12): adperf, Commands, Data routes, Layout, Licences, Pull the public data, Quickstart, Scraping and ethics (+4 more)
 
 ### Community 23 - "pandas"
-Cohesion: 0.07
-Nodes (33): Axis, choose_tau2(), evaluate(), fit_additive(), load_cells(), main(), _predict(), Spec (+25 more)
+Cohesion: 0.05
+Nodes (45): adperf engine core: candidate 2, the two-ledger engine, Alternatives considered, Implementation reconciliation, Open questions and risks, Problem, Tradeoffs accepted, Usage (caller's view), _count() (+37 more)
 
 ### Community 25 - "Watch time on real video ads (Teads, 11 Nov 2026)"
 Cohesion: 0.20
@@ -234,19 +233,15 @@ Nodes (6): Architecture, Build runner, Configuration, Layers, Lineage, Source re
 
 ### Community 52 - "ctr_baseline.py"
 Cohesion: 0.22
-Nodes (7): CtrBaselineResult, fit_evaluate(), frame_tokens(), map_tokens(), run_on_frame(), run_on_warehouse(), _test_mask()
-
-### Community 53 - "TokenBucket"
-Cohesion: 0.19
-Nodes (4): HostRateLimiter, TokenBucket, test_token_bucket_burst_then_refill(), test_token_bucket_spaces_requests()
+Nodes (8): CtrBaselineResult, fit_evaluate(), frame_tokens(), map_tokens(), run_on_frame(), run_on_warehouse(), _sklearn(), _test_mask()
 
 ### Community 54 - "engine/__init__.py"
-Cohesion: 0.09
-Nodes (24): Capability, detect(), scorecard(), _stratum_order(), capabilities(), _cell_duplicates(), DatedRows, ingest_export() (+16 more)
+Cohesion: 0.10
+Nodes (19): Capability, detect(), capabilities(), _cell_duplicates(), ingest_export(), ingest_rows(), _name_the_split(), run() (+11 more)
 
 ### Community 55 - "_types.py"
 Cohesion: 0.11
-Nodes (17): DelayForecast, SegmentRanking, _from_row(), AnalysisKey, Commitment, DimensionKind, Entity, _escape() (+9 more)
+Nodes (19): DataProfile, DelayForecast, Scope, SegmentRanking, _upload_ids(), _from_row(), Commitment, DimensionKind (+11 more)
 
 ### Community 56 - "Research questions on the public data (10 Nov 2026)"
 Cohesion: 0.18
@@ -264,29 +259,29 @@ Nodes (5): Do we need more ML?, First pass on the public datasets (10 Nov 2026),
 Cohesion: 0.29
 Nodes (7): Attention: people give a short video about 7.5 seconds, whatever its length, Audience groups: differences are real but small, Click prediction baselines, Incrementality: the campaigns worked, and a tree model finds who they worked on, Memorability: pace and format matter, length does not, Purchases: half of conversions land within a day, a quarter take over a week, What the numbers say
 
-### Community 60 - "_analyses.py"
-Cohesion: 0.12
-Nodes (15): Analysis, CutProfile, DataProfile, has(), check(), min_entities(), check(), min_events() (+7 more)
+### Community 60 - "Requirement"
+Cohesion: 0.23
+Nodes (10): has(), check(), min_entities(), check(), min_events(), check(), _missing_cut(), Requirement (+2 more)
 
 ### Community 61 - "Breakdown"
-Cohesion: 0.15
-Nodes (12): Next implementation step, profile(), append_upload(), _cut_cte(), _entity_col(), _name_col(), scores(), Snapshot (+4 more)
+Cohesion: 0.13
+Nodes (13): Next implementation step, CutProfile, profile(), append_upload(), _cut_cte(), _entity_col(), _name_col(), scores() (+5 more)
 
 ### Community 62 - "Code knowledge graph (graphify)"
 Cohesion: 0.50
 Nodes (4): Code knowledge graph (graphify), Keep it current, Set up, Use it
 
 ### Community 63 - "_ledger.py"
-Cohesion: 0.13
-Nodes (15): Shape, decide(), explain(), Explanation, append_estimates(), _count(), current_estimates(), decisions() (+7 more)
+Cohesion: 0.10
+Nodes (18): Synthesis decision, decide(), explain(), Explanation, _recommend(), _segment_key(), append_estimates(), _count() (+10 more)
 
 ### Community 64 - "SourceError"
 Cohesion: 0.12
-Nodes (8): _sklearn(), SourceError, _credentials(), _days(), Ga4Sample, HfReczoo, MetaAdLibrary, _sklift_datasets()
+Nodes (6): SourceError, _credentials(), _days(), Ga4Sample, HfReczoo, MetaAdLibrary
 
 ### Community 65 - "_calibration.py"
-Cohesion: 0.14
-Nodes (9): calibrate(), Calibration, correct(), _log(), _sides(), _z(), _finalise(), CalibrationUsed (+1 more)
+Cohesion: 0.16
+Nodes (10): Analysis, calibrate(), Calibration, correct(), _log(), _sides(), _z(), _finalise() (+2 more)
 
 ### Community 66 - "test_build.py"
 Cohesion: 0.16
@@ -301,12 +296,8 @@ Cohesion: 0.23
 Nodes (3): safe_part(), hf_headers(), HfHubSource
 
 ### Community 69 - ".__init__"
-Cohesion: 0.13
-Nodes (3): CriteoAttribution, TeadsWatchtime, UploadCsv
-
-### Community 70 - "Source"
-Cohesion: 0.27
-Nodes (4): all_sources(), Source, LoadResult, test_registry_lists_all_sources()
+Cohesion: 0.12
+Nodes (3): CriteoAttribution, CriteoUplift, TeadsWatchtime
 
 ### Community 71 - "install_fake_sklift"
 Cohesion: 0.24
@@ -320,37 +311,29 @@ Nodes (4): FakeBigQuery, QueryJobConfig, ScalarQueryParameter, test_ga4_exports_
 Cohesion: 0.29
 Nodes (7): criteo_tsv(), criteo_tsv_gz(), criteo_zip(), test_criteo_fetch_and_load(), handler(), test_criteo_zip_override(), handler()
 
-### Community 75 - "adperf engine core: candidate 2, the two-ledger engine"
-Cohesion: 0.25
-Nodes (7): adperf engine core: candidate 2, the two-ledger engine, Alternatives considered, Implementation reconciliation, Open questions and risks, Problem, Tradeoffs accepted, Usage (caller's view)
-
-### Community 76 - "_recommend"
+### Community 75 - "TokenBucket"
 Cohesion: 0.38
-Nodes (4): Synthesis decision, _recommend(), _segment_key(), Verdict
-
-### Community 77 - "test_cli.py"
-Cohesion: 0.43
-Nodes (4): _run(), test_analyze_uplift_cli(), test_end_to_end_upload_build_query(), test_fetch_and_load_options()
+Nodes (3): TokenBucket, test_token_bucket_burst_then_refill(), test_token_bucket_spaces_requests()
 
 ## Knowledge Gaps
 - **1 isolated node(s):** `adperf`
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 551 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **42 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 558 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **41 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `Architecture` connect `Architecture` to `README.md`?**
-  _High betweenness centrality (0.053) - this node is a cross-community bridge._
-- **Are the 16 inferred relationships involving `SourceError` (e.g. with `_friendly_errors()` and `load()`) actually correct?**
-  _`SourceError` has 16 INFERRED edges - model-reasoned connections that need verification._
+- **Why does `SourceError` connect `SourceError` to `base.py`, `test_sources.py`, `hf_reczoo.py`, `cli.py`, `.__init__`, `hf_hub.py`, `install_fake_sklift`, `test_http.py`, `OpenBandit`, `ctr_baseline.py`, `SkliftUplift`?**
+  _High betweenness centrality (0.035) - this node is a cross-community bridge._
+- **Are the 14 inferred relationships involving `SourceError` (e.g. with `CriteoAttribution` and `Ga4Sample`) actually correct?**
+  _`SourceError` has 14 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `adperf` to the rest of the system?**
   _1 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `test_sources.py` be split into smaller, more focused modules?**
-  _Cohesion score 0.13793103448275862 - nodes in this community are weakly interconnected._
-- **Why does `Settings` connect `Settings` to `base.py`, `test_sources.py`, `cli.py`, `duckdb`, `Source`, `.__init__`, `warehouse.py`, `conftest.py`, `http.py`, `PoliteClient`, `.__init__`, `Architecture`?**
-  _High betweenness centrality (0.042) - this node is a cross-community bridge._
-- **Are the 5 inferred relationships involving `Source` (e.g. with `Source registry` and `_source()`) actually correct?**
-  _`Source` has 5 INFERRED edges - model-reasoned connections that need verification._
+  _Cohesion score 0.14285714285714285 - nodes in this community are weakly interconnected._
+- **Why does `get_settings()` connect `cli.py` to `base.py`, `numpy`, `duckdb`, `.__init__`, `conftest.py`, `Settings`, `http.py`, `.__init__`, `engine/__init__.py`, `pandas`?**
+  _High betweenness centrality (0.033) - this node is a cross-community bridge._
+- **Are the 4 inferred relationships involving `Source` (e.g. with `Source registry` and `Settings`) actually correct?**
+  _`Source` has 4 INFERRED edges - model-reasoned connections that need verification._
 - **Should `numpy` be split into smaller, more focused modules?**
-  _Cohesion score 0.05898021308980213 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.07231638418079096 - nodes in this community are weakly interconnected._
