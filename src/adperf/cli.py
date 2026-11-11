@@ -98,19 +98,21 @@ def fetch(name: str, option: list[str] | None = OptionsArg) -> None:
 
 
 @app.command()
-def load(name: str, option: list[str] | None = OptionsArg) -> None:
-    """Load every landed file of a source into raw.* (already-loaded files are skipped)."""
-    with _friendly_errors():
-        src = _source(name, option)
-        files = src.landed_files()
-        if not files:
-            raise SourceError(f"nothing landed for {name}; run `adperf fetch {name}` first")
-        con = connect(settings=src.settings)
-        try:
-            results = src.load(con, files)
-        finally:
-            con.close()
-    _report_loads(results)
+def load(names: list[str] = typer.Argument(..., help="One or more source names."), option: list[str] | None = OptionsArg) -> None:
+    """Load every landed file of one or more sources into raw.* (already-loaded files are skipped)."""
+    for name in names:
+        typer.echo(f"loading {name}...")
+        with _friendly_errors():
+            src = _source(name, option)
+            files = src.landed_files()
+            if not files:
+                raise SourceError(f"nothing landed for {name}; run `adperf fetch {name}` first")
+            con = connect(settings=src.settings)
+            try:
+                results = src.load(con, files)
+            finally:
+                con.close()
+        _report_loads(results)
 
 
 @ingest_app.command("upload")
