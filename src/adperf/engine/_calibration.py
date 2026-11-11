@@ -115,6 +115,11 @@ def scorecard(scores: list[Score]) -> list[ScorecardRow]:
                 median_ape_baselines={
                     b: float(np.median([s.ape(b) for s in group])) for b in names
                 },
+                weighted_ape={
+                    w: sum(abs(s.forecast(w) - s.actual) for s in group)
+                    / max(sum(s.actual for s in group), 1.0)
+                    for w in ("corrected", "raw", *names)
+                },
             )
         )
     return rows

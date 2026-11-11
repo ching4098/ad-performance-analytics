@@ -178,6 +178,24 @@ Verification of the synthesized design happens in Phase D: the structural tests 
 
 ## Implementation reconciliation
 
+Where the code differs from the sketch and the amendments, and why. None of these recurred enough to suggest the design is wrong.
+
+- **`ensure_schema` is public.** `warehouse.init_warehouse` calls it, as the design says. The import-boundary test forbids `adperf.engine._ledger` outside the package, so `adperf.engine` exports it. As a result `raw.upload_delivery` always exists, and the empty-warehouse build test now expects the two upload views to build empty instead of being skipped.
+- **The mart reads only the total cut.** `stg_upload_delivery` filters `coalesce(breakdown, '') = ''`. This is the smaller correct change than rebuilding the mart on `Snapshot.totals()`. An entity uploaded only as a breakdown is absent from the mart; the engine still sees it through the cut rule.
+- **First write wins is a table constraint.** `estimate_key` is `UNIQUE`, so `INSERT OR IGNORE` keeps the first answer. `append_estimates` returns `(added, drift)`, and `run` turns a non-zero drift into a `BACKFILL_DRIFT` issue in `RunReport.quality` and returns the stored answers. `logged_at` is never read.
+- **Outcome matching includes the entity.** The first upload on or after `resolves_on` must restate the target's cells for the same platform, account and entity, read through the same one-cut-per-series rule as `Snapshot`. This answers the open risk about exports filtered to one campaign.
+- **`restatements` returns every version up to `max_age_days`.** The delay forecast reads "seen at age a" as the latest version at or before age a, and "at the horizon" as the first version at or after the horizon, so uploads with gaps still work. It asks for twice the horizon.
+- **The delay forecast skips cells with nothing seen.** With zero conversions the curve has nothing to scale. The scorecard covers only cells with at least one conversion when the forecast was made.
+- **Interval model.** Log-normal around the point. Its spread is the scatter of matured "final / forecast" ratios at that age (series with 20+ final conversions), plus a Poisson term for the conversions still to come. The ranking uses a logit-normal approximation of the Beta posterior quantiles, because SciPy is not a dependency.
+- **Calibration widens each side separately.** Delay intervals are asymmetric. `calibrate` measures how many of the interval's own half-widths (below or above) each outcome landed, and `correct` scales each side by `widen`. The corrected point and lower bound never drop below the naive count.
+- **`ScorecardRow.weighted_ape`.** Added beside the medians: total absolute error over total actual, per forecast. Most Criteo campaign-days have a handful of conversions, so a median over cells can say nothing about where the volume is.
+- **`segmented()` requirement.** A ledger with only totals reports "upload an export broken down by a segment" for the ranking, instead of listing nothing.
+- **Recommendations are re-derived from logged answers.** `decide` reads the estimates logged for `as_of` and applies `_recommend` again; it does not rerun analyses. The id is `r-` plus a hash of the rule and both estimate keys.
+- **`snapshot_id`** hashes the distinct upload ids of observations known on `as_of`, so rows loaded before the engine (identified by their Parquet file name) count too.
+- **The unmapped-column hint** is computed in `ingest_export`, which has the unmatched columns: the first one whose values differ inside the colliding rows. A name outside `DIMENSIONS` is suggested with an `x_` prefix.
+- **Upload Parquet is transient.** `append_upload` writes it to a temporary directory, loads it with `load_parquet` and deletes it; the ledger holds the rows. `ingest_export` archives the original under `data/raw/upload_csv/<known_at>/originals/`, using the known date so the engine reads no clock.
+- **Not done in this change.** Renaming `sources.base.Capability` to `Topic`. `check_snapshot` (cut mismatch, restated down, date gaps). An `adperf replay` CLI command; the Criteo replay is `scripts/replay_criteo.py`, per amendment 6.
+
 ## Open questions and risks
 
 - Should the default horizon be 7 days? The findings say a quarter of Criteo conversions arrive after a week. A 7-day horizon forecasts "conversions by day 7", not the true final count. Should the insight say "by day 7" or should the horizon be 14 or 30 with a shorter replay?

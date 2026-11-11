@@ -323,15 +323,17 @@ class Score:
     def covered_raw(self) -> bool:
         return self.raw.lo <= self.actual <= self.raw.hi
 
-    def ape(self, which: str) -> float:
-        """|forecast - actual| / max(actual, 1); `which` is raw, corrected or a baseline."""
+    def forecast(self, which: str) -> float:
+        """`which` is raw, corrected or a baseline name."""
         if which == "raw":
-            forecast = self.raw.point
-        elif which == "corrected":
-            forecast = self.corrected.point
-        else:
-            forecast = self.baselines[which]
-        return abs(forecast - self.actual) / max(self.actual, 1.0)
+            return self.raw.point
+        if which == "corrected":
+            return self.corrected.point
+        return self.baselines[which]
+
+    def ape(self, which: str) -> float:
+        """|forecast - actual| / max(actual, 1)."""
+        return abs(self.forecast(which) - self.actual) / max(self.actual, 1.0)
 
 
 @dataclass(frozen=True)
@@ -345,6 +347,9 @@ class ScorecardRow:
     median_ape_corrected: float
     median_ape_raw: float
     median_ape_baselines: dict[str, float]
+    #: sum |forecast - actual| / sum actual, by forecast ("corrected", "raw", baselines):
+    #: the error weighted by volume, which small cells cannot dominate
+    weighted_ape: dict[str, float] = field(default_factory=dict)
 
 
 # --------------------------------------------------------------------------- data checks
