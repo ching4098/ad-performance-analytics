@@ -1,0 +1,193 @@
+# adperf engine core: candidate 2, the two-ledger engine
+
+The type sketch this design was built from maps one to one onto `src/adperf/engine/`. The Synthesis decision section lists the amendments made to it.
+
+## Problem
+
+The engine must take anyone's ad export, keep its segment breakdown, say what the data supports, answer per segment with intervals, forecast late conversions, log every forecast, explain every answer, and later score its own forecasts and correct itself. The first proof replays 30 days of Criteo data, so the whole engine must also run "as of" a past day.
+
+Three facts about today's code make the shape non-obvious.
+
+- The upload schema has no segment columns. An export broken down by device collapses onto one `(date, ad)` key and the mart sums it. Two exports of the same days with different breakdowns overwrite each other.
+- The staging view keeps only the latest load per key. The earlier value of a cell is lost. That earlier value is exactly what three features need. The delay curve is "conversions seen at age 1 day over conversions seen at age 7 days". A forecast's outcome is "the same cell, read a week later". Time travel is "the cell as it was on day D".
+- Nothing is derived from data. `Capability` is a hand-written label, there is no prediction storage, and the research code prints JSON.
+
+Constraints kept: one DuckDB file with a single writer, loads idempotent by Parquet checksum (`warehouse.load_parquet`), mapping through `mappings/*.yaml`, a typer CLI.
+
+## Usage (caller's view)
+
+```console
+$ adperf ingest upload meta_by_device.csv --platform meta
+upload 3f9a1c2e  known 2026-11-11  breakdown: device  1,240 rows
+  matched   device <- "Impression device", spend <- "Amount spent (JPY)", ...
+  warn      unparsed_numbers: 3 cells in "Purchases" were not numbers, e.g. "n/a*" on row 88
+
+$ adperf ingest upload meta_by_age.csv --platform meta      # header "Age" not in the mapping
+refused: 310 rows share a day and an ad with another row. The file is split by a column
+that was not mapped ("Age"?). Map it with --dimension age="Age" and upload again.
+
+$ adperf capabilities
+yes  Which ad is best in each segment            by device (ads)
+no   Where recent conversions will land          Upload the same date range again in a few
+                                                 days; the engine learns your conversion
+                                                 delay from the change.
+
+$ adperf ingest upload meta_totals_nov18.csv --platform meta --as-of 2026-11-18
+$ adperf run                      # as of the latest upload, not the wall clock
+as of 2026-11-18   14 forecasts logged, 22 segment answers, 1 recommendation
+  e41b7a  Spring Sale, 17 Nov: about 131 conversions once late ones arrive (80% range 112 to 156). 96 so far.
+  ...
+  r-09c2  In device mobile, favour "Video B" over "Static A".     [pending]
+
+$ adperf explain e41b7a
+Spring Sale will likely finish 17 Nov at about 131 conversions (80% range 112 to 156).
+  - 96 conversions had arrived 1 day after delivery.
+  - One day in, this campaign has usually seen 71% of its final count (from 412 of its own
+    conversions, pulled toward the 68% seen across all campaigns).
+  - 96 / 0.71 = 135. Earlier 1-day forecasts ran 3% high, so this one is lowered to 131.
+  - At 131 conversions the day's cost per conversion is JPY 1,240, not the JPY 1,690 it shows today.
+  Track record: of 212 earlier forecasts made 1 day in, 78% landed inside their range.
+  The range above is widened to match.
+
+$ adperf track-record
+analysis              made at   n    in range (target 80%)   median error: engine / uncorrected / naive
+delay_forecast@1[horizon=7]  age=1d  212  81%                   7% / 9% / 26%
+
+$ adperf recommend approve r-09c2
+$ adperf run --as-of 2026-11-14          # time travel: answers exactly as they were that day
+$ adperf replay criteo --days 30 --warehouse data/replay.duckdb
+```
+
+The CLI command, in full (`cli.py`):
+
+```python
+@app.command("run")
+def run_cmd(as_of: datetime | None = typer.Option(None, "--as-of")) -> None:
+    with _friendly_errors(), _warehouse() as con:
+        report = engine.run(con, as_of=as_of.date() if as_of else None)
+    for est in report.estimates:
+        typer.echo(f"  {est.estimate_id[:6]}  {engine.explain(con, est.estimate_id).headline}")
+```
+
+The replay proof (`scripts/replay_criteo.py`), which is also the acceptance test:
+
+```python
+src = duckdb.connect(str(settings.warehouse_path), read_only=True)
+con = connect(Path("data/replay.duckdb"))
+rows = engine.replay(con, engine.criteo_daily_snapshots(src, days=30))
+for r in rows:   # coverage vs nominal, and error: corrected vs raw vs naive, from one pass
+    print(r.analysis, r.stratum, r.n, r.coverage, r.median_ape_corrected, r.median_ape_raw, r.median_ape_baseline)
+```
+
+A new analysis, written by the next contributor (the whole of what they touch):
+
+```python
+@dataclass(frozen=True)
+class SpendPacing:
+    title = "Whether spend is on track for the month"
+    key = AnalysisKey("spend_pacing", 1)
+    requires = (has("spend"),)
+    def scopes(self, prof): return [Scope(TOTAL, "campaign")]
+    def run(self, snap, scope) -> list[Finding]:
+        cells = snap.totals("campaign")
+        ...  # return Findings; set commitment=Commitment(Target(...), baseline, stratum) to be scored
+```
+
+Adding it to `ANALYSES` gives it capability detection, logging, correction, scoring, explanation and replay. It writes no SQL and never sees the calibration.
+
+## Shape
+
+**Two append-only ledgers, and everything else is a query on `as_of`.**
+
+| Stored fact | Table | Key |
+|---|---|---|
+| "Upload U, known on day K, said cell X had these counts" | `raw.upload_delivery` (existing table, four new columns) | Parquet checksum |
+| "On day D, given snapshot S, analysis A answered question Q with V" | `engine.estimates` (new) | content hash |
+| "The person approved or rejected recommendation R" | `engine.decisions` (new) | recommendation id |
+
+Current delivery, capabilities, outcomes, scores, calibration, the track record and recommendations are not stored. Each is a pure function of the ledgers and a date. `engine.uploads` holds one descriptive row per upload (matched headers, quality report).
+
+**Segments.** A row gains `breakdown` (`""`, `"device"`, `"device+placement"`) and `segment` (`""`, `"mobile"`, `"mobile|feed"`). A cell is `(date, entity, breakdown, segment)`. Rows of different breakdowns are different cuts of the same delivery and are never summed together. `Breakdown` keeps its dimensions sorted, so the same split always has the same key. Dimension names come from one dict, `DIMENSIONS`. `hour` is a dimension, so hourly exports need no new grain. Two rows with the same cell key in one file block the upload, which turns today's silent sum into a message that names the fix. `Snapshot.totals()` is the one place that picks which cut represents the total.
+
+**Time.** A row gains `known_at`, the day that version of the cell was known. The upload sets it (`--as-of`, default today, read once at the CLI). The table macro `engine.delivery_as_of(d)` returns the latest version of each cell with `known_at <= d`. `Snapshot` wraps it and is the only way an analysis reads delivery, so reading the future is not expressible. I ran the DDL and the macro in DuckDB. The same cell uploaded with 4, 9 and 12 conversions reads back as 4, 9 and 12 at the three dates, and the device cut stays separate.
+
+**Capability.** A capability is the verdict of an analysis's own `requires` on a `DataProfile` measured from the snapshot. `detect()` is the only evaluator. Its output prints in `adperf capabilities` and gates `run`. An unmet requirement returns a sentence telling the person what to upload. The old `sources.base.Capability` enum is a catalogue tag for public datasets. Rename it `Topic` and drop it from `UploadCsv` in the same change, so the word has one meaning.
+
+**Analysis.** An analysis declares `key`, `requires`, `scopes` and returns `Finding`s. A `Finding` has a subject (entity, segment), a metric, an interval, `Evidence` with ordered `Step`s, and flags. A forecast adds a `Commitment`: the `Target` window and resolve date, a naive `baseline`, and a calibration `stratum`. A forecast without those three cannot be built, and the table has `CHECK`s for the same rule (run in DuckDB: a prediction with no baseline, or resolving on its own run date, is rejected).
+
+**Prediction log row.** `estimate_key` hashes the question (analysis, subject, metric, target window, as_of). `estimate_id` hashes the key plus `snapshot_id` and the calibration used. No wall clock is hashed. Same inputs give the same id and `INSERT OR IGNORE` makes the re-run a no-op. The row stores the raw interval, the corrected interval, the baseline and the correction, so "did self-correction help" and "did we beat naive" are column comparisons on one row.
+
+**Outcome and score.** A `Score` is derived by `_ledger.scores(as_of)`. The outcome is the target's metric over the target's cells, read from the first upload that restated the target window on or after `resolves_on`. No such upload means not scored yet. A late upload needs no backfill.
+
+**Recalibration.** `calibrate(scores before as_of)` returns, per (analysis, stratum), a bias multiplier and an interval widening, shrunk toward "no change" when few predictions are scored. It is recomputed each run and stamped on every estimate row (`cal_bias`, `cal_widen`, `cal_n_scored`, `cal_coverage_before`). It is fitted on raw forecasts, so it does not chase its own corrections. It uses only predictions made before `as_of`, so re-running a day is stable.
+
+**Explain.** `explain(id)` renders templates keyed by `Step.code` and `Flag` from the estimate's own row, plus the quality reports of the uploads the row names. It reads no delivery data, so the explanation of a past answer cannot drift.
+
+**Flow.** `cli -> engine.run -> {_ledger.snapshot, _analyses.detect, analysis.run, _calibration.calibrate, _ledger.append_estimates}`. Three files deep at most.
+
+**Module map** (by what each knows, not by pipeline stage):
+
+| Module | Owns |
+|---|---|
+| `engine/__init__.py` | The public functions: `ingest_export`, `ingest_rows`, `capabilities`, `run`, `explain`, `track_record`, `decide`, `replay` |
+| `engine/_types.py` | Vocabulary: `Breakdown`, `Segment`, `Metric`, `Finding`, `Commitment`, `Estimate`, `Score`, `QualityReport` |
+| `engine/_ledger.py` | All SQL and all engine tables. `DELIVERY_SCHEMA`, `Snapshot`, `scores` |
+| `engine/_analyses.py` | `DataProfile`, `Requirement`, `detect`, `ANALYSES`, the two analyses |
+| `engine/_calibration.py` | `calibrate`, `correct`, `scorecard` |
+| `mapping.py` (existing) | Adds dimension aliases to the YAMLs and returns the `Breakdown` and parse-failure counts |
+
+**Interface depth.** The caller learns eight functions and one date parameter. Behind them sit bitemporal reads, cut selection, requirement evaluation, shrinkage, delay curves, id hashing, outcome matching, calibration and prose. Callers never coordinate stages. `run` does profile, detect, analyse, correct and log in one call, and needs no `adperf build` first. No DuckDB row or pandas frame crosses the public surface except the connection going in and the frame going into `ingest_rows`.
+
+**Red-flag screen.** Underscore modules are private, with a test that fails on `from adperf.engine._` anywhere outside the package (importable internals). `ingest_export` parses and then calls `ingest_rows`, so there is one way in (two ways to do one task). `DELIVERY_SCHEMA` renders the view, the macro and `UNIFIED_COLUMNS`, and `ANALYSES` is the single list (hand-synced lists). Only `_ledger` writes (split ownership).
+
+Principles applied. Foundational thinking: the ledgers were chosen by tracing five access paths (as-of cells, value-by-age, outcome lookup, calibration group-by, explain by id) and none needs a second index. Make operations idempotent: content-hash ids, and a crash between the Parquet load and the `uploads` row is repaired by running again. Separate before serializing: there is no mutable calibration or score table for a run and a late upload to race on. Boundary discipline: files are parsed and checked in `ingest_*`, and analyses are pure functions of frames. Encode lessons in structure: `Commitment`, the `CHECK`s and the duplicate-cell block replace instructions.
+
+## Synthesis decision
+
+Four runners (Opus, Fable, Sonnet, Haiku) converged on one core: delivery facts stamped with when they were known and never overwritten, every output a pure function of what was known on one date, predictions inserted once by content hash, calibration derived from scores and never stored. The cross-judge (Fable, read-only) and the orchestrator independently picked **candidate 2 (Fable)** as the base. It is the only candidate that extends `raw.upload_delivery`, `warehouse.load_parquet` and the mapping YAMLs instead of building beside them. It stores the least state. Capabilities cannot drift, because a capability is the verdict of an analysis's own `requires`. `explain` reads one row. Its 7-day horizon with 8 restated days fits a 30-day replay and bounds storage.
+
+Amendments to the base, which the sketch files must be read with (they override the sketch where they conflict):
+
+1. **First write wins per `estimate_key`** (from candidate 1). The answer that stood on `as_of` is the earliest row logged for that key. A rerun whose inputs changed (a backdated upload) inserts nothing and reports `BACKFILL_DRIFT` in the run report. Scoring never prefers a later row, and `logged_at` is no longer a tie-break.
+2. **Several baselines per prediction** (candidates 1 and 3). `Commitment.baselines: dict[str, float]` replaces `baseline: float` and must contain `"naive"`. For the delay forecast: `naive` = conversions seen so far, `pooled_curve` = seen / pooled share (no campaign shrinkage). Stored as `baselines MAP(VARCHAR, DOUBLE)` and kept non-null for predictions by the existing CHECKs. `ScorecardRow` reports median error per baseline.
+3. **One cut per series.** `Snapshot.totals()` and `restatements()` choose the cut per `(platform, account, entity)` once, from the uploads known at `as_of` (the total cut if any upload of that entity has it, else the coarsest breakdown), and use that cut for every version, so a change of cut between uploads cannot look like late conversions.
+4. **`Verdict`** (from candidate 4): `LOWER | HIGHER | NOT_DISTINGUISHABLE`, the only input to comparison wording. `_recommend` and the ranking explanation may say "better" or "favour" only from a non-overlapping verdict.
+5. **Structural tests** (candidates 3 and 4). (a) A no-leak property test: ingest a 10-day slice, run at day 6, alter every upload with `known_at` > day 6, rerun day 6, and assert identical estimates and ids. (b) A test that fails if any module under `adperf/engine/` calls `date.today`, `datetime.now` or `time.time`. (c) An import-boundary test that fails on `from adperf.engine._` outside the package.
+6. **Subtractions.** Drop `run(self_correct=...)`: raw and corrected values are on every row, so the comparison needs no switch. `criteo_daily_snapshots` leaves the public `__all__` and lives in `scripts/replay_criteo.py`. The upload flag is `--known-at` (not `--as-of`), so one flag name means one thing.
+7. **One `upload_id` rule.** `upload_id = sha256(original file bytes or canonical frame bytes, platform, breakdown key, known_at)[:16]`, written as a Parquet column, so `load_parquet`'s checksum and the id agree.
+
+Rejected from the losers: candidate 3's 7-quantile `Dist` (more scoring than v1 needs; revisit when interval levels beyond 80% are reported), candidate 3's analyses applying calibration themselves (leaks the engine's job into every analysis and fits calibration on calibrated output), candidate 4's two-handle `Engine(store, log)` (non-atomic on a single-writer file), candidate 4's `MATURITY_DAYS = 30` (nothing would mature in a 30-day log), candidate 1's per-snapshot full restatement (quadratic storage) and its separate snapshot idempotency beside `_load_log` (two ways to do one task). Rankings stay unscored in v1: logging next-window rates as predictions (candidate 1) is the first follow-up once the delay correction can be applied to them.
+
+Verification of the synthesized design happens in Phase D: the structural tests above, and the Criteo replay scorecard.
+
+## Tradeoffs accepted
+
+- We accept recomputing scores and calibration on every run in exchange for no state to migrate, backfill or corrupt. At replay scale this is one join over a few thousand prediction rows.
+- We accept storing every restatement of every cell in exchange for delay learning, outcomes and time travel coming from one mechanism. The Criteo replay restates only the last 8 days each day to bound it.
+- We accept that the delay forecast is unavailable until the person uploads the same dates twice, in exchange for learning their own delay from their own data. `capabilities` tells them so on day one.
+- We accept two string columns for segments over typed per-dimension columns in exchange for one cell key that works for any breakdown. A query for "all mobile cells across breakdowns" must parse the key. No current analysis asks that.
+- We accept that a cell absent from a newer upload keeps its old value in exchange for partial exports (one campaign) not erasing the rest.
+- We accept a new answer row when any upload changes `snapshot_id`, even if the numbers are equal, in exchange for a simple id rule. The latest row per `estimate_key` is the one scored.
+- We accept that CPA is shown but not logged as its own prediction in exchange for never scoring one outcome twice.
+
+## Alternatives considered
+
+- **Stateful pipeline with stored scores and a calibration table.** Tables `predictions`, `outcomes`, `scores`, `calibration_state`, each updated by its own command (`adperf score`, `adperf recalibrate`). It lost because time travel then needs every table versioned by run date, a late upload needs a backfill order, and the caller must run stages in sequence. It exposes the stage order to callers and hides little.
+- **Wide segment columns** (`device`, `placement`, `age`, ... on every row, NULL when unused). It lost because NULL then means both "all devices" and "not split by device", so a total row and a breakdown row look the same to `GROUP BY` and get summed. It also makes each new dimension a schema change in four places.
+- **Analyses as SQL files gated by `-- requires:`**, reusing the build. It lost because requirements here are about data (re-uploaded dates, event counts), not table existence, and because intervals, evidence steps and commitments would have to be built in SQL. The interface would be small but it would hide almost nothing.
+
+## Implementation reconciliation
+
+## Open questions and risks
+
+- Should the default horizon be 7 days? The findings say a quarter of Criteo conversions arrive after a week. A 7-day horizon forecasts "conversions by day 7", not the true final count. Should the insight say "by day 7" or should the horizon be 14 or 30 with a shorter replay?
+- Is `known_at` at day grain enough? Two uploads on the same day tie-break on load time. Hourly re-exports would need a timestamp.
+- Should segment rankings also be logged as predictions (next window's rate per cell) so they are scored? The types allow it. It was left out because recent rates are biased down by late conversions until the delay curve is applied to them.
+- Should a WARN from `check_snapshot` such as `cut_mismatch` (a device file that does not add up to the totals file) block the ranking on that cut, or only add a caveat?
+- Does the person ever need to correct `known_at` after a mistaken upload? There is no delete today. A tombstone row would fit the ledger. An in-place edit would not.
+- Risk: the outcome rule uses the first upload on or after `resolves_on`. If that upload is partial for the target window the outcome is too low. The sketch requires the upload to cover the target's dates for that platform, account and breakdown. Is that strict enough for Meta exports filtered to one campaign?
+- Risk: the existing `stg_upload_delivery` view and its tests key on names. Moving to `coalesce(id, name)` changes results for exports where an ad was renamed.
+
+## Next implementation step
+
+Add `breakdown`, `segment`, `known_at` and `upload_id` to the mapped frame and build `_ledger.ensure_schema` with `Snapshot.cells` and `Snapshot.restatements`, tested by uploading one cell three times and reading it back as of three dates.
