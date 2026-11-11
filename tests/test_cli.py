@@ -90,8 +90,9 @@ def test_engine_commands(settings, tmp_path):
 
     assert f"as of {day(7)}" in _run("run", "--as-of", day(7).isoformat())
     out = _run("run")
-    assert f"as of {day(8)}" in out and "28 forecasts" in out and "newly logged" in out
-    estimate_id = out.splitlines()[1].split()[0]
+    assert f"as of {day(8)}" in out and "36 forecasts" in out and "newly logged" in out
+    estimate_id = next(line.split()[0] for line in out.splitlines()
+                       if "once late ones arrive" in line)
     out = _run("explain", estimate_id)
     assert "conversions had arrived" in out
     assert "0 newly logged" in _run("run")

@@ -176,6 +176,22 @@ def test_forecasts_are_scored_and_the_score_corrects_the_next_run(con):
     assert "earlier forecasts" in text and "scaled by" in text
 
 
+def test_segment_answers_are_scored_against_the_cells_later_rate(con):
+    _run_days(con, range(22))
+    record = [r for r in engine.track_record(con, as_of=day(21))
+              if r.analysis.name == "segment_ranking"]
+    assert record and sum(r.n for r in record) >= 8 * 7
+    assert all({"naive", "segment"} <= set(r.median_ape_baselines) for r in record)
+
+    forecast = next(e for e in engine.run(con, as_of=day(21)).estimates
+                    if e.is_prediction and e.analysis.name == "segment_ranking")
+    target = forecast.finding.commitment.target
+    assert (target.date_from, target.date_to) == (day(22), day(28))
+    assert target.resolves_on == day(35), "read once the last day has had 7 days to convert"
+    text = engine.explain(con, forecast.estimate_id).headline
+    assert text.startswith("In device ") and "CVR from 23 Jan to 29 Jan about" in text
+
+
 def test_recommendations_need_non_overlapping_intervals(con):
     report = _run_days(con, range(8))
     by_id = {e.estimate_id: e for e in report.estimates}

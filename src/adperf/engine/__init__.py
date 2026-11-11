@@ -37,6 +37,7 @@ from ._types import (
     Flag,
     Issue,
     IssueCode,
+    Metric,
     QualityReport,
     Recommendation,
     ScorecardRow,
@@ -407,6 +408,19 @@ STEP_TEMPLATES = {
     ),
     "ranking.shrunk": lambda v: f"The estimate puts {float(v['weight']):.0%} of its weight on "
                                 "the cell's own data.",
+    "ranking.matured": lambda v: (
+        f"Recent days are still missing late conversions, so their {v['den']} count as "
+        f"{_n(v['effective'])} in all: the share that has usually converted by that age."
+    ),
+    "ranking.level": lambda v: (
+        f"Answered from the cell's own {_n(v['events'])} events." if v["level"] == "cell" else
+        f"Too few events in the cell; answered from the {v['level']} as a whole "
+        f"({_n(v['events'])} events)."
+    ),
+    "ranking.forecast": lambda v: (
+        f"Over the next {v['days']} days, at about {_n(v['trials'])} {v['den']}, the rate should "
+        "land in the range given."
+    ),
 }
 
 FLAG_TEMPLATES = {
@@ -425,7 +439,13 @@ def explain(con: duckdb.DuckDBPyConnection, estimate_id: str) -> Explanation:
     f, v = est.finding, est.value
     who = f.subject.entity.label()
     level = f"{v.level:.0%}"
-    if f.commitment:
+    if f.commitment and f.metric.denominator:
+        c = f.commitment
+        headline = (f"In {f.subject.segment.label()}, {who}: {f.metric.name} from "
+                    f"{c.target.date_from:%d %b} to {c.target.date_to:%d %b} about {v.point:.2%} "
+                    f"({level} range {v.lo:.2%} to {v.hi:.2%}). "
+                    f"{c.baselines['naive']:.2%} so far.")
+    elif f.commitment:
         seen = f.commitment.baselines["naive"]
         day = f.commitment.target.date_from.strftime("%d %b")
         headline = (f"{who}, {day}: about {v.point:,.0f} conversions once late ones arrive "
@@ -518,6 +538,7 @@ __all__ = [
     "Explanation",
     "Flag",
     "IssueCode",
+    "Metric",
     "Recommendation",
     "RunReport",
     "ScorecardRow",
