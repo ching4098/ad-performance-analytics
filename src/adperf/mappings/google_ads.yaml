@@ -20,3 +20,10 @@ columns:
   video_p50: ["Video played to 50%", "動画の再生率: 50%"]
   video_p75: ["Video played to 75%", "動画の再生率: 75%"]
   video_p100: ["Video played to 100%", "動画の再生率: 100%"]
+dimensions:
+  device: ["Device", "デバイス"]
+  network: ["Network (with search partners)", "Network", "ネットワーク"]
+  hour: ["Hour of the day", "Hour of day", "時間帯"]
+  day_of_week: ["Day of the week", "曜日"]
+  age: ["Age", "年齢"]
+  gender: ["Gender", "性別"]

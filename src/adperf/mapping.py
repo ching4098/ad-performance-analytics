@@ -69,14 +69,30 @@ class MappingError(ValueError):
 class PlatformMapping(BaseModel):
     platform: str
     columns: dict[str, list[str]]
+    #: segment dimension (adperf.engine.DIMENSIONS, or an x_ name) -> header aliases
+    dimensions: dict[str, list[str]] = Field(default_factory=dict)
     default_currency: str | None = None
     percent_of_views: list[str] = Field(default_factory=list)
     date_formats: list[str] = Field(default_factory=lambda: list(DEFAULT_DATE_FORMATS))
 
     def model_post_init(self, _: Any) -> None:
+        from adperf.engine import Breakdown
+
         unknown = set(self.columns) - set(UNIFIED_COLUMNS)
         if unknown:
             raise MappingError(f"{self.platform}: unknown target columns {sorted(unknown)}")
+        try:
+            Breakdown(tuple(self.dimensions))
+        except ValueError as exc:
+            raise MappingError(f"{self.platform}: {exc}") from exc
+
+    def with_dimensions(self, extra: dict[str, str]) -> PlatformMapping:
+        """A copy where each `name=Header` alias comes first for its dimension."""
+        dims = {k: list(v) for k, v in self.dimensions.items()}
+        for raw_name, header in extra.items():
+            name = raw_name.strip().casefold()
+            dims[name] = [header, *(a for a in dims.get(name, []) if a != header)]
+        return PlatformMapping(**{**self.model_dump(), "dimensions": dims})
 
 
 def normalise_header(text: str) -> tuple[str, str | None]:
@@ -110,6 +126,11 @@ def load_mapping(platform: str, path: Path | None = None) -> PlatformMapping:
             for target, aliases in _read_yaml(other)["columns"].items():
                 merged.setdefault(target, []).extend(a for a in aliases if a not in merged[target])
         data["columns"] = merged
+        dims: dict[str, list[str]] = {k: list(v) for k, v in data.get("dimensions", {}).items()}
+        for other in PLATFORMS[:-1]:
+            for dim, aliases in _read_yaml(other).get("dimensions", {}).items():
+                dims.setdefault(dim, []).extend(a for a in aliases if a not in dims[dim])
+        data["dimensions"] = dims
     return PlatformMapping(**data)
 
 
@@ -135,6 +156,7 @@ class HeaderMatch:
     row_index: int
     columns: dict[str, int]  # unified column -> source column index
     currencies: dict[str, str] = field(default_factory=dict)  # unified column -> currency
+    dimensions: dict[str, int] = field(default_factory=dict)  # dimension -> column index
 
 
 def match_header(rows: list[list[str]], mapping: PlatformMapping, scan: int = 15) -> HeaderMatch:
@@ -163,6 +185,16 @@ def match_header(rows: list[list[str]], mapping: PlatformMapping, scan: int = 15
         raise MappingError(f"no header row matched the {mapping.platform} mapping")
     if "date" not in best.columns:
         raise MappingError("export has no recognisable date column; export with a daily breakdown")
+    taken = set(best.columns.values())
+    for dim, aliases in mapping.dimensions.items():
+        wanted = [normalise_header(a)[0] for a in aliases]
+        cells = [normalise_header(c)[0] for c in rows[best.row_index]]
+        for alias in wanted:
+            j = next((j for j, c in enumerate(cells) if c == alias and j not in taken), None)
+            if j is not None:
+                best.dimensions[dim] = j
+                taken.add(j)
+                break
     return best
 
 
@@ -190,11 +222,18 @@ def parse_dates(values: pd.Series, formats: list[str]) -> pd.Series:
     return out.dt.date
 
 
+def normalise_value(value: object) -> str:
+    return unicodedata.normalize("NFKC", str(value)).strip().casefold()
+
+
 @dataclass
 class MappedExport:
-    frame: pd.DataFrame
-    matched: dict[str, str]  # unified column -> original header
+    frame: pd.DataFrame  # UNIFIED_COLUMNS, then one column per matched dimension
+    matched: dict[str, str]  # unified column or dimension -> original header
     dropped_rows: int  # total/summary rows and rows without a parseable date
+    dimensions: tuple[str, ...] = ()
+    unparsed: dict[str, tuple[int, str]] = field(default_factory=dict)  # col -> (n, example)
+    unmatched: pd.DataFrame = field(default_factory=pd.DataFrame)  # other columns, by header
 
 
 def map_export(
@@ -213,9 +252,19 @@ def map_export(
     body = [r + [""] * (width - len(r)) for r in body]
 
     frame = pd.DataFrame({t: [r[j] for r in body] for t, j in header.columns.items()})
+    head = rows[header.row_index]
+    used = {*header.columns.values(), *header.dimensions.values()}
+    others = {
+        head[j]: [r[j] if j < len(r) else "" for r in body]
+        for j in range(len(head))
+        if j not in used and head[j].strip()
+    }
+    dims = {d: [normalise_value(r[j]) for r in body] for d, j in header.dimensions.items()}
     first_cells = pd.Series([unicodedata.normalize("NFKC", r[0]).strip().casefold() for r in body])
     is_total = first_cells.str.startswith(TOTAL_PREFIXES) if len(body) else first_cells
-    frame = frame[~is_total.to_numpy()].reset_index(drop=True)
+    keep = ~is_total.to_numpy()
+    frame = frame[keep].reset_index(drop=True)
+    others_frame = pd.DataFrame(others).loc[keep].reset_index(drop=True) if others else None
 
     out = pd.DataFrame(index=frame.index)
     out["date"] = parse_dates(frame["date"], mapping.date_formats)
@@ -226,8 +275,14 @@ def map_export(
             out[col] = cleaned.where(~cleaned.str.casefold().isin(NULL_TOKENS), None)
         else:
             out[col] = None
+    unparsed: dict[str, tuple[int, str]] = {}
     for col in NUMERIC_COLUMNS:
         out[col] = frame[col].map(parse_number).astype("float64") if col in frame else float("nan")
+        if col in frame:
+            blank = frame[col].map(lambda v: normalise_value(v) in NULL_TOKENS)
+            bad = out[col].isna() & ~blank
+            if bad.any():
+                unparsed[col] = (int(bad.sum()), str(frame[col][bad].iloc[0]))
     if "video_views" in frame:
         for col in mapping.percent_of_views:
             out[col] = (out[col] / 100.0 * out["video_views"]).round()
@@ -238,6 +293,18 @@ def map_export(
         out["currency"] = out["currency"].fillna(fallback)
     out["currency"] = out["currency"].map(lambda c: c.upper() if isinstance(c, str) else c)
 
-    out = out[out["date"].notna()].reset_index(drop=True)
-    matched = {t: rows[header.row_index][j] for t, j in header.columns.items()}
-    return MappedExport(out[list(UNIFIED_COLUMNS)], matched, len(body) - len(out))
+    for dim, values in dims.items():
+        out[dim] = pd.Series(values)[keep].reset_index(drop=True)
+    dated = out["date"].notna().to_numpy()
+    out = out[dated].reset_index(drop=True)
+    matched = {t: head[j] for t, j in header.columns.items()}
+    matched.update({d: head[j] for d, j in header.dimensions.items()})
+    dim_names = tuple(sorted(dims))
+    return MappedExport(
+        out[[*UNIFIED_COLUMNS, *dim_names]],
+        matched,
+        len(body) - len(out),
+        dim_names,
+        {head[header.columns[c]]: v for c, v in unparsed.items()},
+        others_frame[dated].reset_index(drop=True) if others_frame is not None else pd.DataFrame(),
+    )

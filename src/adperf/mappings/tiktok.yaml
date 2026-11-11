@@ -19,3 +19,9 @@ columns:
   video_p50: ["Video views at 50%", "動画再生数（50%）"]
   video_p75: ["Video views at 75%", "動画再生数（75%）"]
   video_p100: ["Video views at 100%", "動画再生数（100%）"]
+dimensions:
+  placement: ["Placement", "プレースメント"]
+  os: ["OS", "Operating system"]
+  age: ["Age", "年齢"]
+  gender: ["Gender", "性別"]
+  country: ["Country/Region", "国/地域"]
