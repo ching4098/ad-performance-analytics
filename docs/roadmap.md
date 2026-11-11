@@ -130,3 +130,15 @@ The free defaults cost time and sample quality instead. Our own collector needs 
 ## Out of scope
 
 Spend or performance for other advertisers' commercial ads outside the EU, any official API for Japanese commercial ads, LY/LINE/Kakao/Naver APIs (they need a company contract), scraping LinkedIn (its terms forbid it), and anything that requires getting past a login, a CAPTCHA or a bot challenge.
+
+## Parked product ideas
+
+Agreed in discussion on 11 Nov 2026, to place when the roadmap is rewritten around the
+product flow (data in, map, check, detect capabilities, model, explain, recommend,
+self-correct).
+
+- **LLM-assisted data cleaning.** The user connects their own LLM API key, and the app
+  uses it to turn messy files into the common schema: guess column meanings, propose
+  mappings, normalise labels and dates. It suggests and the user confirms; confirmed
+  mappings are saved so the same format never needs the LLM again. The key stays with the
+  user, so cost and data privacy are theirs to control.
