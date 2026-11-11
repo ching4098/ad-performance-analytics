@@ -70,11 +70,9 @@ adperf fetch open_bandit            # 1.2 GB download, 12 MB kept, CC BY 4.0
 # 2. Uplift datasets. Run this one alone and skip X5, which needs more than 8 GB of RAM.
 adperf fetch sklift_uplift -o datasets=hillstrom,lenta,megafon
 
-# 3. Load into DuckDB. One at a time: DuckDB allows a single writer.
-for s in sklift_uplift lambda_memorability criteo_attribution criteo_uplift open_bandit \
-         kuairec hf_reczoo; do
-  adperf load $s
-done
+# 3. Load into DuckDB. Sources load sequentially: DuckDB allows a single writer.
+adperf load sklift_uplift lambda_memorability criteo_attribution criteo_uplift open_bandit \
+            kuairec hf_reczoo
 
 # 4. Build staging views and marts
 adperf build
@@ -179,7 +177,7 @@ Things that go wrong:
 | `adperf init` | Creates `data/raw`, `data/cache` and `data/warehouse.duckdb` |
 | `adperf sources list` | Every registered source with route, licence and capabilities |
 | `adperf fetch <source> [-o key=value]` | Lands files in `data/raw/<source>/<YYYY-MM-DD>/` |
-| `adperf load <source>` | Appends landed Parquet to `raw.*`; files already loaded are skipped by checksum |
+| `adperf load <source>...` | Appends landed Parquet to `raw.*` for one or more sources, loaded sequentially; files already loaded are skipped by checksum |
 | `adperf ingest upload <file> --platform …` | Maps an export to the unified schema, then lands and loads it |
 | `adperf build` | Creates `staging.*` views and `marts.*` tables from whatever is loaded |
 | `adperf query "<sql>"` | Runs SQL and prints the result |
