@@ -1,0 +1,111 @@
+# Does the engine hold up on a second dataset? GA4 replay (12 Nov 2026)
+
+Every engine claim so far rested on Criteo. This replays 92 days of the Google Merchandise Store GA4 sample through the same engine, unchanged (`src/adperf/engine/` is untouched on this branch), fed one daily upload at a time. Criteo is an ad network's click log with spend. GA4 is a shop's own analytics, with no spend and no impressions, six first-touch channels, and about 4,500 purchases in total.
+
+Reproduce with `python scripts/replay_ga4.py` (reads `data/warehouse.duckdb` read-only, writes a scratch warehouse and `logs/an/replay_ga4.json`). Takes about one minute.
+
+## Answer
+
+Pass/fail rules were fixed before the first run (they are in the script's docstring):
+
+- **Honest ranges.** Corrected 80% coverage within 5 points of 80% at every age with at least 100 scored forecasts.
+- **Beats baselines.** Volume-weighted error of the corrected forecast below both baselines at ages 0 to 3, and no more than 1 point above either at ages 4 to 6.
+- **Self-correction.** Calibration acts, and where it acts the corrected coverage is closer to 80% than the raw coverage.
+
+| Claim from Criteo | Holds on GA4? | Evidence |
+|---|---|---|
+| Ranges are honest after self-correction | **No, in the safe direction.** They are too wide. | Corrected coverage is 87.1% to 92.9% at ages 0 to 5 (n 317 to 354 each) and 83.3% at age 6. Only age 6 is inside the 75% to 85% band. Criteo was 75.4% to 79.5%. |
+| Beats simple baselines on volume-weighted error | **Only on young forecasts.** | Beats "seen so far" at ages 0 to 2 (23.5% vs 30.9%, 16.3% vs 19.8%, 13.5% vs 14.7%). Loses to it at ages 3 to 6 (for example 10.1% vs 8.7% at age 4, 3.5% vs 2.2% at age 6). Ties the pooled curve everywhere. |
+| Self-correction fixes the ranges | **Partly.** It moved coverage toward 80% at 6 of 7 ages, and did not reach it. | On forecasts made after calibration acted: coverage 92.5% raw, 88.7% corrected. At age 0 it moved the wrong way (87.5% to 89.4%). It also removed a small upward bias in the point forecast (raw +2% to +3.6% total, corrected about 0 to +0.9%), which Criteo never needed. |
+
+Strict reading: on the rules above, claims 1 and 2 fail and claim 3 fails at one age out of seven. The engine is not wrong in a dangerous way. Its total is unbiased (within 1.2% at every age, against 31% too low for "seen so far" at age 0), and its ranges are too cautious, not too optimistic. But the Criteo scorecard does not carry over to a small shop's data as it stands.
+
+The cause is cell size, not the data source. Median conversions per scored channel-day is 5. At that size, counts are lumpy, and the interval and the absolute-error baseline both behave differently from large cells. Detail below.
+
+## Method
+
+- **Entity.** First-touch channel, using the `CHANNEL` mapping in `scripts/ga4.py`: paid search, organic search, direct, referral, other, deleted.
+- **Breakdown.** `device_category` of the user's first event (the engine's `device` dimension).
+- **Cohort day t.** The day a user was first seen in the sample (their earliest event).
+- **`clicks`** = new users acquired on cohort day t in that channel and device.
+- **`conversions`** = distinct transactions by those users, credited to day t, counted only if they happened by the upload day d. Duplicate purchase events with one `transaction_id` count once (5,692 purchase events, 4,475 transactions). **`conversion_value`** is the revenue of the same transactions ($309k, below the $362k of `ga4.py` because duplicates are removed).
+- **Spend and impressions** are null.
+- **Replay.** For each of 92 upload days (1 Nov 2020 to 31 Jan 2021), the upload restates cohort days d-7 to d in two cuts, channel totals and channel by device, exactly as `scripts/replay_criteo.py` does. The engine ingests the day, then runs as of that day. Horizon is the engine's default, conversions by day 7 after the cohort day.
+- **Scoring** is the engine's own (`engine.track_record`). The diagnostics in this note are computed separately from the source data and the logged forecasts, and reproduce the engine's counts and coverage exactly (2,382 scored forecasts).
+
+## Scorecard beside Criteo
+
+Delay forecast, target = conversions by day 7. Age = days since the cohort day when the forecast was made. Error = absolute percentage error. "Seen" = the seen-so-far baseline.
+
+| Age | n scored (Criteo / GA4) | Coverage raw (Criteo / GA4) | Coverage corrected (Criteo / GA4) | Median error engine / seen / pooled, Criteo | Same, GA4 | Weighted error engine / seen / pooled, Criteo | Same, GA4 |
+|---|---|---|---|---|---|---|---|
+| 0 d | 7,412 / 317 | 81.4% / 85.5% | 79.1% / 87.1% | 31.9 / 40.0 / 44.0 | 29.0 / 22.2 / 27.0 | 16.8 / 40.5 / 37.6 | 23.4 / 30.9 / 23.4 |
+| 1 d | 8,433 / 326 | 82.3% / 90.8% | 79.0% / 88.3% | 28.2 / 25.0 / 34.2 | 20.6 / 9.6 / 25.9 | 13.2 / 29.5 / 25.2 | 16.3 / 19.8 / 17.0 |
+| 2 d | 9,272 / 334 | 85.5% / 92.8% | 78.9% / 90.1% | 23.3 / 14.2 / 28.4 | 15.7 / 0.0 / 19.5 | 10.9 / 22.3 / 18.6 | 13.5 / 14.7 / 14.4 |
+| 3 d | 10,016 / 343 | 85.4% / 91.3% | 78.9% / 89.2% | 17.1 / 4.4 / 19.6 | 11.6 / 0.0 / 14.5 | 9.1 / 16.6 / 13.9 | 11.7 / 11.2 / 12.7 |
+| 4 d | 10,687 / 348 | 86.8% / 94.0% | 79.5% / 89.9% | 11.9 / 0.0 / 12.9 | 8.7 / 0.0 / 11.1 | 6.9 / 11.5 / 9.8 | 10.1 / 8.7 / 10.8 |
+| 5 d | 11,378 / 354 | 88.8% / 94.1% | 78.5% / 92.9% | 7.5 / 0.0 / 7.9 | 5.6 / 0.0 / 6.5 | 4.9 / 7.4 / 6.5 | 7.1 / 5.4 / 7.4 |
+| 6 d | 12,034 / 360 | 91.5% / 95.3% | 75.4% / 83.3% | 3.6 / 0.0 / 3.8 | 2.1 / 0.0 / 2.8 | 3.0 / 3.6 / 3.6 | 3.5 / 2.2 / 3.8 |
+
+The engine's raw-forecast weighted error on GA4 is 23.5, 16.6, 14.5, 12.8, 11.0, 7.5, 3.8 (not shown; within 1.5 points of corrected at every age).
+
+| Other measure | Criteo | GA4 |
+|---|---|---|
+| First day the forecast ran | day 7 | day 20 |
+| Day calibration first acted (age 6 ... age 0) | 8 ... 14 | 24 ... 30 |
+| Forecasts logged | not reported in the Criteo note | 2,495 (2,382 scored) |
+| Segment-ranking answers | 130,144 | 1,440 (18 a day: 6 channels x 3 devices) |
+| Ranking answers flagged THIN | 85% | 53% (762) |
+| Recommendations that passed | 53 | 31, all between day 18 and day 43, none after |
+| Rerun of the last day logged | nothing new | nothing new |
+| Slowest day | about 17 s | 1.6 s |
+
+## What the numbers are, and what limits them
+
+**Ranges are too wide, and only on average.**
+- Coverage rises with how small the cell is (corrected): 92% for cells that ended with 1 to 2 conversions, 90% for 3 to 5, 89% for 6 to 10, 86% for 11 to 25, and **78% for cells above 25**. At age 0, raw coverage is 100% for 1 to 2 conversions and 56% for cells above 25 (n = 16).
+- So the engine's single calibration knob per age averages an over-wide interval on small cells with an under-wide one on the largest. The big cells are the ones that carry the volume.
+- Likely mechanism (inferred, not tested): a count that is already seen cannot fall, so the lower bound sits at the seen count. When the later increment is zero, which is common at five conversions, the actual lands on that bound and counts as covered. The spread is also fitted on cells with at least 20 conversions, then applied to cells that mostly have fewer.
+- n per age is about 330. At 80% true coverage, noise alone is about 2 points. The 7 to 13 point excess is not noise. But forecasts for the same channel and neighbouring days are correlated, so the effective n is smaller.
+
+**Why the engine loses to "seen so far" from age 3.**
+- The engine forecasts the mean, so its total is right (within 1.2% at every age). "Seen so far" is badly biased low (31% at age 0, 2% at age 6).
+- Absolute error rewards the median, not the mean. With five conversions a cell usually gains zero or one more by day 7, so adding nothing is often exactly right. A mean forecast adds a fraction, which is never exactly right.
+- The same shape shows in the medians (naive 0.0% from age 2). On Criteo it showed in the medians only. Here it reaches the volume-weighted error because few cells are large: only 16 of 317 age-0 cells ended above 25 conversions.
+- Where cells are large, the engine wins. For age-0 cells above 10 conversions it beats "seen so far" by 10 to 19 points of weighted error (22% vs 33%, 21% vs 40%). Summed over channels, its total is within 1.2% of the truth and the baseline's is 31% to 2% low.
+- Against the pooled curve the engine ties: it differs by 0.1 to 1.0 points at every age. With six channels that behave alike, the per-channel adjustment has nothing to add. That is a limit of this data (six similar channels), and the engine's shrinkage handles it correctly by staying close to pooled.
+
+**Self-correction.**
+- It started late. Calibration waits for 20 scored forecasts per age group, and forecasts here are about 24 to 40 a day across all ages (Criteo scored thousands a day), so it first acted on day 24 to 30. Only 2,116 of 2,382 scored forecasts were made after it acted.
+- Where it acted, it did reduce error: weighted error 11.4% vs 12.0% for the raw forecast, and the upward bias in the raw point forecast shrank from +2% to +3.6% to under 1%. On Criteo the raw forecast had no bias, so this is a second kind of self-correction the engine delivered.
+- It narrowed coverage at 6 of 7 ages (age 6: 95.0% to 82.2%), and moved age 0 from 87.5% to 89.4%. It cannot fix size-dependent coverage, since it has one adjustment per age.
+
+**Ranking and recommendations.** 53% thin against 85%, because six channels over three devices are 18 well-fed cells rather than 130,000 sparse ones. Only 31 recommendations passed, all on days 18 to 43. After day 43 the non-overlapping-interval rule never passed again (measured). Why is not established. A guess is that early on, a few large early differences between channels cleared the rule, and a longer window pulled them together. The engine needs 100 conversions before it will rank at all, and that took until day 12.
+
+**Zero conversions so far.** The engine skips these cells and the scorecard never measures them. Here that skipped 31 of 410 channel-days at age 0 (7.6%), carrying 51 of 3,231 final conversions (1.6%). At age 6 it skips 4 channel-days. This is small, because the forecast is at channel level and six channels almost always have something. It would be large for one-channel-per-product shops or the device cut, which is never forecast (only the total cut is).
+
+## Other limits on this comparison
+
+- **One shop, one holiday season, 92 days.** Forecasts exist for only 72 of them (day 20 on).
+- **Obfuscated data.** Google altered it, so channel and device mixes are not trustworthy as product facts. This replay uses only timing and counts, which survive better.
+- **First touch only.** "Conversions" are purchases by users that channel first brought in, so a paid click closing an organic user's sale is credited to organic. This is a cohort conversion curve, not ad attribution. Delay is measured from the first visit, not from a click, so it is also not the same quantity as Criteo's click-to-conversion delay.
+- **"Clicks" are new users.** Some are not new: 337 of the 2,365 users first seen on 1 November had an earlier first-touch time. That inflates the first cohort slightly and is too small to matter after day 1.
+- **The delay curve is fairly stable across the window.** Of the conversions that arrived within 7 days, 70%, 66% and 71% arrived on cohort day itself for November, December and January cohorts. So drift does not explain the results.
+- **No engine analysis uses revenue.** `conversion_value` was ingested and then ignored.
+- **Cell size is the main driver, so this compares small shop to large network more than GA4 to Criteo.** A way to separate the two would be to subsample Criteo down to about 5 conversions per cell. That was not done here.
+
+## What the engine could not do with this data
+
+- **No spend means no cost per conversion, and the engine does not say so.** `engine.capabilities` reports both analyses as supported and nothing unmet, because neither analysis lists spend as a requirement. The delay forecast writes a cost step with spend 0, so `explain` produces "the day's cost per conversion is 0.00, not the 0.00 it shows today." That sentence is wrong, not empty. This is an engine defect, reported here and not fixed (engine files were off limits).
+- No spend pacing, no CTR, no CPA, and no cost-based ranking. The ranking ran on conversion rate (conversions per new user), which is the one metric these columns allow.
+- Before day 20 the capability check says (as designed) that it needs dates re-uploaded 7+ days after delivery with 200+ conversions. Ranking needs 100 conversions and was unavailable until day 12.
+- The device cut is only used for ranking. Forecasts are channel totals.
+
+## What this means for the product
+
+1. **Do not market the Criteo scorecard as a general result.** Claim what was shown: an unbiased total, and ranges that are honest on average. For a small account, expect ranges that run wide on small cells and tight on large ones.
+2. **Calibrate by cell size, not just by age.** One adjustment per age cannot fix coverage that runs from 92% on small cells to 78% on large ones. This is the most actionable engine change this replay found. It needs a scored-forecast grouping by size, and enough forecasts to fit it.
+3. **Show a total, and let small cells fall back to "seen so far".** On small cells the absolute-error baseline wins and the engine's ranges are too wide to be useful. A rule such as "forecast channel-level totals, show counts for cells under about 10" fits both datasets.
+4. **Small accounts calibrate slowly.** Day 24 to 30 here, against day 8 to 14. The product should show that a track record is still too short to act on, instead of presenting calibrated ranges as established.
+5. **Make capabilities honest about missing columns.** If spend is null, the engine should say cost analyses are unavailable, and must not print a zero cost per conversion. Fix it before any real account without spend is uploaded.
+6. **A first-touch cohort curve is a valid input.** The engine ran end to end on a dataset it was never built around, in a different shape (cohort days as dates, new users as clicks), with no leakage and no failures. That supports a "bring any daily export" product.
