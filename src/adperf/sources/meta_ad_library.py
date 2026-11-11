@@ -13,7 +13,8 @@ goes in an Authorization header, so it never appears in URLs, the cache or error
 from __future__ import annotations
 
 import json
-from datetime import UTC, datetime
+from datetime import datetime, timezone
+UTC = timezone.utc
 from pathlib import Path
 from typing import Any
 
