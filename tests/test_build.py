@@ -21,8 +21,12 @@ def _status(results):
 
 
 def test_build_skips_everything_on_empty_warehouse(con):
+    # The upload ledger table always exists (the engine owns it), so its views build empty.
+    ledger = {"staging/stg_upload_delivery.sql", "marts/fct_ad_delivery_daily.sql"}
     results = run_build(con)
-    assert results and all(r.status == "skipped" for r in results)
+    assert results and all(r.status == "skipped" for r in results if r.name not in ledger)
+    assert all(r.status == "ok" for r in results if r.name in ledger)
+    assert con.execute("SELECT count(*) FROM marts.fct_ad_delivery_daily").fetchone()[0] == 0
 
 
 def test_delivery_mart(settings, con):

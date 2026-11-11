@@ -19,3 +19,11 @@ columns:
   video_p50: ["Video plays at 50%", "動画の50%再生数"]
   video_p75: ["Video plays at 75%", "動画の75%再生数"]
   video_p100: ["Video plays at 100%", "動画の100%再生数"]
+dimensions:
+  device: ["Impression device", "インプレッションのデバイス"]
+  publisher_platform: ["Platform", "プラットフォーム"]
+  placement: ["Placement", "配置"]
+  age: ["Age", "年齢"]
+  gender: ["Gender", "性別"]
+  country: ["Country", "国"]
+  region: ["Region", "地域"]

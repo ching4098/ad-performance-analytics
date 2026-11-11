@@ -4,14 +4,17 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from contextlib import contextmanager
+from datetime import date, datetime
 from pathlib import Path
 
+import duckdb
 import typer
 
+from adperf import engine
 from adperf.build import run_build
 from adperf.config import get_settings
 from adperf.http import HttpError
-from adperf.mapping import PLATFORMS, MappingError
+from adperf.mapping import PLATFORMS, MappingError, load_mapping
 from adperf.sources.base import Source, SourceError, all_sources, get_source
 from adperf.warehouse import LoadResult, connect
 
@@ -26,6 +29,8 @@ secret_app = typer.Typer(
     help="API tokens in the OS credential store, never in files.", no_args_is_help=True
 )
 app.add_typer(secret_app, name="secret")
+recommend_app = typer.Typer(help="Approve or reject recommendations.", no_args_is_help=True)
+app.add_typer(recommend_app, name="recommend")
 
 OptionsArg = typer.Option(None, "--option", "-o", help="Source option as key=value (repeatable).")
 
@@ -114,30 +119,127 @@ def ingest_upload(
     platform: str = typer.Option("generic", help=f"One of: {', '.join(PLATFORMS)}"),
     currency: str | None = typer.Option(None, help="Currency if the export doesn't say."),
     mapping: Path | None = typer.Option(None, help="Custom mapping YAML."),
+    known_at: datetime | None = typer.Option(
+        None, "--known-at", formats=["%Y-%m-%d"], help="Day the export was taken (default today)."
+    ),
+    dimension: list[str] | None = typer.Option(
+        None, "--dimension", help='Segment column as name=Header, e.g. age="Age" (repeatable).'
+    ),
 ) -> None:
-    """Map an ad platform export to the unified schema and load it."""
-    with _friendly_errors():
-        src = get_source(
-            "upload_csv",
-            file=str(file),
+    """Map an ad platform export, check it, and append it to the ledger."""
+    with _friendly_errors(), _warehouse() as con:
+        report = engine.ingest_export(
+            con,
+            file,
             platform=platform,
+            known_at=known_at.date() if known_at else date.today(),
             currency=currency,
-            mapping=str(mapping) if mapping else None,
+            mapping=load_mapping(platform, mapping) if mapping else None,
+            dimensions=_parse_options(dimension),
         )
-        files = src.fetch(src.settings.landing_dir(src.name))
-        con = connect(settings=src.settings)
-        try:
-            results = src.load(con, files)
-        finally:
-            con.close()
-    result = src.last_result  # type: ignore[attr-defined]
-    if result is not None:
-        typer.echo("matched columns:")
-        for target, header in result.matched.items():
-            typer.echo(f"  {target:<17} <- {header}")
-        if result.dropped_rows:
-            typer.echo(f"dropped {result.dropped_rows} total/undated row(s)")
-    _report_loads(results)
+    cut = report.breakdown.key or "total"
+    state = f"{report.rows} rows" if report.rows else "skipped (already loaded)"
+    typer.echo(f"upload {report.upload_id[:8]}  known {report.known_at}  breakdown: {cut}  {state}")
+    typer.echo("matched columns:")
+    for target, header in report.matched.items():
+        typer.echo(f"  {target:<17} <- {header}")
+    for issue in report.quality.issues:
+        typer.echo(f"  {issue.severity.value:<8} {issue.code.value}: {issue.detail}")
+
+
+@contextmanager
+def _warehouse() -> Iterator[duckdb.DuckDBPyConnection]:
+    con = connect()
+    try:
+        yield con
+    finally:
+        con.close()
+
+
+def _day(value: datetime | None) -> date | None:
+    return value.date() if value else None
+
+
+AsOf = typer.Option(None, "--as-of", formats=["%Y-%m-%d"], help="Answer as of this day.")
+
+
+@app.command("capabilities")
+def capabilities_cmd(as_of: datetime | None = AsOf) -> None:
+    """What the uploaded data supports, and what to upload for the rest."""
+    with _friendly_errors(), _warehouse() as con:
+        caps = engine.capabilities(con, as_of=_day(as_of))
+    for cap in caps:
+        where = cap.scope.breakdown.key or "total"
+        typer.echo(f"{'yes' if cap.supported else 'no':<4} {cap.analysis.title:<58} "
+                   f"by {where} ({cap.scope.level}s)")
+        for reason in cap.unmet:
+            typer.echo(f"{'':<5}{reason}")
+
+
+@app.command("run")
+def run_cmd(
+    as_of: datetime | None = AsOf,
+    show: int = typer.Option(10, help="Forecasts to print."),
+) -> None:
+    """Answer everything the data supports, log it, and list recommendations."""
+    with _friendly_errors(), _warehouse() as con:
+        report = engine.run(con, as_of=_day(as_of))
+        forecasts = [e for e in report.estimates if e.is_prediction]
+        answers = len(report.estimates) - len(forecasts)
+        typer.echo(f"as of {report.as_of}   {len(forecasts)} forecasts, {answers} segment "
+                   f"answers, {len(report.recommendations)} recommendation(s); "
+                   f"{report.newly_logged} newly logged")
+        for issue in report.quality.issues:
+            typer.echo(f"  {issue.severity.value}: {issue.detail}")
+        for est in forecasts[:show]:
+            headline = engine.explain(con, est.estimate_id).headline
+            typer.echo(f"  {est.estimate_id[:8]}  {headline}")
+        if len(forecasts) > show:
+            typer.echo(f"  ... {len(forecasts) - show} more")
+    for rec in report.recommendations:
+        typer.echo(f"  {rec.recommendation_id}  {rec.action}  [{rec.verdict}]")
+
+
+@app.command("explain")
+def explain_cmd(estimate_id: str) -> None:
+    """Explain one logged answer in plain language."""
+    with _friendly_errors(), _warehouse() as con:
+        typer.echo(engine.explain(con, estimate_id).text)
+
+
+@app.command("track-record")
+def track_record_cmd(as_of: datetime | None = AsOf) -> None:
+    """How earlier forecasts did once their outcome was known."""
+    with _friendly_errors(), _warehouse() as con:
+        rows = engine.track_record(con, as_of=_day(as_of))
+    if not rows:
+        typer.echo("no forecast has been scored yet")
+        return
+    typer.echo(f"{'analysis':<28} {'made at':<8} {'n':>6}  in range (target)  "
+               "median error: engine / uncorrected / " + " / ".join(rows[0].median_ape_baselines))
+    for r in rows:
+        base = " / ".join(f"{v:.0%}" for v in r.median_ape_baselines.values())
+        typer.echo(f"{r.analysis!s:<28} {r.stratum:<8} {r.n:>6}  {r.coverage:>5.0%} "
+                   f"(raw {r.coverage_raw:.0%}, {r.nominal:.0%})   "
+                   f"{r.median_ape_corrected:.0%} / {r.median_ape_raw:.0%} / {base}")
+
+
+@recommend_app.command("approve")
+def recommend_approve(recommendation_id: str, note: str | None = typer.Option(None)) -> None:
+    """Approve a recommendation from the latest run."""
+    _decide(recommendation_id, "approved", note)
+
+
+@recommend_app.command("reject")
+def recommend_reject(recommendation_id: str, note: str | None = typer.Option(None)) -> None:
+    """Reject a recommendation from the latest run."""
+    _decide(recommendation_id, "rejected", note)
+
+
+def _decide(recommendation_id: str, verdict: str, note: str | None) -> None:
+    with _friendly_errors(), _warehouse() as con:
+        rec = engine.decide(con, recommendation_id, verdict, note=note)  # type: ignore[arg-type]
+    typer.echo(f"{rec.recommendation_id}  {rec.action}  [{rec.verdict}]")
 
 
 @app.command()

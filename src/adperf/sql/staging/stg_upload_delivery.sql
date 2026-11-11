@@ -1,6 +1,7 @@
 -- requires: raw.upload_delivery
--- Typed delivery rows from uploaded exports. When two uploads cover the same
--- date/platform/account/campaign/ad, the rows from the most recent load win.
+-- Typed delivery rows from uploaded exports, total cut only: rows broken down by a
+-- segment are other cuts of the same delivery and must not be summed into the totals.
+-- When two uploads cover the same date/platform/account/campaign/ad, the most recent wins.
 CREATE OR REPLACE VIEW staging.stg_upload_delivery AS
 SELECT
     CAST(date AS DATE) AS date,
@@ -24,6 +25,7 @@ SELECT
     _source_file,
     _loaded_at
 FROM raw.upload_delivery
+WHERE coalesce(breakdown, '') = ''
 QUALIFY _loaded_at = max(_loaded_at) OVER (
     PARTITION BY date, platform, account_id, campaign_id, campaign_name, ad_id, ad_name
 );

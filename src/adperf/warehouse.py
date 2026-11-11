@@ -47,9 +47,12 @@ def connect(
 
 
 def init_warehouse(con: duckdb.DuckDBPyConnection) -> None:
+    from adperf.engine import ensure_schema  # the engine imports this module
+
     for schema in SCHEMAS:
         con.execute(f"CREATE SCHEMA IF NOT EXISTS {schema}")
     con.execute(LOAD_LOG_DDL)
+    ensure_schema(con)
 
 
 def qualified(name: str, default_schema: str = "raw") -> tuple[str, str]:

@@ -19,3 +19,6 @@ columns:
   video_p50: ["Video midpoint", "Video midpoint views"]
   video_p75: ["Video third quartile", "Video third quartile views"]
   video_p100: ["Video complete", "Video completes"]
+dimensions:
+  placement: ["Placement", "Placement type"]
+  device: ["Device"]

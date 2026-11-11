@@ -1,0 +1,189 @@
+from __future__ import annotations
+
+import re
+from datetime import date
+from pathlib import Path
+
+import pandas as pd
+import pytest
+
+from adperf import engine
+from adperf.build import run_build
+from adperf.warehouse import connect
+from tests.synthetic import day, day_exports, ingest_day
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def _cell(con, as_of: date, breakdown: str = "") -> list[tuple]:
+    return con.execute(
+        "SELECT segment, conversions FROM engine.delivery_as_of(?) WHERE breakdown = ? "
+        "ORDER BY segment",
+        [as_of, breakdown],
+    ).fetchall()
+
+
+def _one_cell(conversions: float) -> pd.DataFrame:
+    return pd.DataFrame({"date": [date(2026, 3, 1)], "campaign_id": ["c1"], "clicks": [100.0],
+                         "conversions": [conversions]})
+
+
+def test_a_cell_uploaded_three_times_reads_back_as_it_was_on_each_date(con):
+    for known, conversions in [(date(2026, 3, 2), 4), (date(2026, 3, 5), 9),
+                               (date(2026, 3, 9), 12)]:
+        engine.ingest_rows(con, _one_cell(conversions), platform="generic",
+                           breakdown=engine.TOTAL, known_at=known, source_file="x.csv")
+    assert _cell(con, date(2026, 3, 1)) == []
+    assert _cell(con, date(2026, 3, 3)) == [("", 4.0)]
+    assert _cell(con, date(2026, 3, 7)) == [("", 9.0)]
+    assert _cell(con, date(2026, 3, 30)) == [("", 12.0)]
+
+
+def test_same_upload_twice_writes_once(con):
+    first = engine.ingest_rows(con, _one_cell(4), platform="generic", breakdown=engine.TOTAL,
+                               known_at=date(2026, 3, 2), source_file="x.csv")
+    again = engine.ingest_rows(con, _one_cell(4), platform="generic", breakdown=engine.TOTAL,
+                               known_at=date(2026, 3, 2), source_file="x.csv")
+    assert (first.rows, again.rows) == (1, 0) and first.upload_id == again.upload_id
+
+
+def test_rows_colliding_on_a_cell_are_refused_with_the_fix(con, tmp_path):
+    export = tmp_path / "by_audience.csv"
+    export.write_text(
+        "Day,Campaign name,Audience,Impressions,Link clicks,Amount spent,Purchases\n"
+        "2026-03-01,Spring,lookalike,1000,50,100,5\n"
+        "2026-03-01,Spring,retarget,800,60,90,9\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(engine.UploadBlocked) as blocked:
+        engine.ingest_export(con, export, platform="meta", known_at=date(2026, 3, 2))
+    message = str(blocked.value.report.quality.issues[-1].detail)
+    assert "2 rows share a day and an ad" in message
+    assert '--dimension x_audience="Audience"' in message
+    assert con.execute("SELECT count(*) FROM raw.upload_delivery").fetchone()[0] == 0
+
+    report = engine.ingest_export(con, export, platform="meta", known_at=date(2026, 3, 2),
+                                  dimensions={"x_audience": "Audience"})
+    assert report.rows == 2 and report.breakdown.key == "x_audience"
+    assert _cell(con, date(2026, 3, 2), "x_audience") == [("lookalike", 5.0), ("retarget", 9.0)]
+
+
+def test_a_device_file_and_a_total_file_are_never_summed(con):
+    totals = pd.DataFrame({"date": [date(2026, 3, 1)], "campaign_id": ["c1"],
+                           "spend": [100.0], "conversions": [10.0]})
+    devices = pd.DataFrame({"date": [date(2026, 3, 1)] * 2, "campaign_id": ["c1"] * 2,
+                            "device": ["mobile", "desktop"], "spend": [70.0, 30.0],
+                            "conversions": [6.0, 4.0]})
+    engine.ingest_rows(con, totals, platform="generic", breakdown=engine.TOTAL,
+                       known_at=date(2026, 3, 2), source_file="total.csv")
+    engine.ingest_rows(con, devices, platform="generic",
+                       breakdown=engine.Breakdown(("device",)), known_at=date(2026, 3, 2),
+                       source_file="device.csv")
+    run_build(con)
+    assert con.execute("SELECT sum(spend), sum(conversions) FROM marts.fct_ad_delivery_daily"
+                       ).fetchone() == (100.0, 10.0)
+    assert _cell(con, date(2026, 3, 2), "device") == [("desktop", 4.0), ("mobile", 6.0)]
+
+
+def _run_days(con, days, **kw) -> engine.RunReport:
+    report = None
+    for d in days:
+        ingest_day(con, d, **kw)
+        report = engine.run(con, as_of=day(d))
+    assert report is not None
+    return report
+
+
+def test_rerunning_a_day_logs_nothing_new(con):
+    first = _run_days(con, range(9))
+    again = engine.run(con, as_of=day(8))
+    assert first.newly_logged > 0 and again.newly_logged == 0
+    assert {e.estimate_id for e in again.estimates} == {e.estimate_id for e in first.estimates}
+    assert not again.quality.issues
+
+
+def test_a_backdated_upload_does_not_rewrite_the_answer_that_stood(con):
+    first = _run_days(con, range(10))
+    for s in day_exports(8, bump=5):
+        engine.ingest_rows(con, s.frame, platform=s.platform, breakdown=s.breakdown,
+                           known_at=s.known_at, source_file="late.csv")
+    rerun = engine.run(con, as_of=day(9))
+    assert rerun.newly_logged == 0
+    assert [i.code for i in rerun.quality.issues] == [engine.IssueCode.BACKFILL_DRIFT]
+    assert {e.estimate_id for e in rerun.estimates} == {e.estimate_id for e in first.estimates}
+
+
+def _answers(report: engine.RunReport) -> list[tuple]:
+    return sorted((e.estimate_id, e.value.point, e.value.lo, e.value.hi)
+                  for e in report.estimates)
+
+
+def test_a_run_never_sees_uploads_known_after_its_day(settings, tmp_path):
+    clean = connect(tmp_path / "clean.duckdb")
+    altered = connect(tmp_path / "altered.duckdb")
+    try:
+        for d in range(10):
+            ingest_day(clean, d)
+            ingest_day(altered, d, bump=7 if d > 6 else 0)
+        for con in (clean, altered):
+            for d in range(6):
+                engine.run(con, as_of=day(d))
+        a, b = engine.run(clean, as_of=day(6)), engine.run(altered, as_of=day(6))
+        assert a.estimates and _answers(a) == _answers(b)
+        assert engine.run(clean, as_of=day(9)).snapshot_id != engine.run(
+            altered, as_of=day(9)).snapshot_id
+    finally:
+        clean.close()
+        altered.close()
+
+
+def test_the_engine_never_reads_the_wall_clock():
+    clock = re.compile(r"date\.today|datetime\.now|datetime\.utcnow|time\.time\b")
+    offenders = [
+        f"{p.name}:{i}"
+        for p in (ROOT / "src" / "adperf" / "engine").glob("*.py")
+        for i, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1)
+        if clock.search(line)
+    ]
+    assert offenders == []
+
+
+def test_nothing_outside_the_engine_imports_its_private_modules():
+    private = re.compile(r"(from|import)\s+adperf\.engine\._|from\s+adperf\.engine\s+import\s+_")
+    engine_dir = ROOT / "src" / "adperf" / "engine"
+    offenders = [
+        str(p.relative_to(ROOT))
+        for folder in ("src", "scripts", "tests")
+        for p in (ROOT / folder).rglob("*.py")
+        if engine_dir not in p.parents and private.search(p.read_text(encoding="utf-8"))
+    ]
+    assert offenders == []
+
+
+def test_forecasts_are_scored_and_the_score_corrects_the_next_run(con):
+    # From delivery day 8 on, conversions arrive later than the history the curve learned.
+    last = _run_days(con, range(26), late=2.0, late_from=8)
+    record = {r.stratum: r for r in engine.track_record(con, as_of=day(25))}
+    assert record["age=1d"].n >= 20
+    forecasts = [e for e in last.estimates if e.is_prediction]
+    corrected = [e for e in forecasts if e.calibration.n_scored >= 20]
+    assert corrected and all(e.calibration.bias > 1 for e in corrected)
+    assert all(e.value.point > e.finding.value.point for e in corrected)
+
+    late = engine.track_record(con, as_of=day(25))
+    assert sum(r.median_ape_corrected for r in late) < sum(r.median_ape_raw for r in late)
+    text = engine.explain(con, corrected[0].estimate_id).text
+    assert "earlier forecasts" in text and "scaled by" in text
+
+
+def test_recommendations_need_non_overlapping_intervals(con):
+    report = _run_days(con, range(8))
+    by_id = {e.estimate_id: e for e in report.estimates}
+    assert report.recommendations
+    for rec in report.recommendations:
+        best, second = (by_id[i] for i in rec.basis)
+        assert best.value.lo > second.value.hi
+        assert engine.Flag.THIN not in best.finding.flags | second.finding.flags
+    rec = engine.decide(con, report.recommendations[0].recommendation_id, "approved")
+    assert rec.verdict == "approved"
+    assert engine.run(con, as_of=day(7)).recommendations[0].verdict == "approved"

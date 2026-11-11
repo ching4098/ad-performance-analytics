@@ -68,3 +68,40 @@ def test_analyze_uplift_cli(settings, monkeypatch):
     _run("build")
     out = _run("analyze", "uplift", "--dataset", "hillstrom", "--outcome", "visit")
     assert "Qini" in out
+
+
+def test_engine_commands(settings, tmp_path):
+    from tests.synthetic import day, day_exports
+
+    for d in range(9):
+        for s in day_exports(d):
+            path = tmp_path / s.source_file
+            s.frame.rename(columns={"device": "Screen"}).to_csv(path, index=False)
+            args = ["ingest", "upload", str(path), "--known-at", day(d).isoformat()]
+            if s.breakdown.dims:
+                args += ["--dimension", "device=Screen"]
+            out = _run(*args)
+    assert "breakdown: device" in out and "device            <- Screen" in out
+
+    out = _run("capabilities", "--as-of", day(3).isoformat())
+    assert "no   Where recent conversions will land" in out and "Upload the same date" in out
+    out = _run("capabilities")
+    assert "yes  Where recent conversions will land" in out
+
+    assert f"as of {day(7)}" in _run("run", "--as-of", day(7).isoformat())
+    out = _run("run")
+    assert f"as of {day(8)}" in out and "28 forecasts" in out and "newly logged" in out
+    estimate_id = out.splitlines()[1].split()[0]
+    out = _run("explain", estimate_id)
+    assert "conversions had arrived" in out
+    assert "0 newly logged" in _run("run")
+
+    out = _run("track-record")
+    assert "delay_forecast@1[horizon=7]" in out and "age=6d" in out
+
+    rec = next(line.split()[0] for line in _run("run").splitlines() if "favour" in line)
+    assert "[approved]" in _run("recommend", "approve", rec)
+    assert f"{rec}" in _run("run") and "[approved]" in _run("run")
+
+    result = runner.invoke(app, ["explain", "nope"])
+    assert result.exit_code == 1 and "no estimate matches" in result.output
