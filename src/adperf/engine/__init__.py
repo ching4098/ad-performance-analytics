@@ -412,14 +412,9 @@ STEP_TEMPLATES = {
         f"Recent days are still missing late conversions, so their {v['den']} count as "
         f"{_n(v['effective'])} in all: the share that has usually converted by that age."
     ),
-    "ranking.level": lambda v: (
-        f"Answered from the cell's own {_n(v['events'])} events." if v["level"] == "cell" else
-        f"Too few events in the cell; answered from the {v['level']} as a whole "
-        f"({_n(v['events'])} events)."
-    ),
     "ranking.drift": lambda v: (
-        f"Rates here move by about {float(v['relative_sd']):.0%} from one period to the next "
-        "beyond chance, so the range allows for that."
+        f"Rates in this breakdown move by about {float(v['relative_sd']):.0%} from one period "
+        "to the next beyond chance, so the range for next week allows for that."
     ),
     "ranking.forecast": lambda v: (
         f"Over the next {v['days']} days, at about {_n(v['trials'])} {v['den']}, the rate should "

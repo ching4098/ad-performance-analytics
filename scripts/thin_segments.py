@@ -12,6 +12,9 @@ the same outcome the engine scores), and reports:
   picks       next-week rate of per-segment picks vs one global pick
 
 Usage: python scripts/thin_segments.py --derived DIR NAME=WAREHOUSE.duckdb [...] [--out F]
+
+The losing contenders (remedy=pooled|coarse, exposure=raw|matured, drift on the ranking
+interval) were SegmentRanking options at commit 91246d0; check it out to replay them.
 """
 
 from __future__ import annotations
@@ -152,7 +155,8 @@ def evaluate(name: str, warehouse: Path, t: pd.DataFrame) -> dict:
     replay = json.loads(warehouse.with_suffix(".json").read_text(encoding="utf-8"))
     metric = est["metric"].iloc[0]
     rk = est[est["rank"].notna()]
-    fc = outcomes(est[est["t_date_from"].notna()], t, metric)
+    # the truth runs to day 30, so only forecasts made by day 23 have a whole week
+    fc = outcomes(est[est["t_date_from"].notna() & (est["day"] <= 23)], t, metric)
     usable = fc[~fc["thin"]]
     late = fc[fc["cal_n_scored"] > 0]
     fc["pit"] = [_mid_pit(a, b, int(n), int(k)) for a, b, n, k in

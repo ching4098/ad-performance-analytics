@@ -10,7 +10,7 @@ Reads data/derived/criteo_{delivery,conversions}.parquet. Writes a scratch wareh
 data/replay.duckdb (recreated each run) and the scorecard to logs/an/replay_criteo.json.
 
 Usage: python scripts/replay_criteo.py [--days 30] [--derived DIR] [--warehouse FILE]
-           [--out FILE] [--ranking remedy=pooled,exposure=delay_adjusted ...]
+           [--out FILE] [--ranking metric=ctr,window_days=14 ...]
 
 Each --ranking adds a SegmentRanking built with those fields, and the run uses only those
 analyses instead of the default list (scripts/thin_segments.py compares them).
@@ -37,14 +37,11 @@ BREAKDOWN = engine.Breakdown(("x_cat6",))
 
 
 def segment_ranking(spec: str) -> engine.SegmentRanking:
-    """`remedy=pooled,exposure=delay_adjusted,metric=ctr` -> a SegmentRanking."""
+    """`metric=ctr,window_days=14` -> a SegmentRanking."""
     fields: dict[str, object] = {}
     for part in filter(None, spec.split(",")):
         name, _, value = part.partition("=")
-        if name == "metric":
-            fields[name] = engine.Metric[value.upper()]
-        else:
-            fields[name] = value == "true" if name == "drift" else value
+        fields[name] = engine.Metric[value.upper()] if name == "metric" else int(value)
     return engine.SegmentRanking(**fields)
 
 
