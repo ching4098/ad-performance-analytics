@@ -6,7 +6,6 @@ from the snapshot. The same verdict prints in `adperf capabilities` and gates `r
 
 from __future__ import annotations
 
-import math
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, timedelta
@@ -336,23 +335,138 @@ class SegmentRanking:
 
 
 @dataclass(frozen=True)
-class DelayForecast:
-    """Forecast each campaign's conversions at the horizon for recent days from the early
-    count, using the campaign's own share-seen-by-age curve shrunk toward the pooled one.
+class _DelayHistory:
+    """What the matured campaign-days (those re-uploaded at or past the horizon) say.
 
-    Only cells with at least one conversion seen are forecast: with nothing seen the
-    curve has nothing to scale, and the naive count would be trivially right or wrong.
+    Per age a < horizon: the share of the horizon count seen by a, pooled and per campaign
+    (shrunk toward pooled). Per campaign: horizon conversions per click, shrunk toward
+    pooled. `kappa` is how much a day's conversion rate wanders around its campaign's
+    (gamma shape; large = steady). Per age: the log spread of forecasts on big cells.
+    """
+
+    pooled_share: np.ndarray
+    share: pd.DataFrame  # campaign key x age
+    pooled_rate: float
+    rate: pd.Series  # campaign key -> conversions per click by the horizon
+    remaining: pd.DataFrame  # campaign key x age -> conversions per click still to come
+    pooled_remaining: np.ndarray
+    kappa: float
+    spread: np.ndarray
+    own_final: pd.Series
+    own_rows: pd.Series
+
+
+def _delay_history(raw: pd.DataFrame, h: int, shrink: float, method: str) -> _DelayHistory:
+    series = ["platform", "account_key", "entity_key", "date"]
+    by_campaign = [0, 1, 2]
+    wide = raw.pivot_table(index=series, columns="age_days", values="conversions",
+                           aggfunc="sum").reindex(columns=range(2 * h + 1))
+    known = wide.ffill(axis=1)  # value known at each age: the latest version so far
+    final = wide.loc[:, h:].bfill(axis=1)[h]  # first version at or past the horizon
+    clicks = raw.groupby(series)["clicks"].last().reindex(final.index)
+    matured = final.notna()
+    m_known, m_final, m_clicks = known[matured], final[matured], clicks[matured]
+    priced = m_clicks.fillna(0) > 0
+
+    pooled_rate = float(m_final[priced].sum() / max(m_clicks[priced].sum(), 1e-9))
+    camp_final = m_final[priced].groupby(level=by_campaign).sum()
+    camp_clicks = m_clicks[priced].groupby(level=by_campaign).sum()
+    # Pseudo-clicks from how far campaign rates spread beyond binomial noise: campaigns
+    # differ a lot, so a few hundred clicks of its own outweigh the pooled rate.
+    p = min(max(pooled_rate, 1e-9), 1 - 1e-9)
+    excess = float((camp_clicks * ((camp_final / camp_clicks - p) ** 2)
+                    - p * (1 - p)).sum())
+    tau2 = max(excess / max(float(camp_clicks.sum()), 1e-9), 1e-12)
+    pseudo_clicks = float(np.clip(p * (1 - p) / tau2 - 1, 1.0, 1e7))
+    rate = (camp_final + pseudo_clicks * pooled_rate) / (camp_clicks + pseudo_clicks)
+
+    pooled_share = np.empty(h)
+    pooled_remaining = np.empty(h)
+    share, remaining = {}, {}
+    for a in range(h):
+        ok = m_known[a].notna()
+        seen, fin = m_known[a][ok], m_final[ok]
+        pooled_share[a] = seen.sum() / max(fin.sum(), 1e-9)
+        sums = pd.DataFrame({"seen": seen, "final": fin}).groupby(level=by_campaign).sum()
+        share[a] = (sums["seen"] + shrink * pooled_share[a]) / (sums["final"] + shrink)
+        p = ok & priced
+        left = (m_final[p] - m_known[a][p]).groupby(level=by_campaign).sum()
+        cl = m_clicks[p].groupby(level=by_campaign).sum()
+        pooled_remaining[a] = left.sum() / max(cl.sum(), 1e-9)
+        remaining[a] = (left + pseudo_clicks * pooled_remaining[a]) / (cl + pseudo_clicks)
+
+    expected = (m_clicks[priced] * rate.reindex(
+        m_final[priced].index.droplevel("date")).to_numpy()).to_numpy()
+    actual = m_final[priced].to_numpy()
+    excess = float(((actual - expected) ** 2 - actual).sum())
+    kappa = float(np.clip(np.sum(expected ** 2) / max(excess, 1e-9), 0.1, 1e3))
+
+    hist = _DelayHistory(pooled_share, pd.DataFrame(share), pooled_rate, rate,
+                         pd.DataFrame(remaining), pooled_remaining, kappa, np.full(h, 0.15),
+                         m_final.groupby(level=by_campaign).sum(),
+                         m_final.groupby(level=by_campaign).count())
+    for a in range(h):
+        big = m_known[a].notna() & (m_final >= 20)
+        if big.sum() < 10:
+            continue
+        keys = m_final[big].index.droplevel("date")
+        point, _ = _delay_point(method, hist, keys, a, m_known[a][big].to_numpy(),
+                                m_clicks[big].to_numpy())
+        hist.spread[a] = float(np.log((m_final[big].to_numpy() + 0.5) / (point + 0.5)).std())
+    return hist
+
+
+def _delay_lookup(table: pd.DataFrame, keys: pd.Index, a: int, pooled: float) -> np.ndarray:
+    col = table[a] if a in table else pd.Series(dtype=float)
+    return col.reindex(keys).fillna(pooled).to_numpy(dtype=float)
+
+
+def _delay_point(method: str, hist: _DelayHistory, keys: pd.Index, a: int, seen: np.ndarray,
+                 clicks: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Point forecast at the horizon and the Poisson-side variance of what is still to come,
+    for cells of age `a`. Cells with no clicks known fall back to seen / share."""
+    share = np.maximum(_delay_lookup(hist.share, keys, a, hist.pooled_share[a]), 1e-3)
+    chain = seen / share
+    has_clicks = np.nan_to_num(clicks, nan=0.0) > 0
+    clicks = np.nan_to_num(clicks, nan=0.0)
+    if method == "own_curve":
+        return chain, chain - seen
+    if method == "additive":
+        left = clicks * _delay_lookup(hist.remaining, keys, a, hist.pooled_remaining[a])
+        point = np.where(has_clicks, seen + left, chain)
+        return point, point - seen
+    # credibility: the final count is Poisson(lam), lam ~ Gamma(kappa, kappa / E) with E the
+    # clicks at the campaign's rate; seen ~ Poisson(lam * share) updates lam.
+    rate = hist.rate.reindex(keys).fillna(hist.pooled_rate).to_numpy(dtype=float)
+    expected = np.maximum(clicks * rate, 1e-9)
+    shape = hist.kappa + seen
+    left = (1 - np.minimum(share, 1.0)) * shape / (hist.kappa / expected + share)
+    point = np.where(has_clicks, seen + left, chain)
+    var = np.where(has_clicks, left + left ** 2 / shape, chain - seen)
+    return point, var
+
+
+@dataclass(frozen=True)
+class DelayForecast:
+    """Forecast each campaign's conversions at the horizon for recent days, including days
+    with none seen yet, from the early count and the day's clicks.
+
+    The campaign's share-seen-by-age curve and its conversions per click are both learned
+    from matured days and shrunk toward the pooled ones. Days with nothing seen and no
+    clicks are not forecast.
     """
 
     horizon_days: int = 7
     shrink: float = 50.0
     interval_level: float = 0.8
+    method: str = "credibility"
 
     title = "Where recent conversions will land once late ones arrive"
 
     @property
     def key(self) -> AnalysisKey:
-        return AnalysisKey("delay_forecast", 1, f"horizon={self.horizon_days}")
+        return AnalysisKey("delay_forecast", 2,
+                           f"horizon={self.horizon_days},method={self.method}")
 
     @property
     def requires(self) -> tuple[Requirement, ...]:
@@ -363,85 +477,76 @@ class DelayForecast:
 
     def run(self, snap: Snapshot, scope: Scope) -> list[Finding]:
         h = self.horizon_days
-        hist = snap.restatements("campaign", max_age_days=2 * h)
-        series = ["platform", "account_key", "entity_key", "date"]
-        wide = hist.pivot_table(index=series, columns="age_days", values="conversions",
-                                aggfunc="sum").reindex(columns=range(2 * h + 1))
-        known = wide.ffill(axis=1)  # value known at each age: the latest version so far
-        final = wide.loc[:, h:].bfill(axis=1)[h]  # first version at or past the horizon
-        matured = final.notna()
-        m_known, m_final = known[matured], final[matured]
-        by_campaign = [0, 1, 2]  # platform, account_key, entity_key
-
-        pooled = {}
-        own_share = {}
-        spread = {}
-        for a in range(h):
-            seen = m_known[a]
-            ok = seen.notna()
-            pooled[a] = float(seen[ok].sum() / max(m_final[ok].sum(), 1e-9))
-            sums = pd.DataFrame({"seen": seen[ok], "final": m_final[ok]}).groupby(
-                level=by_campaign).sum()
-            own_share[a] = ((sums["seen"] + self.shrink * pooled[a])
-                            / (sums["final"] + self.shrink))
-            big = ok & (m_final >= 20)
-            fc = own_share[a].reindex(m_final[big].index.droplevel("date")).to_numpy()
-            pred = seen[big].to_numpy() / np.maximum(fc, 1e-3)
-            resid = np.log((m_final[big].to_numpy() + 0.5) / (pred + 0.5))
-            spread[a] = float(resid.std()) if len(resid) >= 10 else 0.15
-        own_final = m_final.groupby(level=by_campaign).sum()
-        own_rows = m_final.groupby(level=by_campaign).count()
-
+        hist = _delay_history(snap.restatements("campaign", max_age_days=2 * h), h,
+                              self.shrink, self.method)
         start = snap.as_of - timedelta(days=h - 1)
         now = snap.totals("campaign", date_from=start, date_to=snap.as_of)
+        now = now[(now["conversions"].fillna(0) >= 1) | (now["clicks"].fillna(0) > 0)]
+        if now.empty:
+            return []
+        now = now.assign(age=[(snap.as_of - t.date()).days for t in now["date"]])
         findings = []
-        for r in now.itertuples():
-            seen = float(r.conversions or 0.0)
-            if seen < 1:
-                continue
-            t = r.date.date()
-            a = (snap.as_of - t).days
-            ckey = (r.platform, r.account_key, r.entity_key)
-            own = float(own_final.get(ckey, 0.0))
-            share = float(own_share[a].get(ckey, pooled[a])) if own else pooled[a]
-            share = max(share, 1e-3)
-            point = seen / share
-            sd = math.sqrt(spread[a] ** 2 + (point - seen) / (point + 0.5) ** 2)
-            centre = math.log(point + 0.5)
-            lo = max(seen, math.exp(centre - Z80 * sd) - 0.5)
-            hi = math.exp(centre + Z80 * sd) - 0.5
-            spend = 0.0 if pd.isna(r.spend) else float(r.spend)
-            flags = {Flag.IMMATURE}
-            if not own:
-                flags.add(Flag.NO_OWN_CURVE)
-            steps = (
-                Step("delay.seen", {"seen": seen, "age": a}),
-                Step("delay.share", {"share": share, "own_conversions": own,
-                                     "pooled_share": pooled[a], "shrink": self.shrink}),
-                Step("delay.forecast", {"point": point, "horizon": h}),
-                Step("delay.cost", {"spend": spend, "cpa_now": spend / seen,
-                                    "cpa_forecast": spend / point}),
-            )
-            findings.append(
-                Finding(
-                    subject=Subject(
-                        Entity(r.platform, r.account_key, "campaign", r.entity_key,
-                               r.entity_name or ""),
-                        Segment(TOTAL),
-                    ),
-                    metric=Metric.CONVERSIONS,
-                    value=Interval(point, lo, max(hi, point), self.interval_level),
-                    evidence=Evidence(int(own_rows.get(ckey, 0)), own, t, t,
-                                      tuple(r.upload_ids), steps),
-                    flags=frozenset(flags),
-                    commitment=Commitment(
-                        Target(t, t, t + timedelta(days=h)),
-                        {"naive": seen, "pooled_curve": seen / max(pooled[a], 1e-3)},
-                        f"age={a}d",
-                    ),
-                )
-            )
+        for a, cells in now.groupby("age"):
+            a = int(a)
+            keys = pd.MultiIndex.from_frame(cells[["platform", "account_key", "entity_key"]])
+            seen = cells["conversions"].fillna(0).to_numpy(dtype=float)
+            clicks = cells["clicks"].to_numpy(dtype=float)
+            point, var = _delay_point(self.method, hist, keys, a, seen, clicks)
+            points = {m: _delay_point(m, hist, keys, a, seen, clicks)[0]
+                      for m in ("own_curve", "additive", "credibility")}
+            sd = np.sqrt(hist.spread[a] ** 2 + var / (point + 0.5) ** 2)
+            centre = np.log(point + 0.5)
+            lo = np.maximum(seen, np.exp(centre - Z80 * sd) - 0.5)
+            hi = np.maximum(np.exp(centre + Z80 * sd) - 0.5, point)
+            share = np.maximum(_delay_lookup(hist.share, keys, a, hist.pooled_share[a]), 1e-3)
+            rate = hist.rate.reindex(keys).fillna(hist.pooled_rate).to_numpy(dtype=float)
+            for i, r in enumerate(cells.itertuples()):
+                findings.append(self._finding(r, a, hist, float(seen[i]), float(point[i]),
+                                              float(lo[i]), float(hi[i]), float(share[i]),
+                                              float(rate[i]),
+                                              {m: float(p[i]) for m, p in points.items()}))
         return findings
+
+    def _finding(self, r, a: int, hist: _DelayHistory, seen: float, point: float, lo: float,
+                 hi: float, share: float, rate: float, points: dict[str, float]) -> Finding:
+        h = self.horizon_days
+        t = r.date.date()
+        ckey = (r.platform, r.account_key, r.entity_key)
+        own = float(hist.own_final.get(ckey, 0.0))
+        clicks = 0.0 if pd.isna(r.clicks) else float(r.clicks)
+        spend = 0.0 if pd.isna(r.spend) else float(r.spend)
+        flags = {Flag.IMMATURE}
+        if not own:
+            flags.add(Flag.NO_OWN_CURVE)
+        steps = (
+            Step("delay.seen", {"seen": seen, "age": a}),
+            Step("delay.share", {"share": share, "own_conversions": own,
+                                 "pooled_share": float(hist.pooled_share[a]),
+                                 "shrink": self.shrink}),
+            Step("delay.rate", {"clicks": clicks, "rate": rate, "expected": clicks * rate,
+                                "kappa": hist.kappa}),
+            Step("delay.forecast", {"point": point, "horizon": h}),
+            Step("delay.cost", {"spend": spend, "cpa_now": spend / seen if seen else None,
+                                "cpa_forecast": spend / point if point else None}),
+        )
+        return Finding(
+            subject=Subject(
+                Entity(r.platform, r.account_key, "campaign", r.entity_key,
+                       r.entity_name or ""),
+                Segment(TOTAL),
+            ),
+            metric=Metric.CONVERSIONS,
+            value=Interval(point, lo, hi, self.interval_level),
+            evidence=Evidence(int(hist.own_rows.get(ckey, 0)), own, t, t,
+                              tuple(r.upload_ids), steps),
+            flags=frozenset(flags),
+            commitment=Commitment(
+                Target(t, t, t + timedelta(days=h)),
+                {"naive": seen, "pooled_curve": seen / max(hist.pooled_share[a], 1e-3),
+                 **points},
+                f"age={a}d" if seen >= 1 else f"age={a}d,none_seen",
+            ),
+        )
 
 
 #: The one list of analyses.
