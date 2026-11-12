@@ -14,8 +14,6 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timezone
-
-UTC = timezone.utc
 from pathlib import Path
 from typing import Any
 
@@ -24,6 +22,7 @@ import duckdb
 from adperf.secrets import SecretError, require_secret
 from adperf.sources.base import Capability, Route, Source, SourceError, register
 
+UTC = timezone.utc  # datetime.UTC needs Python 3.11; this project supports 3.10
 API = "https://graph.facebook.com/v21.0/ads_archive"
 FIELDS = (
     "id,page_id,page_name,ad_creation_time,ad_delivery_start_time,ad_delivery_stop_time,"
