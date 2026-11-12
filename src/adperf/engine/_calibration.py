@@ -78,11 +78,12 @@ def calibrate(scores: list[Score], *, min_scored: int = 20, shrink: float = 30.0
 
 def correct(finding: Finding, used: CalibrationUsed) -> Interval:
     """point * bias, and the interval re-centred on it with its log-width scaled by widen.
-    Never below the naive count already seen."""
+    A count is never put below the naive count already seen; a rate has no such floor."""
     raw = finding.value
     if used.bias == 1.0 and used.widen == 1.0:
         return raw
-    floor = finding.commitment.baselines["naive"] if finding.commitment else 0.0
+    is_count = finding.commitment and finding.metric.denominator is None
+    floor = finding.commitment.baselines["naive"] if is_count else 0.0
     down, up = _sides(raw)
     centre = _log(raw.point * used.bias)
     point = max(raw.point * used.bias, floor)

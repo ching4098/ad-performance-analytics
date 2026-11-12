@@ -4,13 +4,14 @@ import re
 from datetime import date
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 import pytest
 
 from adperf import engine
 from adperf.build import run_build
 from adperf.warehouse import connect
-from tests.synthetic import day, day_exports, ingest_day
+from tests.synthetic import CAMPAIGNS, DEVICES, day, day_exports, ingest_day
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -174,6 +175,52 @@ def test_forecasts_are_scored_and_the_score_corrects_the_next_run(con):
     assert sum(r.median_ape_corrected for r in late) < sum(r.median_ape_raw for r in late)
     text = engine.explain(con, corrected[0].estimate_id).text
     assert "earlier forecasts" in text and "scaled by" in text
+
+
+def test_segment_answers_are_scored_against_the_cells_later_rate(con):
+    _run_days(con, range(22))
+    record = [r for r in engine.track_record(con, as_of=day(21))
+              if r.analysis.name == "segment_ranking"]
+    assert record and sum(r.n for r in record) >= 8 * 7
+    assert all({"naive", "segment"} <= set(r.median_ape_baselines) for r in record)
+
+    forecast = next(e for e in engine.run(con, as_of=day(21)).estimates
+                    if e.is_prediction and e.analysis.name == "segment_ranking")
+    target = forecast.finding.commitment.target
+    assert (target.date_from, target.date_to) == (day(22), day(28))
+    assert target.resolves_on == day(35), "read once the last day has had 7 days to convert"
+    text = engine.explain(con, forecast.estimate_id).headline
+    assert text.startswith("In device ") and "CVR from 23 Jan to 29 Jan about" in text
+
+
+def _segment_answers(report: engine.RunReport) -> tuple[dict, dict]:
+    def cell(e: engine.Estimate) -> tuple[str, str]:
+        return e.finding.subject.entity.key, e.finding.subject.segment.key
+
+    ranked = {cell(e): e for e in report.estimates if e.finding.rank is not None}
+    ahead = {cell(e): e for e in report.estimates
+             if e.is_prediction and e.analysis.name == "segment_ranking"}
+    return ranked, ahead
+
+
+def test_recent_days_missing_late_conversions_do_not_drag_a_segment_rate_down(con):
+    ranked, ahead = _segment_answers(_run_days(con, range(21)))
+    true = {(c, dev): cvr[dev] for c, (_, cvr) in CAMPAIGNS.items() for dev in DEVICES}
+    engine_ratio = np.mean([ranked[k].value.point / true[k] for k in true])
+    naive_ratio = np.mean([ahead[k].finding.commitment.baselines["naive"] / true[k]
+                           for k in true])
+    assert naive_ratio < 0.95, "the raw rate counts clicks whose conversions have not arrived"
+    assert abs(engine_ratio - 1) < 0.03
+
+
+def test_next_weeks_range_is_wider_than_the_windows_and_says_why(con):
+    ranked, ahead = _segment_answers(_run_days(con, range(21)))
+    assert ranked.keys() == ahead.keys()
+    for k, answer in ranked.items():
+        forecast = ahead[k].finding.value
+        assert forecast.hi - forecast.lo > answer.value.hi - answer.value.lo
+    because = engine.explain(con, next(iter(ahead.values())).estimate_id).because
+    assert any("next week allows for that" in line for line in because)
 
 
 def test_recommendations_need_non_overlapping_intervals(con):

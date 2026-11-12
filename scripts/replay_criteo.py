@@ -9,7 +9,11 @@ scored once the restated upload 7 days on arrives.
 Reads data/derived/criteo_{delivery,conversions}.parquet. Writes a scratch warehouse
 data/replay.duckdb (recreated each run) and the scorecard to logs/an/replay_criteo.json.
 
-Usage: python scripts/replay_criteo.py [--days 30]
+Usage: python scripts/replay_criteo.py [--days 30] [--derived DIR] [--warehouse FILE]
+           [--out FILE] [--ranking metric=ctr,window_days=14 ...]
+
+Each --ranking adds a SegmentRanking built with those fields, and the run uses only those
+analyses instead of the default list (scripts/thin_segments.py compares them).
 """
 
 from __future__ import annotations
@@ -32,9 +36,17 @@ RESTATE_DAYS = 7
 BREAKDOWN = engine.Breakdown(("x_cat6",))
 
 
-def daily_exports(days: int) -> list[tuple[pd.DataFrame, pd.DataFrame]]:
+def segment_ranking(spec: str) -> engine.SegmentRanking:
+    """`metric=ctr,window_days=14` -> a SegmentRanking."""
+    fields: dict[str, object] = {}
+    for part in filter(None, spec.split(",")):
+        name, _, value = part.partition("=")
+        fields[name] = engine.Metric[value.upper()] if name == "metric" else int(value)
+    return engine.SegmentRanking(**fields)
+
+
+def daily_exports(days: int, derived: Path) -> list[tuple[pd.DataFrame, pd.DataFrame]]:
     """(totals, by x_cat6) for each day 0..days."""
-    derived = ROOT / "data" / "derived"
     src = duckdb.connect()
     delivery = src.execute(
         f"SELECT day, campaign_id, seg, impressions, clicks, cost "
@@ -66,22 +78,28 @@ def daily_exports(days: int) -> list[tuple[pd.DataFrame, pd.DataFrame]]:
 def main() -> dict:
     parser = argparse.ArgumentParser()
     parser.add_argument("--days", type=int, default=30)
+    parser.add_argument("--derived", type=Path, default=ROOT / "data" / "derived")
+    parser.add_argument("--warehouse", type=Path, default=ROOT / "data" / "replay.duckdb")
+    parser.add_argument("--out", type=Path, default=ROOT / "logs" / "an" / "replay_criteo.json")
+    parser.add_argument("--ranking", action="append", default=[], type=segment_ranking)
     args = parser.parse_args()
+    analyses = tuple(args.ranking) or engine.ANALYSES
 
-    warehouse = ROOT / "data" / "replay.duckdb"
+    warehouse = args.warehouse
+    warehouse.parent.mkdir(parents=True, exist_ok=True)
     for stale in (warehouse, warehouse.with_suffix(".duckdb.wal")):
         stale.unlink(missing_ok=True)
     con = connect(warehouse)
 
     days = []
-    for d, (totals, by_seg) in enumerate(daily_exports(args.days)):
+    for d, (totals, by_seg) in enumerate(daily_exports(args.days, args.derived)):
         known = EPOCH + timedelta(days=d)
         started = time.perf_counter()
         for frame, breakdown, name in ((totals, engine.TOTAL, "total"),
                                        (by_seg, BREAKDOWN, "x_cat6")):
             engine.ingest_rows(con, frame, platform="criteo", breakdown=breakdown,
                                known_at=known, source_file=f"criteo_day{d:02d}_{name}")
-        report = engine.run(con, as_of=known)
+        report = engine.run(con, as_of=known, analyses=analyses)
         forecasts = [e for e in report.estimates if e.is_prediction]
         ranking = [e for e in report.estimates if e.finding.rank is not None]
         calibrated = [e for e in forecasts if e.calibration.bias != 1 or e.calibration.widen != 1]
@@ -93,6 +111,7 @@ def main() -> dict:
             "ranking_answers": len(ranking),
             "ranking_thin": sum(engine.Flag.THIN in e.finding.flags for e in ranking),
             "recommendations": len(report.recommendations),
+            "recommendation_ids": [r.recommendation_id for r in report.recommendations],
             "newly_logged": report.newly_logged,
             "unsupported": sorted({f"{c.analysis.title}: {u}" for c in report.capabilities
                                    for u in c.unmet}),
@@ -101,7 +120,7 @@ def main() -> dict:
         print(json.dumps(days[-1]))
 
     last = EPOCH + timedelta(days=args.days)
-    rerun = engine.run(con, as_of=last)
+    rerun = engine.run(con, as_of=last, analyses=analyses)
     scorecard = engine.track_record(con, as_of=last)
     rows = [{
         "analysis": str(r.analysis), "stratum": r.stratum, "n": r.n, "nominal": r.nominal,
@@ -129,17 +148,19 @@ def main() -> dict:
     }
     con.close()
 
-    methods = ("corrected", "raw", "naive", "pooled_curve")
-    print(f"\n{'stratum':<8} {'n':>6} {'cov raw':>8} {'cov corr':>9}   median APE "
-          "corr/raw/naive/pooled   weighted APE corr/raw/naive/pooled")
+    print(f"\n{'analysis':<60} {'stratum':<16} {'n':>6} {'cov raw':>8} {'cov corr':>9}   "
+          "median APE and weighted APE: corrected / raw / baselines")
     for r in rows:
+        baselines = sorted(k.removeprefix("median_ape_") for k in r
+                           if k.startswith("median_ape_") and k[11:] not in ("corrected", "raw"))
+        methods = ["corrected", "raw", *baselines]
         med = " / ".join(f"{r[f'median_ape_{m}']:.1%}" for m in methods)
         wtd = " / ".join(f"{r[f'weighted_ape_{m}']:.1%}" for m in methods)
-        print(f"{r['stratum']:<8} {r['n']:>6} {r['coverage_raw']:>8.1%} "
+        print(f"{r['analysis']:<60} {r['stratum']:<16} {r['n']:>6} {r['coverage_raw']:>8.1%} "
               f"{r['coverage_corrected']:>9.1%}   {med}   {wtd}")
     print(json.dumps(result["totals"]), "calibration first acted:",
           result["calibration_first_acted"])
-    out = ROOT / "logs" / "an" / "replay_criteo.json"
+    out = args.out
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(result, indent=2), encoding="utf-8")
     return result

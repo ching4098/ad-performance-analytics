@@ -8,8 +8,9 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, timedelta
+from statistics import NormalDist
 from typing import Protocol
 
 import numpy as np
@@ -234,22 +235,114 @@ def _upload_ids(lists: pd.Series) -> tuple[str, ...]:
     return tuple(sorted({u for ids in lists for u in ids}))
 
 
+def _prior_strength(n: pd.Series, d: pd.Series, expected: pd.Series) -> float:
+    """How many trials the expectation is worth: method of moments on the spread of
+    observed rates around it, beyond what binomial noise explains."""
+    observed = n / d
+    excess = (d * ((observed - expected) ** 2 - expected * (1 - expected) / d)).sum()
+    tau2 = max(excess / d.sum(), 1e-12)
+    return float(np.clip((expected * (1 - expected)).mean() / tau2 - 1, 1.0, 1e7))
+
+
+def _additive_expectation(g: pd.DataFrame) -> pd.Series:
+    """entity rate x segment rate / overall rate, each lightly smoothed."""
+    rate = g["n"].sum() / g["d"].sum()
+    pseudo = 10.0 / max(rate, 1e-9)  # ten pseudo-events of the overall rate
+
+    def smoothed(by: str) -> pd.Series:
+        s = g.groupby(by)[["n", "d"]].transform("sum")
+        return (s["n"] + rate * pseudo) / (s["d"] + pseudo)
+
+    return (smoothed("entity_key") * smoothed("segment") / max(rate, 1e-12)).clip(1e-9, 1 - 1e-9)
+
+
+def _relative_drift(cells: pd.DataFrame, split: pd.Timestamp) -> float:
+    """Variance of a cell's rate from one period to the next, relative to the rate squared,
+    beyond what binomial noise explains: the older part of the window against the newer."""
+    keys = ["entity_key", "segment"]
+    halves = cells.assign(newer=cells["date"] >= split).pivot_table(
+        index=keys, columns="newer", values=["n", "d"], aggfunc="sum")
+    if halves.shape[1] < 4:
+        return 0.0
+    halves = halves.dropna()
+    n1, d1, n2, d2 = (halves[(c, h)] for c, h in (("n", False), ("d", False),
+                                                    ("n", True), ("d", True)))
+    ok = (d1 > 0) & (d2 > 0)
+    n1, d1, n2, d2 = n1[ok], d1[ok], n2[ok], d2[ok]
+    p = ((n1 + n2) / (d1 + d2)).clip(1e-9, 1 - 1e-9)
+    binom = p * (1 - p) * (1 / d1 + 1 / d2)
+    weight = d1 * d2 / (d1 + d2)
+    excess = (weight * ((n1 / d1 - n2 / d2) ** 2 - binom)).sum()
+    return float(max(excess / (2 * (weight * p**2).sum()), 0.0)) if weight.sum() else 0.0
+
+
+def _with_drift(a: float, b: float, drift: float) -> tuple[float, float]:
+    """The Beta with the same mean whose variance also carries `drift` x mean squared."""
+    p = a / (a + b)
+    var = p * (1 - p) / (a + b + 1) + drift * p**2
+    s = max(p * (1 - p) / var - 1, 1.0)
+    return p * s, (1 - p) * s
+
+
+def _beta_binomial_interval(a: float, b: float, trials: int, level: float) -> tuple[int, int]:
+    """Central `level` interval of a Beta-binomial count, exact up to 5,000 trials."""
+    tail = (1 - level) / 2
+    if trials > 5000:
+        mean = trials * a / (a + b)
+        var = trials * a * b * (a + b + trials) / ((a + b) ** 2 * (a + b + 1))
+        half = NormalDist().inv_cdf(1 - tail) * math.sqrt(var)
+        return max(0, int(mean - half)), min(trials, math.ceil(mean + half))
+    k = np.arange(trials)
+    step = np.log(trials - k) + np.log(k + a) - np.log(k + 1) - np.log(trials - k - 1 + b)
+    logp = np.concatenate([[0.0], np.cumsum(step)])
+    p = np.exp(logp - logp.max())
+    cdf = np.cumsum(p) / p.sum()
+    return int(np.searchsorted(cdf, tail)), int(np.searchsorted(cdf, 1 - tail))
+
+
+def _pooled_share_by_age(snap: Snapshot, horizon: int) -> dict[int, float]:
+    """Share of the conversions seen at `horizon` days that had arrived at each younger age,
+    over all matured campaign-days. Empty until some day has been re-uploaded that late."""
+    hist = snap.restatements("campaign", max_age_days=2 * horizon)
+    if hist.empty:
+        return {}
+    wide = hist.pivot_table(index=["platform", "account_key", "entity_key", "date"],
+                            columns="age_days", values="conversions",
+                            aggfunc="sum").reindex(columns=range(2 * horizon + 1))
+    final = wide.loc[:, horizon:].bfill(axis=1)[horizon]  # first version at or past it
+    known = wide.ffill(axis=1)[final.notna()]
+    final = final[final.notna()]
+    if final.sum() < 100:
+        return {}
+    out = {}
+    for a in range(horizon):
+        ok = known[a].notna()
+        out[a] = float(known[a][ok].sum() / max(final[ok].sum(), 1e-9))
+    return out
+
+
 @dataclass(frozen=True)
 class SegmentRanking:
-    """Rank entities inside each segment of one breakdown, with shrinkage and intervals."""
+    """Rank entities inside each segment of one breakdown, with intervals, and forecast
+    each cell's rate over the next `forecast_days`, so the answers get scored.
+
+    The ranking interval is about the window's rate. The forecast is about the next week,
+    so it also carries the drift between periods and the noise of a week's clicks.
+    """
 
     metric: Metric = Metric.CVR
     window_days: int = 28
     thin_events: float = 30.0
     interval_level: float = 0.8
     immature_days: int = 7
+    forecast_days: int = 7
 
     title = "Which ad is best in each segment"
 
     @property
     def key(self) -> AnalysisKey:
         return AnalysisKey(
-            "segment_ranking", 1, f"metric={self.metric.name.lower()},window={self.window_days}"
+            "segment_ranking", 2, f"metric={self.metric.name.lower()},window={self.window_days}"
         )
 
     @property
@@ -265,34 +358,35 @@ class SegmentRanking:
         cuts = [Scope(c.breakdown, c.level) for c in prof.cuts if c.breakdown.dims]
         return cuts or [Scope(TOTAL, "campaign")]
 
+    def _matured_share(self, snap: Snapshot, cells: pd.DataFrame) -> pd.Series:
+        """Share of each day's eventual conversions that has usually arrived by now: 1 for
+        matured days, and for every day when the numerator does not arrive late."""
+        if self.metric.numerator != "conversions":
+            return pd.Series(1.0, index=cells.index)
+        age = (pd.Timestamp(snap.as_of) - cells["date"]).dt.days
+        return age.map(_pooled_share_by_age(snap, self.immature_days)).fillna(1.0)
+
     def run(self, snap: Snapshot, scope: Scope) -> list[Finding]:
         date_from = snap.as_of - timedelta(days=self.window_days - 1)
         cells = snap.cells(scope.breakdown, scope.level, date_from=date_from, date_to=snap.as_of)
         num, den = self.metric.numerator, self.metric.denominator or "impressions"
-        cells = cells[cells[den].fillna(0) > 0]
+        cells = cells[cells[den].fillna(0) > 0].copy()
         if cells.empty:
             return []
+        cells["n"] = cells[num].fillna(0.0)
+        cells["d"] = cells[den] * self._matured_share(snap, cells)
+        first = cells["date"].min()
+        drift = _relative_drift(cells, first + (cells["date"].max() - first) / 2)
+        span = (snap.as_of - max(date_from, first.date())).days + 1
         keys = ["platform", "account_key", "entity_key", "segment"]
         g = cells.groupby(keys, as_index=False).agg(
-            n=(num, "sum"), d=(den, "sum"), entity_name=("entity_name", "max"),
-            rows=("date", "count"), date_min=("date", "min"), date_max=("date", "max"),
+            n=("n", "sum"), d=("d", "sum"), clicks=(den, "sum"),
+            entity_name=("entity_name", "max"), rows=("date", "count"),
+            date_min=("date", "min"), date_max=("date", "max"),
             upload_ids=("upload_ids", _upload_ids),
         )
-        g["n"] = g["n"].fillna(0.0)
-        rate = g["n"].sum() / g["d"].sum()
-        pseudo = 10.0 / max(rate, 1e-9)  # ten pseudo-events of the overall rate
-
-        def smoothed(by: str) -> pd.Series:
-            s = g.groupby(by)[["n", "d"]].transform("sum")
-            return (s["n"] + rate * pseudo) / (s["d"] + pseudo)
-
-        expected = (smoothed("entity_key") * smoothed("segment") / max(rate, 1e-12)).clip(
-            1e-9, 1 - 1e-9
-        )
-        observed = g["n"] / g["d"]
-        excess = (g["d"] * ((observed - expected) ** 2 - expected * (1 - expected) / g["d"])).sum()
-        tau2 = max(excess / g["d"].sum(), 1e-12)
-        k = float(np.clip((expected * (1 - expected)).mean() / tau2 - 1, 1.0, 1e7))
+        expected = _additive_expectation(g)
+        k = _prior_strength(g["n"], g["d"], expected)
         a = expected * k + g["n"]
         b = (1 - expected) * k + g["d"] - g["n"]
         point = a / (a + b)
@@ -300,38 +394,59 @@ class SegmentRanking:
         logit = np.log(a / b)
         lo = 1 / (1 + np.exp(-(logit - Z80 * sd)))
         hi = 1 / (1 + np.exp(-(logit + Z80 * sd)))
-        g = g.assign(expected=expected, point=point, lo=lo, hi=hi)
+        g = g.assign(expected=expected, a=a, b=b, point=point, lo=lo, hi=hi)
         g["rank"] = g.groupby("segment")["point"].rank(ascending=False, method="first").astype(int)
-        immature = snap.as_of - timedelta(days=self.immature_days)
+        by_segment = g.groupby("segment")
+        seg_rate = by_segment["n"].transform("sum") / by_segment["clicks"].transform("sum")
+        immature = pd.Timestamp(snap.as_of - timedelta(days=self.immature_days))
+        target = Target(snap.as_of + timedelta(days=1),
+                        snap.as_of + timedelta(days=self.forecast_days),
+                        snap.as_of + timedelta(days=self.forecast_days + self.immature_days))
 
         findings = []
-        for r in g.itertuples():
-            flags = set()
-            if r.n < self.thin_events:
-                flags.add(Flag.THIN)
-            if r.date_max > pd.Timestamp(immature):
+        for r, segment_rate in zip(g.itertuples(), seg_rate, strict=True):
+            thin = r.n < self.thin_events
+            flags = {Flag.THIN} if thin else set()
+            if r.date_max > immature:
                 flags.add(Flag.IMMATURE)
-            steps = (
-                Step("ranking.cell", {"n": float(r.n), "d": float(r.d),
-                                      "rate": float(r.n / r.d), "num": num, "den": den}),
-                Step("ranking.pooled", {"expected": float(r.expected), "k": k, "den": den}),
-                Step("ranking.shrunk", {"weight": float(r.d / (r.d + k))}),
+            steps = [Step("ranking.cell", {"n": float(r.n), "d": float(r.clicks),
+                                           "rate": float(r.n / r.clicks), "num": num,
+                                           "den": den})]
+            if r.d < r.clicks:
+                steps.append(Step("ranking.matured", {"effective": float(r.d), "den": den}))
+            steps += [Step("ranking.pooled", {"expected": float(r.expected), "k": k, "den": den}),
+                      Step("ranking.shrunk", {"weight": float(r.d / (r.d + k))})]
+            subject = Subject(
+                Entity(r.platform, r.account_key, scope.level, r.entity_key, r.entity_name or ""),
+                Segment.parse(scope.breakdown, r.segment),
             )
-            findings.append(
-                Finding(
-                    subject=Subject(
-                        Entity(r.platform, r.account_key, scope.level, r.entity_key,
-                               r.entity_name or ""),
-                        Segment.parse(scope.breakdown, r.segment),
-                    ),
-                    metric=self.metric,
-                    value=Interval(float(r.point), float(r.lo), float(r.hi), self.interval_level),
-                    evidence=Evidence(int(r.rows), float(r.n), r.date_min.date(),
-                                      r.date_max.date(), r.upload_ids, steps),
-                    flags=frozenset(flags),
-                    rank=int(r.rank),
-                )
-            )
+            evidence = Evidence(int(r.rows), float(r.n), r.date_min.date(), r.date_max.date(),
+                                r.upload_ids, tuple(steps))
+            findings.append(Finding(
+                subject=subject, metric=self.metric,
+                value=Interval(float(r.point), float(r.lo), float(r.hi), self.interval_level),
+                evidence=evidence, flags=frozenset(flags), rank=int(r.rank),
+            ))
+            trials = round(r.clicks * self.forecast_days / span)
+            if trials < 1:
+                continue
+            fa, fb = _with_drift(r.a, r.b, drift)
+            f_lo, f_hi = _beta_binomial_interval(fa, fb, trials, self.interval_level)
+            ahead = (Step("ranking.drift", {"relative_sd": math.sqrt(drift)}),
+                     Step("ranking.forecast", {"days": self.forecast_days, "trials": trials,
+                                               "den": den, "a": fa, "b": fb}))
+            findings.append(Finding(
+                subject=subject, metric=self.metric,
+                value=Interval(float(r.point), min(f_lo / trials, float(r.point)),
+                               max(f_hi / trials, float(r.point)), self.interval_level),
+                evidence=replace(evidence, steps=(*evidence.steps, *ahead)),
+                flags=frozenset(flags),
+                commitment=Commitment(
+                    target,
+                    {"naive": float(r.n / r.clicks), "segment": float(segment_rate)},
+                    "thin" if thin else "usable",
+                ),
+            ))
         return findings
 
 
