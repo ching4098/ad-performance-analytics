@@ -98,8 +98,11 @@ def fetch(name: str, option: list[str] | None = OptionsArg) -> None:
 
 
 @app.command()
-def load(names: list[str] = typer.Argument(..., help="One or more source names."), option: list[str] | None = OptionsArg) -> None:
-    """Load every landed file of one or more sources into raw.* (already-loaded files are skipped)."""
+def load(
+    names: list[str] = typer.Argument(..., help="One or more source names."),
+    option: list[str] | None = OptionsArg,
+) -> None:
+    """Load every landed file of one or more sources into raw.* (loaded files are skipped)."""
     for name in names:
         typer.echo(f"loading {name}...")
         with _friendly_errors():
