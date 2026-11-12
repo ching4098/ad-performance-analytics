@@ -224,10 +224,14 @@ def append_estimates(
         "WHERE e.estimate_id <> df.estimate_id"
     ).fetchone()
     cols = [c for c in df.columns if c not in ("baseline_keys", "baseline_values")]
+    # An anti-join, not INSERT OR IGNORE: same rows kept, but DuckDB's conflict path checks
+    # row by row and took ~12 s per 10k estimates on a 150k-row ledger.
     con.execute(
-        f"INSERT OR IGNORE INTO engine.estimates ({', '.join(cols)}, baselines) "
+        f"INSERT INTO engine.estimates ({', '.join(cols)}, baselines) "
         f"SELECT {', '.join(cols)}, CASE WHEN baseline_keys IS NULL THEN NULL "
-        "ELSE map(baseline_keys, baseline_values) END FROM df"
+        "ELSE map(baseline_keys, baseline_values) END FROM df "
+        "WHERE estimate_key NOT IN (SELECT estimate_key FROM engine.estimates) "
+        "QUALIFY row_number() OVER (PARTITION BY estimate_key) = 1"
     )
     return _count(con) - before, int(drift_row[0]) if drift_row else 0
 
