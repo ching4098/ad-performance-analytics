@@ -121,6 +121,9 @@ def scorecard(scores: list[Score]) -> list[ScorecardRow]:
                     / max(sum(s.actual for s in group), 1.0)
                     for w in ("corrected", "raw", *names)
                 },
+                actual_sum=float(sum(s.actual for s in group)),
+                forecast_sum={w: float(sum(s.forecast(w) for s in group))
+                              for w in ("corrected", "raw", *names)},
             )
         )
     return rows

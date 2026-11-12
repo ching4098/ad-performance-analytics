@@ -394,11 +394,17 @@ STEP_TEMPLATES = {
         f"horizon (from {_n(v['own_conversions'])} of its own conversions, pulled toward the "
         f"{float(v['pooled_share']):.0%} seen across all campaigns)."
     ),
-    "delay.forecast": lambda v: f"Seen / share = {_n(v['point'])} conversions by day "
-                                f"{v['horizon']}.",
+    "delay.rate": lambda v: (
+        f"Its {_n(v['clicks'])} clicks at the campaign's usual {_pct(v['rate'])} conversions "
+        f"per click would bring about {float(v['expected']):,.1f}."
+    ),
+    "delay.forecast": lambda v: f"Weighing the two: {float(v['point']):,.1f} conversions by "
+                                f"day {v['horizon']}.",
     "delay.cost": lambda v: (
         f"At that count the day's cost per conversion is {float(v['cpa_forecast']):,.2f}, not "
-        f"the {float(v['cpa_now']):,.2f} it shows today."
+        f"the {float(v['cpa_now']):,.2f} it shows today." if v.get("cpa_now") is not None
+        and v.get("cpa_forecast") is not None
+        else "No conversion has arrived yet, so today's cost per conversion is undefined."
     ),
     "ranking.cell": lambda v: f"{_n(v['n'])} {v['num']} from {_n(v['d'])} {v['den']} in this "
                               f"cell ({_pct(v['rate'])}).",

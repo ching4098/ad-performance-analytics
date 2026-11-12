@@ -223,6 +223,27 @@ def test_next_weeks_range_is_wider_than_the_windows_and_says_why(con):
     assert any("next week allows for that" in line for line in because)
 
 
+def test_a_day_with_nothing_seen_yet_is_forecast_from_its_clicks(con):
+    for d in range(9):
+        ingest_day(con, d)
+    quiet = pd.DataFrame({"date": [day(8)] * 3, "campaign_id": ["q1", "q2", "q3"],
+                          "clicks": [100.0, 400.0, 0.0], "conversions": [0.0, 0.0, 0.0]})
+    engine.ingest_rows(con, quiet, platform="generic", breakdown=engine.TOTAL,
+                       known_at=day(8), source_file="quiet.csv")
+    report = engine.run(con, as_of=day(8))
+    today = {e.finding.subject.entity.key: e for e in report.estimates
+             if e.is_prediction and e.finding.commitment.target.date_from == day(8)}
+
+    small, large = today["q1"], today["q2"]
+    assert 0 < small.value.point < large.value.point
+    assert 0 <= small.value.lo <= small.value.point <= small.value.hi
+    assert small.finding.commitment.stratum == "age=0d,none_seen"
+    assert small.finding.commitment.baselines["naive"] == 0
+    assert "q3" not in today  # nothing seen and no clicks: nothing to forecast
+    text = engine.explain(con, small.estimate_id).text
+    assert "No conversion has arrived yet" in text and "100 clicks" in text
+
+
 def test_recommendations_need_non_overlapping_intervals(con):
     report = _run_days(con, range(8))
     by_id = {e.estimate_id: e for e in report.estimates}

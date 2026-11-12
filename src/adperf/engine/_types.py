@@ -350,6 +350,10 @@ class ScorecardRow:
     #: sum |forecast - actual| / sum actual, by forecast ("corrected", "raw", baselines):
     #: the error weighted by volume, which small cells cannot dominate
     weighted_ape: dict[str, float] = field(default_factory=dict)
+    #: sum of outcomes, and sum of each forecast: whether the total comes out right, the
+    #: fair test where most outcomes are zero
+    actual_sum: float = 0.0
+    forecast_sum: dict[str, float] = field(default_factory=dict)
 
 
 # --------------------------------------------------------------------------- data checks
