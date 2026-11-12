@@ -348,15 +348,13 @@ class _DelayHistory:
     share: pd.DataFrame  # campaign key x age
     pooled_rate: float
     rate: pd.Series  # campaign key -> conversions per click by the horizon
-    remaining: pd.DataFrame  # campaign key x age -> conversions per click still to come
-    pooled_remaining: np.ndarray
     kappa: float
     spread: np.ndarray
     own_final: pd.Series
     own_rows: pd.Series
 
 
-def _delay_history(raw: pd.DataFrame, h: int, shrink: float, method: str) -> _DelayHistory:
+def _delay_history(raw: pd.DataFrame, h: int, shrink: float) -> _DelayHistory:
     series = ["platform", "account_key", "entity_key", "date"]
     by_campaign = [0, 1, 2]
     wide = raw.pivot_table(index=series, columns="age_days", values="conversions",
@@ -381,69 +379,60 @@ def _delay_history(raw: pd.DataFrame, h: int, shrink: float, method: str) -> _De
     rate = (camp_final + pseudo_clicks * pooled_rate) / (camp_clicks + pseudo_clicks)
 
     pooled_share = np.empty(h)
-    pooled_remaining = np.empty(h)
-    share, remaining = {}, {}
+    share = {}
     for a in range(h):
         ok = m_known[a].notna()
         seen, fin = m_known[a][ok], m_final[ok]
         pooled_share[a] = seen.sum() / max(fin.sum(), 1e-9)
         sums = pd.DataFrame({"seen": seen, "final": fin}).groupby(level=by_campaign).sum()
         share[a] = (sums["seen"] + shrink * pooled_share[a]) / (sums["final"] + shrink)
-        p = ok & priced
-        left = (m_final[p] - m_known[a][p]).groupby(level=by_campaign).sum()
-        cl = m_clicks[p].groupby(level=by_campaign).sum()
-        pooled_remaining[a] = left.sum() / max(cl.sum(), 1e-9)
-        remaining[a] = (left + pseudo_clicks * pooled_remaining[a]) / (cl + pseudo_clicks)
 
+    # Day-to-day wander of the rate, by moments: Var(final) = E + E^2 / kappa.
     expected = (m_clicks[priced] * rate.reindex(
         m_final[priced].index.droplevel("date")).to_numpy()).to_numpy()
     actual = m_final[priced].to_numpy()
     excess = float(((actual - expected) ** 2 - actual).sum())
     kappa = float(np.clip(np.sum(expected ** 2) / max(excess, 1e-9), 0.1, 1e3))
 
-    hist = _DelayHistory(pooled_share, pd.DataFrame(share), pooled_rate, rate,
-                         pd.DataFrame(remaining), pooled_remaining, kappa, np.full(h, 0.15),
-                         m_final.groupby(level=by_campaign).sum(),
+    hist = _DelayHistory(pooled_share, pd.DataFrame(share), pooled_rate, rate, kappa,
+                         np.full(h, 0.15), m_final.groupby(level=by_campaign).sum(),
                          m_final.groupby(level=by_campaign).count())
     for a in range(h):
         big = m_known[a].notna() & (m_final >= 20)
         if big.sum() < 10:
             continue
         keys = m_final[big].index.droplevel("date")
-        point, _ = _delay_point(method, hist, keys, a, m_known[a][big].to_numpy(),
-                                m_clicks[big].to_numpy())
+        point, _, _ = _delay_point(hist, keys, a, m_known[a][big].to_numpy(),
+                                   m_clicks[big].to_numpy())
         hist.spread[a] = float(np.log((m_final[big].to_numpy() + 0.5) / (point + 0.5)).std())
     return hist
 
 
-def _delay_lookup(table: pd.DataFrame, keys: pd.Index, a: int, pooled: float) -> np.ndarray:
-    col = table[a] if a in table else pd.Series(dtype=float)
-    return col.reindex(keys).fillna(pooled).to_numpy(dtype=float)
+def _delay_share(hist: _DelayHistory, keys: pd.Index, a: int) -> np.ndarray:
+    col = hist.share[a] if a in hist.share else pd.Series(dtype=float)
+    return np.maximum(col.reindex(keys).fillna(hist.pooled_share[a]).to_numpy(dtype=float), 1e-3)
 
 
-def _delay_point(method: str, hist: _DelayHistory, keys: pd.Index, a: int, seen: np.ndarray,
-                 clicks: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """Point forecast at the horizon and the Poisson-side variance of what is still to come,
-    for cells of age `a`. Cells with no clicks known fall back to seen / share."""
-    share = np.maximum(_delay_lookup(hist.share, keys, a, hist.pooled_share[a]), 1e-3)
-    chain = seen / share
+def _delay_point(hist: _DelayHistory, keys: pd.Index, a: int, seen: np.ndarray,
+                 clicks: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """For cells of age `a`: the forecast at the horizon, the variance of what is still to
+    come, and the old seen / share forecast.
+
+    The day's final count is Poisson(lam) with lam ~ Gamma(kappa, kappa / E), E = clicks x
+    the campaign's rate. What has been seen, Poisson(lam x share), updates lam, so a day
+    with none seen yet is forecast below E, and a busy day above it. Cells with no clicks
+    known fall back to seen / share.
+    """
+    share = _delay_share(hist, keys, a)
+    own_curve = seen / share
     has_clicks = np.nan_to_num(clicks, nan=0.0) > 0
-    clicks = np.nan_to_num(clicks, nan=0.0)
-    if method == "own_curve":
-        return chain, chain - seen
-    if method == "additive":
-        left = clicks * _delay_lookup(hist.remaining, keys, a, hist.pooled_remaining[a])
-        point = np.where(has_clicks, seen + left, chain)
-        return point, point - seen
-    # credibility: the final count is Poisson(lam), lam ~ Gamma(kappa, kappa / E) with E the
-    # clicks at the campaign's rate; seen ~ Poisson(lam * share) updates lam.
     rate = hist.rate.reindex(keys).fillna(hist.pooled_rate).to_numpy(dtype=float)
-    expected = np.maximum(clicks * rate, 1e-9)
+    expected = np.maximum(np.nan_to_num(clicks, nan=0.0) * rate, 1e-9)
     shape = hist.kappa + seen
     left = (1 - np.minimum(share, 1.0)) * shape / (hist.kappa / expected + share)
-    point = np.where(has_clicks, seen + left, chain)
-    var = np.where(has_clicks, left + left ** 2 / shape, chain - seen)
-    return point, var
+    point = np.where(has_clicks, seen + left, own_curve)
+    var = np.where(has_clicks, left + left ** 2 / shape, own_curve - seen)
+    return point, var, own_curve
 
 
 @dataclass(frozen=True)
@@ -459,14 +448,12 @@ class DelayForecast:
     horizon_days: int = 7
     shrink: float = 50.0
     interval_level: float = 0.8
-    method: str = "credibility"
 
     title = "Where recent conversions will land once late ones arrive"
 
     @property
     def key(self) -> AnalysisKey:
-        return AnalysisKey("delay_forecast", 2,
-                           f"horizon={self.horizon_days},method={self.method}")
+        return AnalysisKey("delay_forecast", 2, f"horizon={self.horizon_days}")
 
     @property
     def requires(self) -> tuple[Requirement, ...]:
@@ -477,8 +464,7 @@ class DelayForecast:
 
     def run(self, snap: Snapshot, scope: Scope) -> list[Finding]:
         h = self.horizon_days
-        hist = _delay_history(snap.restatements("campaign", max_age_days=2 * h), h,
-                              self.shrink, self.method)
+        hist = _delay_history(snap.restatements("campaign", max_age_days=2 * h), h, self.shrink)
         start = snap.as_of - timedelta(days=h - 1)
         now = snap.totals("campaign", date_from=start, date_to=snap.as_of)
         now = now[(now["conversions"].fillna(0) >= 1) | (now["clicks"].fillna(0) > 0)]
@@ -491,24 +477,21 @@ class DelayForecast:
             keys = pd.MultiIndex.from_frame(cells[["platform", "account_key", "entity_key"]])
             seen = cells["conversions"].fillna(0).to_numpy(dtype=float)
             clicks = cells["clicks"].to_numpy(dtype=float)
-            point, var = _delay_point(self.method, hist, keys, a, seen, clicks)
-            points = {m: _delay_point(m, hist, keys, a, seen, clicks)[0]
-                      for m in ("own_curve", "additive", "credibility")}
+            point, var, own_curve = _delay_point(hist, keys, a, seen, clicks)
             sd = np.sqrt(hist.spread[a] ** 2 + var / (point + 0.5) ** 2)
             centre = np.log(point + 0.5)
             lo = np.maximum(seen, np.exp(centre - Z80 * sd) - 0.5)
             hi = np.maximum(np.exp(centre + Z80 * sd) - 0.5, point)
-            share = np.maximum(_delay_lookup(hist.share, keys, a, hist.pooled_share[a]), 1e-3)
+            share = _delay_share(hist, keys, a)
             rate = hist.rate.reindex(keys).fillna(hist.pooled_rate).to_numpy(dtype=float)
             for i, r in enumerate(cells.itertuples()):
                 findings.append(self._finding(r, a, hist, float(seen[i]), float(point[i]),
                                               float(lo[i]), float(hi[i]), float(share[i]),
-                                              float(rate[i]),
-                                              {m: float(p[i]) for m, p in points.items()}))
+                                              float(rate[i]), float(own_curve[i])))
         return findings
 
     def _finding(self, r, a: int, hist: _DelayHistory, seen: float, point: float, lo: float,
-                 hi: float, share: float, rate: float, points: dict[str, float]) -> Finding:
+                 hi: float, share: float, rate: float, own_curve: float) -> Finding:
         h = self.horizon_days
         t = r.date.date()
         ckey = (r.platform, r.account_key, r.entity_key)
@@ -543,7 +526,7 @@ class DelayForecast:
             commitment=Commitment(
                 Target(t, t, t + timedelta(days=h)),
                 {"naive": seen, "pooled_curve": seen / max(hist.pooled_share[a], 1e-3),
-                 **points},
+                 "own_curve": own_curve},
                 f"age={a}d" if seen >= 1 else f"age={a}d,none_seen",
             ),
         )

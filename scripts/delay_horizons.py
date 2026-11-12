@@ -36,7 +36,8 @@ def band(age: int) -> str:
 
 def load(path: Path) -> pd.DataFrame:
     df = pd.read_parquet(path)
-    df["method"] = df["analysis"].str.extract(r"method=(\w+)")[0]
+    # The candidate runs named their method in the key; the shipped analysis has one.
+    df["method"] = df["analysis"].str.extract(r"method=(\w+)")[0].fillna("credibility")
     df["age"] = (pd.to_datetime(df["date"]) - pd.to_datetime(df["as_of"])).dt.days.abs()
     df["band"] = df["age"].map(band)
     df["zero"] = df["stratum"].str.endswith("none_seen")

@@ -12,7 +12,11 @@ Reads <derived>/criteo_{delivery,conversions}.parquet. Writes a scratch warehous
 each run) and the scorecard as JSON.
 
 Usage: python scripts/replay_criteo.py [--days 30] [--restate-days 7] [--horizons 7]
-           [--methods credibility] [--cuts total,x_cat6] [--warehouse PATH] [--out PATH]
+           [--cuts total,x_cat6] [--warehouse PATH] [--out PATH] [--cells PATH]
+
+Horizon study (docs/findings/2026-11-delay-horizons.md), one run per horizon H:
+  python scripts/replay_criteo.py --days 30+H --restate-days H --horizons H --cuts total
+           --cells cells-hH.parquet
 """
 
 from __future__ import annotations
@@ -66,8 +70,6 @@ def main() -> dict:
     parser.add_argument("--days", type=int, default=30, help="last as-of day")
     parser.add_argument("--restate-days", type=int, default=7)
     parser.add_argument("--horizons", default="7", help="comma-separated delay horizons")
-    parser.add_argument("--methods", default="credibility",
-                        help="comma-separated delay methods (credibility, additive, own_curve)")
     parser.add_argument("--cuts", default="total,x_cat6")
     parser.add_argument("--derived", type=Path, default=ROOT / "data" / "derived")
     parser.add_argument("--warehouse", type=Path, default=ROOT / "data" / "replay.duckdb")
@@ -81,8 +83,7 @@ def main() -> dict:
     cuts = set(args.cuts.split(","))
     analyses = (
         (engine.SegmentRanking(),) if "x_cat6" in cuts else ()
-    ) + tuple(engine.DelayForecast(horizon_days=h, method=m)
-              for h in horizons for m in args.methods.split(","))
+    ) + tuple(engine.DelayForecast(horizon_days=h) for h in horizons)
 
     warehouse = args.warehouse
     warehouse.parent.mkdir(parents=True, exist_ok=True)
@@ -149,9 +150,7 @@ def main() -> dict:
                 SELECT e.analysis, e.stratum, e.as_of, e.entity_key, e.t_date_from AS date,
                        e.raw_point, e.raw_lo, e.raw_hi, e.point, e.lo, e.hi,
                        e.baselines['naive'] AS naive, e.baselines['pooled_curve'] AS pooled_curve,
-                       e.baselines['own_curve'] AS own_curve,
-                       e.baselines['additive'] AS additive,
-                       e.baselines['credibility'] AS credibility, o.conversions AS actual
+                       e.baselines['own_curve'] AS own_curve, o.conversions AS actual
                 FROM engine.estimates e
                 JOIN engine.observations o
                   ON o.campaign_key = e.entity_key AND o.date = e.t_date_from
