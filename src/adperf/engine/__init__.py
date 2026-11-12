@@ -387,8 +387,11 @@ def _pct(x: object) -> str:
 
 #: One template per Step.code. A test walks ANALYSES and fails on a missing one.
 STEP_TEMPLATES = {
-    "delay.seen": lambda v: f"{_n(v['seen'])} conversions had arrived {v['age']} day(s) after "
-                            "delivery.",
+    "delay.seen": lambda v: (
+        f"{_n(v['seen'])} conversions had arrived {v['age']} day(s) after delivery."
+        if float(v["seen"]) else
+        f"No conversion has arrived yet, {v['age']} day(s) after delivery."
+    ),
     "delay.share": lambda v: (
         f"By this age the campaign has usually seen {float(v['share']):.0%} of its count at the "
         f"horizon (from {_n(v['own_conversions'])} of its own conversions, pulled toward the "
@@ -403,8 +406,8 @@ STEP_TEMPLATES = {
     "delay.cost": lambda v: (
         f"At that count the day's cost per conversion is {float(v['cpa_forecast']):,.2f}, not "
         f"the {float(v['cpa_now']):,.2f} it shows today." if v.get("cpa_now") is not None
-        and v.get("cpa_forecast") is not None
-        else "No conversion has arrived yet, so today's cost per conversion is undefined."
+        else f"At that count the day's cost per conversion would be "
+             f"{float(v['cpa_forecast']):,.2f}. Today it cannot be computed."
     ),
     "ranking.cell": lambda v: f"{_n(v['n'])} {v['num']} from {_n(v['d'])} {v['den']} in this "
                               f"cell ({_pct(v['rate'])}).",

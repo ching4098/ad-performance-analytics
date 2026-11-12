@@ -242,6 +242,7 @@ def test_a_day_with_nothing_seen_yet_is_forecast_from_its_clicks(con):
     assert "q3" not in today  # nothing seen and no clicks: nothing to forecast
     text = engine.explain(con, small.estimate_id).text
     assert "No conversion has arrived yet" in text and "100 clicks" in text
+    assert "cost per conversion" not in text  # the upload has no spend to speak of
 
 
 def test_recommendations_need_non_overlapping_intervals(con):

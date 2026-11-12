@@ -196,6 +196,19 @@ Where the code differs from the sketch and the amendments, and why. None of thes
 - **Upload Parquet is transient.** `append_upload` writes it to a temporary directory, loads it with `load_parquet` and deletes it; the ledger holds the rows. `ingest_export` archives the original under `data/raw/upload_csv/<known_at>/originals/`, using the known date so the engine reads no clock.
 - **Not done in this change.** Renaming `sources.base.Capability` to `Topic`. `check_snapshot` (cut mismatch, restated down, date gaps). An `adperf replay` CLI command; the Criteo replay is `scripts/replay_criteo.py`, per amendment 6.
 
+### Second round (12 Nov 2026)
+
+Accepted by the orchestrator after review of each change and a replay of the merged code. Evidence is in `docs/findings/2026-11-thin-segments.md` and `2026-11-delay-horizons.md`. These supersede the notes above where they conflict.
+
+- **Segment answers are scored** (`segment_ranking@2`). Each ranking cell logs two findings: the unscored answer about the window, and a forecast of the cell's rate over the next 7 days, resolving 14 days later, with baselines `naive` (the raw rate) and `segment`. This closes the "rankings stay unscored in v1" item of the synthesis decision. Recent clicks count at the usual matured share of conversions, and the forecast's range carries learned week-to-week drift. Strata are `thin` and `usable`.
+- **The delay forecast covers days with nothing seen yet** (`delay_forecast@2[horizon=H]`). The forecast is a gamma-Poisson update of clicks times the campaign's conversions per click, not seen / share. Zero-so-far days have their own strata (`age=Nd,none_seen`). The old forecast survives as the `own_curve` baseline beside `naive` and `pooled_curve`. This reverses "the delay forecast skips cells with no conversions seen yet" above.
+- **`correct()` floors only counts.** Flooring a rate at what is already seen would pin it to the raw rate.
+- **`ScorecardRow`** adds `actual_sum` and `forecast_sum`, because where most outcomes are zero only totals are meaningful.
+- **First write wins is enforced by an anti-join insert**, with the `UNIQUE` constraint on `estimate_key` unchanged. The bulk insert was the replay's bottleneck (11.9 s to 0.16 s for 9k rows).
+- **`engine` exports `Metric`**, so a ranking on another metric can be built through the public surface.
+- **A cost sentence needs spend.** The `delay.cost` step is emitted only when the upload has spend, so a file without it no longer explains a cost per conversion of 0.00.
+- **Open after this round.** `_pooled_share_by_age` (ranking) repeats part of the delay curve and should share one implementation with `DelayForecast`. Calibration works in `log(x + 0.5)`, which suits counts and is nearly inert for bias on rates; a rate-aware scale is needed. One calibration setting per age stratum is too coarse: on GA4 the ranges over-cover small cells and are right for larger ones, so strata should include cell size. Scores and calibration are still recomputed from all history on every run (about 55 s per day late in a 60-day replay). `adperf run` lists segment forecasts before delay forecasts.
+
 ## Open questions and risks
 
 - Should the default horizon be 7 days? The findings say a quarter of Criteo conversions arrive after a week. A 7-day horizon forecasts "conversions by day 7", not the true final count. Should the insight say "by day 7" or should the horizon be 14 or 30 with a shorter replay?

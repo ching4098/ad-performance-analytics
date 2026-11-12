@@ -617,6 +617,12 @@ class DelayForecast:
         flags = {Flag.IMMATURE}
         if not own:
             flags.add(Flag.NO_OWN_CURVE)
+        # A file with no spend column says nothing about cost, so the step is left out.
+        cost = (
+            (Step("delay.cost", {"spend": spend, "cpa_now": spend / seen if seen else None,
+                                 "cpa_forecast": spend / point}),)
+            if spend > 0 and point > 0 else ()
+        )
         steps = (
             Step("delay.seen", {"seen": seen, "age": a}),
             Step("delay.share", {"share": share, "own_conversions": own,
@@ -625,8 +631,7 @@ class DelayForecast:
             Step("delay.rate", {"clicks": clicks, "rate": rate, "expected": clicks * rate,
                                 "kappa": hist.kappa}),
             Step("delay.forecast", {"point": point, "horizon": h}),
-            Step("delay.cost", {"spend": spend, "cpa_now": spend / seen if seen else None,
-                                "cpa_forecast": spend / point if point else None}),
+            *cost,
         )
         return Finding(
             subject=Subject(
