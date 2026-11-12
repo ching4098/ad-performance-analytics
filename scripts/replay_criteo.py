@@ -41,7 +41,10 @@ def segment_ranking(spec: str) -> engine.SegmentRanking:
     fields: dict[str, object] = {}
     for part in filter(None, spec.split(",")):
         name, _, value = part.partition("=")
-        fields[name] = engine.Metric[value.upper()] if name == "metric" else value
+        if name == "metric":
+            fields[name] = engine.Metric[value.upper()]
+        else:
+            fields[name] = value == "true" if name == "drift" else value
     return engine.SegmentRanking(**fields)
 
 

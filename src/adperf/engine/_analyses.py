@@ -297,6 +297,26 @@ def _coarse_posterior(g: pd.DataFrame, thin: float) -> pd.DataFrame:
                          "events": np.where(level == "segment", g["n"], n)}, index=g.index)
 
 
+def _relative_drift(cells: pd.DataFrame, split: pd.Timestamp) -> float:
+    """Variance of a cell's rate from one period to the next, relative to the rate squared,
+    beyond what binomial noise explains: the older part of the window against the newer."""
+    keys = ["entity_key", "segment"]
+    halves = cells.assign(newer=cells["date"] >= split).pivot_table(
+        index=keys, columns="newer", values=["n", "d"], aggfunc="sum")
+    if halves.shape[1] < 4:
+        return 0.0
+    halves = halves.dropna()
+    n1, d1, n2, d2 = (halves[(c, h)] for c, h in (("n", False), ("d", False),
+                                                    ("n", True), ("d", True)))
+    ok = (d1 > 0) & (d2 > 0)
+    n1, d1, n2, d2 = n1[ok], d1[ok], n2[ok], d2[ok]
+    p = ((n1 + n2) / (d1 + d2)).clip(1e-9, 1 - 1e-9)
+    binom = p * (1 - p) * (1 / d1 + 1 / d2)
+    weight = d1 * d2 / (d1 + d2)
+    excess = (weight * ((n1 / d1 - n2 / d2) ** 2 - binom)).sum()
+    return float(max(excess / (2 * (weight * p**2).sum()), 0.0)) if weight.sum() else 0.0
+
+
 def _beta_binomial_interval(a: float, b: float, trials: int, level: float) -> tuple[int, int]:
     """Central `level` interval of a Beta-binomial count, exact up to 5,000 trials."""
     tail = (1 - level) / 2
@@ -347,6 +367,7 @@ class SegmentRanking:
     forecast_days: int = 7
     remedy: Remedy = "none"
     exposure: Exposure = "raw"
+    drift: bool = False
 
     title = "Which ad is best in each segment"
 
@@ -357,6 +378,8 @@ class SegmentRanking:
             params += f",remedy={self.remedy}"
         if self.exposure != "raw":
             params += f",exposure={self.exposure}"
+        if self.drift:
+            params += ",drift"
         return AnalysisKey("segment_ranking", 2, params)
 
     @property
@@ -412,6 +435,16 @@ class SegmentRanking:
             expected = (_hierarchical_expectation(g) if self.remedy == "pooled"
                         else _additive_expectation(g))
             post = _shrunk_posterior(g, expected)
+        drift = 0.0
+        if self.drift:
+            first = cells["counted"].min()
+            drift = _relative_drift(cells[weight > 0], first + (cells["counted"].max() - first) / 2)
+            p = post["a"] / (post["a"] + post["b"])
+            s = post["a"] + post["b"]
+            var = p * (1 - p) / (s + 1) + drift * p**2
+            s = (p * (1 - p) / var - 1).clip(lower=1.0)
+            post["a"], post["b"] = p * s, (1 - p) * s
+        if self.remedy != "coarse":
             # pooled: the learned prior counts as evidence; none: only the cell's own events
             post["events"] = post["a"] if self.remedy == "pooled" else g["n"]
         g = g.join(post)
@@ -446,6 +479,8 @@ class SegmentRanking:
                 steps += [Step("ranking.pooled", {"expected": float(r.expected), "k": r.k,
                                                   "den": den}),
                           Step("ranking.shrunk", {"weight": float(r.d / (r.d + r.k))})]
+            if self.drift:
+                steps.append(Step("ranking.drift", {"relative_sd": math.sqrt(drift)}))
             subject = Subject(
                 Entity(r.platform, r.account_key, scope.level, r.entity_key, r.entity_name or ""),
                 Segment.parse(scope.breakdown, r.segment),

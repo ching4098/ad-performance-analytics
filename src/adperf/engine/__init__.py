@@ -417,6 +417,10 @@ STEP_TEMPLATES = {
         f"Too few events in the cell; answered from the {v['level']} as a whole "
         f"({_n(v['events'])} events)."
     ),
+    "ranking.drift": lambda v: (
+        f"Rates here move by about {float(v['relative_sd']):.0%} from one period to the next "
+        "beyond chance, so the range allows for that."
+    ),
     "ranking.forecast": lambda v: (
         f"Over the next {v['days']} days, at about {_n(v['trials'])} {v['den']}, the rate should "
         "land in the range given."
