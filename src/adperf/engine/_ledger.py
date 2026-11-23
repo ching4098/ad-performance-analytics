@@ -467,7 +467,8 @@ def scores(
     out: list[Score] = []
     made = "<" if strictly_before else "<="
     num = " ".join(f"WHEN '{m.name}' THEN {m.numerator}" for m in Metric)
-    den = " ".join(f"WHEN '{m.name}' THEN {m.denominator or '1.0'}" for m in Metric)
+    den = " ".join(f"WHEN '{m.name}' THEN {m.denominator}" for m in Metric if m.denominator)
+    counts = ", ".join(f"'{m.name}'" for m in Metric if not m.denominator)
     d = f"DATE '{as_of.isoformat()}'"
     levels: tuple[EntityLevel, ...] = ("campaign", "ad")
     for level in levels:
@@ -511,8 +512,10 @@ def scores(
             ),
             actual AS (
                 SELECT estimate_id, any_value(resolved_on) AS resolved_on,
-                       sum(CASE metric {num} END) / nullif(sum(CASE metric {den} END), 0)
-                         AS actual
+                       -- a count over several days or cells is their sum, a rate their ratio
+                       CASE WHEN any_value(metric) IN ({counts}) THEN sum(CASE metric {num} END)
+                            ELSE sum(CASE metric {num} END)
+                                 / nullif(sum(CASE metric {den} END), 0) END AS actual
                 FROM latest
                 GROUP BY estimate_id
             )

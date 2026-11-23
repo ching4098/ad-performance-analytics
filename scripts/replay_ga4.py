@@ -199,8 +199,17 @@ def main() -> dict:
     parser.add_argument("--out", type=Path, default=ROOT / "logs" / "an" / "replay_ga4.json")
     parser.add_argument("--days", type=int, default=91)
     parser.add_argument("--ranking", action="append", default=[], type=segment_ranking)
+    parser.add_argument("--totals", default="learned",
+                        help="comma-separated CampaignTotal `together` options")
     args = parser.parse_args()
-    analyses = (*args.ranking, engine.DelayForecast()) if args.ranking else engine.ANALYSES
+    base = (
+        (*args.ranking, engine.DelayForecast())
+        if args.ranking
+        else tuple(a for a in engine.ANALYSES if not isinstance(a, engine.CampaignTotal))
+    )
+    analyses = base + tuple(
+        engine.CampaignTotal(together=t) for t in args.totals.split(",") if t
+    )
 
     first, users, buys = load_events(args.source)
     exports = daily_exports(first, args.days, users, buys)
@@ -280,7 +289,7 @@ def main() -> dict:
                          if f"median_ape_{m}" in r)
         wtd = " / ".join(f"{r[f'weighted_ape_{m}']:.1%}" for m in methods
                          if f"weighted_ape_{m}" in r)
-        print(f"{r['stratum']:<8} {r['n']:>6} {r['coverage_raw']:>8.1%} "
+        print(f"{r['analysis'][:24]:<24} {r['stratum']:<20} {r['n']:>6} {r['coverage_raw']:>8.1%} "
               f"{r['coverage_corrected']:>9.1%}   {med}   {wtd}")
     print(json.dumps(result["totals"]), "calibration first acted:",
           result["calibration_first_acted"])

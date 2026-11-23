@@ -1,0 +1,12 @@
+as of 2026-01-12, recent days per campaign once late conversions arrive:
+  <id>  C1, 06 Jan to 12 Jan: about 633 conversions once late ones arrive (80% range 585 to 684). 474 so far.
+  <id>  C1, 06 Jan to 12 Jan: cost per conversion about 11.07 once late conversions arrive (80% range 10.24 to 11.96). 14.77 so far.
+
+as of 2026-01-12   7 forecasts, 0 segment answers, 0 recommendation(s); 9 newly logged
+  <id>  C1, 12 Jan: about 87 conversions once late ones arrive (80% range 69 to 109). 33 so far.
+  <id>  C1, 11 Jan: about 94 conversions once late ones arrive (80% range 76 to 116). 58 so far.
+  <id>  C1, 10 Jan: about 88 conversions once late ones arrive (80% range 72 to 108). 63 so far.
+  <id>  C1, 09 Jan: about 93 conversions once late ones arrive (80% range 76 to 114). 75 so far.
+  <id>  C1, 08 Jan: about 93 conversions once late ones arrive (80% range 80 to 113). 80 so far.
+  <id>  C1, 07 Jan: about 82 conversions once late ones arrive (80% range 74 to 100). 74 so far.
+  <id>  C1, 06 Jan: about 96 conversions once late ones arrive (80% range 91 to 116). 91 so far.
