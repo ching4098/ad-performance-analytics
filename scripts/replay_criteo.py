@@ -90,6 +90,8 @@ def main() -> dict:
     parser.add_argument("--cells", type=Path, default=None,
                         help="also write each scored delay forecast and its outcome (parquet)")
     parser.add_argument("--ranking", action="append", default=[], type=segment_ranking)
+    parser.add_argument("--totals", default="learned",
+                        help="comma-separated CampaignTotal `together` options, per horizon")
     args = parser.parse_args()
     horizons = [int(h) for h in args.horizons.split(",") if h]
     if horizons and max(horizons) > args.restate_days:
@@ -98,6 +100,9 @@ def main() -> dict:
     rankings = tuple(args.ranking) or (engine.SegmentRanking(),)
     analyses = (rankings if "x_cat6" in cuts else ()) + tuple(
         engine.DelayForecast(horizon_days=h) for h in horizons
+    ) + tuple(
+        engine.CampaignTotal(engine.DelayForecast(horizon_days=h), together=t)
+        for h in horizons for t in args.totals.split(",") if t
     )
 
     warehouse = args.warehouse

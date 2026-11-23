@@ -189,8 +189,21 @@ def run_cmd(
     """Answer everything the data supports, log it, and list recommendations."""
     with _friendly_errors(), _warehouse() as con:
         report = engine.run(con, as_of=_day(as_of))
-        forecasts = [e for e in report.estimates if e.is_prediction]
-        answers = len(report.estimates) - len(forecasts)
+        totals = report.totals
+        if totals:
+            typer.echo(f"as of {report.as_of}, recent days per campaign once late conversions "
+                       "arrive:")
+            campaigns = list(dict.fromkeys(e.finding.subject.entity for e in totals))
+            for est in totals:
+                if est.finding.subject.entity in campaigns[:show]:
+                    headline = engine.explain(con, est.estimate_id).headline
+                    typer.echo(f"  {est.estimate_id[:8]}  {headline}")
+            if len(campaigns) > show:
+                typer.echo(f"  ... {len(campaigns) - show} more campaign(s)")
+            typer.echo("")
+        led = {e.estimate_id for e in totals}
+        forecasts = [e for e in report.estimates if e.is_prediction and e.estimate_id not in led]
+        answers = sum(not e.is_prediction for e in report.estimates)
         typer.echo(f"as of {report.as_of}   {len(forecasts)} forecasts, {answers} segment "
                    f"answers, {len(report.recommendations)} recommendation(s); "
                    f"{report.newly_logged} newly logged")

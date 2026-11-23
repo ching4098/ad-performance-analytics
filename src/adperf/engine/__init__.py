@@ -25,7 +25,14 @@ from typing import TYPE_CHECKING, Literal
 import pandas as pd
 
 from . import _analyses, _calibration, _ledger
-from ._analyses import ANALYSES, Analysis, Capability, DelayForecast, SegmentRanking
+from ._analyses import (
+    ANALYSES,
+    Analysis,
+    CampaignTotal,
+    Capability,
+    DelayForecast,
+    SegmentRanking,
+)
 from ._ledger import ensure_schema
 from ._types import (
     DIMENSIONS,
@@ -257,6 +264,17 @@ class RunReport:
     recommendations: tuple[Recommendation, ...]
     newly_logged: int  # 0 on a re-run with nothing new
 
+    @property
+    def totals(self) -> tuple[Estimate, ...]:
+        """Each campaign's recent conversions and cost per conversion, largest first."""
+        name = CampaignTotal().key.name
+        mine = [e for e in self.estimates if e.analysis.name == name]
+        size = {e.finding.subject.entity: e.value.point for e in mine
+                if e.finding.metric is Metric.CONVERSIONS}
+        return tuple(sorted(mine, key=lambda e: (-size.get(e.finding.subject.entity, 0.0),
+                                                 e.finding.subject.entity,
+                                                 e.finding.metric is Metric.CPA)))
+
 
 def capabilities(con: duckdb.DuckDBPyConnection, *, as_of: date | None = None) -> list[Capability]:
     ensure_schema(con)
@@ -409,6 +427,24 @@ STEP_TEMPLATES = {
         else f"At that count the day's cost per conversion would be "
              f"{float(v['cpa_forecast']):,.2f}. Today it cannot be computed."
     ),
+    "total.days": lambda v: (
+        f"{v['days']} recent day(s) are still missing late conversions. {_n(v['seen'])} have "
+        f"arrived so far, and the forecasts of those days add up to {float(v['point']):,.1f} "
+        f"by day {v['horizon']}."
+    ),
+    "total.together": lambda v: (
+        f"This campaign's days tend to miss in the same direction (correlation "
+        f"{float(v['rho']):.2f}, learned from its matured days), so the range is wider than "
+        f"the {_n(v['alone_lo'])} to {_n(v['alone_hi'])} it would be if each day missed on "
+        "its own." if float(v["rho"]) > 0 else
+        "Matured days show no tendency to miss in the same direction, so the days' ranges "
+        "are combined as independent."
+    ),
+    "total.cost": lambda v: (
+        f"{float(v['spend']):,.2f} was spent over these days: {float(v['cpa_forecast']):,.2f} "
+        f"per conversion once late ones arrive, not the {float(v['cpa_now']):,.2f} it shows "
+        "today."
+    ),
     "ranking.cell": lambda v: f"{_n(v['n'])} {v['num']} from {_n(v['d'])} {v['den']} in this "
                               f"cell ({_pct(v['rate'])}).",
     "ranking.pooled": lambda v: (
@@ -439,6 +475,13 @@ FLAG_TEMPLATES = {
 }
 
 
+def _days(f: Finding) -> str:
+    t = f.commitment.target  # type: ignore[union-attr]
+    if t.date_from == t.date_to:
+        return f"{t.date_from:%d %b}"
+    return f"{t.date_from:%d %b} to {t.date_to:%d %b}"
+
+
 def explain(con: duckdb.DuckDBPyConnection, estimate_id: str) -> Explanation:
     """Rendered from the estimate's own row plus the quality reports of the uploads it
     names. Reads no delivery data, so the explanation of a past answer cannot drift."""
@@ -447,7 +490,11 @@ def explain(con: duckdb.DuckDBPyConnection, estimate_id: str) -> Explanation:
     f, v = est.finding, est.value
     who = f.subject.entity.label()
     level = f"{v.level:.0%}"
-    if f.commitment and f.metric.denominator:
+    if f.commitment and f.metric is Metric.CPA:
+        headline = (f"{who}, {_days(f)}: cost per conversion about {v.point:,.2f} once late "
+                    f"conversions arrive ({level} range {v.lo:,.2f} to {v.hi:,.2f}). "
+                    f"{f.commitment.baselines['naive']:,.2f} so far.")
+    elif f.commitment and f.metric.denominator:
         c = f.commitment
         headline = (f"In {f.subject.segment.label()}, {who}: {f.metric.name} from "
                     f"{c.target.date_from:%d %b} to {c.target.date_to:%d %b} about {v.point:.2%} "
@@ -455,8 +502,7 @@ def explain(con: duckdb.DuckDBPyConnection, estimate_id: str) -> Explanation:
                     f"{c.baselines['naive']:.2%} so far.")
     elif f.commitment:
         seen = f.commitment.baselines["naive"]
-        day = f.commitment.target.date_from.strftime("%d %b")
-        headline = (f"{who}, {day}: about {v.point:,.0f} conversions once late ones arrive "
+        headline = (f"{who}, {_days(f)}: about {v.point:,.0f} conversions once late ones arrive "
                     f"({level} range {v.lo:,.0f} to {v.hi:,.0f}). {seen:,.0f} so far.")
     else:
         headline = (f"In {f.subject.segment.label()}, {who} ranks {f.rank} with "
@@ -539,6 +585,7 @@ __all__ = [
     "DIMENSIONS",
     "TOTAL",
     "Breakdown",
+    "CampaignTotal",
     "Capability",
     "DatedRows",
     "DelayForecast",

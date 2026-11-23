@@ -11,7 +11,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from statistics import NormalDist
-from typing import Protocol
+from typing import Literal, Protocol
 
 import numpy as np
 import pandas as pd
@@ -653,5 +653,162 @@ class DelayForecast:
         )
 
 
+def _window_correlation(raw: pd.DataFrame, h: int, shrink: float, forward: bool) -> float:
+    """How far the errors of one campaign's recent days move together, from matured days.
+
+    Each window of `h` matured days is forecast as if on its last day (day t at age
+    window - t), and the days' standardised log errors are compared within the window.
+    Method of moments: the mean product of two different days' errors over the mean
+    squared error. 0 means the days miss independently, 1 that they miss as one.
+    `forward` learns the delay from the older half of matured days and replays the newer
+    half, as a forecast meets days it was not fitted on; otherwise all days are both.
+    """
+    series = ["platform", "account_key", "entity_key", "date"]
+    wide = raw.pivot_table(index=series, columns="age_days", values="conversions",
+                           aggfunc="sum").reindex(columns=range(2 * h + 1))
+    final = wide.loc[:, h:].bfill(axis=1)[h]
+    matured = final.notna()
+    hist = None
+    if forward:
+        dates = final[matured].index.get_level_values("date")
+        split = dates.min() + (dates.max() - dates.min()) / 2
+        older = raw[raw["date"] < split]
+        if dates.nunique() >= 2 * h:
+            hist = _delay_history(older, h, shrink)
+            matured &= final.index.get_level_values("date") >= split
+    if hist is None:
+        hist = _delay_history(raw, h, shrink)
+    known, final = wide.ffill(axis=1)[matured], final[matured]
+    clicks = raw.groupby(series)["clicks"].last().reindex(final.index).to_numpy(dtype=float)
+    parts = []
+    for a in range(h):
+        seen = known[a].to_numpy(dtype=float)
+        ok = ~np.isnan(seen) & ((seen >= 1) | (np.nan_to_num(clicks) > 0))
+        if not ok.any():
+            continue
+        idx = final.index[ok]
+        point, var, _ = _delay_point(hist, idx.droplevel("date"), a, seen[ok], clicks[ok])
+        sd = np.maximum(np.sqrt(hist.spread[a] ** 2 + var / (point + 0.5) ** 2), 1e-6)
+        z = np.log((final.to_numpy()[ok] + 0.5) / (point + 0.5)) / sd
+        frame = idx.to_frame(index=False)
+        parts.append(frame.assign(window=frame["date"] + pd.Timedelta(days=a), z=z))
+    if not parts:
+        return 0.0
+    z = pd.concat(parts).groupby(["platform", "account_key", "entity_key", "window"])["z"]
+    total, sq, n = z.sum(), z.apply(lambda s: float((s ** 2).sum())), z.count()
+    pairs = float((n * (n - 1)).sum())
+    if pairs == 0:
+        return 0.0
+    return float(np.clip((total ** 2 - sq).sum() / pairs / max(sq.sum() / n.sum(), 1e-9),
+                         0.0, 1.0))
+
+
+@dataclass(frozen=True)
+class CampaignTotal:
+    """Each campaign's conversions over its recent unmatured days, once late ones arrive,
+    and its cost per conversion over them when the upload has spend.
+
+    The point is the sum of the delay forecast's days. The days' errors are not
+    independent (a campaign whose conversions run late runs late on every day), so the
+    range adds the share of error they have in common, learned from matured days.
+    """
+
+    delay: DelayForecast = DelayForecast()
+    together: Literal["learned", "forward", "independent", "comonotone"] = "learned"
+
+    title = "Each campaign's recent conversions once late ones arrive"
+
+    @property
+    def key(self) -> AnalysisKey:
+        return AnalysisKey("campaign_total", 1,
+                           f"horizon={self.delay.horizon_days},together={self.together}")
+
+    @property
+    def requires(self) -> tuple[Requirement, ...]:
+        return self.delay.requires
+
+    def scopes(self, prof: DataProfile) -> list[Scope]:
+        return self.delay.scopes(prof)
+
+    def run(self, snap: Snapshot, scope: Scope) -> list[Finding]:
+        days = [f for f in self.delay.run(snap, scope) if f.commitment]
+        if not days:
+            return []
+        h = self.delay.horizon_days
+        rho = {"independent": 0.0, "comonotone": 1.0}.get(self.together)
+        if rho is None:
+            rho = _window_correlation(snap.restatements("campaign", max_age_days=2 * h), h,
+                                      self.delay.shrink, self.together == "forward")
+        start = snap.as_of - timedelta(days=h - 1)
+        spend = (snap.totals("campaign", date_from=start, date_to=snap.as_of)
+                 .groupby(["platform", "account_key", "entity_key"])["spend"].sum(min_count=1))
+        by_campaign: dict[Entity, list[Finding]] = {}
+        for f in days:
+            by_campaign.setdefault(f.subject.entity, []).append(f)
+        findings = []
+        for entity, group in by_campaign.items():
+            cost = spend.get((entity.platform, entity.account_key, entity.key))
+            findings += self._findings(entity, group, rho, h,
+                                       0.0 if cost is None or pd.isna(cost) else float(cost))
+        return findings
+
+    def _findings(self, entity: Entity, days: list[Finding], rho: float, h: int,
+                  spend: float) -> list[Finding]:
+        point = np.array([f.value.point for f in days])
+        sd = np.log((np.array([f.value.hi for f in days]) + 0.5) / (point + 0.5)) / Z80
+        s = (point + 0.5) * sd  # each day's spread in conversions
+        total = float(point.sum())
+
+        def base(name: str) -> float:
+            return float(sum(f.commitment.baselines[name] for f in days))  # type: ignore[union-attr]
+
+        seen = base("naive")
+        if self.together == "comonotone":
+            lo, hi = float(sum(f.value.lo for f in days)), float(sum(f.value.hi for f in days))
+        else:
+            lo, hi = _log_interval(total, seen, (1 - rho) * float((s ** 2).sum())
+                                   + rho * float(s.sum()) ** 2)
+        alone_lo, alone_hi = _log_interval(total, seen, float((s ** 2).sum()))
+        t0 = min(f.evidence.date_from for f in days)
+        t1 = max(f.evidence.date_to for f in days)
+        target = Target(t0, t1, t1 + timedelta(days=h))
+        flags = {Flag.IMMATURE} | ({Flag.NO_OWN_CURVE} & set().union(*(f.flags for f in days)))
+        steps = (
+            Step("total.days", {"days": len(days), "seen": seen, "point": total,
+                                "horizon": h}),
+            Step("total.together", {"rho": rho, "alone_lo": alone_lo, "alone_hi": alone_hi}),
+        )
+        evidence = Evidence(len(days), seen, t0, t1,
+                            tuple(sorted({u for f in days for u in f.evidence.upload_ids})),
+                            steps)
+        subject = Subject(entity, Segment(TOTAL))
+        out = [Finding(
+            subject=subject, metric=Metric.CONVERSIONS,
+            value=Interval(total, lo, hi, self.delay.interval_level),
+            evidence=evidence, flags=frozenset(flags),
+            commitment=Commitment(target, {"naive": seen, "pooled_curve": base("pooled_curve"),
+                                           "own_curve": base("own_curve")}, "conversions"),
+        )]
+        # Cost per conversion is unbounded until a conversion has been seen.
+        if spend > 0 and seen >= 1:
+            cost = Step("total.cost", {"spend": spend, "cpa_now": spend / seen,
+                                       "cpa_forecast": spend / total})
+            out.append(Finding(
+                subject=subject, metric=Metric.CPA,
+                value=Interval(spend / total, spend / hi, spend / lo, self.delay.interval_level),
+                evidence=replace(evidence, steps=(*steps, cost)), flags=frozenset(flags),
+                commitment=Commitment(target, {"naive": spend / seen}, "cost_per_conversion"),
+            ))
+        return out
+
+
+def _log_interval(point: float, floor: float, var: float) -> tuple[float, float]:
+    """Central 80% range of a count with this variance, log-normal in count + 0.5, never
+    below what is already seen."""
+    centre, sd = math.log(point + 0.5), math.sqrt(var) / (point + 0.5)
+    return (max(floor, math.exp(centre - Z80 * sd) - 0.5),
+            max(math.exp(centre + Z80 * sd) - 0.5, point))
+
+
 #: The one list of analyses.
-ANALYSES: tuple[Analysis, ...] = (SegmentRanking(), DelayForecast())
+ANALYSES: tuple[Analysis, ...] = (SegmentRanking(), DelayForecast(), CampaignTotal())

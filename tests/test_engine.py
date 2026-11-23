@@ -166,7 +166,7 @@ def test_forecasts_are_scored_and_the_score_corrects_the_next_run(con):
     last = _run_days(con, range(26), late=2.0, late_from=8)
     record = {r.stratum: r for r in engine.track_record(con, as_of=day(25))}
     assert record["age=1d"].n >= 20
-    forecasts = [e for e in last.estimates if e.is_prediction]
+    forecasts = [e for e in last.estimates if e.analysis.name == "delay_forecast"]
     corrected = [e for e in forecasts if e.calibration.n_scored >= 20]
     assert corrected and all(e.calibration.bias > 1 for e in corrected)
     assert all(e.value.point > e.finding.value.point for e in corrected)
@@ -232,7 +232,8 @@ def test_a_day_with_nothing_seen_yet_is_forecast_from_its_clicks(con):
                        known_at=day(8), source_file="quiet.csv")
     report = engine.run(con, as_of=day(8))
     today = {e.finding.subject.entity.key: e for e in report.estimates
-             if e.is_prediction and e.finding.commitment.target.date_from == day(8)}
+             if e.analysis.name == "delay_forecast"
+             and e.finding.commitment.target.date_from == day(8)}
 
     small, large = today["q1"], today["q2"]
     assert 0 < small.value.point < large.value.point
@@ -256,3 +257,61 @@ def test_recommendations_need_non_overlapping_intervals(con):
     rec = engine.decide(con, report.recommendations[0].recommendation_id, "approved")
     assert rec.verdict == "approved"
     assert engine.run(con, as_of=day(7)).recommendations[0].verdict == "approved"
+
+
+def test_a_campaign_total_sums_its_days_and_widens_for_days_that_miss_together(con):
+    # Conversions arrive later from day 8 on, so every recent day of a campaign misses alike.
+    report = _run_days(con, range(20), late=2.0, late_from=8)
+    days = [e.finding for e in report.estimates if e.analysis.name == "delay_forecast"]
+    totals = {(e.finding.subject.entity.key, e.finding.metric): e.finding for e in report.totals}
+    assert [e.finding.subject.entity.key for e in report.totals][:2] == ["c1", "c1"], \
+        "largest campaign first, its conversions then its cost per conversion"
+
+    c1 = totals[("c1", engine.Metric.CONVERSIONS)]
+    mine = [f for f in days if f.subject.entity.key == "c1"]
+    assert c1.value.point == pytest.approx(sum(f.value.point for f in mine))
+    assert c1.commitment.baselines["naive"] == sum(f.commitment.baselines["naive"] for f in mine)
+    assert c1.commitment.target.resolves_on == day(26)
+    assert (c1.commitment.target.date_from, c1.commitment.target.date_to) == (day(13), day(19))
+
+    independent = engine.run(con, as_of=day(19), analyses=(
+        engine.CampaignTotal(together="independent"),))
+    alone = next(e.finding.value for e in independent.estimates
+                 if e.finding.subject.entity.key == "c1"
+                 and e.finding.metric is engine.Metric.CONVERSIONS)
+    assert alone.point == pytest.approx(c1.value.point)
+    assert c1.value.hi - c1.value.lo > 1.3 * (alone.hi - alone.lo), \
+        "the default range allows for days that miss together"
+
+    cpa = totals[("c1", engine.Metric.CPA)]
+    spend = 7 * 2 * CAMPAIGNS["c1"][0] * 0.5
+    assert cpa.value.point == pytest.approx(spend / c1.value.point)
+    assert cpa.value.lo == pytest.approx(spend / c1.value.hi)
+    assert cpa.commitment.baselines["naive"] == pytest.approx(spend / c1.commitment.baselines[
+        "naive"])
+    because = engine.explain(con, next(e.estimate_id for e in report.totals)).because
+    assert any("miss in the same direction" in line for line in because)
+
+
+def test_campaign_totals_are_scored_against_the_sum_of_their_days(con):
+    _run_days(con, range(26))
+    record = {r.stratum: r for r in engine.track_record(con, as_of=day(25))
+              if r.analysis.name == "campaign_total"}
+    assert record["conversions"].n >= 4 * 5 and record["cost_per_conversion"].n >= 4 * 5
+    total = record["conversions"]
+    assert total.actual_sum == pytest.approx(total.forecast_sum["raw"], rel=0.1)
+    assert total.median_ape_raw < total.median_ape_baselines["naive"]
+
+
+def test_cost_per_conversion_needs_spend_and_a_conversion_seen(con):
+    for d in range(10):
+        ingest_day(con, d)
+    quiet = pd.DataFrame({"date": [day(9)] * 2, "campaign_id": ["q1", "q2"],
+                          "clicks": [100.0, 100.0], "conversions": [0.0, 2.0]})
+    engine.ingest_rows(con, quiet, platform="generic", breakdown=engine.TOTAL,
+                       known_at=day(9), source_file="quiet.csv")
+    metrics = {}
+    for e in engine.run(con, as_of=day(9)).totals:
+        metrics.setdefault(e.finding.subject.entity.key, set()).add(e.finding.metric)
+    assert metrics["q1"] == metrics["q2"] == {engine.Metric.CONVERSIONS}  # no spend column
+    assert metrics["c1"] == {engine.Metric.CONVERSIONS, engine.Metric.CPA}

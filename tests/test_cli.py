@@ -94,7 +94,7 @@ def test_engine_commands(settings, tmp_path):
     estimate_id = next(line.split()[0] for line in out.splitlines()
                        if "once late ones arrive" in line)
     out = _run("explain", estimate_id)
-    assert "conversions had arrived" in out
+    assert "recent day(s) are still missing late conversions" in out
     assert "0 newly logged" in _run("run")
 
     out = _run("track-record")
@@ -106,3 +106,29 @@ def test_engine_commands(settings, tmp_path):
 
     result = runner.invoke(app, ["explain", "nope"])
     assert result.exit_code == 1 and "no estimate matches" in result.output
+
+
+
+
+def test_run_leads_with_each_campaigns_total(settings):
+    """Golden: one synthetic campaign's totals come first, then the day forecasts."""
+    import re
+
+    from adperf import engine
+    from adperf.warehouse import connect
+    from tests.synthetic import day_exports
+
+    con = connect(settings=settings)
+    for d in range(12):
+        for s in day_exports(d):
+            if not s.breakdown.dims:
+                engine.ingest_rows(con, s.frame[s.frame["campaign_id"] == "c1"],
+                                   platform=s.platform, breakdown=s.breakdown,
+                                   known_at=s.known_at, source_file=s.source_file)
+    con.close()
+    out = _run("run")
+    ids = re.findall(r"^  ([0-9a-f]{8})  ", out, flags=re.M)
+    golden = (FIXTURES / "golden_run_one_campaign.txt").read_text(encoding="utf-8")
+    assert re.sub(r"^  [0-9a-f]{8}  ", "  <id>  ", out, flags=re.M) == golden
+    assert "recent day(s) are still missing" in _run("explain", ids[0])
+    assert "per conversion once late ones arrive" in _run("explain", ids[1])
