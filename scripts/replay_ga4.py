@@ -17,6 +17,9 @@ if they happened by upload day d. Spend and impressions stay null. Day d's uploa
 restates cohort days d-7..d in two cuts, totals per channel and channel by device.
 
 Usage: python scripts/replay_ga4.py [--source PATH] [--scratch PATH] [--out PATH]
+           [--ranking metric=cvr ...]
+
+Each --ranking replaces the default SegmentRanking, as in scripts/replay_criteo.py.
 """
 
 from __future__ import annotations
@@ -44,6 +47,15 @@ CHANNEL = """case
     when traffic_medium = 'referral' then 'referral'
     when traffic_medium = '(data deleted)' then 'deleted'
     else 'other' end"""
+
+
+def segment_ranking(spec: str) -> engine.SegmentRanking:
+    """`metric=cvr,window_days=14` -> a SegmentRanking."""
+    fields: dict[str, object] = {}
+    for part in filter(None, spec.split(",")):
+        name, _, value = part.partition("=")
+        fields[name] = engine.Metric[value.upper()] if name == "metric" else int(value)
+    return engine.SegmentRanking(**fields)
 
 
 def load_events(source: Path) -> tuple[date, pd.DataFrame, pd.DataFrame]:
@@ -186,7 +198,9 @@ def main() -> dict:
     parser.add_argument("--scratch", type=Path, default=ROOT / "data" / "replay_ga4.duckdb")
     parser.add_argument("--out", type=Path, default=ROOT / "logs" / "an" / "replay_ga4.json")
     parser.add_argument("--days", type=int, default=91)
+    parser.add_argument("--ranking", action="append", default=[], type=segment_ranking)
     args = parser.parse_args()
+    analyses = (*args.ranking, engine.DelayForecast()) if args.ranking else engine.ANALYSES
 
     first, users, buys = load_events(args.source)
     exports = daily_exports(first, args.days, users, buys)
@@ -203,7 +217,7 @@ def main() -> dict:
                                        (by_device, BREAKDOWN, "device")):
             engine.ingest_rows(con, frame, platform="ga4", breakdown=breakdown,
                                known_at=known, source_file=f"ga4_day{d:02d}_{name}")
-        report = engine.run(con, as_of=known)
+        report = engine.run(con, as_of=known, analyses=analyses)
         forecasts = [e for e in report.estimates if e.is_prediction]
         ranking = [e for e in report.estimates if e.finding.rank is not None]
         calibrated = [e for e in forecasts if e.calibration.bias != 1 or e.calibration.widen != 1]
@@ -219,7 +233,7 @@ def main() -> dict:
         print(json.dumps(days[-1]))
 
     last = first + timedelta(days=args.days)
-    rerun = engine.run(con, as_of=last)
+    rerun = engine.run(con, as_of=last, analyses=analyses)
     caps = engine.capabilities(con, as_of=last)
     scorecard = engine.track_record(con, as_of=last)
     rows = [{
@@ -262,8 +276,10 @@ def main() -> dict:
     print(f"\n{'stratum':<8} {'n':>6} {'cov raw':>8} {'cov corr':>9}   median APE "
           "corr/raw/naive/pooled   weighted APE corr/raw/naive/pooled")
     for r in rows:
-        med = " / ".join(f"{r[f'median_ape_{m}']:.1%}" for m in methods)
-        wtd = " / ".join(f"{r[f'weighted_ape_{m}']:.1%}" for m in methods)
+        med = " / ".join(f"{r[f'median_ape_{m}']:.1%}" for m in methods
+                         if f"median_ape_{m}" in r)
+        wtd = " / ".join(f"{r[f'weighted_ape_{m}']:.1%}" for m in methods
+                         if f"weighted_ape_{m}" in r)
         print(f"{r['stratum']:<8} {r['n']:>6} {r['coverage_raw']:>8.1%} "
               f"{r['coverage_corrected']:>9.1%}   {med}   {wtd}")
     print(json.dumps(result["totals"]), "calibration first acted:",

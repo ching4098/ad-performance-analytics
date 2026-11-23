@@ -15,7 +15,7 @@ Usage: python scripts/replay_criteo.py [--days 30] [--restate-days 7] [--horizon
            [--cuts total,x_cat6] [--ranking metric=ctr,window_days=14 ...]
            [--derived DIR] [--warehouse PATH] [--out PATH] [--cells PATH]
 
-Each --ranking replaces the default SegmentRanking with one built from those fields
+Each --ranking replaces the default SegmentRankings with one built from those fields
 (scripts/thin_segments.py compares them). `--horizons ""` runs no delay forecast.
 
 Horizon study (docs/findings/2026-11-delay-horizons.md), one run per horizon H:
@@ -95,7 +95,8 @@ def main() -> dict:
     if horizons and max(horizons) > args.restate_days:
         parser.error("--restate-days must cover the longest horizon, or it is never scored")
     cuts = set(args.cuts.split(","))
-    rankings = tuple(args.ranking) or (engine.SegmentRanking(),)
+    rankings = tuple(args.ranking) or tuple(
+        a for a in engine.ANALYSES if isinstance(a, engine.SegmentRanking))
     analyses = (rankings if "x_cat6" in cuts else ()) + tuple(
         engine.DelayForecast(horizon_days=h) for h in horizons
     )

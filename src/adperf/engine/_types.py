@@ -138,6 +138,15 @@ class Metric(enum.Enum):
     def denominator(self) -> str | None:
         return self.value[1]
 
+    @property
+    def lower_is_better(self) -> bool:
+        return self is Metric.CPA
+
+    @property
+    def words(self) -> str:
+        return {"CTR": "click rate", "CVR": "conversion rate",
+                "CPA": "cost per conversion"}.get(self.name, self.value[0])
+
 
 @dataclass(frozen=True)
 class Subject:

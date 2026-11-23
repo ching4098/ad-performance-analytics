@@ -46,7 +46,8 @@ def day_exports(
             for dev in DEVICES:
                 rows.append({
                     "date": EPOCH + timedelta(days=t), "campaign_id": c, "campaign_name": c.upper(),
-                    "device": dev, "clicks": float(clicks), "impressions": float(clicks * 20),
+                    "device": dev, "clicks": float(clicks),
+                    "impressions": float(clicks * (20 if dev == "mobile" else 30)),
                     "spend": clicks * 0.5,
                     "conversions": _seen(_final(c, dev, t), d - t, late if t >= late_from else 1.0)
                     + bump,

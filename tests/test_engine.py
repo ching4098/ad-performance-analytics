@@ -86,11 +86,11 @@ def test_a_device_file_and_a_total_file_are_never_summed(con):
     assert _cell(con, date(2026, 3, 2), "device") == [("desktop", 4.0), ("mobile", 6.0)]
 
 
-def _run_days(con, days, **kw) -> engine.RunReport:
+def _run_days(con, days, analyses=engine.ANALYSES, **kw) -> engine.RunReport:
     report = None
     for d in days:
         ingest_day(con, d, **kw)
-        report = engine.run(con, as_of=day(d))
+        report = engine.run(con, as_of=day(d), analyses=analyses)
     assert report is not None
     return report
 
@@ -190,7 +190,7 @@ def test_segment_answers_are_scored_against_the_cells_later_rate(con):
     assert (target.date_from, target.date_to) == (day(22), day(28))
     assert target.resolves_on == day(35), "read once the last day has had 7 days to convert"
     text = engine.explain(con, forecast.estimate_id).headline
-    assert text.startswith("In device ") and "CVR from 23 Jan to 29 Jan about" in text
+    assert text.startswith("For C") and "click rate from 23 Jan to 29 Jan about" in text
 
 
 def _segment_answers(report: engine.RunReport) -> tuple[dict, dict]:
@@ -204,7 +204,8 @@ def _segment_answers(report: engine.RunReport) -> tuple[dict, dict]:
 
 
 def test_recent_days_missing_late_conversions_do_not_drag_a_segment_rate_down(con):
-    ranked, ahead = _segment_answers(_run_days(con, range(21)))
+    ranked, ahead = _segment_answers(
+        _run_days(con, range(21), analyses=(engine.SegmentRanking(engine.Metric.CVR),)))
     true = {(c, dev): cvr[dev] for c, (_, cvr) in CAMPAIGNS.items() for dev in DEVICES}
     engine_ratio = np.mean([ranked[k].value.point / true[k] for k in true])
     naive_ratio = np.mean([ahead[k].finding.commitment.baselines["naive"] / true[k]
