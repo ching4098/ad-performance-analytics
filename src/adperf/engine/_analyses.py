@@ -183,9 +183,9 @@ def restated_history(horizon_days: int, min_conversions: float) -> Requirement:
         )
         if seen >= min_conversions:
             return None
-        return (f"Upload the same date range again in a few days; the engine learns your "
-                f"conversion delay from the change (needs dates re-uploaded {horizon_days}+ "
-                f"days after delivery with {min_conversions:,.0f}+ conversions).")
+        return (f"Needs the same dates uploaded again {horizon_days} or more days after "
+                f"delivery, holding {min_conversions:,.0f}+ conversions in all; the engine "
+                "learns how late conversions arrive from what changed.")
 
     return Requirement(f"restated_history({horizon_days}, {min_conversions:g})", check)
 
@@ -197,7 +197,8 @@ class Analysis(Protocol):
     """Declares what it needs and returns Findings. It does not read the warehouse, log
     predictions, apply calibration or write prose."""
 
-    title: str
+    @property
+    def title(self) -> str: ...
 
     @property
     def key(self) -> AnalysisKey: ...
@@ -565,7 +566,10 @@ class DelayForecast:
     shrink: float = 50.0
     interval_level: float = 0.8
 
-    title = "Where recent conversions will land once late ones arrive"
+    @property
+    def title(self) -> str:
+        return (f"Conversions by day {self.horizon_days} after delivery "
+                f"({horizon_name(self.horizon_days)} forecast)")
 
     @property
     def key(self) -> AnalysisKey:
@@ -653,5 +657,22 @@ class DelayForecast:
         )
 
 
+#: Two delay horizons by default: an early number that is scored from day 8, and the
+#: 30-day number (all of Criteo's attributed conversions), scored from day 31.
+EARLY_HORIZON_DAYS = 7
+FINAL_HORIZON_DAYS = 30
+
+
+def horizon_name(days: int) -> str:
+    """How `run`, `explain` and `capabilities` name a delay horizon. Shorter than the final
+    horizon is "early". The product word for the final number is not decided, so it is
+    named by its length: a placeholder (docs/findings/2026-11-two-horizons.md)."""
+    return "early" if days < FINAL_HORIZON_DAYS else f"{days}-day"
+
+
 #: The one list of analyses.
-ANALYSES: tuple[Analysis, ...] = (SegmentRanking(), DelayForecast())
+ANALYSES: tuple[Analysis, ...] = (
+    SegmentRanking(),
+    DelayForecast(horizon_days=EARLY_HORIZON_DAYS),
+    DelayForecast(horizon_days=FINAL_HORIZON_DAYS),
+)

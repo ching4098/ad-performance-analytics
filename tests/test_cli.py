@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import os
+
 from typer.testing import CliRunner
 
 from adperf.cli import app
@@ -84,15 +86,18 @@ def test_engine_commands(settings, tmp_path):
     assert "breakdown: device" in out and "device            <- Screen" in out
 
     out = _run("capabilities", "--as-of", day(3).isoformat())
-    assert "no   Where recent conversions will land" in out and "Upload the same date" in out
+    assert "no   Conversions by day 7 after delivery (early" in out
+    assert "uploaded again 7 or more days after delivery" in out
     out = _run("capabilities")
-    assert "yes  Where recent conversions will land" in out
+    assert "yes  Conversions by day 7 after delivery (early" in out
+    assert "no   Conversions by day 30 after delivery (30-day" in out
+    assert "uploaded again 30 or more days after delivery" in out
 
     assert f"as of {day(7)}" in _run("run", "--as-of", day(7).isoformat())
     out = _run("run")
     assert f"as of {day(8)}" in out and "36 forecasts" in out and "newly logged" in out
     estimate_id = next(line.split()[0] for line in out.splitlines()
-                       if "once late ones arrive" in line)
+                       if "(early forecast;" in line)
     out = _run("explain", estimate_id)
     assert "conversions had arrived" in out
     assert "0 newly logged" in _run("run")
@@ -106,3 +111,27 @@ def test_engine_commands(settings, tmp_path):
 
     result = runner.invoke(app, ["explain", "nope"])
     assert result.exit_code == 1 and "no estimate matches" in result.output
+
+
+GOLDEN = FIXTURES / "two_horizons.txt"
+
+
+def test_run_and_explain_tell_the_early_forecast_from_the_30_day_one(settings):
+    """Golden text. Regenerate with ADPERF_REGOLD=1 after a deliberate wording change."""
+    from adperf import engine
+    from adperf.warehouse import connect
+    from tests.synthetic import day, slow_campaign_export
+
+    con = connect(settings=settings)
+    for d in range(35):
+        s = slow_campaign_export(d)
+        engine.ingest_rows(con, s.frame, platform=s.platform, breakdown=s.breakdown,
+                           known_at=s.known_at, source_file=s.source_file)
+    con.close()
+    early_only = _run("run", "--as-of", day(20).isoformat(), "--show", "2")
+    both = _run("run", "--show", "2")
+    ids = [line.split()[0] for line in both.splitlines() if "forecast;" in line]
+    text = "\n".join([early_only, both, _run("explain", ids[0]), _run("explain", ids[2])])
+    if os.environ.get("ADPERF_REGOLD"):
+        GOLDEN.write_text(text, encoding="utf-8")
+    assert text == GOLDEN.read_text(encoding="utf-8")

@@ -456,8 +456,10 @@ def explain(con: duckdb.DuckDBPyConnection, estimate_id: str) -> Explanation:
     elif f.commitment:
         seen = f.commitment.baselines["naive"]
         day = f.commitment.target.date_from.strftime("%d %b")
-        headline = (f"{who}, {day}: about {v.point:,.0f} conversions once late ones arrive "
-                    f"({level} range {v.lo:,.0f} to {v.hi:,.0f}). {seen:,.0f} so far.")
+        h = (f.commitment.target.resolves_on - f.commitment.target.date_from).days
+        headline = (f"{who}, {day}: about {v.point:,.0f} conversions by day {h} "
+                    f"({_analyses.horizon_name(h)} forecast; {level} range {v.lo:,.0f} to "
+                    f"{v.hi:,.0f}). {seen:,.0f} so far.")
     else:
         headline = (f"In {f.subject.segment.label()}, {who} ranks {f.rank} with "
                     f"{f.metric.name} {v.point:.2%} ({level} range {v.lo:.2%} to {v.hi:.2%}).")
