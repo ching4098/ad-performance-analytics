@@ -15,7 +15,6 @@ creative intelligence.
 | `sklift_uplift` | Hillstrom MineThatData e-mail test | 64k customers, 2 e-mail arms + control | Published free by Kevin Hillstrom; no formal licence | C, S | `raw.uplift_hillstrom` | Uplift, multi-arm, visit/conversion/spend |
 | `sklift_uplift` | Lenta SMS campaign | ~690k customers | Released via scikit-uplift, terms unclear (verify) | C, S | `raw.uplift_lenta` | Uplift with demographics |
 | `sklift_uplift` | X5 RetailHero | 200k train clients; purchases ~45M rows (off by default) | Competition data (verify) | C, S | `raw.uplift_x5_train`, `raw.uplift_x5_clients` | Uplift with purchase history |
-| `sklift_uplift` | MegaFon uplift competition | ~600k rows, 50 anonymised features | Competition data, synthetic (verify) | C | `raw.uplift_megafon` | Uplift on anonymised features |
 | `kuairec` | KuaiRec (mirror valeriol29/KuaiRec) | big matrix ~12.5M views, small matrix ~4.7M (fully observed) | CC BY-SA 4.0 | A, S | `raw.kuairec` | Watch ratio and play duration per view |
 | `lambda_memorability` | LAMBDA (behavior-in-the-wild/LAMBDA) | ~2.2k ads, 1,749 participants, 276 brands; ~11 GB on HF | MIT | A, I | `raw.lambda_memorability` | Long-term ad recall vs creative features |
 | `criteo_attribution` | Criteo Attribution Modeling for Bidding | ~16M impressions over 30 days | CC BY-NC-SA 4.0 | C, D | `raw.criteo_attribution` | Multi-touch attribution, cost per impression |
@@ -30,8 +29,8 @@ SDK partner and is planned for a later phase.
 - **hf_reczoo**: `https://huggingface.co/datasets/reczoo/<ID>/resolve/main/<ID>.zip`, one zip
   per dataset holding train/valid/test CSVs. Features are loaded as text; staging casts the
   label (`label`, `click` or `clk`).
-- **sklift_uplift**: scikit-uplift's `fetch_hillstrom`, `fetch_lenta`, `fetch_x5`,
-  `fetch_megafon` (`pip install 'adperf[models]'`). They download from scikit-uplift's S3
+- **sklift_uplift**: scikit-uplift's `fetch_hillstrom`, `fetch_lenta`, `fetch_x5`
+  (`pip install 'adperf[models]'`). MegaFon is left out on purpose: it is synthetic. They download from scikit-uplift's S3
   buckets into `data/cache/sklift`. `fetch_x5` always downloads the purchases file (several
   GB); we land it only with `-o x5_purchases=true`.
 - **kuairec, lambda_memorability**: by default the Hugging Face datasets-server Parquet

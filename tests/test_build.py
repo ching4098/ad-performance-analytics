@@ -108,7 +108,6 @@ def test_uplift_mart(settings, con, monkeypatch):
         "hillstrom/conversion": 600,
         "hillstrom/spend": 600,
         "lenta/response_att": 50,
-        "megafon/conversion": 50,
         "x5/target": 50,
     }
     arms = con.execute(

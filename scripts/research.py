@@ -3,7 +3,7 @@
 Usage: python scripts/research.py {delay|quit|uplift|groups} [uplift dataset]
   delay   Criteo: does a campaign ranking made after 1 day hold by day 30?
   quit    KuaiRec: when do viewers leave, second by second?
-  uplift  MegaFon, Hillstrom, Criteo: uplift targeting against likely-buyer targeting.
+  uplift  Hillstrom, Criteo: uplift targeting against likely-buyer targeting.
   groups  TaobaoAd: do audience groups differ in what they click?
 """
 
@@ -151,7 +151,6 @@ def uplift(only: str | None = None) -> dict:
     c = con()
     out: dict = {}
     jobs = (
-        ("megafon", "conversion", 200_000, 5),
         ("hillstrom", "visit", 200_000, 5),
         ("hillstrom", "conversion", 200_000, 5),
         # Small effects on a 15% control group need far more rows.

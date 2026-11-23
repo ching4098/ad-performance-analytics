@@ -31,7 +31,7 @@ Goal: one command takes a dataset or an uploaded CSV to a queryable table, with 
 
 - DuckDB warehouse with `raw`, `staging` and `marts` schemas and a load log keyed on file checksum
 - Polite HTTP client: per-host rate limit, robots.txt check, response cache, hard stop on 403/429
-- Source registry and loaders: Avazu x1, Taobao Ad x1, Hillstrom/Lenta/X5/MegaFon, KuaiRec, LAMBDA, Criteo Attribution, GA4 sample
+- Source registry and loaders: Avazu x1, Taobao Ad x1, Hillstrom/Lenta/X5, KuaiRec, LAMBDA, Criteo Attribution, GA4 sample
 - CSV upload path that maps Google Ads, Meta and TikTok exports (English and Japanese headers) into `marts.fct_ad_delivery_daily`
 - Baselines: hashed logistic-regression CTR on Avazu/Taobao, two-model and S-learner uplift with a Qini coefficient
 

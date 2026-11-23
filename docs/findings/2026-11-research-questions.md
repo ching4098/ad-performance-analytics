@@ -8,7 +8,7 @@ Each question was chosen because its answer decides something about what to buil
 |---|---|---|
 | Can you judge a campaign after one day? | The ranking holds. The volumes do not. | Early dashboards can rank campaigns but need a per-campaign delay correction before forecasting totals. |
 | When do people quit a video? | Between seconds 5 and 12, and it depends on the viewer, not the video. | Log seconds watched per viewer. Randomise by viewer and plan for 500 to 2,500 viewers per arm. |
-| Does uplift targeting beat targeting likely buyers? | No on real data. Yes only on synthetic data. | Rank by a plain conversion model first. Who you target matters far more than which of the two methods ranks them. |
+| Does uplift targeting beat targeting likely buyers? | No. On Hillstrom and Criteo Uplift the simpler likely-buyer ranking is as good or better. | Rank by a plain conversion model first. Who you target matters far more than which of the two methods ranks them. |
 | Can a per-campaign delay model fix early forecasts? | Yes. Median error at day 1 falls from 26% to 7%. | Build it into any dashboard that reports recent campaigns. |
 | What drives clicks on a Japanese store? | The item, by a wide margin. Slot position barely matters. | Creative and product choice deserve more analysis time than placement. |
 | Do groups differ in what they click? | Yes, modestly, by category and price. | Segment analysis is worth doing at group by product level, not group level. |
@@ -68,14 +68,6 @@ Numbers are viewers per arm. More views per viewer help less than they seem to, 
 
 Both use gradient-boosted models and five random splits. "Likely buyer" ranks people by predicted conversion when shown the ad, which is close to what ad platforms optimise. The measure is extra conversions per 1,000 people when only the top slice is treated.
 
-MegaFon (synthetic). Treating everyone gives 50 extra per 1,000.
-
-| Slice treated | Uplift | Likely buyer | Random |
-|---|---|---|---|
-| Top 10% | 41 | 29 | 6 |
-| Top 30% | 63 | 51 | 16 |
-| Top 50% | 79 | 67 | 25 |
-
 Hillstrom, site visit (real). Treating everyone gives 62 extra per 1,000.
 
 | Slice treated | Uplift | Likely buyer | Random |
@@ -84,7 +76,6 @@ Hillstrom, site visit (real). Treating everyone gives 62 extra per 1,000.
 | Top 30% | 22 | 24 | 17 |
 | Top 50% | 35 | 35 | 31 |
 
-- On MegaFon, uplift targeting wins by about 40% at the top 10%, and treating half the people beats treating everyone. The message lowers conversion for the other half.
 - On Hillstrom the two methods are level and both only slightly beat random. Hillstrom purchase gives the same picture with more noise.
 - Lenta showed no targeting signal in the first pass.
 
@@ -99,7 +90,7 @@ Criteo Uplift v2.1 (real, 2M of 14M users sampled, three splits). Treating every
 - Uplift is slightly ahead at the top 10% and behind everywhere else. For purchases, likely-buyer targeting is ahead at every slice (0.91 against 0.74 extra per 1,000 at the top 10%).
 - Both methods crush random. The top 20% of users carry about three quarters of the whole effect on visits.
 
-So on the two real datasets the simpler method is as good or better, and the clear uplift win is on synthetic data built to have that structure. This tested one uplift method (two separate boosted models). Others exist and might do better. The practical reading: start with a conversion model, and spend effort on targeting at all, since that is where the gain is.
+So on both datasets the simpler method is as good or better. This tested one uplift method (two separate boosted models). Others exist and might do better. The practical reading: start with a conversion model, and spend effort on targeting at all, since that is where the gain is.
 
 ## 4. Do groups differ in what they click? (TaobaoAd)
 
@@ -166,3 +157,7 @@ One trap found on the way: the log ends at day 30, so "last click" means somethi
 - One dataset per question. None of these is a general law.
 - KuaiRec is organic video on one Chinese app in 2020. Criteo is one ad network's sampled log. TaobaoAd is observational.
 - Category and campaign IDs are anonymised, so no finding can be tied to a named product.
+
+## Correction (24 Nov 2026)
+
+An earlier version also reported MegaFon, where uplift targeting won. MegaFon's publisher generated that dataset synthetically, and the project does no analysis on made-up data, so its results and the dataset are removed. The conclusion of section 3 rests on Hillstrom and Criteo Uplift only, and is unchanged.

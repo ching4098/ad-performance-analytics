@@ -34,7 +34,7 @@ nothing to rebuild.
 |---|---|---|
 | `fct_ad_delivery_daily` | date × platform × account × campaign × ad × currency | uploads |
 | `fct_ctr_events` (view) | one ad impression: dataset, split, label, features map | Avazu_x1, TaobaoAd_x1 |
-| `fct_uplift` | unit × outcome: treatment arm, treatment flag, outcome value | Hillstrom, Lenta, X5, MegaFon |
+| `fct_uplift` | unit × outcome: treatment arm, treatment flag, outcome value | Hillstrom, Lenta, X5, Criteo Uplift |
 
 **Analysis and serving.** `src/adperf/analysis/` reads marts and staging views. Notebooks
 should import from there instead of carrying their own logic.

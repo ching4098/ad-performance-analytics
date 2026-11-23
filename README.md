@@ -68,7 +68,7 @@ adperf fetch criteo_uplift          # 300 MB, CC BY-NC-SA 4.0
 adperf fetch open_bandit            # 1.2 GB download, 12 MB kept, CC BY 4.0
 
 # 2. Uplift datasets. Run this one alone and skip X5, which needs more than 8 GB of RAM.
-adperf fetch sklift_uplift -o datasets=hillstrom,lenta,megafon
+adperf fetch sklift_uplift -o datasets=hillstrom,lenta
 
 # 3. Load into DuckDB. Sources load sequentially: DuckDB allows a single writer.
 adperf load sklift_uplift lambda_memorability criteo_attribution criteo_uplift open_bandit \
@@ -87,7 +87,7 @@ After this, `adperf build` skips three things because their inputs are not loade
 exports via `adperf ingest upload`). That is expected.
 
 Row counts you should see: Criteo 16,468,027; Avazu 40,428,967; TaobaoAd 25,029,426;
-KuaiRec interactions 17,207,376 (staging); Hillstrom 64,000; Lenta 687,029; MegaFon 600,000;
+KuaiRec interactions 17,207,376 (staging); Hillstrom 64,000; Lenta 687,029;
 LAMBDA 2,183; Criteo Uplift 13,979,592; Open Bandit 2,691,861.
 
 Then reproduce the findings:
@@ -96,7 +96,7 @@ Then reproduce the findings:
 python scripts/first_pass.py criteo     # also: kuairec, taobao, lambda
 python scripts/research.py delay        # also: quit, uplift, groups
 python scripts/delay_model.py
-adperf analyze uplift --dataset megafon --outcome conversion
+adperf analyze uplift --dataset hillstrom --outcome visit
 adperf analyze ctr --dataset avazu_x1
 ```
 
@@ -184,7 +184,7 @@ Things that go wrong:
 | `adperf analyze ctr` / `analyze uplift` | Starter baselines: hashed logistic CTR, two-model/S-learner uplift with Qini |
 
 Source options (`-o`): `hf_reczoo datasets=avazu_x1,taobaoad_x1`;
-`sklift_uplift datasets=hillstrom,lenta,x5,megafon x5_purchases=false`;
+`sklift_uplift datasets=hillstrom,lenta,x5 x5_purchases=false`;
 `kuairec|lambda_memorability route=parquet|tree configs=…`;
 `criteo_attribution url=…`; `ga4_sample start=2021-01-01 end=2021-01-07 project=…`;
 `upload_csv file=… platform=… currency=… mapping=…`.
@@ -230,7 +230,7 @@ Code is MIT (see [LICENSE](LICENSE)). Data keeps its own licence and is never co
 - Criteo Attribution: CC BY-NC-SA 4.0. Non-commercial, share-alike, attribution required.
 - KuaiRec: CC BY-SA 4.0.
 - LAMBDA: MIT.
-- Avazu and Taobao Ad (via reczoo), Lenta, X5 RetailHero and MegaFon: competition or
+- Avazu and Taobao Ad (via reczoo), Lenta and X5 RetailHero: competition or
   research releases whose terms restrict use to research. Check each before publishing
   anything derived from them.
 - GA4 sample: Google's obfuscated BigQuery public dataset; querying it is billed to your

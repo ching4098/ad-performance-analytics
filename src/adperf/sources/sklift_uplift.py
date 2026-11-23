@@ -1,4 +1,8 @@
-"""Uplift datasets (Hillstrom, Lenta, X5 RetailHero, MegaFon) via scikit-uplift's fetchers."""
+"""Uplift datasets (Hillstrom, Lenta, X5 RetailHero) via scikit-uplift's fetchers.
+
+MegaFon is not offered: its publisher generated it synthetically, and adperf does no
+analysis on made-up data.
+"""
 
 from __future__ import annotations
 
@@ -10,7 +14,7 @@ import pandas as pd
 
 from adperf.sources.base import Capability, Route, Source, SourceError, register
 
-DATASETS = ("hillstrom", "lenta", "x5", "megafon")
+DATASETS = ("hillstrom", "lenta", "x5")
 
 
 def _sklift_datasets() -> Any:
@@ -30,7 +34,7 @@ def _write(df: pd.DataFrame, path: Path) -> Path:
 @register
 class SkliftUplift(Source):
     name = "sklift_uplift"
-    licence = "Per dataset: Hillstrom (MineThatData), Lenta/X5/MegaFon (competition data)"
+    licence = "Per dataset: Hillstrom (MineThatData), Lenta/X5 (competition data)"
     capabilities = frozenset({Capability.CONVERSION_ATTRIBUTION, Capability.AUDIENCE_SEGMENTATION})
     route = Route.PUBLIC_DATASET
     description = "Randomised treatment/control datasets for uplift (incrementality) modelling."
@@ -75,10 +79,6 @@ class SkliftUplift(Source):
     def _fetch_lenta(self, ds: Any, home: str, dest: Path) -> list[Path]:
         bunch = ds.fetch_lenta(data_home=home)
         return [_write(self._frame(bunch), dest / "uplift_lenta.parquet")]
-
-    def _fetch_megafon(self, ds: Any, home: str, dest: Path) -> list[Path]:
-        bunch = ds.fetch_megafon(data_home=home)
-        return [_write(self._frame(bunch), dest / "uplift_megafon.parquet")]
 
     def _fetch_x5(self, ds: Any, home: str, dest: Path) -> list[Path]:
         # fetch_x5 always downloads purchases (several GB); we only land it on request.

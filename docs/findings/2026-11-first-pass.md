@@ -9,7 +9,7 @@ Reproduce with `adperf fetch <source>`, `adperf load <source>`, `adperf build`, 
 | Interest | Dataset | Rows | Status |
 |---|---|---|---|
 | Tracking and purchases | Criteo Attribution | 16.5M impressions, 435,810 conversions | loaded |
-| Incrementality | Hillstrom, Lenta, MegaFon | 64k, 687k, 600k customers | loaded |
+| Incrementality | Hillstrom, Lenta | 64k, 687k customers | loaded |
 | Click prediction | Avazu x1, TaobaoAd x1 | 40.4M, 25.0M impressions | loaded |
 | Audience groups | TaobaoAd x1 (age, gender, spend tier) | same 25.0M | loaded |
 | Attention and skipping | KuaiRec | 17.2M views | loaded |
@@ -61,7 +61,7 @@ Criteo Attribution, last click to conversion:
 
 The 36% click rate is an artefact: Criteo sampled the log toward clicks.
 
-### Incrementality: the campaigns worked, and a tree model finds who they worked on
+### Incrementality: the campaigns worked, and targeting adds little on real data
 
 Randomised tests, so these lifts are causal.
 
@@ -69,18 +69,16 @@ Randomised tests, so these lifts are causal.
 |---|---|---|---|
 | Hillstrom, site visit | 10.6% | 16.7% | +6.1 pts |
 | Hillstrom, purchase | 0.57% | 1.07% | +0.5 pts |
-| MegaFon, conversion | 17.9% | 22.9% | +5.0 pts |
 | Lenta, store visit | 10.3% | 11.0% | +0.8 pts |
 
 Targeting quality (Qini, higher is better, 0 is random):
 
 | Dataset | Logistic two-model | Gradient-boosted two-model (3 seeds) |
 |---|---|---|
-| MegaFon | 0.040 | 0.22 to 0.23 |
 | Hillstrom visit | 0.057 | 0.01 to 0.05 |
 | Lenta | -0.007 | -0.004 to 0.014 |
 
-MegaFon has strong non-linear differences between customers, and boosting captures five times more of them. MegaFon is synthetic data (scikit-uplift says so), so read this as a test of the method, not as evidence about real customers. On Hillstrom the simple model is as good or better. On Lenta neither beats random, so "who to target" is not answerable there with these learners.
+On Hillstrom the simple model is as good or better. On Lenta neither beats random, so "who to target" is not answerable there with these learners.
 
 ### Audience groups: differences are real but small
 
@@ -101,10 +99,10 @@ With millions of impressions per group every gap above is outside its 95% interv
 
 ## Do we need more ML?
 
-Not much yet. Two places where it paid off or will:
+Not much yet. Two places worth more work:
 
-1. Uplift on MegaFon, shown above.
-2. Click prediction on TaobaoAd, where the baseline fails.
+1. Click prediction on TaobaoAd, where the baseline fails.
+2. Uplift targeting, tested further in 2026-11-research-questions.md, where it did not beat a simpler ranking on real data.
 
 Everything else in this file is counting, and counting was enough.
 
@@ -121,3 +119,7 @@ Everything else in this file is counting, and counting was enough.
 - `adperf analyze` opens the warehouse read-write, so it cannot run next to another job. It should open read-only.
 - The TaobaoAd click baseline runs out of memory above roughly 100k sampled rows on a 7 GB machine.
 - The X5 fetch loads the whole purchases table into memory.
+
+## Correction (24 Nov 2026)
+
+An earlier version included MegaFon, where a boosted model found five times more targeting signal. MegaFon's publisher generated that dataset synthetically, and the project does no analysis on made-up data, so its rows are removed. Without it, no real dataset here shows a large gain from uplift targeting.

@@ -209,7 +209,6 @@ def test_sklift_fetch_and_load(settings, monkeypatch, con):
     assert sorted(f.name for f in files) == [
         "uplift_hillstrom.parquet",
         "uplift_lenta.parquet",
-        "uplift_megafon.parquet",
         "uplift_x5_clients.parquet",
         "uplift_x5_train.parquet",
     ]

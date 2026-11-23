@@ -109,16 +109,6 @@ def install_fake_sklift(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]
             treatment_name="group",
         )
 
-    def fetch_megafon(data_home: str | None = None, **_: Any):
-        calls.append({"name": "megafon", "data_home": data_home})
-        return SimpleNamespace(
-            data=pd.DataFrame({"X_1": rng.normal(size=n), "X_2": rng.normal(size=n)}),
-            target=pd.Series(rng.integers(0, 2, n), name="conversion"),
-            treatment=pd.Series(rng.choice(["treatment", "control"], n), name="treatment_group"),
-            target_name="conversion",
-            treatment_name="treatment_group",
-        )
-
     def fetch_x5(data_home: str | None = None, **_: Any):
         calls.append({"name": "x5", "data_home": data_home})
         ids = [f"c{i:03d}" for i in range(n)]
@@ -142,7 +132,7 @@ def install_fake_sklift(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]
         )
 
     mod = types.ModuleType("sklift.datasets")
-    for fn in (fetch_hillstrom, fetch_lenta, fetch_megafon, fetch_x5):
+    for fn in (fetch_hillstrom, fetch_lenta, fetch_x5):
         setattr(mod, fn.__name__, fn)
     monkeypatch.setitem(sys.modules, "sklift", types.ModuleType("sklift"))
     monkeypatch.setitem(sys.modules, "sklift.datasets", mod)
