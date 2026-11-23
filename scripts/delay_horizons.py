@@ -13,6 +13,7 @@ Errors, per forecast f and outcome a:
   sum ratio      sum f / sum a
 
 Usage: python scripts/delay_horizons.py --cells 7=PATH 14=PATH 30=PATH [--derived DIR]
+       (PATH may repeat when one replay ran several horizons)
 """
 
 from __future__ import annotations
@@ -85,7 +86,10 @@ def main() -> None:
     parser.add_argument("--derived", type=Path, default=ROOT / "data" / "derived")
     args = parser.parse_args()
     paths = {int(k): Path(v) for k, v in (c.split("=", 1) for c in args.cells)}
-    df = pd.concat([load(p).assign(horizon=h) for h, p in sorted(paths.items())])
+    # One file may hold several horizons (a run with --horizons 7,30): keep H's rows.
+    frames = [load(p).assign(horizon=h) for h, p in sorted(paths.items())]
+    df = pd.concat([f[f["analysis"].str.contains(rf"horizon={h}(?!\d)")]
+                    for f, h in zip(frames, sorted(paths), strict=True)])
     df = df.sort_values(["horizon", "method", "age"])
     print("Share of final (day-60) conversions inside each horizon's target:",
           {h: pct(v) for h, v in capture(args.derived, sorted(paths)).items()})

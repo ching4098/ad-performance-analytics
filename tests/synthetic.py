@@ -8,6 +8,7 @@ something to correct.
 
 from __future__ import annotations
 
+import math
 from datetime import date, timedelta
 
 import pandas as pd
@@ -63,6 +64,20 @@ def day_exports(
         engine.DatedRows(known, "generic", engine.Breakdown(("device",)), by_device,
                          f"device_{d}.csv"),
     ]
+
+
+def slow_campaign_export(d: int) -> engine.DatedRows:
+    """Day d's total export for one campaign whose conversions take 30 days to arrive (about
+    three quarters by day 7), restating delivery days d-30..d."""
+    rows = []
+    for t in range(max(0, d - 30), d + 1):
+        final = 50.0 + 10.0 * ((t * 3) % 5 - 2)
+        share = (1 - math.exp(-(min(d - t, 29) + 1) / 5)) / (1 - math.exp(-6))
+        rows.append({"date": EPOCH + timedelta(days=t), "campaign_id": "s1",
+                     "campaign_name": "Spring sale", "clicks": 1000.0, "spend": 400.0,
+                     "conversions": float(round(final * share))})
+    return engine.DatedRows(EPOCH + timedelta(days=d), "generic", engine.TOTAL,
+                            pd.DataFrame(rows), f"spring_{d}.csv")
 
 
 def ingest_day(con, d: int, **kw) -> None:

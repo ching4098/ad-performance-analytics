@@ -11,7 +11,14 @@ import pytest
 from adperf import engine
 from adperf.build import run_build
 from adperf.warehouse import connect
-from tests.synthetic import CAMPAIGNS, DEVICES, day, day_exports, ingest_day
+from tests.synthetic import (
+    CAMPAIGNS,
+    DEVICES,
+    day,
+    day_exports,
+    ingest_day,
+    slow_campaign_export,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -177,6 +184,55 @@ def test_forecasts_are_scored_and_the_score_corrects_the_next_run(con):
     assert "earlier forecasts" in text and "scaled by" in text
 
 
+def _forget_remembered_scores(con) -> None:
+    con.execute("DELETE FROM engine.score_memo")
+
+
+def test_remembered_scores_equal_a_full_recompute_on_any_day(con):
+    _run_days(con, range(26), late=2.0, late_from=8)
+    for d in (25, 12, 18, 9, 25):  # back in time, forward, back again
+        remembered = engine.track_record(con, as_of=day(d))
+        # Calibration comes from the remembered scores. Re-running the day gives the same
+        # answer ids only if it equals the calibration used when the day was first run.
+        again = engine.run(con, as_of=day(d))
+        assert again.newly_logged == 0 and not again.quality.issues
+        _forget_remembered_scores(con)
+        assert engine.track_record(con, as_of=day(d)) == remembered
+
+    before = engine.track_record(con, as_of=day(25))
+    for s in day_exports(8, bump=5):  # a backdated upload changes outcomes resolved on day 8
+        engine.ingest_rows(con, s.frame, platform=s.platform, breakdown=s.breakdown,
+                           known_at=s.known_at, source_file="late.csv")
+    remembered = engine.track_record(con, as_of=day(25))
+    assert remembered != before
+    _forget_remembered_scores(con)
+    assert engine.track_record(con, as_of=day(25)) == remembered
+
+
+def _solo(s: engine.DatedRows) -> pd.DataFrame:
+    """Campaign c1's rows of one export, as a campaign named "solo"."""
+    return s.frame[s.frame["campaign_id"] == "c1"].assign(campaign_id="solo")
+
+
+def test_remembered_scores_follow_a_change_of_cut(con):
+    # "solo" is uploaded by device only, so its outcomes are read from the device cut ...
+    for d in range(20):
+        ingest_day(con, d)
+        device = day_exports(d)[1]
+        engine.ingest_rows(con, _solo(device), platform="generic", breakdown=device.breakdown,
+                           known_at=device.known_at, source_file=f"solo_{d}.csv")
+        engine.run(con, as_of=day(d))
+    before = engine.track_record(con, as_of=day(19))
+    # ... until a total upload for it arrives, which moves every solo outcome to that cut.
+    total = day_exports(19)[0]
+    engine.ingest_rows(con, _solo(total), platform="generic", breakdown=engine.TOTAL,
+                       known_at=total.known_at, source_file="solo_total.csv")
+    remembered = engine.track_record(con, as_of=day(19))
+    assert remembered != before
+    _forget_remembered_scores(con)
+    assert engine.track_record(con, as_of=day(19)) == remembered
+
+
 def test_segment_answers_are_scored_against_the_cells_later_rate(con):
     _run_days(con, range(22))
     record = [r for r in engine.track_record(con, as_of=day(21))
@@ -245,6 +301,36 @@ def test_a_day_with_nothing_seen_yet_is_forecast_from_its_clicks(con):
     text = engine.explain(con, small.estimate_id).text
     assert "No conversion has arrived yet" in text and "100 clicks" in text
     assert "cost per conversion" not in text  # the upload has no spend to speak of
+
+
+def _by_horizon(report: engine.RunReport) -> dict[int, list[engine.Estimate]]:
+    out: dict[int, list[engine.Estimate]] = {}
+    for e in report.estimates:
+        if e.is_prediction and e.analysis.name == "delay_forecast":
+            t = e.finding.commitment.target
+            out.setdefault((t.resolves_on - t.date_from).days, []).append(e)
+    return out
+
+
+def test_an_early_and_a_30_day_forecast_run_by_default(con):
+    for d in range(35):
+        s = slow_campaign_export(d)
+        engine.ingest_rows(con, s.frame, platform=s.platform, breakdown=s.breakdown,
+                           known_at=s.known_at, source_file=s.source_file)
+        if d == 20:
+            early = engine.run(con, as_of=day(d))
+    assert set(_by_horizon(early)) == {7}
+    waiting = [u for c in early.capabilities for u in c.unmet
+               if "30" in c.analysis.title]
+    assert waiting == ["Needs the same dates uploaded again 30 or more days after delivery, "
+                       "holding 200+ conversions in all; the engine learns how late "
+                       "conversions arrive from what changed."]
+
+    both = _by_horizon(engine.run(con, as_of=day(34)))
+    assert set(both) == {7, 30} and len(both[7]) == 7 and len(both[30]) == 30
+    today = {h: next(e for e in es if e.finding.commitment.target.date_from == day(34))
+             for h, es in both.items()}
+    assert today[30].value.point > today[7].value.point  # a quarter still to come after day 7
 
 
 def test_recommendations_need_non_overlapping_intervals(con):

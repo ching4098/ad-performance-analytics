@@ -209,11 +209,25 @@ def run_cmd(
                    f"{report.newly_logged} newly logged")
         for issue in report.quality.issues:
             typer.echo(f"  {issue.severity.value}: {issue.detail}")
-        for est in forecasts[:show]:
-            headline = engine.explain(con, est.estimate_id).headline
-            typer.echo(f"  {est.estimate_id[:8]}  {headline}")
-        if len(forecasts) > show:
-            typer.echo(f"  ... {len(forecasts) - show} more")
+        # One section per analysis, so an early forecast never reads as the final one.
+        led_by = {e.analysis for e in totals}
+        for analysis in dict.fromkeys(c.analysis for c in report.capabilities):
+            if analysis.key in led_by:
+                continue  # its answers were printed first, above
+            own = [e for e in forecasts if e.analysis == analysis.key]
+            if not own:
+                unmet = dict.fromkeys(u for c in report.capabilities
+                                      if c.analysis == analysis for u in c.unmet)
+                typer.echo(f"  {analysis.title}: not available yet")
+                for reason in unmet:
+                    typer.echo(f"    {reason}")
+                continue
+            typer.echo(f"  {analysis.title}: {len(own)} forecast(s)")
+            for est in own[:show]:
+                headline = engine.explain(con, est.estimate_id).headline
+                typer.echo(f"    {est.estimate_id[:8]}  {headline}")
+            if len(own) > show:
+                typer.echo(f"    ... {len(own) - show} more")
     for rec in report.recommendations:
         typer.echo(f"  {rec.recommendation_id}  {rec.action}  [{rec.verdict}]")
 

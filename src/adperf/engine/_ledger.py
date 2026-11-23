@@ -17,6 +17,8 @@ import json
 import tempfile
 from dataclasses import dataclass
 from datetime import date
+from itertools import groupby
+from operator import itemgetter
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -149,6 +151,19 @@ CREATE TABLE IF NOT EXISTS engine.estimates (
     CHECK ((t_resolves_on IS NULL) = (stratum IS NULL)),
     CHECK (baselines IS NULL OR map_contains(baselines, 'naive')),
     CHECK (t_resolves_on IS NULL OR t_resolves_on > as_of)
+);
+
+-- A memo, not a fact: deleting it changes no answer. An outcome resolved on day R reads
+-- only uploads known on or before R, so it is keyed by a digest of those uploads and by the
+-- cut it was read from. A backdated upload or a new cut changes the key, and the old row
+-- is simply never matched again.
+CREATE TABLE IF NOT EXISTS engine.score_memo (
+    estimate_id  VARCHAR NOT NULL,
+    inputs       VARCHAR NOT NULL,
+    cut          VARCHAR NOT NULL,
+    resolved_on  DATE    NOT NULL,
+    actual       DOUBLE,
+    PRIMARY KEY (estimate_id, inputs, cut)
 );
 
 CREATE TABLE IF NOT EXISTS engine.decisions (
@@ -455,6 +470,22 @@ def snapshot(con: duckdb.DuckDBPyConnection, as_of: date | None = None) -> Snaps
     return Snapshot(as_of, digest, con)
 
 
+def _inputs_by_day(con: duckdb.DuckDBPyConnection, as_of: date) -> pd.DataFrame:
+    """For each known_at up to `as_of`: a digest of every upload known on or before it."""
+    pairs = con.execute(
+        "SELECT DISTINCT known_at, upload_id FROM engine.observations WHERE known_at <= ? "
+        "ORDER BY ALL",
+        [as_of],
+    ).fetchall()
+    chain = hashlib.sha256()
+    out = []
+    for known_at, group in groupby(pairs, key=itemgetter(0)):
+        for _, upload_id in group:
+            chain.update(f"{known_at}|{upload_id}\n".encode())
+        out.append((known_at, chain.hexdigest()[:16]))
+    return pd.DataFrame(out, columns=["known_at", "digest"])
+
+
 def scores(
     con: duckdb.DuckDBPyConnection, *, as_of: date, strictly_before: bool = False
 ) -> list[Score]:
@@ -463,6 +494,11 @@ def scores(
     The outcome is read from the first upload on or after `resolves_on` that restated the
     target's cells, at each cell's latest version known on that day. strictly_before=True
     keeps only predictions made before `as_of`, which is what calibration uses.
+
+    An outcome resolved on day R depends only on the uploads known on or before R and on
+    the cut its cells were read from, so each one is computed once and kept in
+    `engine.score_memo` under a digest of those uploads. Only predictions with no memo row
+    for the current uploads and cut are computed here; the result equals a full recompute.
     """
     out: list[Score] = []
     made = "<" if strictly_before else "<="
@@ -470,18 +506,32 @@ def scores(
     den = " ".join(f"WHEN '{m.name}' THEN {m.denominator}" for m in Metric if m.denominator)
     counts = ", ".join(f"'{m.name}'" for m in Metric if not m.denominator)
     d = f"DATE '{as_of.isoformat()}'"
+    con.register("score_inputs", _inputs_by_day(con, as_of))
     levels: tuple[EntityLevel, ...] = ("campaign", "ad")
     for level in levels:
         ent = _entity_col(level)
-        rows = con.execute(
+        memo = f"""
+            {_cut_cte(as_of, level)},
+            inputs AS (SELECT CAST(known_at AS DATE) AS known_at, digest FROM score_inputs),
+            memo AS (
+                SELECT m.* FROM engine.score_memo m
+                JOIN inputs i ON i.known_at = m.resolved_on AND i.digest = m.inputs
+                JOIN engine.estimates e USING (estimate_id)
+                JOIN cut ON cut.platform = e.platform AND cut.account_key = e.account_key
+                        AND cut.entity_key = e.entity_key AND cut.cut = m.cut
+                WHERE e.level = '{level}'  -- inputs stop at as_of, so resolved_on <= as_of
+            )"""
+        con.execute(
             f"""
-            WITH {_cut_cte(as_of, level)},
+            INSERT INTO engine.score_memo
+            WITH {memo},
             p AS (
                 SELECT e.*, unnest(generate_series(e.t_date_from, e.t_date_to,
                                                    INTERVAL 1 DAY))::DATE AS tdate
                 FROM engine.estimates e
                 WHERE e.t_resolves_on IS NOT NULL AND e.t_resolves_on <= {d}
                   AND e.as_of {made} {d} AND e.level = '{level}'
+                  AND e.estimate_id NOT IN (SELECT estimate_id FROM memo)
             ),
             o AS (
                 SELECT o.*, o.{ent} AS entity_key, cut.cut
@@ -512,6 +562,7 @@ def scores(
             ),
             actual AS (
                 SELECT estimate_id, any_value(resolved_on) AS resolved_on,
+                       any_value(cut) AS cut,
                        -- a count over several days or cells is their sum, a rate their ratio
                        CASE WHEN any_value(metric) IN ({counts}) THEN sum(CASE metric {num} END)
                             ELSE sum(CASE metric {num} END)
@@ -519,11 +570,18 @@ def scores(
                 FROM latest
                 GROUP BY estimate_id
             )
-            SELECT e.estimate_id, e.analysis, e.stratum, e.as_of, a.resolved_on, a.actual,
+            SELECT a.estimate_id, i.digest, a.cut, a.resolved_on, a.actual
+            FROM actual a JOIN inputs i ON i.known_at = a.resolved_on
+            """
+        )
+        rows = con.execute(
+            f"""
+            WITH {memo}
+            SELECT e.estimate_id, e.analysis, e.stratum, e.as_of, m.resolved_on, m.actual,
                    e.raw_point, e.raw_lo, e.raw_hi, e.point, e.lo, e.hi, e.interval_level,
                    map_keys(e.baselines), map_values(e.baselines)
-            FROM actual a JOIN engine.estimates e USING (estimate_id)
-            WHERE a.actual IS NOT NULL
+            FROM memo m JOIN engine.estimates e USING (estimate_id)
+            WHERE m.actual IS NOT NULL AND e.as_of {made} {d}
             ORDER BY e.as_of, e.estimate_id
             """
         ).fetchall()
@@ -541,6 +599,7 @@ def scores(
                     baselines=dict(zip(r[13], r[14], strict=True)),
                 )
             )
+    con.unregister("score_inputs")
     return out
 
 

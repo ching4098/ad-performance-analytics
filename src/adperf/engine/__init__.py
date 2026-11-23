@@ -525,8 +525,11 @@ def explain(con: duckdb.DuckDBPyConnection, estimate_id: str) -> Explanation:
                     f"{fmt(v.lo)} to {fmt(v.hi)}). {fmt(c.baselines['naive'])} so far.")
     elif f.commitment:
         seen = f.commitment.baselines["naive"]
-        headline = (f"{who}, {_days(f)}: about {v.point:,.0f} conversions once late ones arrive "
-                    f"({level} range {v.lo:,.0f} to {v.hi:,.0f}). {seen:,.0f} so far.")
+        # A campaign total covers several days; its horizon counts from the last of them.
+        h = (f.commitment.target.resolves_on - f.commitment.target.date_to).days
+        headline = (f"{who}, {_days(f)}: about {v.point:,.0f} conversions by day {h} "
+                    f"({_analyses.horizon_name(h)} forecast; {level} range {v.lo:,.0f} to "
+                    f"{v.hi:,.0f}). {seen:,.0f} so far.")
     elif Flag.THIN in f.flags and f.metric.lower_is_better:
         needs = next(s.values["needs"] for s in f.evidence.steps if s.code == "ranking.cost")
         headline = (f"For {who}, {seg}: not enough data yet for a {words}. "
