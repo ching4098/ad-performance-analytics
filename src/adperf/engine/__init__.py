@@ -624,8 +624,9 @@ class Brief:
     follow_ups: tuple[FollowUp, ...]
 
 
-def _picks_on(con: duckdb.DuckDBPyConnection, as_of: date) -> list[Pick]:
-    estimates = _ledger.current_estimates(con, as_of)
+def _picks_on(con: duckdb.DuckDBPyConnection, as_of: date,
+              entity_keys: list[str] | None = None) -> list[Pick]:
+    estimates = _ledger.current_estimates(con, as_of, entity_keys)
     return _brief.picks(estimates, _recommend(estimates))
 
 
@@ -658,18 +659,17 @@ def brief(con: duckdb.DuckDBPyConnection, *, as_of: date | None = None,
 def _decided_picks(con: duckdb.DuckDBPyConnection, as_of: date, *,
                    verdict: Literal["approved", "rejected"]) -> list[Pick]:
     """The picks behind each decision made on a day on or before `as_of`."""
-    ids = [rid for rid, v in _ledger.decisions(con).items() if v == verdict]
-    days: dict[date, list[Pick]] = {}
+    rows = con.execute("SELECT recommendation_id, basis FROM engine.decisions "
+                       "WHERE verdict = ? ORDER BY 1", [verdict]).fetchall()
+    by_day: dict[date, dict[str, str]] = {}  # day -> recommendation id -> entity key
+    for rid, basis in rows:
+        first = _ledger.get_estimate(con, basis[0])
+        if first.as_of <= as_of:
+            by_day.setdefault(first.as_of, {})[rid] = first.finding.subject.entity.key
     out = []
-    for rid in sorted(ids):
-        basis = con.execute("SELECT basis FROM engine.decisions WHERE recommendation_id = ?",
-                            [rid]).fetchone()
-        day = _ledger.get_estimate(con, basis[0][0]).as_of  # type: ignore[index]
-        if day > as_of:
-            continue
-        if day not in days:
-            days[day] = _picks_on(con, day)
-        out += [p for p in days[day] if p.recommendation.recommendation_id == rid]
+    for day, ids in sorted(by_day.items()):
+        out += [p for p in _picks_on(con, day, sorted(set(ids.values())))
+                if p.recommendation.recommendation_id in ids]
     return out
 
 

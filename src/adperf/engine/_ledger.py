@@ -705,7 +705,13 @@ def get_estimate(con: duckdb.DuckDBPyConnection, estimate_id: str) -> Estimate:
     return _from_row(rows[0])
 
 
-def current_estimates(con: duckdb.DuckDBPyConnection, as_of: date) -> list[Estimate]:
-    """The answer that stood for each question asked on `as_of` (first write wins)."""
+def current_estimates(con: duckdb.DuckDBPyConnection, as_of: date,
+                      entity_keys: list[str] | None = None) -> list[Estimate]:
+    """The answer that stood for each question asked on `as_of` (first write wins), for
+    every entity or only those named."""
+    if entity_keys is not None:
+        rows = con.execute(f"{_SELECT} WHERE as_of = ? AND list_contains(?, entity_key) "
+                           "ORDER BY estimate_key", [as_of, entity_keys]).fetchall()
+        return [_from_row(r) for r in rows]
     rows = con.execute(f"{_SELECT} WHERE as_of = ? ORDER BY estimate_key", [as_of]).fetchall()
     return [_from_row(r) for r in rows]
