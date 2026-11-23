@@ -320,36 +320,37 @@ def _finalise(finding: Finding, analysis: Analysis, snap: _ledger.Snapshot,
 
 
 def _recommend(estimates: list[Estimate]) -> list[Recommendation]:
-    """Within a segment, if the rank-1 entity's interval lies wholly above the rank-2
-    entity's (Verdict.HIGHER) and neither is THIN, recommend favouring it there."""
+    """Within a campaign, if the rank-1 segment's interval lies wholly on the better side of
+    the rank-2 segment's and neither is THIN, recommend favouring it there."""
     ranked = sorted(
         (e for e in estimates if e.finding.rank in (1, 2)),
-        key=lambda e: (_segment_key(e), e.finding.rank),
+        key=lambda e: (_entity_key(e), e.finding.rank),
     )
     out = []
-    for _, group in groupby(ranked, key=_segment_key):
+    for _, group in groupby(ranked, key=_entity_key):
         pair = list(group)
         if len(pair) != 2:
             continue
         first, second = pair
         if any(Flag.THIN in e.finding.flags for e in pair):
             continue
-        if Verdict.compare(first.value, second.value) is not Verdict.HIGHER:
+        metric = first.finding.metric
+        better = Verdict.LOWER if metric.lower_is_better else Verdict.HIGHER
+        if Verdict.compare(first.value, second.value) is not better:
             continue
-        seg = first.finding.subject.segment.label()
-        a, b = first.finding.subject.entity.label(), second.finding.subject.entity.label()
-        metric = first.finding.metric.name
-        action = (f'In {seg}, favour "{a}" over "{b}" ({metric} {first.value.point:.2%} vs '
-                  f"{second.value.point:.2%}).")
+        who = first.finding.subject.entity.label()
+        a, b = (e.finding.subject.segment.label() for e in pair)
+        action = (f'For "{who}", favour {a} over {b} ({metric.words} '
+                  f"{_value(metric, first.value.point)} vs {_value(metric, second.value.point)}).")
         rid = "r-" + _digest("favour_rank1", first.estimate_key, second.estimate_key)[:10]
         out.append(Recommendation(rid, action, (first.estimate_id, second.estimate_id)))
     return out
 
 
-def _segment_key(e: Estimate) -> tuple[str, ...]:
+def _entity_key(e: Estimate) -> tuple[str, ...]:
     s = e.finding.subject
-    return (str(e.analysis), s.entity.platform, s.entity.account_key, s.segment.breakdown.key,
-            s.segment.key)
+    return (str(e.analysis), s.entity.platform, s.entity.account_key, s.entity.level,
+            s.entity.key, s.segment.breakdown.key)
 
 
 def _with_verdicts(con: duckdb.DuckDBPyConnection,
@@ -385,6 +386,14 @@ def _pct(x: object) -> str:
     return f"{float(x):.2%}"  # type: ignore[arg-type]
 
 
+def _money(x: object) -> str:
+    return f"{float(x):,.2f}"  # type: ignore[arg-type]
+
+
+def _value(metric: Metric, x: float) -> str:
+    return _money(x) if metric is Metric.CPA else _pct(x)
+
+
 #: One template per Step.code. A test walks ANALYSES and fails on a missing one.
 STEP_TEMPLATES = {
     "delay.seen": lambda v: (
@@ -411,9 +420,18 @@ STEP_TEMPLATES = {
     ),
     "ranking.cell": lambda v: f"{_n(v['n'])} {v['num']} from {_n(v['d'])} {v['den']} in this "
                               f"cell ({_pct(v['rate'])}).",
+    "ranking.cost": lambda v: (
+        f"{_n(v['conversions'])} conversions from {_money(v['spend'])} of spend in this cell"
+        + (f" ({_money(float(v['spend']) / float(v['conversions']))} each)."
+           if float(v["conversions"]) else ".")
+    ),
     "ranking.pooled": lambda v: (
         f"Its overall rate and the segment's overall rate predict {_pct(v['expected'])} "
         f"here (a prior worth {_n(v['k'])} {v.get('den', 'trials')})."
+    ),
+    "ranking.cost_pooled": lambda v: (
+        f"The campaign's overall cost per conversion and the segment's predict "
+        f"{_money(v['expected'])} here (a prior worth {_money(v['k'])} of spend)."
     ),
     "ranking.shrunk": lambda v: f"The estimate puts {float(v['weight']):.0%} of its weight on "
                                 "the cell's own data.",
@@ -426,8 +444,8 @@ STEP_TEMPLATES = {
         "to the next beyond chance, so the range for next week allows for that."
     ),
     "ranking.forecast": lambda v: (
-        f"Over the next {v['days']} days, at about {_n(v['trials'])} {v['den']}, the rate should "
-        "land in the range given."
+        f"Over the next {v['days']} days, at about {_n(v.get('exposure', v['trials']))} "
+        f"{v['den']}, it should land in the range given."
     ),
 }
 
@@ -445,22 +463,32 @@ def explain(con: duckdb.DuckDBPyConnection, estimate_id: str) -> Explanation:
     ensure_schema(con)
     est = _ledger.get_estimate(con, estimate_id)
     f, v = est.finding, est.value
-    who = f.subject.entity.label()
+    who, seg = f.subject.entity.label(), f.subject.segment.label()
     level = f"{v.level:.0%}"
+    words = f.metric.words
+
+    def fmt(x: float) -> str:
+        return _value(f.metric, x)
+
+    window = f"{f.evidence.date_from:%d %b} to {f.evidence.date_to:%d %b}"
     if f.commitment and f.metric.denominator:
         c = f.commitment
-        headline = (f"In {f.subject.segment.label()}, {who}: {f.metric.name} from "
-                    f"{c.target.date_from:%d %b} to {c.target.date_to:%d %b} about {v.point:.2%} "
-                    f"({level} range {v.lo:.2%} to {v.hi:.2%}). "
-                    f"{c.baselines['naive']:.2%} so far.")
+        headline = (f"For {who}, {seg}: {words} from {c.target.date_from:%d %b} to "
+                    f"{c.target.date_to:%d %b} about {fmt(v.point)} ({level} range "
+                    f"{fmt(v.lo)} to {fmt(v.hi)}). {fmt(c.baselines['naive'])} so far.")
     elif f.commitment:
         seen = f.commitment.baselines["naive"]
         day = f.commitment.target.date_from.strftime("%d %b")
         headline = (f"{who}, {day}: about {v.point:,.0f} conversions once late ones arrive "
                     f"({level} range {v.lo:,.0f} to {v.hi:,.0f}). {seen:,.0f} so far.")
+    elif Flag.THIN in f.flags and f.metric.lower_is_better:
+        needs = next(s.values["needs"] for s in f.evidence.steps if s.code == "ranking.cost")
+        headline = (f"For {who}, {seg}: not enough data yet for a {words}. "
+                    f"{f.evidence.events:,.0f} conversions from {window}; it takes "
+                    f"{_n(needs)}.")
     else:
-        headline = (f"In {f.subject.segment.label()}, {who} ranks {f.rank} with "
-                    f"{f.metric.name} {v.point:.2%} ({level} range {v.lo:.2%} to {v.hi:.2%}).")
+        headline = (f"For {who}, {seg} ranks {f.rank} on {words}: {fmt(v.point)} from "
+                    f"{window} ({level} range {fmt(v.lo)} to {fmt(v.hi)}).")
     because = tuple(STEP_TEMPLATES[s.code](s.values) for s in f.evidence.steps)
     caveats = tuple(FLAG_TEMPLATES[fl] for fl in sorted(f.flags, key=lambda x: x.value))
     quality = _ledger.upload_quality(con, f.evidence.upload_ids)
