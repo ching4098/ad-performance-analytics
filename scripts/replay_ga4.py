@@ -14,9 +14,11 @@ Mapping. Entity ("campaign") = first-touch channel (CHANNEL in scripts/ga4.py). 
 first seen. `clicks` = new users on cohort day t, `conversions` = distinct transactions by
 those users and `conversion_value` = their revenue, both credited to t and counted only
 if they happened by upload day d. Spend and impressions stay null. Day d's upload
-restates cohort days d-7..d in two cuts, totals per channel and channel by device.
+restates cohort days d-R..d (R = --restate-days, default 7) in two cuts, totals per
+channel and channel by device.
 
 Usage: python scripts/replay_ga4.py [--source PATH] [--scratch PATH] [--out PATH]
+           [--days 91] [--restate-days 7]
 """
 
 from __future__ import annotations
@@ -35,7 +37,7 @@ from adperf.config import get_settings
 from adperf.warehouse import connect
 
 ROOT = Path(__file__).resolve().parents[1]
-RESTATE_DAYS = 7
+HORIZON = 7  # the early delay horizon, which the diagnostics below study
 BREAKDOWN = engine.Breakdown(("device",))
 CHANNEL = """case
     when traffic_medium = 'cpc' then 'paid search'
@@ -78,13 +80,14 @@ def load_events(source: Path) -> tuple[date, pd.DataFrame, pd.DataFrame]:
     return first, users, buys
 
 
-def daily_exports(first: date, days: int, users: pd.DataFrame, buys: pd.DataFrame):
+def daily_exports(first: date, days: int, users: pd.DataFrame, buys: pd.DataFrame,
+                  restate: int):
     """(totals, by device) for upload days 0..days, as a platform export would restate them."""
     keys = ["cohort", "channel", "device"]
     out = []
     for d in range(days + 1):
         today = first + timedelta(days=d)
-        lo = today - timedelta(days=RESTATE_DAYS)
+        lo = today - timedelta(days=restate)
         window = users[(users.cohort >= lo) & (users.cohort <= today)]
         seen = (buys[(buys.cohort >= lo) & (buys.cohort <= today) & (buys.bought <= today)]
                 .groupby(keys, as_index=False)[["conversions", "conversion_value"]].sum())
@@ -104,16 +107,16 @@ def zero_so_far(first: date, days: int, buys: pd.DataFrame) -> dict:
     per["age"] = [(b - c).days for b, c in zip(per.bought, per.cohort, strict=True)]
     per["day"] = [(c - first).days for c in per.cohort]
     grid = pd.DataFrame(
-        [(t, ch) for t in range(days - RESTATE_DAYS + 1) for ch in per.channel.unique()],
+        [(t, ch) for t in range(days - HORIZON + 1) for ch in per.channel.unique()],
         columns=["day", "channel"])
 
     def by_age(limit: int, name: str) -> pd.Series:
         s = per[per.age <= limit].groupby(["day", "channel"])["conversions"].sum()
         return s.rename(name)
 
-    final = by_age(RESTATE_DAYS, "final")
+    final = by_age(HORIZON, "final")
     out = {}
-    for age in range(RESTATE_DAYS):
+    for age in range(HORIZON):
         g = grid.merge(final, left_on=["day", "channel"], right_index=True, how="left")
         g = g.merge(by_age(age, "seen"), left_on=["day", "channel"], right_index=True,
                     how="left").fillna({"final": 0.0, "seen": 0.0})
@@ -138,11 +141,11 @@ def diagnostics(con: duckdb.DuckDBPyConnection, last: date, buys: pd.DataFrame) 
                   baselines['naive'] as naive, baselines['pooled_curve'] as pooled,
                   cal_bias, cal_widen
            from engine.estimates
-           where analysis like 'delay_forecast%' and t_resolves_on <= ?""",
+           where analysis = 'delay_forecast@2[horizon=7]' and t_resolves_on <= ?""",
         [last],
     ).df()
     est["cohort"] = pd.to_datetime(est["cohort"]).dt.date
-    late = buys[[(b - c).days <= RESTATE_DAYS for b, c in zip(buys.bought, buys.cohort, strict=True)]]
+    late = buys[[(b - c).days <= HORIZON for b, c in zip(buys.bought, buys.cohort, strict=True)]]
     actual = late.groupby(["channel", "cohort"])["conversions"].sum().rename("actual")
     df = est.merge(actual, left_on=["channel", "cohort"], right_index=True)
     df["cov"] = (df.lo <= df.actual) & (df.actual <= df.hi)
@@ -186,10 +189,12 @@ def main() -> dict:
     parser.add_argument("--scratch", type=Path, default=ROOT / "data" / "replay_ga4.duckdb")
     parser.add_argument("--out", type=Path, default=ROOT / "logs" / "an" / "replay_ga4.json")
     parser.add_argument("--days", type=int, default=91)
+    parser.add_argument("--restate-days", type=int, default=7,
+                        help="days each upload restates; 30 lets the 30-day forecast run")
     args = parser.parse_args()
 
     first, users, buys = load_events(args.source)
-    exports = daily_exports(first, args.days, users, buys)
+    exports = daily_exports(first, args.days, users, buys, args.restate_days)
     args.scratch.parent.mkdir(parents=True, exist_ok=True)
     for stale in (args.scratch, args.scratch.with_suffix(".duckdb.wal")):
         stale.unlink(missing_ok=True)
@@ -228,6 +233,8 @@ def main() -> dict:
         "median_ape_corrected": r.median_ape_corrected, "median_ape_raw": r.median_ape_raw,
         **{f"median_ape_{k}": v for k, v in r.median_ape_baselines.items()},
         **{f"weighted_ape_{k}": v for k, v in r.weighted_ape.items()},
+        "actual_sum": r.actual_sum,
+        **{f"forecast_sum_{k}": v for k, v in r.forecast_sum.items()},
     } for r in scorecard]
     acted = con.execute(
         "SELECT stratum, min(as_of) FROM engine.estimates "
@@ -259,12 +266,14 @@ def main() -> dict:
     con.close()
 
     methods = ("corrected", "raw", "naive", "pooled_curve")
-    print(f"\n{'stratum':<8} {'n':>6} {'cov raw':>8} {'cov corr':>9}   median APE "
-          "corr/raw/naive/pooled   weighted APE corr/raw/naive/pooled")
+    print(f"\n{'delay forecast':<30} {'stratum':<17} {'n':>6} {'cov raw':>8} {'cov corr':>9}   "
+          "median APE corr/raw/naive/pooled   weighted APE corr/raw/naive/pooled")
     for r in rows:
+        if not r["analysis"].startswith("delay_forecast"):
+            continue  # segment forecasts have other baselines; they are in the JSON
         med = " / ".join(f"{r[f'median_ape_{m}']:.1%}" for m in methods)
         wtd = " / ".join(f"{r[f'weighted_ape_{m}']:.1%}" for m in methods)
-        print(f"{r['stratum']:<8} {r['n']:>6} {r['coverage_raw']:>8.1%} "
+        print(f"{r['analysis']:<30} {r['stratum']:<17} {r['n']:>6} {r['coverage_raw']:>8.1%} "
               f"{r['coverage_corrected']:>9.1%}   {med}   {wtd}")
     print(json.dumps(result["totals"]), "calibration first acted:",
           result["calibration_first_acted"])
