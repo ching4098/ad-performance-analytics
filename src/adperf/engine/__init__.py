@@ -6,6 +6,7 @@
     explain                       one estimate, in plain language, from its own row
     track_record                  how past predictions did
     decide                        approve / reject a recommendation
+    brief                         the day's recommendations, ranked and capped, and follow-ups
     replay                        run the engine day by day over dated snapshots
 
 Every function takes the day it is answering for. Nothing in here reads the wall clock.
@@ -17,14 +18,14 @@ import hashlib
 import shutil
 from collections.abc import Iterable
 from dataclasses import dataclass, replace
-from datetime import date
+from datetime import date, timedelta
 from itertools import groupby
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
 import pandas as pd
 
-from . import _analyses, _calibration, _ledger
+from . import _analyses, _brief, _calibration, _ledger
 from ._analyses import (
     ANALYSES,
     Analysis,
@@ -33,6 +34,7 @@ from ._analyses import (
     DelayForecast,
     SegmentRanking,
 )
+from ._brief import Pick
 from ._ledger import ensure_schema
 from ._types import (
     DIMENSIONS,
@@ -579,6 +581,162 @@ def decide(con: duckdb.DuckDBPyConnection, recommendation_id: str,
     return replace(rec, verdict=verdict)
 
 
+# --------------------------------------------------------------------------- brief, follow-up
+
+
+@dataclass(frozen=True)
+class FollowUp:
+    """An approved recommendation, scored as the prediction it made about the next week.
+
+    Assumes the person acted on it (a placeholder: whether to ask is a product decision).
+    The outcome is the two segments' rates as they happened, so it says whether the advice
+    held, not what acting on it caused.
+    """
+
+    pick: Pick
+    favoured_actual: float | None = None
+    other_actual: float | None = None
+
+    @property
+    def resolved(self) -> bool:
+        return self.favoured_actual is not None and self.other_actual is not None
+
+    @property
+    def effect_actual(self) -> float | None:
+        """The gain the move would have brought at the rates that happened, on the volume
+        that was forecast (the same volume `Pick.effect` uses)."""
+        if self.favoured_actual is None or self.other_actual is None:
+            return None
+        m = self.pick.metric
+        gap = _brief._rate(m, self.favoured_actual) - _brief._rate(m, self.other_actual)
+        return gap * self.pick.volume
+
+
+@dataclass(frozen=True)
+class Brief:
+    """The day's open recommendations, best first, at most `limit` of them, and the
+    approved ones whose week was scored in the last 7 days, those that did not hold first."""
+
+    as_of: date
+    limit: int
+    items: tuple[Pick, ...]
+    held_back: int
+    follow_ups: tuple[FollowUp, ...]
+
+
+def _picks_on(con: duckdb.DuckDBPyConnection, as_of: date) -> list[Pick]:
+    estimates = _ledger.current_estimates(con, as_of)
+    return _brief.picks(estimates, _recommend(estimates))
+
+
+def brief(con: duckdb.DuckDBPyConnection, *, as_of: date | None = None,
+          limit: int = 5) -> Brief:
+    """The day's recommendations, surest large gains first (`Pick.rank_key`), capped at
+    `limit` (5 is a placeholder: the cap is a product decision), and the follow-up of every
+    approved recommendation whose next week has been scored. Reads only logged answers, so
+    `run` must have answered `as_of` first. Advice already decided on is not shown again."""
+    ensure_schema(con)
+    if as_of is None:
+        row = con.execute("SELECT max(as_of) FROM engine.estimates").fetchone()
+        as_of = row[0] if row else None
+    if as_of is None:
+        raise ValueError("nothing has been run yet; run `adperf run` first")
+    ups = follow_ups(con, as_of=as_of)
+    decided = {u.pick.advice for u in ups} | {
+        p.advice for p in _decided_picks(con, as_of, verdict="rejected")}
+    open_ = [p for p in _picks_on(con, as_of) if p.advice not in decided]
+    ranked = sorted(open_, key=lambda p: (tuple(-k for k in p.rank_key),
+                                          p.recommendation.recommendation_id))
+    recent = as_of - timedelta(days=7)
+    scored = sorted((u for u in ups if u.resolved and u.pick.resolves_on > recent),
+                    key=lambda u: ((u.effect_actual or 0.0) > 0, -u.pick.resolves_on.toordinal(),
+                                   u.pick.recommendation.recommendation_id))
+    return Brief(as_of, limit, tuple(ranked[:limit]), max(0, len(ranked) - limit),
+                 tuple(scored))
+
+
+def _decided_picks(con: duckdb.DuckDBPyConnection, as_of: date, *,
+                   verdict: Literal["approved", "rejected"]) -> list[Pick]:
+    """The picks behind each decision made on a day on or before `as_of`."""
+    ids = [rid for rid, v in _ledger.decisions(con).items() if v == verdict]
+    days: dict[date, list[Pick]] = {}
+    out = []
+    for rid in sorted(ids):
+        basis = con.execute("SELECT basis FROM engine.decisions WHERE recommendation_id = ?",
+                            [rid]).fetchone()
+        day = _ledger.get_estimate(con, basis[0][0]).as_of  # type: ignore[index]
+        if day > as_of:
+            continue
+        if day not in days:
+            days[day] = _picks_on(con, day)
+        out += [p for p in days[day] if p.recommendation.recommendation_id == rid]
+    return out
+
+
+def follow_ups(con: duckdb.DuckDBPyConnection, *, as_of: date) -> list[FollowUp]:
+    """Every recommendation approved on or before `as_of`, with its outcome once the week it
+    predicted has been scored."""
+    ensure_schema(con)
+    picks = _decided_picks(con, as_of, verdict="approved")
+    if not picks:
+        return []
+    actual = {s.estimate_id: s.actual for s in _ledger.scores(con, as_of=as_of)}
+    return [FollowUp(p, actual.get(p.favoured.estimate_id), actual.get(p.other.estimate_id))
+            for p in picks]
+
+
+def _gained(m: Metric) -> str:
+    """What a move between segments gains: ranking on cost per conversion gains conversions."""
+    return "conversions" if m is Metric.CPA else m.numerator
+
+
+def _effect_words(p: Pick) -> str:
+    den = p.other.finding.metric.denominator or "impressions"
+    num = _gained(p.metric)
+    volume = (f"{_money(p.volume)} of spend" if p.metric is Metric.CPA
+              else f"{_n(p.volume)} {den}")
+    lo, hi = p.effect_range
+    return (f"Next week {p.other.finding.subject.segment.label()} should get about {volume}; "
+            f"at {p.favoured.finding.subject.segment.label()}'s rate that would bring about "
+            f"{p.effect:,.0f} more {num} (80% range {lo:,.0f} to {hi:,.0f}).")
+
+
+def brief_lines(b: Brief) -> list[str]:
+    """The brief as plain text: the CLI prints it and the app can show it as is."""
+    lines = [f"Brief for {b.as_of}"]
+    if not b.items:
+        lines.append("  Nothing to decide today.")
+    for i, p in enumerate(b.items, 1):
+        lines.append(f"  {i}. {p.recommendation.action}")
+        chance = "over 95%" if p.confidence > 0.95 else f"{p.confidence:.0%}"
+        lines.append(f"     {_effect_words(p)} Chance it holds: {chance}.")
+        lines.append(f"     id {p.recommendation.recommendation_id}")
+    if b.held_back:
+        lines.append(f"  {b.held_back} more recommendation(s) held back; `adperf run` lists all.")
+    if len(b.follow_ups) > b.limit:
+        held = sum((u.effect_actual or 0.0) > 0 for u in b.follow_ups)
+        lines.append(f"  {len(b.follow_ups)} approved recommendation(s) were scored in the last "
+                     f"7 days and {held} held. Showing {b.limit}: any that did not hold first, "
+                     "then the latest.")
+    for u in b.follow_ups[:b.limit]:
+        p, m = u.pick, u.pick.metric
+        a, o = (e.finding.subject.segment.label() for e in (p.favoured, p.other))
+        t = p.favoured.finding.commitment.target  # type: ignore[union-attr]
+        gain = u.effect_actual or 0.0
+        who = p.favoured.finding.subject.entity.label()
+        lines.append(
+            f"  Follow-up on {p.recommendation.recommendation_id} (approved): for \"{who}\" "
+            f"from {t.date_from:%d %b} to {t.date_to:%d %b} it expected {a} at "
+            f"{_value(m, p.favoured.value.point)} and {o} at "
+            f"{_value(m, p.other.value.point)}. They came out at "
+            f"{_value(m, u.favoured_actual)} and {_value(m, u.other_actual)}. "  # type: ignore[arg-type]
+            + (f"It held: the move would have brought about {gain:,.0f} more {_gained(m)}"
+               if gain > 0 else
+               f"It did not hold: the move would have lost about {-gain:,.0f} {_gained(m)}")
+            + f", against {p.effect:,.0f} more expected.")
+    return lines
+
+
 # --------------------------------------------------------------------------- time travel
 
 
@@ -616,6 +774,7 @@ __all__ = [
     "DIMENSIONS",
     "TOTAL",
     "Breakdown",
+    "Brief",
     "CampaignTotal",
     "Capability",
     "DatedRows",
@@ -623,18 +782,23 @@ __all__ = [
     "Estimate",
     "Explanation",
     "Flag",
+    "FollowUp",
     "IssueCode",
     "Metric",
+    "Pick",
     "Recommendation",
     "RunReport",
     "ScorecardRow",
     "SegmentRanking",
     "UploadBlocked",
     "UploadReport",
+    "brief",
+    "brief_lines",
     "capabilities",
     "decide",
     "ensure_schema",
     "explain",
+    "follow_ups",
     "ingest_export",
     "ingest_rows",
     "replay",

@@ -256,6 +256,17 @@ def track_record_cmd(as_of: datetime | None = AsOf) -> None:
                    f"{r.median_ape_corrected:.0%} / {r.median_ape_raw:.0%} / {base}")
 
 
+@app.command("brief")
+def brief_cmd(
+    as_of: datetime | None = AsOf,
+    limit: int = typer.Option(5, help="Recommendations to show; the rest are counted."),
+) -> None:
+    """The day's recommendations, best first, and how approved ones turned out."""
+    with _friendly_errors(), _warehouse() as con:
+        typer.echo("\n".join(engine.brief_lines(engine.brief(con, as_of=_day(as_of),
+                                                              limit=limit))))
+
+
 @recommend_app.command("approve")
 def recommend_approve(recommendation_id: str, note: str | None = typer.Option(None)) -> None:
     """Approve a recommendation from the latest run."""
