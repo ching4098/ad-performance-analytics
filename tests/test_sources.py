@@ -35,6 +35,7 @@ def test_registry_lists_all_sources():
             "meta_ad_library",
             "teads_watchtime",
             "ga4_sample",
+            "ga360_sample",
             "upload_csv",
         ]
     )
