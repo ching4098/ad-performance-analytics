@@ -323,27 +323,17 @@ def _gamma_poisson_interval(a: float, b: float, exposure: float, level: float) -
 
 
 def _pooled_share_by_age(snap: Snapshot, horizon: int) -> dict[int, float]:
-    """Share of the conversions seen at `horizon` days that had arrived at each younger age,
-    over all matured campaign-days. Empty until some day has been re-uploaded that late."""
+    """The pooled delay curve (`_pooled_share`) as {age: share}. Empty until some day has
+    been re-uploaded that late and the matured days hold 100 conversions at the horizon."""
     hist = snap.restatements("campaign", max_age_days=2 * horizon)
     if hist.empty:
         return {}
-    wide = hist.pivot_table(
-        index=["platform", "account_key", "entity_key", "date"],
-        columns="age_days",
-        values="conversions",
-        aggfunc="sum",
-    ).reindex(columns=range(2 * horizon + 1))
-    final = wide.loc[:, horizon:].bfill(axis=1)[horizon]  # first version at or past it
-    known = wide.ffill(axis=1)[final.notna()]
-    final = final[final.notna()]
-    if final.sum() < 100:
+    wide, final = _matured(hist, horizon)
+    matured = final.notna()
+    if final[matured].sum() < 100:
         return {}
-    out = {}
-    for a in range(horizon):
-        ok = known[a].notna()
-        out[a] = float(known[a][ok].sum() / max(final[ok].sum(), 1e-9))
-    return out
+    share = _pooled_share(wide.ffill(axis=1)[matured], final[matured], horizon)
+    return {a: float(v) for a, v in enumerate(share)}
 
 
 #: Conversions a cell needs before its cost per conversion is shown. Measured on Criteo:
@@ -632,15 +622,33 @@ class _DelayHistory:
     own_rows: pd.Series
 
 
-def _delay_history(raw: pd.DataFrame, h: int, shrink: float) -> _DelayHistory:
-    series = ["platform", "account_key", "entity_key", "date"]
-    by_campaign = [0, 1, 2]
+_SERIES = ["platform", "account_key", "entity_key", "date"]
+
+
+def _matured(raw: pd.DataFrame, h: int) -> tuple[pd.DataFrame, pd.Series]:
+    """Each campaign-day's conversions by age (0 to 2h), and its count at the horizon: the
+    first version at or past it, NaN for days not yet re-uploaded that late."""
     wide = raw.pivot_table(
-        index=series, columns="age_days", values="conversions", aggfunc="sum"
+        index=_SERIES, columns="age_days", values="conversions", aggfunc="sum"
     ).reindex(columns=range(2 * h + 1))
+    return wide, wide.loc[:, h:].bfill(axis=1)[h]
+
+
+def _pooled_share(known: pd.DataFrame, final: pd.Series, h: int) -> np.ndarray:
+    """The pooled delay curve: per age a < h, the share of the matured days' horizon count
+    that had arrived by a. `known` is the count known at each age, over matured days."""
+    share = np.empty(h)
+    for a in range(h):
+        ok = known[a].notna()
+        share[a] = known[a][ok].sum() / max(final[ok].sum(), 1e-9)
+    return share
+
+
+def _delay_history(raw: pd.DataFrame, h: int, shrink: float) -> _DelayHistory:
+    by_campaign = [0, 1, 2]
+    wide, final = _matured(raw, h)
     known = wide.ffill(axis=1)  # value known at each age: the latest version so far
-    final = wide.loc[:, h:].bfill(axis=1)[h]  # first version at or past the horizon
-    clicks = raw.groupby(series)["clicks"].last().reindex(final.index)
+    clicks = raw.groupby(_SERIES)["clicks"].last().reindex(final.index)
     matured = final.notna()
     m_known, m_final, m_clicks = known[matured], final[matured], clicks[matured]
     priced = m_clicks.fillna(0) > 0
@@ -656,12 +664,11 @@ def _delay_history(raw: pd.DataFrame, h: int, shrink: float) -> _DelayHistory:
     pseudo_clicks = float(np.clip(p * (1 - p) / tau2 - 1, 1.0, 1e7))
     rate = (camp_final + pseudo_clicks * pooled_rate) / (camp_clicks + pseudo_clicks)
 
-    pooled_share = np.empty(h)
+    pooled_share = _pooled_share(m_known, m_final, h)
     share = {}
     for a in range(h):
         ok = m_known[a].notna()
         seen, fin = m_known[a][ok], m_final[ok]
-        pooled_share[a] = seen.sum() / max(fin.sum(), 1e-9)
         sums = pd.DataFrame({"seen": seen, "final": fin}).groupby(level=by_campaign).sum()
         share[a] = (sums["seen"] + shrink * pooled_share[a]) / (sums["final"] + shrink)
 
@@ -889,11 +896,7 @@ def _window_correlation(raw: pd.DataFrame, h: int, shrink: float) -> tuple[float
     errors in a window over the mean squared error. 0 means the days miss independently,
     1 that they miss as one.
     """
-    series = ["platform", "account_key", "entity_key", "date"]
-    wide = raw.pivot_table(
-        index=series, columns="age_days", values="conversions", aggfunc="sum"
-    ).reindex(columns=range(2 * h + 1))
-    final = wide.loc[:, h:].bfill(axis=1)[h]
+    wide, final = _matured(raw, h)
     matured = final.notna()
     dates = final.index.get_level_values("date")
     forward = dates[matured].nunique() >= 2 * h
@@ -904,7 +907,7 @@ def _window_correlation(raw: pd.DataFrame, h: int, shrink: float) -> tuple[float
     else:
         hist = _delay_history(raw, h, shrink)
     known, final = wide.ffill(axis=1)[matured], final[matured]
-    clicks = raw.groupby(series)["clicks"].last().reindex(final.index).to_numpy(dtype=float)
+    clicks = raw.groupby(_SERIES)["clicks"].last().reindex(final.index).to_numpy(dtype=float)
     parts = []
     for a in range(h):
         seen = known[a].to_numpy(dtype=float)
