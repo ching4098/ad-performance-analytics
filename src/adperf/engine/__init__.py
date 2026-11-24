@@ -17,14 +17,14 @@ import hashlib
 import shutil
 from collections.abc import Iterable
 from dataclasses import dataclass, replace
-from datetime import date
+from datetime import date, timedelta
 from itertools import groupby
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
 import pandas as pd
 
-from . import _analyses, _calibration, _ledger
+from . import _analyses, _calibration, _changes, _ledger
 from ._analyses import (
     ANALYSES,
     Analysis,
@@ -33,6 +33,7 @@ from ._analyses import (
     DelayForecast,
     SegmentRanking,
 )
+from ._changes import ChangeDetection
 from ._ledger import ensure_schema
 from ._types import (
     DIMENSIONS,
@@ -483,6 +484,7 @@ STEP_TEMPLATES = {
         f"Over the next {v['days']} days, at about {_n(v.get('exposure', v['trials']))} "
         f"{v['den']}, it should land in the range given."
     ),
+    **_changes.STEP_TEMPLATES,
 }
 
 FLAG_TEMPLATES = {
@@ -514,7 +516,9 @@ def explain(con: duckdb.DuckDBPyConnection, estimate_id: str) -> Explanation:
         return _value(f.metric, x)
 
     window = f"{f.evidence.date_from:%d %b} to {f.evidence.date_to:%d %b}"
-    if f.commitment and f.metric is Metric.CPA and not f.subject.segment.values:
+    if est.analysis.name == ChangeDetection().key.name:
+        headline = _changes.headline(f)
+    elif f.commitment and f.metric is Metric.CPA and not f.subject.segment.values:
         headline = (f"{who}, {_days(f)}: cost per conversion about {v.point:,.2f} once late "
                     f"conversions arrive ({level} range {v.lo:,.2f} to {v.hi:,.2f}). "
                     f"{f.commitment.baselines['naive']:,.2f} so far.")
@@ -579,6 +583,85 @@ def decide(con: duckdb.DuckDBPyConnection, recommendation_id: str,
     return replace(rec, verdict=verdict)
 
 
+@dataclass(frozen=True)
+class Change:
+    """One campaign's change: its logged answer, the call, its sentence, and the path below
+    it (the day and the segments that moved it)."""
+
+    estimate: Estimate
+    call: Literal["shift", "steady", "too_early"]
+    headline: str
+    path: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class ChangeReport:
+    as_of: date
+    window: tuple[date, date]
+    before: tuple[date, date]
+    total_before: float
+    total: float
+    still_to_arrive: float
+    #: campaigns that moved the total beyond noise, with their part, largest first
+    drivers: tuple[tuple[str, float], ...]
+    #: real shifts first, then too early, then steady; each by the size of its move
+    campaigns: tuple[Change, ...]
+    unmet: tuple[str, ...]
+
+    @property
+    def summary(self) -> tuple[str, ...]:
+        if not self.campaigns:
+            return ()
+        (a, b), (c, d) = self.window, self.before
+        change = _changes.change_pct(self.total_before, self.total)
+        lines = [f"as of {self.as_of}: {a:%d %b} to {b:%d %b} against {c:%d %b} to {d:%d %b}, "
+                 "conversions by day 7 after delivery",
+                 f"All campaigns: {self.total:,.0f} against {self.total_before:,.0f} ({change})"
+                 + (f", {self.still_to_arrive:,.0f} of them still to arrive."
+                    if self.still_to_arrive >= 0.5 else ".")]
+        if self.drivers:
+            lines.append("  Most of the change came from " + ", ".join(
+                f"{name} ({part:+,.0f})" for name, part in self.drivers[:3]) + ".")
+        else:
+            lines.append("  No campaign moved it beyond normal variation.")
+        count = {k: sum(c.call == k for c in self.campaigns) for k in
+                 ("shift", "too_early", "steady")}
+        lines.append(f"  {count['shift']} real shift(s), {count['too_early']} too early to "
+                     f"tell, {count['steady']} within normal variation.")
+        return tuple(lines)
+
+
+def changes(con: duckdb.DuckDBPyConnection, *, as_of: date | None = None,
+            since: date | None = None) -> ChangeReport:
+    """What moved from `since` to `as_of` against the same number of days before, per
+    campaign and in total, and whether each move is a real shift. The campaign answers and
+    their next-window forecasts are logged like any other, so the calls get scored."""
+    ensure_schema(con)
+    day = _ledger.snapshot(con, as_of).as_of
+    days = (day - since).days + 1 if since else 7
+    if days < 1:
+        raise ValueError(f"--since {since} is after the day answered, {day}")
+    analysis = ChangeDetection(window_days=days)
+    report = run(con, as_of=day, analyses=(analysis,))
+    answers = [e for e in report.estimates if not e.is_prediction]
+    rank = {"shift": 0, "too_early": 1, "steady": 2}
+    items = sorted(
+        (Change(e, _changes.call_of(e.finding), _changes.headline(e.finding),
+                _changes.path(e.finding)) for e in answers),
+        key=lambda c: (rank[c.call], -abs(_changes.moved(c.estimate.finding)),
+                       c.estimate.finding.subject.entity))
+    before, total, late, drivers = _changes.summarise([e.finding for e in answers])
+    start = day - timedelta(days=days - 1)
+    return ChangeReport(
+        as_of=day, window=(start, day),
+        before=(start - timedelta(days=days), start - timedelta(days=1)),
+        total_before=before, total=total, still_to_arrive=late,
+        drivers=tuple((e.label(), part) for e, part in drivers),
+        campaigns=tuple(items),
+        unmet=tuple(dict.fromkeys(u for c in report.capabilities for u in c.unmet)),
+    )
+
+
 # --------------------------------------------------------------------------- time travel
 
 
@@ -618,6 +701,9 @@ __all__ = [
     "Breakdown",
     "CampaignTotal",
     "Capability",
+    "Change",
+    "ChangeDetection",
+    "ChangeReport",
     "DatedRows",
     "DelayForecast",
     "Estimate",
@@ -632,6 +718,7 @@ __all__ = [
     "UploadBlocked",
     "UploadReport",
     "capabilities",
+    "changes",
     "decide",
     "ensure_schema",
     "explain",
