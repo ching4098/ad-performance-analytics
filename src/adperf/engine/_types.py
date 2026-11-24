@@ -144,8 +144,9 @@ class Metric(enum.Enum):
 
     @property
     def words(self) -> str:
-        return {"CTR": "click rate", "CVR": "conversion rate",
-                "CPA": "cost per conversion"}.get(self.name, self.value[0])
+        return {"CTR": "click rate", "CVR": "conversion rate", "CPA": "cost per conversion"}.get(
+            self.name, self.value[0]
+        )
 
 
 @dataclass(frozen=True)
@@ -297,16 +298,26 @@ class Estimate:
         s, c = self.finding.subject, self.finding.commitment
         window = (c.target.date_from, c.target.date_to) if c else None
         return _digest(
-            str(self.analysis), s.entity.platform, s.entity.account_key, s.entity.level,
-            s.entity.key, s.segment.breakdown.key, s.segment.key, self.finding.metric.name,
-            window, self.as_of,
+            str(self.analysis),
+            s.entity.platform,
+            s.entity.account_key,
+            s.entity.level,
+            s.entity.key,
+            s.segment.breakdown.key,
+            s.segment.key,
+            self.finding.metric.name,
+            window,
+            self.as_of,
         )
 
     @property
     def estimate_id(self) -> str:
         cal = self.calibration
         return _digest(
-            self.estimate_key, self.snapshot_id, round(cal.bias, 9), round(cal.widen, 9),
+            self.estimate_key,
+            self.snapshot_id,
+            round(cal.bias, 9),
+            round(cal.widen, 9),
             cal.n_scored,
         )
 
@@ -414,8 +425,12 @@ class QualityReport:
     def to_json(self) -> str:
         return json.dumps(
             [
-                {"code": i.code.value, "severity": i.severity.value, "count": i.count,
-                 "detail": i.detail}
+                {
+                    "code": i.code.value,
+                    "severity": i.severity.value,
+                    "count": i.count,
+                    "detail": i.detail,
+                }
                 for i in self.issues
             ]
         )

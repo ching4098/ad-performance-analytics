@@ -218,18 +218,22 @@ def append_upload(
     con.execute(
         "INSERT OR REPLACE INTO engine.uploads VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         [
-            upload_id, known_at, platform, breakdown.key, source_file, len(frame),
+            upload_id,
+            known_at,
+            platform,
+            breakdown.key,
+            source_file,
+            len(frame),
             dates.min().date() if len(frame) else None,
             dates.max().date() if len(frame) else None,
-            json.dumps(matched), quality.to_json(),
+            json.dumps(matched),
+            quality.to_json(),
         ],
     )
     return result.rows
 
 
-def append_estimates(
-    con: duckdb.DuckDBPyConnection, estimates: list[Estimate]
-) -> tuple[int, int]:
+def append_estimates(con: duckdb.DuckDBPyConnection, estimates: list[Estimate]) -> tuple[int, int]:
     """Insert estimates whose question was not yet answered. First write wins per
     estimate_key. Returns (rows added, questions whose stored answer differs: drift)."""
     if not estimates:
@@ -673,21 +677,57 @@ _SELECT = (
 
 
 def _from_row(r: tuple) -> Estimate:
-    (eid, analysis, as_of, snap, platform, account, level, ent, name, bd, seg, metric, rank,
-     rp, rlo, rhi, p, lo, hi, lvl, bias, widen, n, cov, flags, evidence, tf, tt, tr, bk, bv,
-     stratum, events) = r
+    (
+        eid,
+        analysis,
+        as_of,
+        snap,
+        platform,
+        account,
+        level,
+        ent,
+        name,
+        bd,
+        seg,
+        metric,
+        rank,
+        rp,
+        rlo,
+        rhi,
+        p,
+        lo,
+        hi,
+        lvl,
+        bias,
+        widen,
+        n,
+        cov,
+        flags,
+        evidence,
+        tf,
+        tt,
+        tr,
+        bk,
+        bv,
+        stratum,
+        events,
+    ) = r
     ev = json.loads(evidence)
     breakdown = Breakdown.parse(bd)
-    commitment = (Commitment(Target(tf, tt, tr), dict(zip(bk, bv, strict=True)), stratum,
-                             events)
-                  if tr else None)
+    commitment = (
+        Commitment(Target(tf, tt, tr), dict(zip(bk, bv, strict=True)), stratum, events)
+        if tr
+        else None
+    )
     finding = Finding(
-        subject=Subject(Entity(platform, account, level, ent, name or ""),
-                        Segment.parse(breakdown, seg)),
+        subject=Subject(
+            Entity(platform, account, level, ent, name or ""), Segment.parse(breakdown, seg)
+        ),
         metric=Metric[metric],
         value=Interval(rp, rlo, rhi, lvl),
         evidence=Evidence(
-            rows=ev["rows"], events=ev["events"],
+            rows=ev["rows"],
+            events=ev["events"],
             date_from=date.fromisoformat(ev["date_from"]),
             date_to=date.fromisoformat(ev["date_to"]),
             upload_ids=tuple(ev["upload_ids"]),
@@ -697,8 +737,14 @@ def _from_row(r: tuple) -> Estimate:
         commitment=commitment,
         rank=rank,
     )
-    est = Estimate(AnalysisKey.parse(analysis), as_of, snap, finding, Interval(p, lo, hi, lvl),
-                   CalibrationUsed(bias, widen, n, cov))
+    est = Estimate(
+        AnalysisKey.parse(analysis),
+        as_of,
+        snap,
+        finding,
+        Interval(p, lo, hi, lvl),
+        CalibrationUsed(bias, widen, n, cov),
+    )
     if est.estimate_id != eid:
         raise RuntimeError(f"estimate {eid} does not hash to its own id")
     return est
@@ -706,21 +752,25 @@ def _from_row(r: tuple) -> Estimate:
 
 def get_estimate(con: duckdb.DuckDBPyConnection, estimate_id: str) -> Estimate:
     """Primary-key read; accepts a unique id prefix."""
-    rows = con.execute(f"{_SELECT} WHERE starts_with(estimate_id, ?) LIMIT 2",
-                       [estimate_id]).fetchall()
+    rows = con.execute(
+        f"{_SELECT} WHERE starts_with(estimate_id, ?) LIMIT 2", [estimate_id]
+    ).fetchall()
     if len(rows) != 1:
         found = "no" if not rows else "more than one"
         raise ValueError(f"{found} estimate matches {estimate_id!r}")
     return _from_row(rows[0])
 
 
-def current_estimates(con: duckdb.DuckDBPyConnection, as_of: date,
-                      entity_keys: list[str] | None = None) -> list[Estimate]:
+def current_estimates(
+    con: duckdb.DuckDBPyConnection, as_of: date, entity_keys: list[str] | None = None
+) -> list[Estimate]:
     """The answer that stood for each question asked on `as_of` (first write wins), for
     every entity or only those named."""
     if entity_keys is not None:
-        rows = con.execute(f"{_SELECT} WHERE as_of = ? AND list_contains(?, entity_key) "
-                           "ORDER BY estimate_key", [as_of, entity_keys]).fetchall()
+        rows = con.execute(
+            f"{_SELECT} WHERE as_of = ? AND list_contains(?, entity_key) ORDER BY estimate_key",
+            [as_of, entity_keys],
+        ).fetchall()
         return [_from_row(r) for r in rows]
     rows = con.execute(f"{_SELECT} WHERE as_of = ? ORDER BY estimate_key", [as_of]).fetchall()
     return [_from_row(r) for r in rows]

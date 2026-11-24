@@ -70,20 +70,29 @@ FUNNEL = """count(*) as users,
 def overview() -> dict:
     c = con()
     return {
-        "range": rows(c, "select min(event_date) as first, max(event_date) as last, "
-                         "count(*) as events from staging.stg_ga4_events")[0],
+        "range": rows(
+            c,
+            "select min(event_date) as first, max(event_date) as last, "
+            "count(*) as events from staging.stg_ga4_events",
+        )[0],
         "users": rows(c, f"select {FUNNEL}, sum(revenue) as revenue from u")[0],
-        "sessions": rows(c, """
+        "sessions": rows(
+            c,
+            """
             select count(distinct session_key) as sessions,
                    count(distinct session_key) filter (where event_name = 'purchase')
                        as purchase_sessions,
                    count(distinct transaction_id) as transactions
-            from staging.stg_ga4_events""")[0],
-        "step_conversion": rows(c, """
+            from staging.stg_ga4_events""",
+        )[0],
+        "step_conversion": rows(
+            c,
+            """
             select sum(began_checkout) / sum(viewed_item) as view_to_checkout,
                    sum(added_payment) / sum(began_checkout) as checkout_to_payment,
                    sum(purchased) / sum(added_payment) as payment_to_purchase
-            from u""")[0],
+            from u""",
+        )[0],
     }
 
 
@@ -92,10 +101,13 @@ def channels() -> dict:
     return {
         "by_channel": rows(c, f"select channel, {FUNNEL} from u group by 1 order by users desc"),
         "by_device": rows(c, f"select device, {FUNNEL} from u group by 1 order by users desc"),
-        "purchase_rate_ci95": rows(c, """
+        "purchase_rate_ci95": rows(
+            c,
+            """
             select channel, count(*) as users, avg(purchased) as rate,
                    1.96 * sqrt(avg(purchased) * (1 - avg(purchased)) / count(*)) as ci95
-            from u group by 1 order by users desc"""),
+            from u group by 1 order by users desc""",
+        ),
     }
 
 
@@ -125,31 +137,46 @@ def delay() -> dict:
         group by 1""").df()
     c.register("sess", sess)
     return {
-        "buyers": rows(c, """
+        "buyers": rows(
+            c,
+            """
             select count(*) as buyers, median(days) as median_days,
                    quantile_cont(days, 0.75) as p75_days, quantile_cont(days, 0.9) as p90_days,
                    avg((days <= 1/24.0)::int) as within_1h, avg((days <= 1)::int) as within_1d,
                    avg((days <= 7)::int) as within_7d, avg((days <= 30)::int) as within_30d
-            from p""")[0],
-        "session_of_first_purchase": rows(c, """
+            from p""",
+        )[0],
+        "session_of_first_purchase": rows(
+            c,
+            """
             select least(s.session_number, 5) as session_number, count(*) as buyers
-            from p join sess s using (user_pseudo_id) group by 1 order by 1"""),
-        "by_channel": rows(c, """
+            from p join sess s using (user_pseudo_id) group by 1 order by 1""",
+        ),
+        "by_channel": rows(
+            c,
+            """
             select channel, count(*) as buyers, median(days) as median_days,
                    avg((days <= 1)::int) as within_1d
-            from p group by 1 order by buyers desc"""),
+            from p group by 1 order by buyers desc""",
+        ),
     }
 
 
 def countries() -> dict:
     c = con()
-    return {"by_country": rows(c, f"""
+    return {
+        "by_country": rows(
+            c,
+            f"""
         select country, {FUNNEL},
                1.96 * sqrt(avg(purchased) * (1 - avg(purchased)) / count(*)) as ci95
-        from u group by 1 order by users desc limit 15""")}
+        from u group by 1 order by users desc limit 15""",
+        )
+    }
 
 
 if __name__ == "__main__":
-    fn = {"overview": overview, "channels": channels, "delay": delay,
-          "countries": countries}[sys.argv[1]]
+    fn = {"overview": overview, "channels": channels, "delay": delay, "countries": countries}[
+        sys.argv[1]
+    ]
     print(json.dumps(fn(), indent=1, default=str))

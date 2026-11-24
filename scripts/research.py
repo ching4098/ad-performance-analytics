@@ -40,8 +40,7 @@ def delay() -> dict:
     c = con()
     windows = {"h1": 3600, "d1": 86400, "d3": 3 * 86400, "d7": 7 * 86400, "d14": 14 * 86400}
     sums = ", ".join(
-        f"sum((conversion_ts_offset_s-ts_offset_s<={s})::int) as {k}"
-        for k, s in windows.items()
+        f"sum((conversion_ts_offset_s-ts_offset_s<={s})::int) as {k}" for k, s in windows.items()
     )
     # Each conversion is counted once, on its last click, and timed from that click.
     df = c.execute(f"""
@@ -80,8 +79,10 @@ def delay() -> dict:
     g = big.d1.sum() / big.final.sum()
     err = (big.d1 / g - big.final) / big.final
     out["d1_scaled_forecast_error"] = {
-        "p10": float(err.quantile(0.1)), "p50": float(err.quantile(0.5)),
-        "p90": float(err.quantile(0.9)), "mean_abs": float(err.abs().mean()),
+        "p10": float(err.quantile(0.1)),
+        "p50": float(err.quantile(0.5)),
+        "p90": float(err.quantile(0.9)),
+        "mean_abs": float(err.abs().mean()),
         "share_off_by_20pct": float((err.abs() > 0.2).mean()),
     }
     return out
@@ -106,13 +107,18 @@ def quit_curve() -> dict:
             "hazard_per_second": [round(h, 4) if h is not None else None for h in hz[:20]],
         }
     # Where in the video do people leave, relative to its end? Videos of 10s or more.
-    out["leave_relative_to_end"] = rows(c, f"""
+    out["leave_relative_to_end"] = rows(
+        c,
+        f"""
         select avg((play_duration_ms < video_duration_ms - 1000)::int) as left_early,
                avg((abs(play_duration_ms - video_duration_ms) <= 1000)::int) as left_within_1s_of_end,
                avg((play_duration_ms > video_duration_ms + 1000)::int) as stayed_past_end
-        from {small} where video_duration_ms >= 10000""")[0]
+        from {small} where video_duration_ms >= 10000""",
+    )[0]
     # How much of leaving within 5 seconds is down to the viewer, and how much to the video?
-    out["quit_within_5s_variance_share"] = rows(c, f"""
+    out["quit_within_5s_variance_share"] = rows(
+        c,
+        f"""
         with b as (select user_id, video_id, (play_duration_ms<5000)::int as q from {small}),
              g as (select avg(q) as m, var_pop(q) as v, count(*) as tot from b),
              u as (select avg(q) as a, count(*) as n from b group by user_id),
@@ -120,26 +126,34 @@ def quit_curve() -> dict:
         select (select sum(u.n*pow(u.a-g.m,2))/any_value(g.tot*g.v) from u, g) as by_viewer,
                (select sum(i.n*pow(i.a-g.m,2))/any_value(g.tot*g.v) from i, g) as by_video,
                (select corr(play_duration_ms, video_duration_ms) from {small}) as corr_play_vs_length
-        """)[0]
-    out["video_spread_quit_within_5s"] = rows(c, f"""
+        """,
+    )[0]
+    out["video_spread_quit_within_5s"] = rows(
+        c,
+        f"""
         select quantile_cont(a, 0.1) as p10, quantile_cont(a, 0.5) as p50, quantile_cont(a, 0.9) as p90
-        from (select avg((play_duration_ms<5000)::int) as a from {small} group by video_id)""")[0]
+        from (select avg((play_duration_ms<5000)::int) as a from {small} group by video_id)""",
+    )[0]
     # Planning a skip experiment: a viewer's 5-second quit rate varies, so views are not independent.
     u = c.execute(f"""select user_id, count(*) as n, avg((play_duration_ms<5000)::int) as q
                       from {small} group by 1""").df()
     p = float((u.q * u.n).sum() / u.n.sum())
     between_var = float(np.average((u.q - p) ** 2, weights=u.n))
     icc = between_var / (p * (1 - p))
-    out["skip_experiment_plan"] = {"quit_within_5s": p, "between_viewer_sd": between_var**0.5, "icc": icc}
+    out["skip_experiment_plan"] = {
+        "quit_within_5s": p,
+        "between_viewer_sd": between_var**0.5,
+        "icc": icc,
+    }
     z = 1.96 + 0.8416
     for delta in (0.02, 0.03, 0.05):
         p2 = p - delta
         n_views = z**2 * (p * (1 - p) + p2 * (1 - p2)) / delta**2
         for m in (1, 10, 30):
             deff = 1 + (m - 1) * icc
-            out["skip_experiment_plan"][f"viewers_per_arm_delta{int(delta * 100)}pt_{m}views_each"] = int(
-                np.ceil(n_views * deff / m)
-            )
+            out["skip_experiment_plan"][
+                f"viewers_per_arm_delta{int(delta * 100)}pt_{m}views_each"
+            ] = int(np.ceil(n_views * deff / m))
     return out
 
 
@@ -170,8 +184,12 @@ def uplift(only: str | None = None) -> dict:
             te = rng.random(len(df)) < 0.3
             tr = ~te
 
-            def fit(mask: np.ndarray, seed: int = seed, X: np.ndarray = X, y: np.ndarray = y) -> Gbm:
-                return Gbm(max_iter=150, learning_rate=0.08, random_state=seed).fit(X[mask], y[mask])
+            def fit(
+                mask: np.ndarray, seed: int = seed, X: np.ndarray = X, y: np.ndarray = y
+            ) -> Gbm:
+                return Gbm(max_iter=150, learning_rate=0.08, random_state=seed).fit(
+                    X[mask], y[mask]
+                )
 
             m1, m0 = fit(tr & (t == 1)), fit(tr & (t == 0))
             scores = {
@@ -197,9 +215,11 @@ def uplift(only: str | None = None) -> dict:
         agg: dict = {"n": len(df), "ate_mean": float(np.mean([r["ate"] for r in runs]))}
         for name in ("uplift", "likely_buyer", "random"):
             agg[name] = {
-                k: {"mean": float(np.mean([r[name][k] for r in runs])),
+                k: {
+                    "mean": float(np.mean([r[name][k] for r in runs])),
                     "min": float(np.min([r[name][k] for r in runs])),
-                    "max": float(np.max([r[name][k] for r in runs]))}
+                    "max": float(np.max([r[name][k] for r in runs])),
+                }
                 for k in runs[0][name]
             }
         out[f"{ds}/{outcome}"] = agg
@@ -217,7 +237,8 @@ def groups() -> dict:
     c.execute("""create temp table top as
         select cate_id from t group by 1 order by count(*) desc limit 40""")
     out["top40_categories_share_of_impressions"] = rows(
-        c, "select avg((cate_id in (select cate_id from top))::int) as s from t")[0]["s"]
+        c, "select avg((cate_id in (select cate_id from top))::int) as s from t"
+    )[0]["s"]
     # Per category: women's click rate over men's. A noise-only spread is estimated from standard errors.
     g = c.execute("""
         select cate_id, sum((gender='2')::int) as n_f, sum((gender='1')::int) as n_m,
@@ -228,12 +249,17 @@ def groups() -> dict:
     lr = np.log(g.f / g.m)
     se2 = (1 - g.f) / (g.f * g.n_f) + (1 - g.m) / (g.m * g.n_m)
     out["gender_ratio_by_category"] = {
-        "categories": len(g), "ratio_min": float(np.exp(lr.min())),
-        "ratio_p10": float(np.exp(lr.quantile(0.1))), "ratio_p50": float(np.exp(lr.median())),
-        "ratio_p90": float(np.exp(lr.quantile(0.9))), "ratio_max": float(np.exp(lr.max())),
-        "sd_log_ratio": float(lr.std()), "sd_expected_from_noise": float(np.sqrt(se2.mean())),
+        "categories": len(g),
+        "ratio_min": float(np.exp(lr.min())),
+        "ratio_p10": float(np.exp(lr.quantile(0.1))),
+        "ratio_p50": float(np.exp(lr.median())),
+        "ratio_p90": float(np.exp(lr.quantile(0.9))),
+        "ratio_max": float(np.exp(lr.max())),
+        "sd_log_ratio": float(lr.std()),
+        "sd_expected_from_noise": float(np.sqrt(se2.mean())),
         "share_women_click_more": float((lr > 0).mean()),
-        "category_ctr_min_pct": float(g.ctr.min() * 100), "category_ctr_max_pct": float(g.ctr.max() * 100),
+        "category_ctr_min_pct": float(g.ctr.min() * 100),
+        "category_ctr_max_pct": float(g.ctr.max() * 100),
     }
     # Per category: youngest two age levels against the rest.
     a = c.execute("""
@@ -244,16 +270,23 @@ def groups() -> dict:
     la = np.log(a.y / a.o)
     se2 = (1 - a.y) / (a.y * a.n_y) + (1 - a.o) / (a.o * a.n_o)
     out["young_vs_older_ratio_by_category"] = {
-        "categories": len(a), "ratio_min": float(np.exp(la.min())),
-        "ratio_p10": float(np.exp(la.quantile(0.1))), "ratio_p50": float(np.exp(la.median())),
-        "ratio_p90": float(np.exp(la.quantile(0.9))), "ratio_max": float(np.exp(la.max())),
-        "sd_log_ratio": float(la.std()), "sd_expected_from_noise": float(np.sqrt(se2.mean())),
+        "categories": len(a),
+        "ratio_min": float(np.exp(la.min())),
+        "ratio_p10": float(np.exp(la.quantile(0.1))),
+        "ratio_p50": float(np.exp(la.median())),
+        "ratio_p90": float(np.exp(la.quantile(0.9))),
+        "ratio_max": float(np.exp(la.max())),
+        "sd_log_ratio": float(la.std()),
+        "sd_expected_from_noise": float(np.sqrt(se2.mean())),
     }
     for col in ("gender", "tier", "age"):
-        out[f"price_quintile_x_{col}"] = rows(c, f"""
+        out[f"price_quintile_x_{col}"] = rows(
+            c,
+            f"""
             select {col} as grp, q as price_quintile, count(*) as n, round(avg(clk)*100, 3) as ctr_pct
             from (select *, ntile(5) over (order by price) as q from t where {col} is not null)
-            group by 1, 2 having count(*) >= 20000 order by 1, 2""")
+            group by 1, 2 having count(*) >= 20000 order by 1, 2""",
+        )
     return out
 
 

@@ -49,9 +49,12 @@ def collect(con, max_day: int):
     first_day = con.execute("SELECT min(as_of) FROM engine.estimates").fetchone()[0]
     last = con.execute("SELECT max(as_of) FROM engine.estimates").fetchone()[0]
     engine.track_record(con, as_of=last)  # scores every resolved forecast into the memo
-    actual = dict(con.execute(
-        "SELECT estimate_id, any_value(actual) FROM engine.score_memo "
-        "WHERE actual IS NOT NULL GROUP BY 1").fetchall())
+    actual = dict(
+        con.execute(
+            "SELECT estimate_id, any_value(actual) FROM engine.score_memo "
+            "WHERE actual IS NOT NULL GROUP BY 1"
+        ).fetchall()
+    )
     days = {}
     for d in range(max_day + 1):
         day = first_day + timedelta(days=d)
@@ -62,22 +65,32 @@ def collect(con, max_day: int):
             judged = af is not None and ao is not None
             real_gap = (_rate(m, af) - _rate(m, ao)) if judged else None
             lo, hi = p.effect_range
-            rows.append({
-                "id": p.recommendation.recommendation_id,
-                "campaign": p.favoured.finding.subject.entity.key,
-                "advice": "|".join((p.favoured.finding.subject.entity.key,
-                                    p.favoured.finding.subject.segment.key,
-                                    p.other.finding.subject.segment.key)),
-                "effect": p.effect, "lo": lo, "hi": hi,
-                "confidence": p.confidence, "z": p.gap / p.gap_sd if p.gap_sd else 99.0,
-                "volume": p.volume,
-                "resolves": (p.resolves_on - first_day).days,
-                "judged": judged,
-                "right": judged and real_gap > 0,
-                "real_effect": real_gap * p.volume if judged else None,
-            })
+            rows.append(
+                {
+                    "id": p.recommendation.recommendation_id,
+                    "campaign": p.favoured.finding.subject.entity.key,
+                    "advice": "|".join(
+                        (
+                            p.favoured.finding.subject.entity.key,
+                            p.favoured.finding.subject.segment.key,
+                            p.other.finding.subject.segment.key,
+                        )
+                    ),
+                    "effect": p.effect,
+                    "lo": lo,
+                    "hi": hi,
+                    "confidence": p.confidence,
+                    "z": p.gap / p.gap_sd if p.gap_sd else 99.0,
+                    "volume": p.volume,
+                    "resolves": (p.resolves_on - first_day).days,
+                    "judged": judged,
+                    "right": judged and real_gap > 0,
+                    "real_effect": real_gap * p.volume if judged else None,
+                }
+            )
         days[d] = rows
     return days, {d: len(r) for d, r in days.items()}
+
 
 def track_record_p(history: list[dict], z: float) -> float:
     """P(right) for a pick at strength z, from earlier resolved picks: the share right among
@@ -122,8 +135,9 @@ def evaluate(days, hows, seed, eval_days):
     decided = defaultdict(set)  # (how, rep) -> advice already shown and approved
     for d in eval_days:
         rows = days[d]
-        history = [r for dd in days if dd < d for r in days[dd]
-                   if r["judged"] and r["resolves"] <= d]
+        history = [
+            r for dd in days if dd < d for r in days[dd] if r["judged"] and r["resolves"] <= d
+        ]
         judged = [r for r in rows if r["judged"]]
         if not judged:
             continue
@@ -143,7 +157,8 @@ def evaluate(days, hows, seed, eval_days):
                 top5 = ranked[:5]
                 per[how]["effect_share@5"].append(sum(r["effect"] for r in top5) / total_effect)
                 per[how]["real_share@5"].append(
-                    sum(r["real_effect"] for r in top5) / total_real if total_real else np.nan)
+                    sum(r["real_effect"] for r in top5) / total_real if total_real else np.nan
+                )
                 per[how]["day"].append(d)
                 per[how]["advice"].append([r["advice"] for r in top5])
                 per[how]["cells"] += [(r["campaign"], r["right"]) for r in top5]
@@ -167,8 +182,11 @@ def _tally(cells, camps):
 def summarise(per, hows, boot_seed):
     out = {}
     unc = per["uncapped"]
-    out["uncapped"] = {"precision": sum(unc["right"]) / sum(unc["n"]), "judged": sum(unc["n"]),
-                       "days": len(unc["day"])}
+    out["uncapped"] = {
+        "precision": sum(unc["right"]) / sum(unc["n"]),
+        "judged": sum(unc["n"]),
+        "days": len(unc["day"]),
+    }
     rng = np.random.default_rng(boot_seed)
     udays = unc["day"]
     for how in hows:
@@ -201,8 +219,10 @@ def summarise(per, hows, boot_seed):
                 if (w * t_n).sum() == 0:
                     continue
                 diffs.append((w * t_r).sum() / (w * t_n).sum() - (w * u_r).sum() / (w * u_n).sum())
-            res["diff@5_80_campaigns"] = [float(np.quantile(diffs, 0.1)),
-                                          float(np.quantile(diffs, 0.9))]
+            res["diff@5_80_campaigns"] = [
+                float(np.quantile(diffs, 0.1)),
+                float(np.quantile(diffs, 0.9)),
+            ]
         out[how] = res
     return out
 
@@ -212,8 +232,9 @@ def follow_up(days, eval_days, how="effect_x_conf"):
     rng = random.Random(0)
     approved, decided = [], set()
     for d in eval_days:
-        history = [r for dd in days if dd < d for r in days[dd]
-                   if r["judged"] and r["resolves"] <= d]
+        history = [
+            r for dd in days if dd < d for r in days[dd] if r["judged"] and r["resolves"] <= d
+        ]
         pool = [r for r in days[d] if r["judged"] and r["advice"] not in decided]
         top = order(pool, how, history, rng)[:5]
         if ROTATE:
@@ -229,7 +250,8 @@ def follow_up(days, eval_days, how="effect_x_conf"):
         "sign_right": float(np.mean(real > 0)),
         "range_coverage": float(np.mean(inside)),
         "below_range": float(np.mean([r["real_effect"] < r["lo"] for r in approved])),
-        "sum_predicted": float(pred.sum()), "sum_realised": float(real.sum()),
+        "sum_predicted": float(pred.sum()),
+        "sum_realised": float(real.sum()),
         "realised_over_predicted": float(real.sum() / pred.sum()),
         "median_ratio": float(np.median(real / pred)),
         "median_abs_error_share": float(np.median(np.abs(real - pred) / np.abs(pred))),
@@ -264,9 +286,14 @@ def cap_curve(days, eval_days):
             n2 += len(top)
             pred += sum(r["effect"] for r in top)
             real += sum(r["real_effect"] for r in top)
-        out[k] = {"each_day_precision": right / n, "each_day_effect_share": float(np.mean(share)),
-                  "each_day_distinct_advice": len(advice), "approving_precision": r2 / n2,
-                  "approving_n": n2, "approving_realised_over_predicted": real / pred}
+        out[k] = {
+            "each_day_precision": right / n,
+            "each_day_effect_share": float(np.mean(share)),
+            "each_day_distinct_advice": len(advice),
+            "approving_precision": r2 / n2,
+            "approving_n": n2,
+            "approving_realised_over_predicted": real / pred,
+        }
     return out
 
 
@@ -274,12 +301,25 @@ def confidence_calibration(days, eval_days):
     """Stated chance of holding (Pick.confidence) against the share that held."""
     rows = [r for d in eval_days for r in days[d] if r["judged"]]
     out = []
-    for lo, hi in [(0, .6), (.6, .7), (.7, .8), (.8, .9), (.9, .95), (.95, .99), (.99, 1.01)]:
+    for lo, hi in [
+        (0, 0.6),
+        (0.6, 0.7),
+        (0.7, 0.8),
+        (0.8, 0.9),
+        (0.9, 0.95),
+        (0.95, 0.99),
+        (0.99, 1.01),
+    ]:
         b = [r for r in rows if lo <= r["confidence"] < hi]
         if b:
-            out.append({"bin": [lo, hi], "n": len(b),
-                        "stated": float(np.mean([r["confidence"] for r in b])),
-                        "held": float(np.mean([r["right"] for r in b]))})
+            out.append(
+                {
+                    "bin": [lo, hi],
+                    "n": len(b),
+                    "stated": float(np.mean([r["confidence"] for r in b])),
+                    "held": float(np.mean([r["right"] for r in b])),
+                }
+            )
     return out
 
 
@@ -296,26 +336,43 @@ def main():
     con = duckdb.connect(str(args.warehouse))
     days, total_recs = collect(con, args.max_day)
     con.close()
-    hows = ["random", "effect", "z", "effect_x_conf", "effect_lo", "effect_lo_z", "track",
-            "track_x_effect"]
+    hows = [
+        "random",
+        "effect",
+        "z",
+        "effect_x_conf",
+        "effect_lo",
+        "effect_lo_z",
+        "track",
+        "track_x_effect",
+    ]
     judged_days = [d for d in sorted(days) if any(r["judged"] for r in days[d])]
     half = len(judged_days) // 2
-    splits = {"all": judged_days, "first_half": judged_days[:half],
-              "second_half": judged_days[half:]}
+    splits = {
+        "all": judged_days,
+        "first_half": judged_days[:half],
+        "second_half": judged_days[half:],
+    }
     # the track record exists only once picks have resolved: compare everything there too
-    tracked = [d for d in judged_days
-               if sum(r["judged"] and r["resolves"] <= d for dd in days if dd < d
-                      for r in days[dd]) >= 50]
+    tracked = [
+        d
+        for d in judged_days
+        if sum(r["judged"] and r["resolves"] <= d for dd in days if dd < d for r in days[dd]) >= 50
+    ]
     if tracked:
         splits["track_days"] = tracked
-    result = {"recs_per_day": total_recs,
-              "picks_per_day": {d: len(r) for d, r in days.items()},
-              "judged_per_day": {d: sum(x["judged"] for x in r) for d, r in days.items()},
-              "splits": {}, "follow_up": {}}
+    result = {
+        "recs_per_day": total_recs,
+        "picks_per_day": {d: len(r) for d, r in days.items()},
+        "judged_per_day": {d: sum(x["judged"] for x in r) for d, r in days.items()},
+        "splits": {},
+        "follow_up": {},
+    }
     for name, ds in splits.items():
-        result["splits"][name] = {"days": [ds[0], ds[-1], len(ds)],
-                                  **summarise(evaluate(days, hows, args.seed, ds), hows,
-                                              args.seed)}
+        result["splits"][name] = {
+            "days": [ds[0], ds[-1], len(ds)],
+            **summarise(evaluate(days, hows, args.seed, ds), hows, args.seed),
+        }
         for how in ("effect_x_conf", "effect", "z", "effect_lo", "effect_lo_z"):
             result["follow_up"].setdefault(name, {})[how] = follow_up(days, ds, how)
     # everything the engine recommended, top-5 or not, for the follow-up baseline
@@ -339,22 +396,28 @@ def main():
     result["confidence_calibration"] = confidence_calibration(days, judged_days)
     args.out.write_text(json.dumps(result, indent=2, default=str), encoding="utf-8")
     for name, s in result["splits"].items():
-        print(f"== {name} days {s['days']}  uncapped {s['uncapped']['precision']:.3f} "
-              f"of {s['uncapped']['judged']}")
+        print(
+            f"== {name} days {s['days']}  uncapped {s['uncapped']['precision']:.3f} "
+            f"of {s['uncapped']['judged']}"
+        )
         for how in hows:
             r = s[how]
-            print(f"  {how:<15} p@1 {r['p@1']:.3f} p@3 {r['p@3']:.3f} p@5 {r['p@5']:.3f} "
-                  f"eff@5 {r['effect_share@5']:.3f} real@5 {r['real_share@5']:.3f} "
-                  f"diff80 {r.get('diff@5_80')} adv {r['distinct_advice@5']} "
-                  f"camp {r['distinct_campaigns@5']} clus {r.get('diff@5_80_campaigns')}")
+            print(
+                f"  {how:<15} p@1 {r['p@1']:.3f} p@3 {r['p@3']:.3f} p@5 {r['p@5']:.3f} "
+                f"eff@5 {r['effect_share@5']:.3f} real@5 {r['real_share@5']:.3f} "
+                f"diff80 {r.get('diff@5_80')} adv {r['distinct_advice@5']} "
+                f"camp {r['distinct_campaigns@5']} clus {r.get('diff@5_80_campaigns')}"
+            )
     print(json.dumps(result["follow_up"], indent=1))
     print(json.dumps(result["follow_up_all_picks"]))
     print("top5 campaigns already shown on an earlier day:", result["top5_campaign_already_shown"])
     for k, c in result["cap_curve"].items():
-        print(f"cap {k:>3}: each day {c['each_day_precision']:.3f} share "
-              f"{c['each_day_effect_share']:.3f} distinct {c['each_day_distinct_advice']}; "
-              f"approving {c['approving_precision']:.3f} of {c['approving_n']}, realised/predicted "
-              f"{c['approving_realised_over_predicted']:.3f}")
+        print(
+            f"cap {k:>3}: each day {c['each_day_precision']:.3f} share "
+            f"{c['each_day_effect_share']:.3f} distinct {c['each_day_distinct_advice']}; "
+            f"approving {c['approving_precision']:.3f} of {c['approving_n']}, realised/predicted "
+            f"{c['approving_realised_over_predicted']:.3f}"
+        )
     for c in result["confidence_calibration"]:
         print(f"confidence {c['bin']}: n={c['n']} stated {c['stated']:.3f} held {c['held']:.3f}")
 

@@ -75,8 +75,16 @@ The replay proof (`scripts/replay_criteo.py`), which is also the acceptance test
 src = duckdb.connect(str(settings.warehouse_path), read_only=True)
 con = connect(Path("data/replay.duckdb"))
 rows = engine.replay(con, engine.criteo_daily_snapshots(src, days=30))
-for r in rows:   # coverage vs nominal, and error: corrected vs raw vs naive, from one pass
-    print(r.analysis, r.stratum, r.n, r.coverage, r.median_ape_corrected, r.median_ape_raw, r.median_ape_baseline)
+for r in rows:  # coverage vs nominal, and error: corrected vs raw vs naive, from one pass
+    print(
+        r.analysis,
+        r.stratum,
+        r.n,
+        r.coverage,
+        r.median_ape_corrected,
+        r.median_ape_raw,
+        r.median_ape_baseline,
+    )
 ```
 
 A new analysis, written by the next contributor (the whole of what they touch):
@@ -87,7 +95,10 @@ class SpendPacing:
     title = "Whether spend is on track for the month"
     key = AnalysisKey("spend_pacing", 1)
     requires = (has("spend"),)
-    def scopes(self, prof): return [Scope(TOTAL, "campaign")]
+
+    def scopes(self, prof):
+        return [Scope(TOTAL, "campaign")]
+
     def run(self, snap, scope) -> list[Finding]:
         cells = snap.totals("campaign")
         ...  # return Findings; set commitment=Commitment(Target(...), baseline, stratum) to be scored

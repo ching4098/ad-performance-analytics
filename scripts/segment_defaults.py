@@ -66,8 +66,12 @@ def cpa_spread(cells: pd.DataFrame, half: pd.Series, seed: int = 0) -> pd.DataFr
     halves convert nothing cannot look stable. Each half holds about C/2 conversions, so
     Var(log A - log B) = 2 x 2 x Var(log CPA from C) and the window's error is sd / 2.
     """
-    by = cells.assign(half=half).groupby(["campaign", "segment", "half"])[
-        ["cost", "conversions"]].sum().unstack("half")
+    by = (
+        cells.assign(half=half)
+        .groupby(["campaign", "segment", "half"])[["cost", "conversions"]]
+        .sum()
+        .unstack("half")
+    )
     by = by[(by["cost"] > 0).all(axis=1)]
     conv = by["conversions"]
     total = conv.sum(axis=1)
@@ -89,13 +93,17 @@ def cpa_spread(cells: pd.DataFrame, half: pd.Series, seed: int = 0) -> pd.DataFr
             return float((q90 - q10) / (2 * Z80) / 2)
 
         boot = [rse(r[rng.integers(0, len(r), len(r))]) for _ in range(500)]
-        rows.append({
-            "from": lo, "to": hi, "cells": len(r),
-            "half_without_conversion": float(np.isinf(r).mean()),
-            "relative_se": rse(r),
-            "relative_se_80": [float(np.quantile(boot, 0.1)), float(np.quantile(boot, 0.9))],
-            "poisson_only": float(1 / math.sqrt(np.median(total[pick]))),
-        })
+        rows.append(
+            {
+                "from": lo,
+                "to": hi,
+                "cells": len(r),
+                "half_without_conversion": float(np.isinf(r).mean()),
+                "relative_se": rse(r),
+                "relative_se_80": [float(np.quantile(boot, 0.1)), float(np.quantile(boot, 0.9))],
+                "poisson_only": float(1 / math.sqrt(np.median(total[pick]))),
+            }
+        )
     return pd.DataFrame(rows)
 
 
@@ -118,8 +126,11 @@ def floor(args: argparse.Namespace) -> dict:
     out: dict = {"window_days": 28, "cells": int(cells.groupby(["campaign", "segment"]).ngroups)}
     for name, half in splits.items():
         spread = cpa_spread(cells, half)
-        upper = spread.assign(relative_se=[r[1] if isinstance(r, list) else np.nan
-                                           for r in spread.get("relative_se_80", [])])
+        upper = spread.assign(
+            relative_se=[
+                r[1] if isinstance(r, list) else np.nan for r in spread.get("relative_se_80", [])
+            ]
+        )
         out[name] = {
             "floor": floor_from(spread),
             "floor_if_upper_80": floor_from(upper),
@@ -130,9 +141,11 @@ def floor(args: argparse.Namespace) -> dict:
     window = cells.groupby(["campaign", "segment"])["conversions"].sum()
     window = window[cells.groupby(["campaign", "segment"])["cost"].sum() > 0]
     out["share_of_cells_below"] = {
-        str(c): float((window < c).mean()) for c in (10, 20, 25, 30, 40, 50, 60)}
+        str(c): float((window < c).mean()) for c in (10, 20, 25, 30, 40, 50, 60)
+    }
     out["share_of_conversions_below"] = {
-        str(c): float(window[window < c].sum() / window.sum()) for c in (10, 20, 25, 30, 40, 50)}
+        str(c): float(window[window < c].sum() / window.sum()) for c in (10, 20, 25, 30, 40, 50)
+    }
     return out
 
 
@@ -167,8 +180,11 @@ def ledger(warehouse: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
 
 
 #: metric -> (events, exposure, lower is better)
-RATES = {"CTR": ("clicks", "impressions", False), "CVR": ("conversions", "clicks", False),
-         "CPA": ("conversions", "spend", True)}
+RATES = {
+    "CTR": ("clicks", "impressions", False),
+    "CVR": ("conversions", "clicks", False),
+    "CPA": ("conversions", "spend", True),
+}
 
 
 def _week(truth: pd.DataFrame, day: int, events: str, exposure: str) -> pd.DataFrame:
@@ -210,8 +226,9 @@ def recommendation_hits(rk: pd.DataFrame, truth: pd.DataFrame, metric: str) -> d
         hits["any"].append(right)
         if clear:
             hits["rule"].append(right)
-    return {k: {"judged": len(v), "right": float(np.mean(v)) if v else None}
-            for k, v in hits.items()}
+    return {
+        k: {"judged": len(v), "right": float(np.mean(v)) if v else None} for k, v in hits.items()
+    }
 
 
 def picks(rk: pd.DataFrame, truth: pd.DataFrame, metric: str, window: int = 28) -> dict:
@@ -237,8 +254,14 @@ def picks(rk: pd.DataFrame, truth: pd.DataFrame, metric: str, window: int = 28) 
             base = own.loc[ent, events] / own.loc[ent, exposure]
             if p[exposure] <= 0 or q[exposure] <= 0 or not base:
                 continue
-            pairs.append((p[events] / p[exposure] / base, q[events] / q[exposure] / base,
-                          pick == best, best in set(cells["segment"])))
+            pairs.append(
+                (
+                    p[events] / p[exposure] / base,
+                    q[events] / q[exposure] / base,
+                    pick == best,
+                    best in set(cells["segment"]),
+                )
+            )
     if not pairs:
         return {"units": 0}
 
@@ -247,9 +270,12 @@ def picks(rk: pd.DataFrame, truth: pd.DataFrame, metric: str, window: int = 28) 
         rng = np.random.default_rng(0)
         idx = rng.integers(0, len(d), (2000, len(d)))
         boot = d[idx, 0].mean(axis=1) / d[idx, 1].mean(axis=1) - 1
-        return {"units": len(d), "same_pick": int(sum(r[2] for r in rows)),
-                "lift": float(d[:, 0].mean() / d[:, 1].mean() - 1),
-                "lift_80": [float(np.quantile(boot, 0.1)), float(np.quantile(boot, 0.9))]}
+        return {
+            "units": len(d),
+            "same_pick": int(sum(r[2] for r in rows)),
+            "lift": float(d[:, 0].mean() / d[:, 1].mean() - 1),
+            "lift_80": [float(np.quantile(boot, 0.1)), float(np.quantile(boot, 0.9))],
+        }
 
     # The engine only picks among usable segments. Where the global segment is thin in a
     # campaign, the campaign's pick could not have been it, so report those apart.
@@ -261,14 +287,16 @@ def evaluate(name: str, warehouse: Path, last_answer_day: int, last_forecast_day
     est, truth = ledger(warehouse)
     metric = est["metric"].iloc[0]
     lower = RATES[metric][2]
-    rk =est[est["rank"].notna() & (est["day"] <= last_answer_day)]
-    fc = outcomes(est[est["t_date_from"].notna() & (est["day"] <= last_forecast_day)],
-                  truth, metric)
+    rk = est[est["rank"].notna() & (est["day"] <= last_answer_day)]
+    fc = outcomes(
+        est[est["t_date_from"].notna() & (est["day"] <= last_forecast_day)], truth, metric
+    )
     usable = fc[~fc["thin"]]
 
     def cov(df: pd.DataFrame, lo: str, hi: str) -> float | None:
-        return float(((df[lo] <= df["actual"]) & (df["actual"] <= df[hi])).mean()) if len(df) \
-            else None
+        return (
+            float(((df[lo] <= df["actual"]) & (df["actual"] <= df[hi])).mean()) if len(df) else None
+        )
 
     def err(df: pd.DataFrame, col: str) -> float | None:
         """Volume-weighted: |implied events - actual events| / actual events."""
@@ -287,10 +315,15 @@ def evaluate(name: str, warehouse: Path, last_answer_day: int, last_forecast_day
         forecasts on successive days share their weeks)."""
         if not len(df):
             return None
-        per = df.assign(
-            e=((df["D"] / df["point"] if lower else df["point"] * df["D"]) - df["N"]).abs(),
-            n=((df["D"] / df["naive"] if lower else df["naive"] * df["D"]) - df["N"]).abs(),
-        ).groupby(["entity_key", "segment"])[["e", "n", "N"]].sum().to_numpy()
+        per = (
+            df.assign(
+                e=((df["D"] / df["point"] if lower else df["point"] * df["D"]) - df["N"]).abs(),
+                n=((df["D"] / df["naive"] if lower else df["naive"] * df["D"]) - df["N"]).abs(),
+            )
+            .groupby(["entity_key", "segment"])[["e", "n", "N"]]
+            .sum()
+            .to_numpy()
+        )
         rng = np.random.default_rng(0)
         idx = rng.integers(0, len(per), (1000, len(per)))
         s = per[idx].sum(axis=1)
@@ -299,11 +332,16 @@ def evaluate(name: str, warehouse: Path, last_answer_day: int, last_forecast_day
 
     acted = fc[fc["cal_n_scored"] > 0]
     return {
-        "variant": name, "metric": metric, "analysis": est["analysis"].iloc[0],
-        "answers": len(rk), "thin_share": float(rk["thin"].mean()),
+        "variant": name,
+        "metric": metric,
+        "analysis": est["analysis"].iloc[0],
+        "answers": len(rk),
+        "thin_share": float(rk["thin"].mean()),
         "campaigns_with_a_usable_answer_share": float(
-            rk.groupby(["day", "entity_key"])["thin"].min().eq(False).mean()),
-        "scored": len(fc), "scored_usable": len(usable),
+            rk.groupby(["day", "entity_key"])["thin"].min().eq(False).mean()
+        ),
+        "scored": len(fc),
+        "scored_usable": len(usable),
         "coverage_raw": cov(fc, "raw_lo", "raw_hi"),
         "coverage_corrected": cov(fc, "lo", "hi"),
         "coverage_raw_usable": cov(usable, "raw_lo", "raw_hi"),
@@ -311,13 +349,18 @@ def evaluate(name: str, warehouse: Path, last_answer_day: int, last_forecast_day
         "calibrated_scored": len(acted),
         "coverage_corrected_after_calibration": cov(acted, "lo", "hi"),
         "coverage_corrected_after_calibration_usable": cov(acted[~acted["thin"]], "lo", "hi"),
-        "error_engine": err(fc, "point"), "error_naive": err(fc, "naive"),
-        "error_engine_usable": err(usable, "point"), "error_naive_usable": err(usable, "naive"),
-        "error_engine_raw": err(fc, "raw_point"), "error_gap_80": err_gap(fc),
-        "bias_engine_raw": bias(fc, "raw_point"), "bias_engine": bias(fc, "point"),
+        "error_engine": err(fc, "point"),
+        "error_naive": err(fc, "naive"),
+        "error_engine_usable": err(usable, "point"),
+        "error_naive_usable": err(usable, "naive"),
+        "error_engine_raw": err(fc, "raw_point"),
+        "error_gap_80": err_gap(fc),
+        "bias_engine_raw": bias(fc, "raw_point"),
+        "bias_engine": bias(fc, "point"),
         "bias_naive": bias(fc, "naive"),
-        "recommendation_hits": recommendation_hits(rk[rk["day"] <= last_forecast_day], truth,
-                                                   metric),
+        "recommendation_hits": recommendation_hits(
+            rk[rk["day"] <= last_forecast_day], truth, metric
+        ),
         "picks": picks(rk[rk["day"] <= last_forecast_day], truth, metric),
     }
 
@@ -338,10 +381,18 @@ def main() -> None:
     f.add_argument("--derived", type=Path, required=True)
     f.add_argument("--out", type=Path)
     s = sub.add_parser("score")
-    s.add_argument("--last-answer-day", type=int, required=True,
-                   help="last as-of day whose ranking answers count")
-    s.add_argument("--last-forecast-day", type=int, required=True,
-                   help="last as-of day whose next week has a full truth week")
+    s.add_argument(
+        "--last-answer-day",
+        type=int,
+        required=True,
+        help="last as-of day whose ranking answers count",
+    )
+    s.add_argument(
+        "--last-forecast-day",
+        type=int,
+        required=True,
+        help="last as-of day whose next week has a full truth week",
+    )
     s.add_argument("--out", type=Path)
     s.add_argument("variants", nargs="+", help="name=path/to/warehouse.duckdb")
     args = parser.parse_args()

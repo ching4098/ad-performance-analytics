@@ -34,11 +34,15 @@ def _final(campaign: str, device: str, t: int) -> float:
 
 def _seen(final: float, age: int, late: float) -> float:
     share = SHARE_BY_AGE[min(age, len(SHARE_BY_AGE) - 1)]
-    return float(round(final * min(1.0, share ** late)))
+    return float(round(final * min(1.0, share**late)))
 
 
 def day_exports(
-    d: int, *, late: float = 1.0, late_from: int = 0, bump: float = 0.0,
+    d: int,
+    *,
+    late: float = 1.0,
+    late_from: int = 0,
+    bump: float = 0.0,
     step: tuple[str, str, int, float] | None = None,
 ) -> list[engine.DatedRows]:
     """The two exports known on day d. `bump` adds conversions to every cell (to alter data).
@@ -51,14 +55,18 @@ def day_exports(
                 final = _final(c, dev, t)
                 if step and (c, dev) == step[:2] and t >= step[2]:
                     final = round(final * step[3])
-                rows.append({
-                    "date": EPOCH + timedelta(days=t), "campaign_id": c, "campaign_name": c.upper(),
-                    "device": dev, "clicks": float(clicks),
-                    "impressions": float(clicks * (20 if dev == "mobile" else 30)),
-                    "spend": clicks * 0.5,
-                    "conversions": _seen(final, d - t, late if t >= late_from else 1.0)
-                    + bump,
-                })
+                rows.append(
+                    {
+                        "date": EPOCH + timedelta(days=t),
+                        "campaign_id": c,
+                        "campaign_name": c.upper(),
+                        "device": dev,
+                        "clicks": float(clicks),
+                        "impressions": float(clicks * (20 if dev == "mobile" else 30)),
+                        "spend": clicks * 0.5,
+                        "conversions": _seen(final, d - t, late if t >= late_from else 1.0) + bump,
+                    }
+                )
     by_device = pd.DataFrame(rows)
     measures = ["clicks", "impressions", "spend", "conversions"]
     totals = by_device.groupby(["date", "campaign_id", "campaign_name"], as_index=False)[
@@ -67,8 +75,9 @@ def day_exports(
     known = EPOCH + timedelta(days=d)
     return [
         engine.DatedRows(known, "generic", engine.TOTAL, totals, f"total_{d}.csv"),
-        engine.DatedRows(known, "generic", engine.Breakdown(("device",)), by_device,
-                         f"device_{d}.csv"),
+        engine.DatedRows(
+            known, "generic", engine.Breakdown(("device",)), by_device, f"device_{d}.csv"
+        ),
     ]
 
 
@@ -79,17 +88,31 @@ def slow_campaign_export(d: int) -> engine.DatedRows:
     for t in range(max(0, d - 30), d + 1):
         final = 50.0 + 10.0 * ((t * 3) % 5 - 2)
         share = (1 - math.exp(-(min(d - t, 29) + 1) / 5)) / (1 - math.exp(-6))
-        rows.append({"date": EPOCH + timedelta(days=t), "campaign_id": "s1",
-                     "campaign_name": "Spring sale", "clicks": 1000.0, "spend": 400.0,
-                     "conversions": float(round(final * share))})
-    return engine.DatedRows(EPOCH + timedelta(days=d), "generic", engine.TOTAL,
-                            pd.DataFrame(rows), f"spring_{d}.csv")
+        rows.append(
+            {
+                "date": EPOCH + timedelta(days=t),
+                "campaign_id": "s1",
+                "campaign_name": "Spring sale",
+                "clicks": 1000.0,
+                "spend": 400.0,
+                "conversions": float(round(final * share)),
+            }
+        )
+    return engine.DatedRows(
+        EPOCH + timedelta(days=d), "generic", engine.TOTAL, pd.DataFrame(rows), f"spring_{d}.csv"
+    )
 
 
 def ingest_day(con, d: int, **kw) -> None:
     for s in day_exports(d, **kw):
-        engine.ingest_rows(con, s.frame, platform=s.platform, breakdown=s.breakdown,
-                           known_at=s.known_at, source_file=s.source_file)
+        engine.ingest_rows(
+            con,
+            s.frame,
+            platform=s.platform,
+            breakdown=s.breakdown,
+            known_at=s.known_at,
+            source_file=s.source_file,
+        )
 
 
 def day(d: int) -> date:

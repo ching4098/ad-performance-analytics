@@ -175,8 +175,10 @@ def capabilities_cmd(as_of: datetime | None = AsOf) -> None:
         caps = engine.capabilities(con, as_of=_day(as_of))
     for cap in caps:
         where = cap.scope.breakdown.key or "total"
-        typer.echo(f"{'yes' if cap.supported else 'no':<4} {cap.analysis.title:<58} "
-                   f"by {where} ({cap.scope.level}s)")
+        typer.echo(
+            f"{'yes' if cap.supported else 'no':<4} {cap.analysis.title:<58} "
+            f"by {where} ({cap.scope.level}s)"
+        )
         for reason in cap.unmet:
             typer.echo(f"{'':<5}{reason}")
 
@@ -191,8 +193,9 @@ def run_cmd(
         report = engine.run(con, as_of=_day(as_of))
         totals = report.totals
         if totals:
-            typer.echo(f"as of {report.as_of}, recent days per campaign once late conversions "
-                       "arrive:")
+            typer.echo(
+                f"as of {report.as_of}, recent days per campaign once late conversions arrive:"
+            )
             campaigns = list(dict.fromkeys(e.finding.subject.entity for e in totals))
             for est in totals:
                 if est.finding.subject.entity in campaigns[:show]:
@@ -204,9 +207,11 @@ def run_cmd(
         led = {e.estimate_id for e in totals}
         forecasts = [e for e in report.estimates if e.is_prediction and e.estimate_id not in led]
         answers = sum(not e.is_prediction for e in report.estimates)
-        typer.echo(f"as of {report.as_of}   {len(forecasts)} forecasts, {answers} segment "
-                   f"answers, {len(report.recommendations)} recommendation(s); "
-                   f"{report.newly_logged} newly logged")
+        typer.echo(
+            f"as of {report.as_of}   {len(forecasts)} forecasts, {answers} segment "
+            f"answers, {len(report.recommendations)} recommendation(s); "
+            f"{report.newly_logged} newly logged"
+        )
         for issue in report.quality.issues:
             typer.echo(f"  {issue.severity.value}: {issue.detail}")
         # One section per analysis, so an early forecast never reads as the final one.
@@ -216,8 +221,9 @@ def run_cmd(
                 continue  # its answers were printed first, above
             own = [e for e in forecasts if e.analysis == analysis.key]
             if not own:
-                unmet = dict.fromkeys(u for c in report.capabilities
-                                      if c.analysis == analysis for u in c.unmet)
+                unmet = dict.fromkeys(
+                    u for c in report.capabilities if c.analysis == analysis for u in c.unmet
+                )
                 typer.echo(f"  {analysis.title}: not available yet")
                 for reason in unmet:
                     typer.echo(f"    {reason}")
@@ -250,17 +256,22 @@ def track_record_cmd(as_of: datetime | None = AsOf) -> None:
         return
     for head, table in (("made at", rows), ("size", sized)):
         if head == "size":
-            typer.echo("\nby size: the events each forecast expected (conversions, or clicks "
-                       "for click rate)")
+            typer.echo(
+                "\nby size: the events each forecast expected (conversions, or clicks "
+                "for click rate)"
+            )
         w = max(8, *(len(r.stratum) for r in table))
-        typer.echo(f"{'analysis':<28} {head:<{w}} {'n':>6}  in range (target)  "
-                   "median error: engine / uncorrected / "
-                   + " / ".join(table[0].median_ape_baselines))
+        typer.echo(
+            f"{'analysis':<28} {head:<{w}} {'n':>6}  in range (target)  "
+            "median error: engine / uncorrected / " + " / ".join(table[0].median_ape_baselines)
+        )
         for r in table:
             base = " / ".join(f"{v:.0%}" for v in r.median_ape_baselines.values())
-            typer.echo(f"{r.analysis!s:<28} {r.stratum:<{w}} {r.n:>6}  {r.coverage:>5.0%} "
-                       f"(raw {r.coverage_raw:.0%}, {r.nominal:.0%})   "
-                       f"{r.median_ape_corrected:.0%} / {r.median_ape_raw:.0%} / {base}")
+            typer.echo(
+                f"{r.analysis!s:<28} {r.stratum:<{w}} {r.n:>6}  {r.coverage:>5.0%} "
+                f"(raw {r.coverage_raw:.0%}, {r.nominal:.0%})   "
+                f"{r.median_ape_corrected:.0%} / {r.median_ape_raw:.0%} / {base}"
+            )
 
 
 @app.command("brief")
@@ -270,16 +281,18 @@ def brief_cmd(
 ) -> None:
     """The day's recommendations, best first, and how approved ones turned out."""
     with _friendly_errors(), _warehouse() as con:
-        typer.echo("\n".join(engine.brief_lines(engine.brief(con, as_of=_day(as_of),
-                                                              limit=limit))))
+        typer.echo("\n".join(engine.brief_lines(engine.brief(con, as_of=_day(as_of), limit=limit))))
 
 
 @app.command("changes")
 def changes_cmd(
     since: datetime | None = typer.Option(
-        None, "--since", formats=["%Y-%m-%d"],
+        None,
+        "--since",
+        formats=["%Y-%m-%d"],
         help="First day of the period to explain; it is compared with as many days before. "
-             "Default: the last 7 days."),
+        "Default: the last 7 days.",
+    ),
     as_of: datetime | None = AsOf,
     show: int = typer.Option(10, help="Campaigns to print."),
 ) -> None:

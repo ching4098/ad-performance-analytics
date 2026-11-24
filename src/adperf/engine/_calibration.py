@@ -88,23 +88,24 @@ def _h(kind, c, x):
     x = np.maximum(np.asarray(x, dtype=float), 0.0)
     with np.errstate(divide="ignore"):
         per_event = -np.log(c / np.maximum(x, 1e-300) + 0.5)
-    return np.where(kind == _PER_EVENT, per_event,
-                    np.log(np.where(kind == _RATE, c, 1.0) * x + 0.5))
+    return np.where(
+        kind == _PER_EVENT, per_event, np.log(np.where(kind == _RATE, c, 1.0) * x + 0.5)
+    )
 
 
 def _inv(kind, c, y):
     y = np.asarray(y, dtype=float)
     with np.errstate(divide="ignore", over="ignore"):
         per_event = c / np.maximum(np.exp(-y) - 0.5, 0.0)  # no events left: unbounded
-    return np.where(kind == _PER_EVENT, per_event,
-                    (np.exp(y) - 0.5) / np.where(kind == _RATE, c, 1.0))
+    return np.where(
+        kind == _PER_EVENT, per_event, (np.exp(y) - 0.5) / np.where(kind == _RATE, c, 1.0)
+    )
 
 
 def _sides(kind, c, point, lo, hi):
     """Distance from the point down to lo and up to hi, on the events scale."""
     centre = _h(kind, c, point)
-    return (np.maximum(centre - _h(kind, c, lo), 1e-6),
-            np.maximum(_h(kind, c, hi) - centre, 1e-6))
+    return (np.maximum(centre - _h(kind, c, lo), 1e-6), np.maximum(_h(kind, c, hi) - centre, 1e-6))
 
 
 def calibrate(scores: list[Score]) -> Calibration:
@@ -134,8 +135,9 @@ def calibrate(scores: list[Score]) -> Calibration:
         kind = np.array([k for k, _ in scale])
         c = np.array([v for _, v in scale])
         actual = np.array([s.actual for s in group])
-        point, lo, hi = (np.array([getattr(s.raw, f) for s in group])
-                         for f in ("point", "lo", "hi"))
+        point, lo, hi = (
+            np.array([getattr(s.raw, f) for s in group]) for f in ("point", "lo", "hi")
+        )
         r = _h(kind, c, actual) - _h(kind, c, point)
         bias = 1.0 if _is_rate(group[0].metric) else math.exp(float(r.mean()) * weight)
         down, up = _sides(kind, c, point, lo, hi)
@@ -174,8 +176,9 @@ def correct(finding: Finding, used: CalibrationUsed) -> Interval:
     return Interval(point, min(max(lo, floor), point), max(hi, point), raw.level)
 
 
-def scorecard(scores: list[Score], *, by: Literal["stratum", "size"] = "stratum"
-              ) -> list[ScorecardRow]:
+def scorecard(
+    scores: list[Score], *, by: Literal["stratum", "size"] = "stratum"
+) -> list[ScorecardRow]:
     """Coverage against nominal, and median error for corrected, raw and each baseline,
     per (analysis, stratum), or per (analysis, size band) with the band in `stratum`."""
     groups: dict[tuple[AnalysisKey, str], list[Score]] = defaultdict(list)
@@ -205,8 +208,10 @@ def scorecard(scores: list[Score], *, by: Literal["stratum", "size"] = "stratum"
                     for w in ("corrected", "raw", *names)
                 },
                 actual_sum=float(sum(s.actual for s in group)),
-                forecast_sum={w: float(sum(s.forecast(w) for s in group))
-                              for w in ("corrected", "raw", *names)},
+                forecast_sum={
+                    w: float(sum(s.forecast(w) for s in group))
+                    for w in ("corrected", "raw", *names)
+                },
             )
         )
     return rows

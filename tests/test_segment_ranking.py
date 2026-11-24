@@ -25,27 +25,50 @@ LAST = EPOCH + timedelta(days=27)
 
 
 def _upload(con, *, impressions: bool = True) -> None:
-    rows = [{"date": EPOCH + timedelta(days=t), "campaign_id": c, "campaign_name": c.upper(),
-             "device": dev, "clicks": clicks, "spend": spend, "conversions": conv(t),
-             **({"impressions": 2000.0} if impressions else {})}
-            for (c, dev), (clicks, spend, conv) in CELLS.items() for t in range(28)]
-    engine.ingest_rows(con, pd.DataFrame(rows), platform="generic", breakdown=DEVICE,
-                       known_at=LAST, source_file="device.csv")
+    rows = [
+        {
+            "date": EPOCH + timedelta(days=t),
+            "campaign_id": c,
+            "campaign_name": c.upper(),
+            "device": dev,
+            "clicks": clicks,
+            "spend": spend,
+            "conversions": conv(t),
+            **({"impressions": 2000.0} if impressions else {}),
+        }
+        for (c, dev), (clicks, spend, conv) in CELLS.items()
+        for t in range(28)
+    ]
+    engine.ingest_rows(
+        con,
+        pd.DataFrame(rows),
+        platform="generic",
+        breakdown=DEVICE,
+        known_at=LAST,
+        source_file="device.csv",
+    )
 
 
 def _ranked(report: engine.RunReport) -> dict[tuple[str, str], engine.Estimate]:
-    return {(e.finding.subject.entity.key, e.finding.subject.segment.key): e
-            for e in report.estimates if e.finding.rank is not None}
+    return {
+        (e.finding.subject.entity.key, e.finding.subject.segment.key): e
+        for e in report.estimates
+        if e.finding.rank is not None
+    }
 
 
 def test_by_default_segments_are_ranked_by_click_rate_when_the_export_has_impressions(con):
     _upload(con)
     report = engine.run(con, as_of=LAST)
     assert {e.finding.metric for e in _ranked(report).values()} == {engine.Metric.CTR}
-    skipped = next(c for c in report.capabilities
-                   if "conversion rate" in c.analysis.title and c.scope.breakdown == DEVICE)
+    skipped = next(
+        c
+        for c in report.capabilities
+        if "conversion rate" in c.analysis.title and c.scope.breakdown == DEVICE
+    )
     assert skipped.unmet == (
-        "Segments are ranked by click rate instead: the export has impressions.",)
+        "Segments are ranked by click rate instead: the export has impressions.",
+    )
 
 
 def test_without_impressions_segments_are_ranked_by_conversion_rate(con):
@@ -63,7 +86,8 @@ def test_cost_ranking_compares_segments_within_one_campaign(con):
     assert ranked[("big", "mobile")].value.point == pytest.approx(10 / 3, rel=0.05)
     [rec] = report.recommendations  # "small" has a thin segment, so nothing is said there
     assert rec.action.startswith(
-        'For "BIG", favour device mobile over device desktop (cost per conversion 3.3')
+        'For "BIG", favour device mobile over device desktop (cost per conversion 3.3'
+    )
 
 
 def test_below_the_floor_a_cost_per_conversion_is_not_shown_or_forecast(con):
@@ -71,12 +95,17 @@ def test_below_the_floor_a_cost_per_conversion_is_not_shown_or_forecast(con):
     report = engine.run(con, as_of=LAST, analyses=(engine.SegmentRanking(engine.Metric.CPA),))
     thin = _ranked(report)[("small", "desktop")]
     assert engine.Flag.THIN in thin.finding.flags
-    assert not [e for e in report.estimates if e.is_prediction
-                and e.finding.subject.segment.key == "desktop"
-                and e.finding.subject.entity.key == "small"]
+    assert not [
+        e
+        for e in report.estimates
+        if e.is_prediction
+        and e.finding.subject.segment.key == "desktop"
+        and e.finding.subject.entity.key == "small"
+    ]
     assert engine.explain(con, thin.estimate_id).headline == (
         "For SMALL, device desktop: not enough data yet for a cost per conversion. "
-        "14 conversions from 01 Jan to 28 Jan; it takes 40.")
+        "14 conversions from 01 Jan to 28 Jan; it takes 40."
+    )
 
 
 GOLDEN = """\

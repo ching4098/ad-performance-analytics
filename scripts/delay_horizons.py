@@ -48,30 +48,38 @@ def load(path: Path) -> pd.DataFrame:
 
 def errors(g: pd.DataFrame) -> dict:
     a = g["actual"].to_numpy()
-    out = {"n": len(g), "actual": a.sum(),
-           "cov_raw": ((g.raw_lo <= a) & (a <= g.raw_hi)).mean(),
-           "cov_corr": ((g.lo <= a) & (a <= g.hi)).mean()}
+    out = {
+        "n": len(g),
+        "actual": a.sum(),
+        "cov_raw": ((g.raw_lo <= a) & (a <= g.raw_hi)).mean(),
+        "cov_corr": ((g.lo <= a) & (a <= g.hi)).mean(),
+    }
     for p in POINTS:
         f = g[p].to_numpy()
         out[f"med_{p}"] = float(np.median(np.abs(f - a) / np.maximum(a, 1)))
         out[f"w_{p}"] = float(np.abs(f - a).sum() / max(a.sum(), 1))
         out[f"sum_{p}"] = float(f.sum() / max(a.sum(), 1))
         camp = g.groupby("entity_key")[[p, "actual"]].sum()
-        out[f"camp_{p}"] = float((camp[p] - camp["actual"]).abs().sum()
-                                 / max(camp["actual"].sum(), 1))
+        out[f"camp_{p}"] = float(
+            (camp[p] - camp["actual"]).abs().sum() / max(camp["actual"].sum(), 1)
+        )
     return out
 
 
 def table(df: pd.DataFrame, keys: list[str]) -> pd.DataFrame:
-    rows = [{**dict(zip(keys, k if isinstance(k, tuple) else (k,), strict=True)), **errors(g)}
-            for k, g in df.groupby(keys, sort=False)]
+    rows = [
+        {**dict(zip(keys, k if isinstance(k, tuple) else (k,), strict=True)), **errors(g)}
+        for k, g in df.groupby(keys, sort=False)
+    ]
     return pd.DataFrame(rows)
 
 
 def capture(derived: Path, horizons: list[int]) -> dict[int, float]:
     src = duckdb.connect()
-    q = ", ".join(f"sum(conversions) FILTER (WHERE conv_day - day <= {h}) / sum(conversions)"
-                  for h in horizons)
+    q = ", ".join(
+        f"sum(conversions) FILTER (WHERE conv_day - day <= {h}) / sum(conversions)"
+        for h in horizons
+    )
     row = src.execute(f"SELECT {q} FROM '{derived / 'criteo_conversions.parquet'}'").fetchone()
     return dict(zip(horizons, (float(x) for x in row), strict=True))
 
@@ -88,43 +96,61 @@ def main() -> None:
     paths = {int(k): Path(v) for k, v in (c.split("=", 1) for c in args.cells)}
     # One file may hold several horizons (a run with --horizons 7,30): keep H's rows.
     frames = [load(p).assign(horizon=h) for h, p in sorted(paths.items())]
-    df = pd.concat([f[f["analysis"].str.contains(rf"horizon={h}(?!\d)")]
-                    for f, h in zip(frames, sorted(paths), strict=True)])
+    df = pd.concat(
+        [
+            f[f["analysis"].str.contains(rf"horizon={h}(?!\d)")]
+            for f, h in zip(frames, sorted(paths), strict=True)
+        ]
+    )
     df = df.sort_values(["horizon", "method", "age"])
-    print("Share of final (day-60) conversions inside each horizon's target:",
-          {h: pct(v) for h, v in capture(args.derived, sorted(paths)).items()})
+    print(
+        "Share of final (day-60) conversions inside each horizon's target:",
+        {h: pct(v) for h, v in capture(args.derived, sorted(paths)).items()},
+    )
 
     print("\n## Method choice: all scored cells, per horizon\n")
-    print("| Horizon | Method | Cells | wAPE corrected | wAPE raw | Non-zero wAPE corr / old "
-          "| Zero-so-far campaign APE / sum ratio | Coverage corr (non-zero, zero) |")
+    print(
+        "| Horizon | Method | Cells | wAPE corrected | wAPE raw | Non-zero wAPE corr / old "
+        "| Zero-so-far campaign APE / sum ratio | Coverage corr (non-zero, zero) |"
+    )
     print("|---|---|---|---|---|---|---|---|")
     for (h, m), g in df.groupby(["horizon", "method"]):
         e, nz, z = errors(g), errors(g[~g.zero]), errors(g[g.zero])
-        print(f"| {h} | {m} | {e['n']:,} | {pct(e['w_corrected'])} | {pct(e['w_raw'])} "
-              f"| {pct(nz['w_corrected'])} / {pct(nz['w_own_curve'])} "
-              f"| {pct(z['camp_corrected'])} / {z['sum_corrected']:.2f} "
-              f"| {pct(nz['cov_corr'])}, {pct(z['cov_corr'])} |")
+        print(
+            f"| {h} | {m} | {e['n']:,} | {pct(e['w_corrected'])} | {pct(e['w_raw'])} "
+            f"| {pct(nz['w_corrected'])} / {pct(nz['w_own_curve'])} "
+            f"| {pct(z['camp_corrected'])} / {z['sum_corrected']:.2f} "
+            f"| {pct(nz['cov_corr'])}, {pct(z['cov_corr'])} |"
+        )
 
     for m in df["method"].unique():
         t = table(df[df.method == m], ["horizon", "band", "zero"])
         print(f"\n## {m}: non-zero cells\n")
-        print("| Horizon | Age (days) | n | Cov raw | Cov corr | Median APE corr / raw / naive "
-              "/ pooled / old | wAPE corr / raw / naive / pooled / old |")
+        print(
+            "| Horizon | Age (days) | n | Cov raw | Cov corr | Median APE corr / raw / naive "
+            "/ pooled / old | wAPE corr / raw / naive / pooled / old |"
+        )
         print("|---|---|---|---|---|---|---|")
         for r in t[~t.zero].itertuples():
             med = " / ".join(pct(getattr(r, f"med_{p}")) for p in POINTS)
             w = " / ".join(pct(getattr(r, f"w_{p}")) for p in POINTS)
-            print(f"| {r.horizon} | {r.band} | {r.n:,} | {pct(r.cov_raw)} | {pct(r.cov_corr)} "
-                  f"| {med} | {w} |")
+            print(
+                f"| {r.horizon} | {r.band} | {r.n:,} | {pct(r.cov_raw)} | {pct(r.cov_corr)} "
+                f"| {med} | {w} |"
+            )
         print(f"\n## {m}: zero-so-far cells (naive = 0)\n")
-        print("| Horizon | Age (days) | n | Outcome sum | Cov raw | Cov corr | Sum ratio corr / "
-              "raw | Campaign APE corr / raw / naive | wAPE corr / raw |")
+        print(
+            "| Horizon | Age (days) | n | Outcome sum | Cov raw | Cov corr | Sum ratio corr / "
+            "raw | Campaign APE corr / raw / naive | wAPE corr / raw |"
+        )
         print("|---|---|---|---|---|---|---|---|---|")
         for r in t[t.zero].itertuples():
-            print(f"| {r.horizon} | {r.band} | {r.n:,} | {r.actual:,.0f} | {pct(r.cov_raw)} "
-                  f"| {pct(r.cov_corr)} | {r.sum_corrected:.2f} / {r.sum_raw:.2f} "
-                  f"| {pct(r.camp_corrected)} / {pct(r.camp_raw)} / {pct(r.camp_naive)} "
-                  f"| {pct(r.w_corrected)} / {pct(r.w_raw)} |")
+            print(
+                f"| {r.horizon} | {r.band} | {r.n:,} | {r.actual:,.0f} | {pct(r.cov_raw)} "
+                f"| {pct(r.cov_corr)} | {r.sum_corrected:.2f} / {r.sum_raw:.2f} "
+                f"| {pct(r.camp_corrected)} / {pct(r.camp_raw)} / {pct(r.camp_naive)} "
+                f"| {pct(r.w_corrected)} / {pct(r.w_raw)} |"
+            )
 
 
 if __name__ == "__main__":

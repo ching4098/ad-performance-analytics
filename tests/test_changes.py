@@ -34,8 +34,10 @@ def test_a_shift_is_called_real_and_traced_to_its_segment_and_steady_ones_are_no
     assert calls == {"c1": "shift", "c2": "steady", "c3": "steady", "c4": "steady"}
     c1 = _by_campaign(report)["c1"]
     assert c1.estimate.value.point < 0.85 * next(
-        float(s.values["prev"]) for s in c1.estimate.finding.evidence.steps
-        if s.code == "change.total")
+        float(s.values["prev"])
+        for s in c1.estimate.finding.evidence.steps
+        if s.code == "change.total"
+    )
     assert "A real shift" in c1.headline
     assert any("came mostly from device mobile" in p for p in c1.path)
     assert report.drivers and report.drivers[0][0] == "C1"

@@ -29,8 +29,14 @@ def _ingest(con, days: range) -> None:
         for s in day_exports(d):
             frame = s.frame.copy()
             frame.loc[frame["campaign_id"] == "c4", MEASURES] *= 3
-            engine.ingest_rows(con, frame, platform=s.platform, breakdown=s.breakdown,
-                               known_at=s.known_at, source_file=s.source_file)
+            engine.ingest_rows(
+                con,
+                frame,
+                platform=s.platform,
+                breakdown=s.breakdown,
+                known_at=s.known_at,
+                source_file=s.source_file,
+            )
 
 
 def _campaign(p: engine.Pick) -> str:
@@ -79,15 +85,20 @@ def test_rejected_advice_is_not_shown_again(con):
     assert not b.follow_ups
 
 
-def _reshaped(p: engine.Pick, favoured: tuple[float, float, float],
-              other: tuple[float, float, float], volume: float) -> engine.Pick:
+def _reshaped(
+    p: engine.Pick,
+    favoured: tuple[float, float, float],
+    other: tuple[float, float, float],
+    volume: float,
+) -> engine.Pick:
     """`p` with other next-week forecasts (point, lo, hi) and volume."""
 
     def forecast(e: engine.Estimate, v: tuple[float, float, float]) -> engine.Estimate:
         return replace(e, value=replace(e.value, point=v[0], lo=v[1], hi=v[2]))
 
-    return replace(p, favoured=forecast(p.favoured, favoured),
-                   other=forecast(p.other, other), volume=volume)
+    return replace(
+        p, favoured=forecast(p.favoured, favoured), other=forecast(p.other, other), volume=volume
+    )
 
 
 def test_when_no_gain_is_sure_the_surest_pick_comes_first_not_the_smallest(con):
@@ -101,6 +112,7 @@ def test_when_no_gain_is_sure_the_surest_pick_comes_first_not_the_smallest(con):
     assert likely.effect_range[0] < unlikely.effect_range[0] < 0
     assert likely.confidence > unlikely.confidence
     assert max([unlikely, likely], key=lambda p: p.rank_key) is likely
+
 
 GOLDEN = FIXTURES / "golden_brief.txt"
 

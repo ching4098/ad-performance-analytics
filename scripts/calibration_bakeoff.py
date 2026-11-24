@@ -54,7 +54,11 @@ def _size(metric: str, raw_point: float, evidence: str) -> float:
     if "ranking.forecast" in steps:
         trials = steps["ranking.forecast"]["trials"]
         # cost per conversion is ranked as conversions per unit of spend
-        return trials * raw_point if metric != "CPA" else steps["ranking.forecast"]["exposure"] / raw_point
+        return (
+            trials * raw_point
+            if metric != "CPA"
+            else steps["ranking.forecast"]["exposure"] / raw_point
+        )
     if metric == "CPA":
         return steps["total.days"]["point"]
     return raw_point
@@ -69,17 +73,20 @@ def load(path: Path) -> pd.DataFrame:
     # one memo row per estimate and cut; the replays read each estimate from one cut.
     scores = con.execute(
         "SELECT estimate_id, any_value(resolved_on) AS resolved_on, any_value(actual) AS actual "
-        "FROM engine.score_memo WHERE actual IS NOT NULL GROUP BY 1").df()
+        "FROM engine.score_memo WHERE actual IS NOT NULL GROUP BY 1"
+    ).df()
     est = con.execute(
         "SELECT estimate_id, analysis, stratum, metric, as_of, raw_point, raw_lo, raw_hi, "
         "point, lo, hi, interval_level, evidence, baselines['naive'] AS naive "
-        "FROM engine.estimates WHERE stratum IS NOT NULL").df()
+        "FROM engine.estimates WHERE stratum IS NOT NULL"
+    ).df()
     con.close()
     df = est.merge(scores, on="estimate_id", how="inner")
     if len(df) != scored:
         raise SystemExit(f"read {len(df)} scores, the engine's track record has {scored}")
-    df["size"] = [_size(m, p, e) for m, p, e in zip(df.metric, df.raw_point, df.evidence,
-                                                           strict=True)]
+    df["size"] = [
+        _size(m, p, e) for m, p, e in zip(df.metric, df.raw_point, df.evidence, strict=True)
+    ]
     df = df.drop(columns="evidence")
     df["family"] = [family(a, m) for a, m in zip(df.analysis, df.metric, strict=True)]
     df["band"] = band(df["size"].to_numpy())
@@ -89,8 +96,9 @@ def load(path: Path) -> pd.DataFrame:
     # each date matures h days after it), in-sample before: a change of method on a known day.
     forward = df.as_of >= pd.Timestamp(first) + pd.Timedelta(days=3 * 7 - 1)
     total = df.analysis.str.startswith("campaign_total")
-    df["stratum_r"] = np.where(total, df.stratum + np.where(forward, ",forward", ",in_sample"),
-                               df.stratum)
+    df["stratum_r"] = np.where(
+        total, df.stratum + np.where(forward, ",forward", ",in_sample"), df.stratum
+    )
     return df.reset_index(drop=True)
 
 
@@ -123,8 +131,9 @@ class Scale:
         if self.kind == "logit":
             c = 0.5 / np.where(self.rate, self.k, 1.0)
             logit = np.log((x + c) / np.maximum(1 - x + c, 1e-12))
-            return np.where(self.rate, logit,
-                            np.where(self.cpa, np.log(np.maximum(x, 1e-300)), np.log(x + 0.5)))
+            return np.where(
+                self.rate, logit, np.where(self.cpa, np.log(np.maximum(x, 1e-300)), np.log(x + 0.5))
+            )
         raise ValueError(self.kind)
 
     def inv(self, y: np.ndarray) -> np.ndarray:
@@ -162,15 +171,21 @@ def _wquantile(x: np.ndarray, wt: np.ndarray, q: float) -> float:
     return float(x[order][np.searchsorted(cum, q * cum[-1])])
 
 
-def _fit_group(sc: Scale, g: np.ndarray, d: pd.DataFrame, level: float, wt: np.ndarray,
-               prior: tuple[float, float] = (1.0, 1.0)) -> tuple[float, float, int]:
+def _fit_group(
+    sc: Scale,
+    g: np.ndarray,
+    d: pd.DataFrame,
+    level: float,
+    wt: np.ndarray,
+    prior: tuple[float, float] = (1.0, 1.0),
+) -> tuple[float, float, int]:
     """(bias, widen) for rows g, shrunk toward `prior` by n / (n + SHRINK), with n the
     effective number of scores under the weights `wt` (all 1 without recency)."""
     n = len(g)
     if n < MIN_SCORED:
         return prior[0], prior[1], n
     wg = wt[g]
-    n_eff = float(wg.sum() ** 2 / (wg ** 2).sum())
+    n_eff = float(wg.sum() ** 2 / (wg**2).sum())
     w = n_eff / (n_eff + SHRINK)
     ha = sc.h(d.actual.to_numpy())[g]
     hp = sc.h(d.raw_point.to_numpy())[g]
@@ -178,14 +193,21 @@ def _fit_group(sc: Scale, g: np.ndarray, d: pd.DataFrame, level: float, wt: np.n
     if not sc.rate_bias and sc.rate[g].all():
         mean_r, prior = 0.0, (1.0, prior[1])
     bias = math.exp(mean_r * w + math.log(prior[0]) * (1 - w))
-    z = _z(sc, d.actual.to_numpy(), sc.h(bias * d.raw_point.to_numpy()),
-           d.raw_lo.to_numpy(), d.raw_hi.to_numpy(), d.raw_point.to_numpy())[g]
+    z = _z(
+        sc,
+        d.actual.to_numpy(),
+        sc.h(bias * d.raw_point.to_numpy()),
+        d.raw_lo.to_numpy(),
+        d.raw_hi.to_numpy(),
+        d.raw_point.to_numpy(),
+    )[g]
     widen = prior[1] + (_wquantile(z, wg, level) - prior[1]) * w
     return bias, max(widen, 0.05), n
 
 
-def _quantile_slope(logz: np.ndarray, x: np.ndarray, level: float,
-                    wt: np.ndarray) -> tuple[float, float]:
+def _quantile_slope(
+    logz: np.ndarray, x: np.ndarray, level: float, wt: np.ndarray
+) -> tuple[float, float]:
     """Linear quantile regression of logz on x at `level`, by a grid over the slope."""
     best = (math.inf, 0.0, 0.0)
     for beta in np.linspace(-1.0, 1.0, 81):
@@ -251,7 +273,7 @@ def design(name: str, train: pd.DataFrame, test: pd.DataFrame) -> pd.DataFrame:
             # under-covering: add one log-variance to every side, sized so that the
             # weighted 80% of scored distances fall inside, shrunk by n / (n + SHRINK)
             wg = wt[gi]
-            n_eff = float(wg.sum() ** 2 / (wg ** 2).sum())
+            n_eff = float(wg.sum() ** 2 / (wg**2).sum())
             shrink = n_eff / (n_eff + SHRINK)
             p = both.raw_point.to_numpy()
             hc = sc.h(b0 * p)
@@ -264,7 +286,7 @@ def design(name: str, train: pd.DataFrame, test: pd.DataFrame) -> pd.DataFrame:
             lo_e, hi_e = 0.0, float(np.max(g) ** 2) + 1.0
             for _ in range(50):
                 e = (lo_e + hi_e) / 2
-                if _wquantile(g / np.sqrt(side ** 2 + e), wg, level) > 1.0:
+                if _wquantile(g / np.sqrt(side**2 + e), wg, level) > 1.0:
                     lo_e = e
                 else:
                     hi_e = e
@@ -276,11 +298,16 @@ def design(name: str, train: pd.DataFrame, test: pd.DataFrame) -> pd.DataFrame:
             if n < MIN_SCORED:
                 continue
             wg = wt[gi]
-            n_eff = float(wg.sum() ** 2 / (wg ** 2).sum())
+            n_eff = float(wg.sum() ** 2 / (wg**2).sum())
             shrink = n_eff / (n_eff + SHRINK)
-            z = _z(sc, both.actual.to_numpy(), sc.h(b0 * both.raw_point.to_numpy()),
-                   both.raw_lo.to_numpy(), both.raw_hi.to_numpy(),
-                   both.raw_point.to_numpy())[gi]
+            z = _z(
+                sc,
+                both.actual.to_numpy(),
+                sc.h(b0 * both.raw_point.to_numpy()),
+                both.raw_lo.to_numpy(),
+                both.raw_hi.to_numpy(),
+                both.raw_point.to_numpy(),
+            )[gi]
             logz = np.log(np.maximum(z, 1e-3))
             x_all = np.log1p(both["size"].to_numpy())
             centre_x = float(np.median(x_all[gi]))
@@ -291,8 +318,9 @@ def design(name: str, train: pd.DataFrame, test: pd.DataFrame) -> pd.DataFrame:
             widen[ti] = np.maximum(1.0 + (fitted - 1.0) * shrink, 0.05)
         else:
             raise ValueError(name)
-    return _apply(test, bias, widen, Scale(scale, test),
-                  np.where(np.isnan(widen_up), widen, widen_up))
+    return _apply(
+        test, bias, widen, Scale(scale, test), np.where(np.isnan(widen_up), widen, widen_up)
+    )
 
 
 def _pooled(sc, both, nt, test, level, wt, train_groups, test_groups, scale) -> pd.DataFrame:
@@ -320,7 +348,7 @@ def _pooled(sc, both, nt, test, level, wt, train_groups, test_groups, scale) -> 
             if len(g) < MIN_SCORED:
                 continue
             wg = wt[g]
-            n_eff = float(wg.sum() ** 2 / (wg ** 2).sum())
+            n_eff = float(wg.sum() ** 2 / (wg**2).sum())
             s = n_eff / (n_eff + SHRINK)
             fw[t] = 1.0 + (_wquantile(ratio[g], wg, level) - 1.0) * s
     bias = b_all[nt:]
@@ -344,8 +372,15 @@ def _apply(test: pd.DataFrame, bias, widen, sc: Scale, widen_up=None) -> pd.Data
     ident = (bias == 1.0) & (widen == 1.0) & (widen_up == 1.0)
     out_lo = np.where(ident, lo, np.minimum(np.maximum(new_lo, floor), point))
     out_hi = np.where(ident, hi, np.maximum(np.nan_to_num(new_hi, nan=np.inf), point))
-    return pd.DataFrame({"c_point": np.where(ident, p, point), "c_lo": out_lo,
-                         "c_hi": out_hi, "bias": bias, "widen": widen})
+    return pd.DataFrame(
+        {
+            "c_point": np.where(ident, p, point),
+            "c_lo": out_lo,
+            "c_hi": out_hi,
+            "bias": bias,
+            "widen": widen,
+        }
+    )
 
 
 def replay(df: pd.DataFrame, name: str) -> pd.DataFrame:
@@ -377,20 +412,33 @@ def summarise(r: pd.DataFrame) -> dict:
     ape = (r.c_point - r.actual).abs() / np.maximum(r.actual, 1.0)
     ape_raw = (r.raw_point - r.actual).abs() / np.maximum(r.actual, 1.0)
     width = np.log((r.c_hi + 1e-9) / (r.c_lo + 1e-9).clip(lower=1e-9))
-    return {"n": len(r),"coverage_raw": float(cov_raw.mean()),
-            "coverage": float(cov.mean()), "median_ape_raw": float(ape_raw.median()),
-            "median_ape": float(ape.median()),
-            "weighted_ape": float((r.c_point - r.actual).abs().sum() / max(r.actual.sum(), 1.0)),
-            "weighted_ape_raw": float((r.raw_point - r.actual).abs().sum()
-                                      / max(r.actual.sum(), 1.0)),
-            "median_log_width": float(np.median(width[np.isfinite(width)]))
-            if np.isfinite(width).any() else None}
+    return {
+        "n": len(r),
+        "coverage_raw": float(cov_raw.mean()),
+        "coverage": float(cov.mean()),
+        "median_ape_raw": float(ape_raw.median()),
+        "median_ape": float(ape.median()),
+        "weighted_ape": float((r.c_point - r.actual).abs().sum() / max(r.actual.sum(), 1.0)),
+        "weighted_ape_raw": float((r.raw_point - r.actual).abs().sum() / max(r.actual.sum(), 1.0)),
+        "median_log_width": float(np.median(width[np.isfinite(width)]))
+        if np.isfinite(width).any()
+        else None,
+    }
 
 
-DESIGNS = ("log05/stratum/all", "events/stratum/all", "logit/stratum/all",
-           "events/bands/all", "events/pooled/all", "events/smooth/all", "events/quad/all",
-           "log05/stratum/all/r", "events/bands/all/r", "events/pooled/all/r",
-           "events/quad/all/r")
+DESIGNS = (
+    "log05/stratum/all",
+    "events/stratum/all",
+    "logit/stratum/all",
+    "events/bands/all",
+    "events/pooled/all",
+    "events/smooth/all",
+    "events/quad/all",
+    "log05/stratum/all/r",
+    "events/bands/all/r",
+    "events/pooled/all/r",
+    "events/quad/all/r",
+)
 
 
 def main() -> None:
@@ -401,16 +449,20 @@ def main() -> None:
     args = ap.parse_args()
     df = load(args.warehouse)
     df["gate"] = gate_rows(df)
-    result: dict = {"rows": len(df),"gate_rows": int(df.gate.sum()), "designs": {}}
+    result: dict = {"rows": len(df), "gate_rows": int(df.gate.sum()), "designs": {}}
     for name in args.designs.split(","):
         # "logged": the corrected intervals the engine itself logged in this ledger
-        r = (df.assign(c_point=df.point, c_lo=df.lo, c_hi=df.hi) if name == "logged"
-             else replay(df, name))
+        r = (
+            df.assign(c_point=df.point, c_lo=df.lo, c_hi=df.hi)
+            if name == "logged"
+            else replay(df, name)
+        )
         if name == "log05/stratum/all":
             # On a ledger logged before size calibration this must be 0: the harness
             # reproduces what that engine logged.
             off = (np.abs(r.c_lo - r.lo) > 1e-6 * (1 + np.abs(r.lo))) | (
-                np.abs(r.c_hi - r.hi) > 1e-6 * (1 + np.abs(r.hi)))
+                np.abs(r.c_hi - r.hi) > 1e-6 * (1 + np.abs(r.hi))
+            )
             result["current_mismatch"] = int(off.sum())
         out = {}
         for scope, rows in (("gate", r[r.gate]), ("all", r)):
@@ -419,8 +471,16 @@ def main() -> None:
                 for b, gb in g.groupby("band"):
                     out[f"{scope}|{fam}|{b}"] = summarise(gb)
         result["designs"][name] = out
-        print(name, json.dumps({k: (v["n"], round(v["coverage"], 3))
-                                for k, v in out.items() if k.startswith("gate")}))
+        print(
+            name,
+            json.dumps(
+                {
+                    k: (v["n"], round(v["coverage"], 3))
+                    for k, v in out.items()
+                    if k.startswith("gate")
+                }
+            ),
+        )
     if args.out:
         args.out.write_text(json.dumps(result, indent=1))
 

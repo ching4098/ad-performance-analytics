@@ -96,8 +96,7 @@ def test_engine_commands(settings, tmp_path):
     assert f"as of {day(7)}" in _run("run", "--as-of", day(7).isoformat())
     out = _run("run")
     assert f"as of {day(8)}" in out and "36 forecasts" in out and "newly logged" in out
-    estimate_id = next(line.split()[0] for line in out.splitlines()
-                       if "(early forecast;" in line)
+    estimate_id = next(line.split()[0] for line in out.splitlines() if "(early forecast;" in line)
     out = _run("explain", estimate_id)
     assert "recent day(s) are still missing late conversions" in out
     assert "0 newly logged" in _run("run")
@@ -113,8 +112,6 @@ def test_engine_commands(settings, tmp_path):
     assert result.exit_code == 1 and "no estimate matches" in result.output
 
 
-
-
 def test_run_leads_with_each_campaigns_total(settings):
     """Golden: one synthetic campaign's totals come first, then the day forecasts."""
     import re
@@ -127,9 +124,14 @@ def test_run_leads_with_each_campaigns_total(settings):
     for d in range(12):
         for s in day_exports(d):
             if not s.breakdown.dims:
-                engine.ingest_rows(con, s.frame[s.frame["campaign_id"] == "c1"],
-                                   platform=s.platform, breakdown=s.breakdown,
-                                   known_at=s.known_at, source_file=s.source_file)
+                engine.ingest_rows(
+                    con,
+                    s.frame[s.frame["campaign_id"] == "c1"],
+                    platform=s.platform,
+                    breakdown=s.breakdown,
+                    known_at=s.known_at,
+                    source_file=s.source_file,
+                )
     con.close()
     out = _run("run")
     ids = re.findall(r"^  ([0-9a-f]{8})  ", out, flags=re.M)
@@ -140,6 +142,8 @@ def test_run_leads_with_each_campaigns_total(settings):
     assert text == golden
     assert "recent day(s) are still missing" in _run("explain", ids[0])
     assert "per conversion once late ones arrive" in _run("explain", ids[1])
+
+
 def test_track_record_reports_by_stratum_and_by_size(settings):
     """Golden text. Regenerate with ADPERF_REGOLD=1 after a deliberate wording change."""
     from adperf import engine
@@ -149,8 +153,14 @@ def test_track_record_reports_by_stratum_and_by_size(settings):
     con = connect(settings=settings)
     for d in range(17):
         for s in day_exports(d, late=2.0, late_from=8):
-            engine.ingest_rows(con, s.frame, platform=s.platform, breakdown=s.breakdown,
-                               known_at=s.known_at, source_file=s.source_file)
+            engine.ingest_rows(
+                con,
+                s.frame,
+                platform=s.platform,
+                breakdown=s.breakdown,
+                known_at=s.known_at,
+                source_file=s.source_file,
+            )
         engine.run(con, as_of=day(d), analyses=(engine.DelayForecast(), engine.CampaignTotal()))
     con.close()
     text = _run("track-record")
@@ -172,8 +182,14 @@ def test_run_and_explain_tell_the_early_forecast_from_the_30_day_one(settings):
     con = connect(settings=settings)
     for d in range(35):
         s = slow_campaign_export(d)
-        engine.ingest_rows(con, s.frame, platform=s.platform, breakdown=s.breakdown,
-                           known_at=s.known_at, source_file=s.source_file)
+        engine.ingest_rows(
+            con,
+            s.frame,
+            platform=s.platform,
+            breakdown=s.breakdown,
+            known_at=s.known_at,
+            source_file=s.source_file,
+        )
     con.close()
     early_only = _run("run", "--as-of", day(20).isoformat(), "--show", "2")
     both = _run("run", "--show", "2")

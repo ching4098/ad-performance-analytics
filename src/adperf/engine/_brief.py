@@ -95,8 +95,7 @@ class Pick:
     def advice(self) -> tuple[object, ...]:
         """The same advice on another day: campaign, favoured segment, other segment."""
         f, o = self.favoured.finding, self.other.finding
-        return (str(self.favoured.analysis), f.subject.entity, f.subject.segment,
-                o.subject.segment)
+        return (str(self.favoured.analysis), f.subject.entity, f.subject.segment, o.subject.segment)
 
 
 def picks(estimates: list[Estimate], recs: list[Recommendation]) -> list[Pick]:
@@ -107,16 +106,19 @@ def picks(estimates: list[Estimate], recs: list[Recommendation]) -> list[Pick]:
     by_id = {e.estimate_id: e for e in estimates}
     forecast = {
         (e.analysis, e.finding.subject, e.finding.metric): e
-        for e in estimates if e.is_prediction and e.finding.subject.segment.values
+        for e in estimates
+        if e.is_prediction and e.finding.subject.segment.values
     }
     out = []
     for rec in recs:
         first, second = (by_id[i] for i in rec.basis)
-        f, o = (forecast.get((e.analysis, e.finding.subject, e.finding.metric))
-                for e in (first, second))
+        f, o = (
+            forecast.get((e.analysis, e.finding.subject, e.finding.metric)) for e in (first, second)
+        )
         if f is None or o is None:
             continue
         step = next(s for s in o.finding.evidence.steps if s.code == "ranking.forecast")
-        out.append(Pick(rec, first.as_of, first.finding.metric, f, o,
-                        float(step.values["exposure"])))
+        out.append(
+            Pick(rec, first.as_of, first.finding.metric, f, o, float(step.values["exposure"]))
+        )
     return out

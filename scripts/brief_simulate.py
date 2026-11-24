@@ -47,14 +47,18 @@ def main() -> None:
     pred = np.array([u.pick.effect for u in done])
     real = np.array([u.effect_actual for u in done])
     inside = [u.pick.effect_range[0] <= u.effect_actual <= u.pick.effect_range[1] for u in done]
-    print(f"approved {len(ups)}, resolved {len(done)}, held {np.mean(real > 0):.3f}, "
-          f"range coverage {np.mean(inside):.3f}, below range "
-          f"{np.mean([u.effect_actual < u.pick.effect_range[0] for u in done]):.3f}, "
-          f"predicted {pred.sum():,.0f}, realised {real.sum():,.0f}, "
-          f"ratio {real.sum() / pred.sum():.3f}, median ratio {np.median(real / pred):.3f}, "
-          f"median held back {np.median(held_back):.0f}")
-    print(f"brief seconds: first {seconds[0]:.1f}, median {np.median(seconds):.1f}, "
-          f"last {seconds[-1]:.1f}")
+    print(
+        f"approved {len(ups)}, resolved {len(done)}, held {np.mean(real > 0):.3f}, "
+        f"range coverage {np.mean(inside):.3f}, below range "
+        f"{np.mean([u.effect_actual < u.pick.effect_range[0] for u in done]):.3f}, "
+        f"predicted {pred.sum():,.0f}, realised {real.sum():,.0f}, "
+        f"ratio {real.sum() / pred.sum():.3f}, median ratio {np.median(real / pred):.3f}, "
+        f"median held back {np.median(held_back):.0f}"
+    )
+    print(
+        f"brief seconds: first {seconds[0]:.1f}, median {np.median(seconds):.1f}, "
+        f"last {seconds[-1]:.1f}"
+    )
     started = time.perf_counter()
     b = engine.brief(con, as_of=first + timedelta(days=args.max_day + 7), limit=args.limit)
     print(f"brief 7 days after the last approval ({time.perf_counter() - started:.1f} s):")

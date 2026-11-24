@@ -91,8 +91,9 @@ def profile(snap: Snapshot) -> DataProfile:
     if not hist.empty:
         versions = hist.groupby(["platform", "account_key", "entity_key", "date"])["age_days"]
         restated = hist[versions.transform("count") > 1]
-        by_age = {int(a): float(v) for a, v in restated.groupby("age_days")["conversions"].sum()
-                  .items()}
+        by_age = {
+            int(a): float(v) for a, v in restated.groupby("age_days")["conversions"].sum().items()
+        }
     return DataProfile(
         as_of=snap.as_of,
         snapshot_id=snap.snapshot_id,
@@ -144,8 +145,10 @@ def segmented() -> Requirement:
     def check(prof: DataProfile, scope: Scope) -> str | None:
         if scope.breakdown.dims:
             return None
-        return ("Upload an export broken down by a segment (device, age, placement, ...); "
-                "map the column with --dimension name=Header if it is not recognised.")
+        return (
+            "Upload an export broken down by a segment (device, age, placement, ...); "
+            "map the column with --dimension name=Header if it is not recognised."
+        )
 
     return Requirement("segmented", check)
 
@@ -183,9 +186,11 @@ def restated_history(horizon_days: int, min_conversions: float) -> Requirement:
         )
         if seen >= min_conversions:
             return None
-        return (f"Needs the same dates uploaded again {horizon_days} or more days after "
-                f"delivery, holding {min_conversions:,.0f}+ conversions in all; the engine "
-                "learns how late conversions arrive from what changed.")
+        return (
+            f"Needs the same dates uploaded again {horizon_days} or more days after "
+            f"delivery, holding {min_conversions:,.0f}+ conversions in all; the engine "
+            "learns how late conversions arrive from what changed."
+        )
 
     return Requirement(f"restated_history({horizon_days}, {min_conversions:g})", check)
 
@@ -262,12 +267,14 @@ def _relative_drift(cells: pd.DataFrame, split: pd.Timestamp) -> float:
     beyond what binomial noise explains: the older part of the window against the newer."""
     keys = ["entity_key", "segment"]
     halves = cells.assign(newer=cells["date"] >= split).pivot_table(
-        index=keys, columns="newer", values=["n", "d"], aggfunc="sum")
+        index=keys, columns="newer", values=["n", "d"], aggfunc="sum"
+    )
     if halves.shape[1] < 4:
         return 0.0
     halves = halves.dropna()
-    n1, d1, n2, d2 = (halves[(c, h)] for c, h in (("n", False), ("d", False),
-                                                    ("n", True), ("d", True)))
+    n1, d1, n2, d2 = (
+        halves[(c, h)] for c, h in (("n", False), ("d", False), ("n", True), ("d", True))
+    )
     ok = (d1 > 0) & (d2 > 0)
     n1, d1, n2, d2 = n1[ok], d1[ok], n2[ok], d2[ok]
     p = ((n1 + n2) / (d1 + d2)).clip(1e-9, 1 - 1e-9)
@@ -301,8 +308,7 @@ def _beta_binomial_interval(a: float, b: float, trials: int, level: float) -> tu
     return int(np.searchsorted(cdf, tail)), int(np.searchsorted(cdf, 1 - tail))
 
 
-def _gamma_poisson_interval(a: float, b: float, exposure: float,
-                            level: float) -> tuple[int, int]:
+def _gamma_poisson_interval(a: float, b: float, exposure: float, level: float) -> tuple[int, int]:
     """Central `level` interval of a Poisson count at `exposure` whose rate is Gamma(a, b):
     a negative binomial, summed term by term."""
     tail = (1 - level) / 2
@@ -322,9 +328,12 @@ def _pooled_share_by_age(snap: Snapshot, horizon: int) -> dict[int, float]:
     hist = snap.restatements("campaign", max_age_days=2 * horizon)
     if hist.empty:
         return {}
-    wide = hist.pivot_table(index=["platform", "account_key", "entity_key", "date"],
-                            columns="age_days", values="conversions",
-                            aggfunc="sum").reindex(columns=range(2 * horizon + 1))
+    wide = hist.pivot_table(
+        index=["platform", "account_key", "entity_key", "date"],
+        columns="age_days",
+        values="conversions",
+        aggfunc="sum",
+    ).reindex(columns=range(2 * horizon + 1))
     final = wide.loc[:, horizon:].bfill(axis=1)[horizon]  # first version at or past it
     known = wide.ffill(axis=1)[final.notna()]
     final = final[final.notna()]
@@ -413,8 +422,7 @@ class SegmentRanking:
         if cells.empty:
             return []
         cells["n"] = cells[events].fillna(0.0)
-        unit = (_COST_UNIT_RATE * cells[exposure].sum() / max(cells["n"].sum(), 1.0)
-                if cost else 1.0)
+        unit = _COST_UNIT_RATE * cells[exposure].sum() / max(cells["n"].sum(), 1.0) if cost else 1.0
 
         def shown(rate: float) -> float:
             """A rate of events per counting unit, as the metric the user reads."""
@@ -427,9 +435,13 @@ class SegmentRanking:
         span = (snap.as_of - max(date_from, first.date())).days + 1
         keys = ["platform", "account_key", "entity_key", "segment"]
         g = cells.groupby(keys, as_index=False).agg(
-            n=("n", "sum"), d=("d", "sum"), x=("x", "sum"),
-            entity_name=("entity_name", "max"), rows=("date", "count"),
-            date_min=("date", "min"), date_max=("date", "max"),
+            n=("n", "sum"),
+            d=("d", "sum"),
+            x=("x", "sum"),
+            entity_name=("entity_name", "max"),
+            rows=("date", "count"),
+            date_min=("date", "min"),
+            date_max=("date", "max"),
             upload_ids=("upload_ids", _upload_ids),
         )
         expected = _additive_expectation(g)
@@ -446,9 +458,11 @@ class SegmentRanking:
         by_segment = g.groupby("segment")
         seg_rate = by_segment["n"].transform("sum") / by_segment["x"].transform("sum")
         immature = pd.Timestamp(snap.as_of - timedelta(days=self.immature_days))
-        target = Target(snap.as_of + timedelta(days=1),
-                        snap.as_of + timedelta(days=self.forecast_days),
-                        snap.as_of + timedelta(days=self.forecast_days + self.immature_days))
+        target = Target(
+            snap.as_of + timedelta(days=1),
+            snap.as_of + timedelta(days=self.forecast_days),
+            snap.as_of + timedelta(days=self.forecast_days + self.immature_days),
+        )
 
         findings = []
         for r, segment_rate in zip(g.itertuples(), seg_rate, strict=True):
@@ -457,36 +471,67 @@ class SegmentRanking:
             if r.date_max > immature and events == "conversions":
                 flags.add(Flag.IMMATURE)
             if cost:
-                steps = [Step("ranking.cost", {"conversions": float(r.n),
-                                               "spend": float(r.x * unit),
-                                               "needs": self.min_events})]
+                steps = [
+                    Step(
+                        "ranking.cost",
+                        {
+                            "conversions": float(r.n),
+                            "spend": float(r.x * unit),
+                            "needs": self.min_events,
+                        },
+                    )
+                ]
                 if r.d < r.x:
-                    steps.append(Step("ranking.matured", {"effective": float(r.d * unit),
-                                                          "den": exposure}))
-                steps.append(Step("ranking.cost_pooled", {"expected": shown(r.expected),
-                                                          "k": k * unit}))
+                    steps.append(
+                        Step("ranking.matured", {"effective": float(r.d * unit), "den": exposure})
+                    )
+                steps.append(
+                    Step("ranking.cost_pooled", {"expected": shown(r.expected), "k": k * unit})
+                )
             else:
-                steps = [Step("ranking.cell", {"n": float(r.n), "d": float(r.x),
-                                               "rate": float(r.n / r.x), "num": events,
-                                               "den": exposure})]
+                steps = [
+                    Step(
+                        "ranking.cell",
+                        {
+                            "n": float(r.n),
+                            "d": float(r.x),
+                            "rate": float(r.n / r.x),
+                            "num": events,
+                            "den": exposure,
+                        },
+                    )
+                ]
                 if r.d < r.x:
-                    steps.append(Step("ranking.matured", {"effective": float(r.d),
-                                                          "den": exposure}))
-                steps.append(Step("ranking.pooled", {"expected": float(r.expected), "k": k,
-                                                     "den": exposure}))
+                    steps.append(
+                        Step("ranking.matured", {"effective": float(r.d), "den": exposure})
+                    )
+                steps.append(
+                    Step("ranking.pooled", {"expected": float(r.expected), "k": k, "den": exposure})
+                )
             steps.append(Step("ranking.shrunk", {"weight": float(r.d / (r.d + k))}))
             subject = Subject(
                 Entity(r.platform, r.account_key, scope.level, r.entity_key, r.entity_name or ""),
                 Segment.parse(scope.breakdown, r.segment),
             )
-            evidence = Evidence(int(r.rows), float(r.n), r.date_min.date(), r.date_max.date(),
-                                r.upload_ids, tuple(steps))
+            evidence = Evidence(
+                int(r.rows),
+                float(r.n),
+                r.date_min.date(),
+                r.date_max.date(),
+                r.upload_ids,
+                tuple(steps),
+            )
             ends = sorted((shown(r.lo), shown(r.hi)))
-            findings.append(Finding(
-                subject=subject, metric=self.metric,
-                value=Interval(shown(r.point), ends[0], ends[1], self.interval_level),
-                evidence=evidence, flags=frozenset(flags), rank=int(r.rank),
-            ))
+            findings.append(
+                Finding(
+                    subject=subject,
+                    metric=self.metric,
+                    value=Interval(shown(r.point), ends[0], ends[1], self.interval_level),
+                    evidence=evidence,
+                    flags=frozenset(flags),
+                    rank=int(r.rank),
+                )
+            )
             trials = round(r.x * self.forecast_days / span)
             if trials < 1 or (cost and thin):
                 continue  # below the floor no cost per conversion is shown, so none is forecast
@@ -498,23 +543,40 @@ class SegmentRanking:
             else:
                 f_lo, f_hi = _beta_binomial_interval(fa, fb, trials, self.interval_level)
             ends = sorted(shown(c / trials) for c in (f_lo, f_hi))
-            ahead = (Step("ranking.drift", {"relative_sd": math.sqrt(drift)}),
-                     Step("ranking.forecast", {"days": self.forecast_days, "trials": trials,
-                                               "exposure": trials * unit, "den": exposure,
-                                               "a": fa, "b": fb}))
-            findings.append(Finding(
-                subject=subject, metric=self.metric,
-                value=Interval(shown(r.point), min(ends[0], shown(r.point)),
-                               max(ends[1], shown(r.point)), self.interval_level),
-                evidence=replace(evidence, steps=(*evidence.steps, *ahead)),
-                flags=frozenset(flags),
-                commitment=Commitment(
-                    target,
-                    {"naive": shown(r.n / r.x), "segment": shown(segment_rate)},
-                    "thin" if thin else "usable",
-                    float(trials * r.point),
+            ahead = (
+                Step("ranking.drift", {"relative_sd": math.sqrt(drift)}),
+                Step(
+                    "ranking.forecast",
+                    {
+                        "days": self.forecast_days,
+                        "trials": trials,
+                        "exposure": trials * unit,
+                        "den": exposure,
+                        "a": fa,
+                        "b": fb,
+                    },
                 ),
-            ))
+            )
+            findings.append(
+                Finding(
+                    subject=subject,
+                    metric=self.metric,
+                    value=Interval(
+                        shown(r.point),
+                        min(ends[0], shown(r.point)),
+                        max(ends[1], shown(r.point)),
+                        self.interval_level,
+                    ),
+                    evidence=replace(evidence, steps=(*evidence.steps, *ahead)),
+                    flags=frozenset(flags),
+                    commitment=Commitment(
+                        target,
+                        {"naive": shown(r.n / r.x), "segment": shown(segment_rate)},
+                        "thin" if thin else "usable",
+                        float(trials * r.point),
+                    ),
+                )
+            )
         return findings
 
 
@@ -573,8 +635,9 @@ class _DelayHistory:
 def _delay_history(raw: pd.DataFrame, h: int, shrink: float) -> _DelayHistory:
     series = ["platform", "account_key", "entity_key", "date"]
     by_campaign = [0, 1, 2]
-    wide = raw.pivot_table(index=series, columns="age_days", values="conversions",
-                           aggfunc="sum").reindex(columns=range(2 * h + 1))
+    wide = raw.pivot_table(
+        index=series, columns="age_days", values="conversions", aggfunc="sum"
+    ).reindex(columns=range(2 * h + 1))
     known = wide.ffill(axis=1)  # value known at each age: the latest version so far
     final = wide.loc[:, h:].bfill(axis=1)[h]  # first version at or past the horizon
     clicks = raw.groupby(series)["clicks"].last().reindex(final.index)
@@ -588,8 +651,7 @@ def _delay_history(raw: pd.DataFrame, h: int, shrink: float) -> _DelayHistory:
     # Pseudo-clicks from how far campaign rates spread beyond binomial noise: campaigns
     # differ a lot, so a few hundred clicks of its own outweigh the pooled rate.
     p = min(max(pooled_rate, 1e-9), 1 - 1e-9)
-    excess = float((camp_clicks * ((camp_final / camp_clicks - p) ** 2)
-                    - p * (1 - p)).sum())
+    excess = float((camp_clicks * ((camp_final / camp_clicks - p) ** 2) - p * (1 - p)).sum())
     tau2 = max(excess / max(float(camp_clicks.sum()), 1e-9), 1e-12)
     pseudo_clicks = float(np.clip(p * (1 - p) / tau2 - 1, 1.0, 1e7))
     rate = (camp_final + pseudo_clicks * pooled_rate) / (camp_clicks + pseudo_clicks)
@@ -604,22 +666,31 @@ def _delay_history(raw: pd.DataFrame, h: int, shrink: float) -> _DelayHistory:
         share[a] = (sums["seen"] + shrink * pooled_share[a]) / (sums["final"] + shrink)
 
     # Day-to-day wander of the rate, by moments: Var(final) = E + E^2 / kappa.
-    expected = (m_clicks[priced] * rate.reindex(
-        m_final[priced].index.droplevel("date")).to_numpy()).to_numpy()
+    expected = (
+        m_clicks[priced] * rate.reindex(m_final[priced].index.droplevel("date")).to_numpy()
+    ).to_numpy()
     actual = m_final[priced].to_numpy()
     excess = float(((actual - expected) ** 2 - actual).sum())
-    kappa = float(np.clip(np.sum(expected ** 2) / max(excess, 1e-9), 0.1, 1e3))
+    kappa = float(np.clip(np.sum(expected**2) / max(excess, 1e-9), 0.1, 1e3))
 
-    hist = _DelayHistory(pooled_share, pd.DataFrame(share), pooled_rate, rate, kappa,
-                         np.full(h, 0.15), m_final.groupby(level=by_campaign).sum(),
-                         m_final.groupby(level=by_campaign).count())
+    hist = _DelayHistory(
+        pooled_share,
+        pd.DataFrame(share),
+        pooled_rate,
+        rate,
+        kappa,
+        np.full(h, 0.15),
+        m_final.groupby(level=by_campaign).sum(),
+        m_final.groupby(level=by_campaign).count(),
+    )
     for a in range(h):
         big = m_known[a].notna() & (m_final >= 20)
         if big.sum() < 10:
             continue
         keys = m_final[big].index.droplevel("date")
-        point, _, _ = _delay_point(hist, keys, a, m_known[a][big].to_numpy(),
-                                   m_clicks[big].to_numpy())
+        point, _, _ = _delay_point(
+            hist, keys, a, m_known[a][big].to_numpy(), m_clicks[big].to_numpy()
+        )
         hist.spread[a] = float(np.log((m_final[big].to_numpy() + 0.5) / (point + 0.5)).std())
     return hist
 
@@ -629,8 +700,9 @@ def _delay_share(hist: _DelayHistory, keys: pd.Index, a: int) -> np.ndarray:
     return np.maximum(col.reindex(keys).fillna(hist.pooled_share[a]).to_numpy(dtype=float), 1e-3)
 
 
-def _delay_point(hist: _DelayHistory, keys: pd.Index, a: int, seen: np.ndarray,
-                 clicks: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+def _delay_point(
+    hist: _DelayHistory, keys: pd.Index, a: int, seen: np.ndarray, clicks: np.ndarray
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """For cells of age `a`: the forecast at the horizon, the variance of what is still to
     come, and the old seen / share forecast.
 
@@ -647,7 +719,7 @@ def _delay_point(hist: _DelayHistory, keys: pd.Index, a: int, seen: np.ndarray,
     shape = hist.kappa + seen
     left = (1 - np.minimum(share, 1.0)) * shape / (hist.kappa / expected + share)
     point = np.where(has_clicks, seen + left, own_curve)
-    var = np.where(has_clicks, left + left ** 2 / shape, own_curve - seen)
+    var = np.where(has_clicks, left + left**2 / shape, own_curve - seen)
     return point, var, own_curve
 
 
@@ -667,8 +739,10 @@ class DelayForecast:
 
     @property
     def title(self) -> str:
-        return (f"Conversions by day {self.horizon_days} after delivery "
-                f"({horizon_name(self.horizon_days)} forecast)")
+        return (
+            f"Conversions by day {self.horizon_days} after delivery "
+            f"({horizon_name(self.horizon_days)} forecast)"
+        )
 
     @property
     def key(self) -> AnalysisKey:
@@ -704,13 +778,35 @@ class DelayForecast:
             share = _delay_share(hist, keys, a)
             rate = hist.rate.reindex(keys).fillna(hist.pooled_rate).to_numpy(dtype=float)
             for i, r in enumerate(cells.itertuples()):
-                findings.append(self._finding(r, a, hist, float(seen[i]), float(point[i]),
-                                              float(lo[i]), float(hi[i]), float(share[i]),
-                                              float(rate[i]), float(own_curve[i])))
+                findings.append(
+                    self._finding(
+                        r,
+                        a,
+                        hist,
+                        float(seen[i]),
+                        float(point[i]),
+                        float(lo[i]),
+                        float(hi[i]),
+                        float(share[i]),
+                        float(rate[i]),
+                        float(own_curve[i]),
+                    )
+                )
         return findings
 
-    def _finding(self, r, a: int, hist: _DelayHistory, seen: float, point: float, lo: float,
-                 hi: float, share: float, rate: float, own_curve: float) -> Finding:
+    def _finding(
+        self,
+        r,
+        a: int,
+        hist: _DelayHistory,
+        seen: float,
+        point: float,
+        lo: float,
+        hi: float,
+        share: float,
+        rate: float,
+        own_curve: float,
+    ) -> Finding:
         h = self.horizon_days
         t = r.date.date()
         ckey = (r.platform, r.account_key, r.entity_key)
@@ -722,36 +818,56 @@ class DelayForecast:
             flags.add(Flag.NO_OWN_CURVE)
         # A file with no spend column says nothing about cost, so the step is left out.
         cost = (
-            (Step("delay.cost", {"spend": spend, "cpa_forecast": spend / point,
-                                 # no cost per conversion today until a conversion is seen
-                                 **({"cpa_now": spend / seen} if seen else {})}),)
-            if spend > 0 and point > 0 else ()
+            (
+                Step(
+                    "delay.cost",
+                    {
+                        "spend": spend,
+                        "cpa_forecast": spend / point,
+                        # no cost per conversion today until a conversion is seen
+                        **({"cpa_now": spend / seen} if seen else {}),
+                    },
+                ),
+            )
+            if spend > 0 and point > 0
+            else ()
         )
         steps = (
             Step("delay.seen", {"seen": seen, "age": a}),
-            Step("delay.share", {"share": share, "own_conversions": own,
-                                 "pooled_share": float(hist.pooled_share[a]),
-                                 "shrink": self.shrink}),
-            Step("delay.rate", {"clicks": clicks, "rate": rate, "expected": clicks * rate,
-                                "kappa": hist.kappa}),
+            Step(
+                "delay.share",
+                {
+                    "share": share,
+                    "own_conversions": own,
+                    "pooled_share": float(hist.pooled_share[a]),
+                    "shrink": self.shrink,
+                },
+            ),
+            Step(
+                "delay.rate",
+                {"clicks": clicks, "rate": rate, "expected": clicks * rate, "kappa": hist.kappa},
+            ),
             Step("delay.forecast", {"point": point, "horizon": h}),
             *cost,
         )
         return Finding(
             subject=Subject(
-                Entity(r.platform, r.account_key, "campaign", r.entity_key,
-                       r.entity_name or ""),
+                Entity(r.platform, r.account_key, "campaign", r.entity_key, r.entity_name or ""),
                 Segment(TOTAL),
             ),
             metric=Metric.CONVERSIONS,
             value=Interval(point, lo, hi, self.interval_level),
-            evidence=Evidence(int(hist.own_rows.get(ckey, 0)), own, t, t,
-                              tuple(r.upload_ids), steps),
+            evidence=Evidence(
+                int(hist.own_rows.get(ckey, 0)), own, t, t, tuple(r.upload_ids), steps
+            ),
             flags=frozenset(flags),
             commitment=Commitment(
                 Target(t, t, t + timedelta(days=h)),
-                {"naive": seen, "pooled_curve": seen / max(hist.pooled_share[a], 1e-3),
-                 "own_curve": own_curve},
+                {
+                    "naive": seen,
+                    "pooled_curve": seen / max(hist.pooled_share[a], 1e-3),
+                    "own_curve": own_curve,
+                },
                 f"age={a}d" if seen >= 1 else f"age={a}d,none_seen",
                 point,
             ),
@@ -774,8 +890,9 @@ def _window_correlation(raw: pd.DataFrame, h: int, shrink: float) -> tuple[float
     1 that they miss as one.
     """
     series = ["platform", "account_key", "entity_key", "date"]
-    wide = raw.pivot_table(index=series, columns="age_days", values="conversions",
-                           aggfunc="sum").reindex(columns=range(2 * h + 1))
+    wide = raw.pivot_table(
+        index=series, columns="age_days", values="conversions", aggfunc="sum"
+    ).reindex(columns=range(2 * h + 1))
     final = wide.loc[:, h:].bfill(axis=1)[h]
     matured = final.notna()
     dates = final.index.get_level_values("date")
@@ -799,12 +916,14 @@ def _window_correlation(raw: pd.DataFrame, h: int, shrink: float) -> tuple[float
         sd = np.maximum(np.sqrt(hist.spread[a] ** 2 + var / (point + 0.5) ** 2), 1e-6)
         z = np.log((final.to_numpy()[ok] + 0.5) / (point + 0.5)) / sd
         frame = idx.to_frame(index=False)
-        parts.append(frame.assign(window=frame["date"] + pd.Timedelta(days=a), z=z, sq=z**2,
-                                  n=1))
+        parts.append(frame.assign(window=frame["date"] + pd.Timedelta(days=a), z=z, sq=z**2, n=1))
     if not parts:
         return 0.0, forward
-    w = pd.concat(parts).groupby(["platform", "account_key", "entity_key", "window"])[
-        ["z", "sq", "n"]].sum()
+    w = (
+        pd.concat(parts)
+        .groupby(["platform", "account_key", "entity_key", "window"])[["z", "sq", "n"]]
+        .sum()
+    )
     pairs = float((w["n"] * (w["n"] - 1)).sum())
     if pairs == 0:
         return 0.0, forward
@@ -846,78 +965,116 @@ class CampaignTotal:
         if not days:
             return []
         h = self.delay.horizon_days
-        rho, forward = (0.0, True) if self.together == "independent" else _window_correlation(
-            snap.restatements("campaign", max_age_days=2 * h), h, self.delay.shrink)
+        rho, forward = (
+            (0.0, True)
+            if self.together == "independent"
+            else _window_correlation(
+                snap.restatements("campaign", max_age_days=2 * h), h, self.delay.shrink
+            )
+        )
         # Learned in-sample, rho runs low and the range narrow, less so as history grows.
         # A stratum of its own keeps calibration from carrying the widening those totals
         # needed over to the forward ones, which are honest raw
         # (docs/findings/2026-11-calibration.md).
         regime = "" if forward else ",short_history"
         start = snap.as_of - timedelta(days=h - 1)
-        spend = (snap.totals("campaign", date_from=start, date_to=snap.as_of)
-                 .groupby(["platform", "account_key", "entity_key"])["spend"].sum(min_count=1))
+        spend = (
+            snap.totals("campaign", date_from=start, date_to=snap.as_of)
+            .groupby(["platform", "account_key", "entity_key"])["spend"]
+            .sum(min_count=1)
+        )
         by_campaign: dict[Entity, list[Finding]] = {}
         for f in days:
             by_campaign.setdefault(f.subject.entity, []).append(f)
         findings = []
         for entity, group in by_campaign.items():
             cost = spend.get((entity.platform, entity.account_key, entity.key))
-            findings += self._findings(entity, group, rho, h,
-                                       0.0 if cost is None or pd.isna(cost) else float(cost),
-                                       regime)
+            findings += self._findings(
+                entity, group, rho, h, 0.0 if cost is None or pd.isna(cost) else float(cost), regime
+            )
         return findings
 
-    def _findings(self, entity: Entity, days: list[Finding], rho: float, h: int,
-                  spend: float, regime: str) -> list[Finding]:
+    def _findings(
+        self, entity: Entity, days: list[Finding], rho: float, h: int, spend: float, regime: str
+    ) -> list[Finding]:
         point = np.array([f.value.point for f in days])
         sd = np.log((np.array([f.value.hi for f in days]) + 0.5) / (point + 0.5)) / Z80
         s = (point + 0.5) * sd  # each day's spread in conversions
         total = float(point.sum())
 
         def base(name: str) -> float:
-            return math.fsum(f.commitment.baselines[name]  # type: ignore[union-attr]
-                             for f in days)
+            return math.fsum(
+                f.commitment.baselines[name]  # type: ignore[union-attr]
+                for f in days
+            )
 
         seen = base("naive")
         # Var(sum) with one correlation between any two days: (1 - rho) sum s^2 + rho (sum s)^2
-        lo, hi = _log_interval(total, seen, (1 - rho) * float((s ** 2).sum())
-                               + rho * float(s.sum()) ** 2)
-        alone_lo, alone_hi = _log_interval(total, seen, float((s ** 2).sum()))
+        lo, hi = _log_interval(
+            total, seen, (1 - rho) * float((s**2).sum()) + rho * float(s.sum()) ** 2
+        )
+        alone_lo, alone_hi = _log_interval(total, seen, float((s**2).sum()))
         t0 = min(f.evidence.date_from for f in days)
         t1 = max(f.evidence.date_to for f in days)
         target = Target(t0, t1, t1 + timedelta(days=h))
         flags = {Flag.IMMATURE} | ({Flag.NO_OWN_CURVE} & set().union(*(f.flags for f in days)))
         steps = (
-            Step("total.days", {"days": len(days), "seen": seen, "point": total,
-                                "horizon": h}),
+            Step("total.days", {"days": len(days), "seen": seen, "point": total, "horizon": h}),
             Step("total.together", {"rho": rho, "alone_lo": alone_lo, "alone_hi": alone_hi}),
         )
-        evidence = Evidence(len(days), seen, t0, t1,
-                            tuple(sorted({u for f in days for u in f.evidence.upload_ids})),
-                            steps)
+        evidence = Evidence(
+            len(days),
+            seen,
+            t0,
+            t1,
+            tuple(sorted({u for f in days for u in f.evidence.upload_ids})),
+            steps,
+        )
         subject = Subject(entity, Segment(TOTAL))
-        out = [Finding(
-            subject=subject, metric=Metric.CONVERSIONS,
-            value=Interval(total, lo, hi, self.delay.interval_level),
-            evidence=evidence, flags=frozenset(flags),
-            commitment=Commitment(target, {"naive": seen, "pooled_curve": base("pooled_curve"),
-                                           "own_curve": base("own_curve")},
-                                  f"conversions{regime}", total),
-        )]
+        out = [
+            Finding(
+                subject=subject,
+                metric=Metric.CONVERSIONS,
+                value=Interval(total, lo, hi, self.delay.interval_level),
+                evidence=evidence,
+                flags=frozenset(flags),
+                commitment=Commitment(
+                    target,
+                    {
+                        "naive": seen,
+                        "pooled_curve": base("pooled_curve"),
+                        "own_curve": base("own_curve"),
+                    },
+                    f"conversions{regime}",
+                    total,
+                ),
+            )
+        ]
         # Cost per conversion is unbounded until a conversion has been seen.
         if spend > 0 and seen >= 1:
-            cost = Step("total.cost", {"spend": spend, "cpa_now": spend / seen,
-                                       "cpa_forecast": spend / total})
-            out.append(Finding(
-                subject=subject, metric=Metric.CPA,
-                # A total that ends at what was seen lands exactly on spend / lo, and the
-                # scorer's ratio of sums can round just past it, so the bounds give 1e-9.
-                value=Interval(spend / total, spend / hi * (1 - 1e-9),
-                               spend / lo * (1 + 1e-9), self.delay.interval_level),
-                evidence=replace(evidence, steps=(*steps, cost)), flags=frozenset(flags),
-                commitment=Commitment(target, {"naive": spend / seen},
-                                      f"cost_per_conversion{regime}", total),
-            ))
+            cost = Step(
+                "total.cost",
+                {"spend": spend, "cpa_now": spend / seen, "cpa_forecast": spend / total},
+            )
+            out.append(
+                Finding(
+                    subject=subject,
+                    metric=Metric.CPA,
+                    # A total that ends at what was seen lands exactly on spend / lo, and the
+                    # scorer's ratio of sums can round just past it, so the bounds give 1e-9.
+                    value=Interval(
+                        spend / total,
+                        spend / hi * (1 - 1e-9),
+                        spend / lo * (1 + 1e-9),
+                        self.delay.interval_level,
+                    ),
+                    evidence=replace(evidence, steps=(*steps, cost)),
+                    flags=frozenset(flags),
+                    commitment=Commitment(
+                        target, {"naive": spend / seen}, f"cost_per_conversion{regime}", total
+                    ),
+                )
+            )
         return out
 
 
@@ -925,8 +1082,12 @@ def _log_interval(point: float, floor: float, var: float) -> tuple[float, float]
     """Central 80% range of a count with this variance, log-normal in count + 0.5, never
     below what is already seen."""
     centre, sd = math.log(point + 0.5), math.sqrt(var) / (point + 0.5)
-    return (max(floor, math.exp(centre - Z80 * sd) - 0.5),
-            max(math.exp(centre + Z80 * sd) - 0.5, point))
+    return (
+        max(floor, math.exp(centre - Z80 * sd) - 0.5),
+        max(math.exp(centre + Z80 * sd) - 0.5, point),
+    )
+
+
 #: Two delay horizons by default: an early number that is scored from day 8, and the
 #: 30-day number (all of Criteo's attributed conversions), scored from day 31.
 EARLY_HORIZON_DAYS = 7
@@ -942,7 +1103,8 @@ def horizon_name(days: int) -> str:
 
 #: The one list of analyses.
 ANALYSES: tuple[Analysis, ...] = (
-    DefaultSegmentRanking(Metric.CTR), DefaultSegmentRanking(Metric.CVR),
+    DefaultSegmentRanking(Metric.CTR),
+    DefaultSegmentRanking(Metric.CVR),
     DelayForecast(horizon_days=EARLY_HORIZON_DAYS),
     DelayForecast(horizon_days=FINAL_HORIZON_DAYS),
     CampaignTotal(delay=DelayForecast(horizon_days=EARLY_HORIZON_DAYS)),

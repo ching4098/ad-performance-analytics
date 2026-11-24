@@ -122,11 +122,15 @@ def picks(rk: pd.DataFrame, t: pd.DataFrame, metric: str) -> dict:
         return {"units": 0}
     rng = np.random.default_rng(0)
     boot = [np.mean(d[i, 0] - d[i, 1]) for i in rng.integers(0, len(d), (2000, len(d)))]
-    return {"units": len(d), "same_pick": int(same),
-            "per_segment_rate": float(d[:, 0].mean()), "global_rate": float(d[:, 1].mean()),
-            "lift": float(d[:, 0].mean() / d[:, 1].mean() - 1),
-            "diff_80ci": [float(np.quantile(boot, 0.1)), float(np.quantile(boot, 0.9))],
-            "per_segment_wins": float(np.mean(d[:, 0] > d[:, 1]))}
+    return {
+        "units": len(d),
+        "same_pick": int(same),
+        "per_segment_rate": float(d[:, 0].mean()),
+        "global_rate": float(d[:, 1].mean()),
+        "lift": float(d[:, 0].mean() / d[:, 1].mean() - 1),
+        "diff_80ci": [float(np.quantile(boot, 0.1)), float(np.quantile(boot, 0.9))],
+        "per_segment_wins": float(np.mean(d[:, 0] > d[:, 1])),
+    }
 
 
 def recommendation_hits(rk: pd.DataFrame, t: pd.DataFrame, metric: str) -> dict:
@@ -159,8 +163,10 @@ def evaluate(name: str, warehouse: Path, t: pd.DataFrame) -> dict:
     fc = outcomes(est[est["t_date_from"].notna() & (est["day"] <= 23)], t, metric)
     usable = fc[~fc["thin"]]
     late = fc[fc["cal_n_scored"] > 0]
-    fc["pit"] = [_mid_pit(a, b, int(n), int(k)) for a, b, n, k in
-                 zip(fc["a"], fc["b"], fc["D"], fc["N"], strict=True)]
+    fc["pit"] = [
+        _mid_pit(a, b, int(n), int(k))
+        for a, b, n, k in zip(fc["a"], fc["b"], fc["D"], fc["N"], strict=True)
+    ]
     in_post = fc["pit"].between((1 - NOMINAL) / 2, 1 - (1 - NOMINAL) / 2)
 
     def cov(df: pd.DataFrame, lo: str, hi: str) -> float:
@@ -196,9 +202,14 @@ def evaluate(name: str, warehouse: Path, t: pd.DataFrame) -> dict:
         "error_segment": err(fc, "segment_rate"),
         "error_engine_usable": err(usable, "point"),
         "error_naive_usable": err(usable, "naive"),
-        "by_stratum": {s: {"n": len(g), "coverage_raw": cov(g, "raw_lo", "raw_hi"),
-                           "coverage_corrected": cov(g, "lo", "hi")}
-                       for s, g in fc.groupby("stratum")},
+        "by_stratum": {
+            s: {
+                "n": len(g),
+                "coverage_raw": cov(g, "raw_lo", "raw_hi"),
+                "coverage_corrected": cov(g, "lo", "hi"),
+            }
+            for s, g in fc.groupby("stratum")
+        },
         "picks": picks(rk[rk["day"] <= 23], t, metric),
         "recommendation_hits": recommendation_hits(rk[rk["day"] <= 23], t, metric),
     }
@@ -208,8 +219,11 @@ def thin_by_window(t: pd.DataFrame, day: int = 30) -> dict[int, float]:
     """Share of campaign x segment cells under 30 conversions, for longer windows."""
     out = {}
     for w in (7, 14, 28):
-        cells = t[(t.day > day - w) & (t.day <= day)].groupby(["entity_key", "segment"])[
-            ["clicks", "conversions"]].sum()
+        cells = (
+            t[(t.day > day - w) & (t.day <= day)]
+            .groupby(["entity_key", "segment"])[["clicks", "conversions"]]
+            .sum()
+        )
         cells = cells[cells["clicks"] > 0]
         out[w] = float((cells["conversions"] < THIN).mean())
     return out
