@@ -26,28 +26,25 @@ Horizon study (docs/findings/2026-11-delay-horizons.md), one run per horizon H:
 from __future__ import annotations
 
 import argparse
-import json
-import time
 from datetime import date, timedelta
 from pathlib import Path
 
 import duckdb
+from replay_common import (
+    add_ranking_and_totals,
+    day_totals,
+    fresh_warehouse,
+    replay_days,
+    scorecard_by_size,
+    scorecard_rows,
+    write_result,
+)
 
 from adperf import engine
-from adperf.warehouse import connect
 
 ROOT = Path(__file__).resolve().parents[1]
 EPOCH = date(2026, 1, 1)
 BREAKDOWN = engine.Breakdown(("x_cat6",))
-
-
-def segment_ranking(spec: str) -> engine.SegmentRanking:
-    """`metric=ctr,window_days=14` -> a SegmentRanking."""
-    fields: dict[str, object] = {}
-    for part in filter(None, spec.split(",")):
-        name, _, value = part.partition("=")
-        fields[name] = engine.Metric[value.upper()] if name == "metric" else int(value)
-    return engine.SegmentRanking(**fields)
 
 
 def daily_exports(derived: Path, days: int, restate: int):
@@ -93,12 +90,7 @@ def main() -> dict:
         default=None,
         help="also write each scored delay forecast and its outcome (parquet)",
     )
-    parser.add_argument("--ranking", action="append", default=[], type=segment_ranking)
-    parser.add_argument(
-        "--totals",
-        default="learned",
-        help="comma-separated CampaignTotal `together` options, per horizon",
-    )
+    add_ranking_and_totals(parser, "comma-separated CampaignTotal `together` options, per horizon")
     args = parser.parse_args()
     horizons = [int(h) for h in args.horizons.split(",") if h]
     if horizons and max(horizons) > args.restate_days:
@@ -119,72 +111,27 @@ def main() -> dict:
     )
 
     warehouse = args.warehouse
-    warehouse.parent.mkdir(parents=True, exist_ok=True)
-    for stale in (warehouse, warehouse.with_suffix(".duckdb.wal")):
-        stale.unlink(missing_ok=True)
-    con = connect(warehouse)
-
-    days = []
-    for d, (totals, by_seg) in enumerate(daily_exports(args.derived, args.days, args.restate_days)):
-        known = EPOCH + timedelta(days=d)
-        started = time.perf_counter()
-        for frame, breakdown, name in (
-            (totals, engine.TOTAL, "total"),
-            (by_seg, BREAKDOWN, "x_cat6"),
-        ):
-            if name in cuts:
-                engine.ingest_rows(
-                    con,
-                    frame,
-                    platform="criteo",
-                    breakdown=breakdown,
-                    known_at=known,
-                    source_file=f"criteo_day{d:02d}_{name}",
-                )
-        loaded = time.perf_counter()
-        report = engine.run(con, as_of=known, analyses=analyses)
-        forecasts = [e for e in report.estimates if e.is_prediction]
-        ranking = [e for e in report.estimates if e.finding.rank is not None]
-        calibrated = [e for e in forecasts if e.calibration.bias != 1 or e.calibration.widen != 1]
-        days.append(
-            {
-                "day": d,
-                "as_of": known.isoformat(),
-                "forecasts": len(forecasts),
-                "forecasts_calibrated": len(calibrated),
-                "ranking_answers": len(ranking),
-                "ranking_thin": sum(engine.Flag.THIN in e.finding.flags for e in ranking),
-                "recommendations": len(report.recommendations),
-                "newly_logged": report.newly_logged,
-                "unsupported": sorted(
-                    {f"{c.analysis.title}: {u}" for c in report.capabilities for u in c.unmet}
-                ),
-                "ingest_seconds": round(loaded - started, 2),
-                "seconds": round(time.perf_counter() - started, 2),
-            }
+    con = fresh_warehouse(warehouse)
+    uploads = (
+        (
+            EPOCH + timedelta(days=d),
+            [
+                cut
+                for cut in ((totals, engine.TOTAL, "total"), (by_seg, BREAKDOWN, "x_cat6"))
+                if cut[2] in cuts
+            ],
         )
-        print(json.dumps({k: v for k, v in days[-1].items() if k != "unsupported"}), flush=True)
+        for d, (totals, by_seg) in enumerate(
+            daily_exports(args.derived, args.days, args.restate_days)
+        )
+    )
+    days = replay_days(
+        con, uploads, analyses, platform="criteo", ingest_seconds=True, echo_unsupported=False
+    )
 
     last = EPOCH + timedelta(days=args.days)
     rerun = engine.run(con, as_of=last, analyses=analyses)
-    scorecard = engine.track_record(con, as_of=last)
-    rows = [
-        {
-            "analysis": str(r.analysis),
-            "stratum": r.stratum,
-            "n": r.n,
-            "nominal": r.nominal,
-            "coverage_corrected": r.coverage,
-            "coverage_raw": r.coverage_raw,
-            "median_ape_corrected": r.median_ape_corrected,
-            "median_ape_raw": r.median_ape_raw,
-            **{f"median_ape_{k}": v for k, v in r.median_ape_baselines.items()},
-            **{f"weighted_ape_{k}": v for k, v in r.weighted_ape.items()},
-            "actual_sum": r.actual_sum,
-            **{f"forecast_sum_{k}": v for k, v in r.forecast_sum.items()},
-        }
-        for r in scorecard
-    ]
+    rows = scorecard_rows(con, last)
     acted = con.execute(
         "SELECT analysis, stratum, min(as_of) FROM engine.estimates "
         "WHERE stratum IS NOT NULL AND (cal_bias <> 1 OR cal_widen <> 1) GROUP BY ALL"
@@ -213,29 +160,12 @@ def main() -> dict:
         "args": {k: str(v) for k, v in vars(args).items()},
         "days": days,
         "scorecard": rows,
-        "scorecard_by_size": [
-            {
-                "analysis": str(r.analysis),
-                "size": r.stratum,
-                "n": r.n,
-                "coverage_corrected": r.coverage,
-                "coverage_raw": r.coverage_raw,
-                "median_ape_corrected": r.median_ape_corrected,
-                "median_ape_raw": r.median_ape_raw,
-            }
-            for r in engine.track_record(con, as_of=last, by="size")
-        ],
+        "scorecard_by_size": scorecard_by_size(con, last),
         "calibration_first_acted": {f"{a} {s}": (d - EPOCH).days for a, s, d in acted},
         "first_resolvable": {a: (d - EPOCH).days for a, d in first_scored},
         "rerun_last_day_newly_logged": rerun.newly_logged,
         "warehouse_bytes": warehouse.stat().st_size,
-        "totals": {
-            "forecasts": sum(x["forecasts"] for x in days),
-            "ranking_answers": sum(x["ranking_answers"] for x in days),
-            "ranking_thin": sum(x["ranking_thin"] for x in days),
-            "recommendations": sum(x["recommendations"] for x in days),
-            "seconds": round(sum(x["seconds"] for x in days), 1),
-        },
+        "totals": {**day_totals(days), "seconds": round(sum(x["seconds"] for x in days), 1)},
     }
     con.close()
 
@@ -256,11 +186,7 @@ def main() -> dict:
             f"{r['analysis']:<60} {r['stratum']:<17} {r['n']:>6} {r['coverage_raw']:>8.1%} "
             f"{r['coverage_corrected']:>9.1%}   {med} ({', '.join(baselines)})   {wtd}"
         )
-    print(
-        json.dumps(result["totals"]), "calibration first acted:", result["calibration_first_acted"]
-    )
-    args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.out.write_text(json.dumps(result, indent=2, default=str), encoding="utf-8")
+    write_result(result, args.out)
     return result
 
 
