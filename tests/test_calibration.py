@@ -104,3 +104,35 @@ def test_totals_made_on_a_short_history_are_calibrated_apart(con):
         for e in engine.run(con, as_of=day(20), analyses=(engine.CampaignTotal(),)).estimates
     }
     assert strata == {"conversions", "cost_per_conversion"}
+
+
+def test_a_forecast_of_a_later_window_is_not_floored_at_this_windows_count(con):
+    """Change detection's next-window forecast has this window's count as its naive
+    baseline. That count is no floor on the next window, so calibration may put the
+    range below it. With conversions that arrive complete (`late=0`, as in data published
+    as final numbers) the count equals the forecast, which is where a floor did harm."""
+    nexts = []
+    for d in range(70):
+        ingest_day(con, d, late=0.0)
+        report = engine.run(con, as_of=day(d), analyses=(engine.ChangeDetection(),))
+        nexts += [
+            e
+            for e in report.estimates
+            if e.is_prediction and e.calibration.n_scored >= 20 and e.calibration.widen != 1.0
+        ]
+    assert nexts, "calibration acted on some next-window forecasts"
+    assert any(e.value.lo < e.finding.commitment.baselines["naive"] for e in nexts)
+
+
+def test_a_count_keeps_its_floor_when_its_target_is_already_partly_seen(con):
+    """A delay forecast's target is a day already partly seen, so a corrected range never
+    goes below what was seen."""
+    report = _run(con, range(26), (engine.DelayForecast(),), tiny=True, late=2.0, late_from=8)
+    corrected = [
+        e
+        for e in report.estimates
+        if e.is_prediction and (e.calibration.bias, e.calibration.widen) != (1.0, 1.0)
+    ]
+    assert corrected
+    for e in corrected:
+        assert e.value.lo >= e.finding.commitment.baselines["naive"]

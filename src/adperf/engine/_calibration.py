@@ -158,22 +158,38 @@ def calibrate(scores: list[Score]) -> Calibration:
     return Calibration(by_stratum, by_size)
 
 
+def _floor(finding: Finding) -> float:
+    """The count the outcome already holds, which no correction may go below.
+
+    Only a count whose target overlaps the days already observed has one: a day still
+    collecting late conversions has at least what was seen. A forecast of a later window
+    (change detection's next week) has none, even though its naive baseline is a count:
+    this week's count is no floor on next week's. A rate has none either.
+    """
+    c = finding.commitment
+    if c is None or finding.metric.denominator is not None:
+        return 0.0
+    if c.target.date_from > finding.evidence.date_to:
+        return 0.0
+    return c.baselines["naive"]
+
+
 def correct(finding: Finding, used: CalibrationUsed) -> Interval:
     """point * bias, and the interval re-centred on it with each side's distance on the
-    events scale scaled by widen. A count is never put below the naive count already seen;
-    a rate has no such floor."""
+    events scale scaled by widen, never below the count the outcome already holds
+    (`_floor`)."""
     raw = finding.value
     if used.bias == 1.0 and used.widen == 1.0:
         return raw
     c = finding.commitment
     kind, k = _scale(finding.metric, c.events if c else None, raw.point)
-    floor = c.baselines["naive"] if c and finding.metric.denominator is None else 0.0
+    floor = _floor(finding)
     down, up = _sides(kind, k, raw.point, raw.lo, raw.hi)
     centre = _h(kind, k, raw.point * used.bias)
     point = max(raw.point * used.bias, floor)
-    lo = float(_inv(kind, k, centre - down * used.widen))
+    lo = max(float(_inv(kind, k, centre - down * used.widen)), floor)
     hi = float(_inv(kind, k, centre + up * used.widen))
-    return Interval(point, min(max(lo, floor), point), max(hi, point), raw.level)
+    return Interval(point, min(lo, point), max(hi, point), raw.level)
 
 
 def scorecard(
