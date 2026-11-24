@@ -11,7 +11,7 @@ noise model. The k = 7 answers are the matured truth. Ground truth:
                 every weekday once; real values, regrouped, so any difference is noise
   maturity      a call made at k < 7 against the call made at k = 7
 
-Usage: python scripts/changes.py criteo|ga4 [--step 1] [--scratch PATH] [--out PATH]
+Usage: python scripts/changes.py criteo|ga4|ga360 [--step 1] [--scratch PATH] [--out PATH]
 """
 
 from __future__ import annotations
@@ -57,7 +57,11 @@ def exports(dataset: str, derived: Path, source: Path):
         ]
         return rc.EPOCH, rc.EPOCH + timedelta(days=30), out
     rg = _script("replay_ga4")
-    first, users, buys = rg.load_events(source)
+    if dataset == "ga360":
+        first, users, buys = _script("replay_ga360").load_sessions(source)
+        users = users.drop(columns="returning")
+    else:
+        first, users, buys = rg.load_events(source)
     last = max(users.cohort)
     days = (last - first).days + HORIZON
     out = [
@@ -358,7 +362,7 @@ def judge(df: pd.DataFrame, cells: pd.DataFrame, first: date, last_click: date) 
 
 def main() -> dict:
     parser = argparse.ArgumentParser()
-    parser.add_argument("dataset", choices=["criteo", "ga4"])
+    parser.add_argument("dataset", choices=["criteo", "ga4", "ga360"])
     parser.add_argument("--step", type=int, default=1, help="days between window ends")
     parser.add_argument("--derived", type=Path, default=ROOT / "data" / "derived")
     parser.add_argument("--source", type=Path, default=get_settings().warehouse_path)
