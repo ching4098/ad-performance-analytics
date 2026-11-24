@@ -1,10 +1,14 @@
 # adperf
 
-A local-first warehouse and toolkit for ad performance research. It pulls public ad
-datasets, your own ad platform exports, and (later) scraped or self-generated data into one
-DuckDB file, then builds tables you can query and model: delivery and cost, conversion and
-attribution, attention and skip behaviour, audience segments, rewarded ads in games, and
-competitive and creative intelligence.
+A local-first tool that answers questions about your ad performance and checks its own
+answers. You upload ad platform exports. adperf forecasts where each campaign will land
+once late conversions arrive, compares segments inside a campaign, flags what changed, and
+writes a short brief of recommendations. Every answer is logged, and each is scored later
+against what happened. Everything lives in one DuckDB file on your machine.
+
+The same warehouse also holds public ad datasets. They are the test bed: the engine's
+claims were replayed on them before they shipped (see
+[How the engine answers](#how-the-engine-answers)).
 
 This is a personal, non-commercial project. Several of the datasets it downloads are
 licensed for non-commercial use only (see [Licences](#licences)).
@@ -15,7 +19,8 @@ Most ad analytics lives inside each platform's own dashboard, with its own metri
 definitions and its own attribution window. Comparing a Meta campaign with a Google Ads one,
 or checking a model against a public benchmark, means exporting CSVs and reconciling them by
 hand. adperf keeps every input as an immutable dated file, loads it once, and maps it onto
-one schema so the comparison is a SQL query.
+one schema so the comparison is a SQL query. On top of that schema, the engine answers
+the questions a dashboard leaves to you and logs each answer so it can be scored.
 
 ## Quickstart
 
@@ -27,14 +32,18 @@ pip install -e ".[dev]"            # add [models], [hf], [gcp] as needed
 cp .env.example .env               # set ADPERF_CONTACT to your email
 adperf init
 
-# Your own data
-adperf ingest upload ~/Downloads/meta_report.csv --platform meta
+# Your own data. --known-at is the day the export was taken.
+adperf ingest upload ~/Downloads/meta_report.csv --platform meta --known-at 2026-11-20
 adperf ingest upload ~/Downloads/google_ads.csv --platform google_ads
 
-# A public dataset
+adperf capabilities                # what the data supports, and what to upload for more
+adperf run                         # answer, log, and list recommendations
+adperf brief                       # the day's top recommendations
+adperf changes                     # what moved against the period before
+
+# A public dataset and the SQL layer
 adperf fetch hf_reczoo -o datasets=avazu_x1
 adperf load hf_reczoo
-
 adperf build
 adperf query "SELECT platform, sum(spend), sum(clicks) / sum(impressions) AS ctr
               FROM marts.fct_ad_delivery_daily GROUP BY 1"
@@ -172,16 +181,39 @@ Things that go wrong:
 
 ## Commands
 
+Answers from your own exports:
+
+| Command | What it does |
+|---|---|
+| `adperf ingest upload <file> [--platform …] [--currency …] [--mapping my.yaml] [--known-at YYYY-MM-DD] [--dimension name=Header]` | Maps an export to the unified schema, checks it, and appends it to the ledger. `--platform` is `google_ads`, `meta`, `tiktok`, `amazon` or `generic`. `--known-at` is the day the export was taken, default today. `--dimension` names a segment column, for example `age="Age"`, and can repeat |
+| `adperf capabilities [--as-of DAY]` | What the uploaded data supports, and what to upload for the rest |
+| `adperf run [--as-of DAY] [--show N]` | Answers everything the data supports, logs each answer, and lists recommendations |
+| `adperf explain <estimate_id>` | Explains one logged answer in plain language |
+| `adperf brief [--as-of DAY] [--limit N]` | The day's recommendations, best first, and how approved ones turned out. `--limit` defaults to 5, and the rest are counted |
+| `adperf recommend approve <id> [--note …]`, `adperf recommend reject <id> [--note …]` | Records a decision on a recommendation from the latest run |
+| `adperf changes [--since DAY] [--as-of DAY] [--show N]` | What changed against the period before, whether it is real, and where it came from. Default period: the last 7 days |
+| `adperf track-record [--as-of DAY]` | How earlier forecasts did once their outcome was known |
+
+`--as-of DAY` answers as the engine would have on that day, using only uploads known by then.
+
+Warehouse and public data:
+
 | Command | What it does |
 |---|---|
 | `adperf init` | Creates `data/raw`, `data/cache` and `data/warehouse.duckdb` |
 | `adperf sources list` | Every registered source with route, licence and capabilities |
 | `adperf fetch <source> [-o key=value]` | Lands files in `data/raw/<source>/<YYYY-MM-DD>/` |
 | `adperf load <source>...` | Appends landed Parquet to `raw.*` for one or more sources, loaded sequentially; files already loaded are skipped by checksum |
-| `adperf ingest upload <file> --platform …` | Maps an export to the unified schema, then lands and loads it |
 | `adperf build` | Creates `staging.*` views and `marts.*` tables from whatever is loaded |
-| `adperf query "<sql>"` | Runs SQL and prints the result |
+| `adperf query "<sql>" [--max-rows N]` | Runs SQL and prints the result. Default 50 rows |
 | `adperf analyze ctr` / `analyze uplift` | Starter baselines: hashed logistic CTR, two-model/S-learner uplift with Qini |
+| `adperf secret set <name>`, `secret status`, `secret delete <name>` | API tokens in the OS credential store (see [Tokens](#tokens)) |
+
+Research scripts replay the engine on the public datasets. They are not CLI commands. Run
+them as `python scripts/<name>.py`. Each findings file in `docs/findings/` names the script
+that reproduces it. The scripts are `first_pass`, `research`, `delay_model`,
+`delay_horizons`, `replay_criteo`, `replay_ga4`, `calibration_bakeoff`, `segment_defaults`,
+`thin_segments`, `cost`, `changes`, `brief_eval`, `brief_simulate`, `hte`, `teads` and `ga4`.
 
 Source options (`-o`): `hf_reczoo datasets=avazu_x1,taobaoad_x1`;
 `sklift_uplift datasets=hillstrom,lenta,x5 x5_purchases=false`;
@@ -189,18 +221,62 @@ Source options (`-o`): `hf_reczoo datasets=avazu_x1,taobaoad_x1`;
 `criteo_attribution url=…`; `ga4_sample start=2021-01-01 end=2021-01-07 project=…`;
 `upload_csv file=… platform=… currency=… mapping=…`.
 
+## How the engine answers
+
+The engine is built to say less rather than say something wrong. Each part below was
+tested on replays of public data before it shipped, and each findings file holds the
+numbers.
+
+1. **Delay-corrected totals first.** Conversions arrive days after the click, so "seen so
+   far" undercounts recent days. `adperf run` prints each campaign's expected total, with
+   an 80% range, ahead of everything else. The total's volume-weighted error is 6.0%
+   against 18.6% for "seen so far" on Criteo, and 7.7% against 13.7% on GA4. See
+   [campaign totals](docs/findings/2026-11-campaign-totals.md).
+2. **Two horizons.** The engine forecasts conversions by day 7 (the early forecast) and by
+   day 30. They have separate track records. The 30-day forecast needs the same dates
+   uploaded again at least 30 days after delivery, and it was weak on GA4. See
+   [two horizons](docs/findings/2026-11-two-horizons.md) and
+   [delay horizons](docs/findings/2026-11-delay-horizons.md).
+3. **Segment answers stay inside one campaign.** The engine compares segments within a
+   campaign, never campaigns against each other. It ranks on click rate when the export has
+   impressions, and shows cost per conversion only from 40 conversions in a cell. Most
+   answers are too thin to act on, and the engine says so. See
+   [segment defaults](docs/findings/2026-11-segment-defaults.md),
+   [thin segments](docs/findings/2026-11-thin-segments.md) and
+   [cost](docs/findings/2026-11-cost.md).
+4. **The brief.** `adperf brief` shows at most five recommendations, ordered by the low end
+   of their expected gain, and counts the rest. On Criteo the favoured segment did better
+   the next week for 96.7% of the top five, against 85.5% for the full list. See
+   [brief and follow-up](docs/findings/2026-11-brief-and-follow-up.md).
+5. **Change detection.** `adperf changes` calls a campaign's move a real shift, within
+   normal variation, or too early, using delay-corrected totals. Two halves of the same
+   fortnight are flagged as different 7.5% of the time on Criteo and 6.6% on GA4. Real
+   shifts are found about half the time on Criteo. See
+   [change detection](docs/findings/2026-11-change-detection.md).
+6. **The track record.** `adperf track-record` scores earlier forecasts against what
+   happened, and calibration uses those scores to widen or narrow later ranges. Where
+   coverage still misses 75% to 85%, the findings name the failed checks. See
+   [calibration](docs/findings/2026-11-calibration.md) and
+   [engine replay](docs/findings/2026-11-engine-replay.md).
+
+The engine design is in [docs/design/engine-core.md](docs/design/engine-core.md). How a
+person is meant to use it is in [docs/design/workflows.md](docs/design/workflows.md) and
+[docs/design/interface.md](docs/design/interface.md). The interface contract (a local
+service and `--json` output) is designed but not built.
+
 ## Data routes
+
+Four routes feed the warehouse.
 
 1. **Public datasets**: CTR logs, uplift experiments, watch-time logs, ad memorability
    studies, an attribution log and the GA4 e-commerce sample. Catalogue in
    [docs/data-sources.md](docs/data-sources.md).
-2. **Public APIs**: ad libraries and transparency reports (Phase 2).
+2. **Public APIs**: ad libraries and transparency reports (the `meta_ad_library` source).
 3. **Polite scraping**: public pages only, under the rules in
    [docs/scraping-policy.md](docs/scraping-policy.md).
 4. **Uploads**: CSV exports from Google Ads, Meta, TikTok and Amazon Ads, in English or
    Japanese. Column mappings live in `src/adperf/mappings/*.yaml`; pass `--mapping my.yaml`
    for anything else.
-5. **Self-generated**: your own experiments and simulations (later phases).
 
 ## Uploads
 
@@ -243,15 +319,35 @@ first.
 
 ```
 src/adperf/          config, http client, warehouse, CLI, build runner
+src/adperf/engine/   forecasts, calibration, brief, change detection, ledger
 src/adperf/sources/  one module per source; all register themselves
 src/adperf/mappings/ export column mappings per platform (YAML)
 src/adperf/sql/      staging views and mart tables
 src/adperf/analysis/ CTR and uplift starters
-docs/                architecture, data sources, scraping policy, research, roadmap
+scripts/             research replays that produce the findings
+docs/                architecture, design, findings, data sources, scraping policy, roadmap
 tests/               offline tests and fixtures
 ```
 
 See [docs/architecture.md](docs/architecture.md) for how the layers fit together.
+
+## Development
+
+Four gates run locally and in CI:
+
+```bash
+ruff check .
+ruff format --check .
+mypy
+pytest
+```
+
+The tests are offline. `tests/test_types.py` also runs mypy over `adperf.engine` with
+every test run.
+
+GitHub Actions (`.github/workflows/ci.yml`) runs the same four steps on every pull request
+and on pushes to `main`, on Python 3.10 and 3.12. Dependabot (`.github/dependabot.yml`)
+opens weekly updates for pip dependencies and for the actions the workflow uses.
 
 ## Code knowledge graph (graphify)
 
