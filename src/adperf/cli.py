@@ -410,10 +410,6 @@ def analyze_uplift(
     typer.echo(f"observed ATE on test {r.ate_test:.4f}; train {r.n_train:,} / test {r.n_test:,}")
 
 
-if __name__ == "__main__":
-    app()
-
-
 @secret_app.command("set")
 def secret_set(name: str) -> None:
     """Store or replace a token. Paste it at the prompt, or pipe it on stdin."""
@@ -451,3 +447,7 @@ def secret_delete(name: str) -> None:
         except secrets.SecretError as exc:
             raise ValueError(str(exc)) from exc
     typer.echo(f"{name}: {'deleted' if removed else 'was not set'}")
+
+
+if __name__ == "__main__":
+    app()
