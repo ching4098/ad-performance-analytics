@@ -257,6 +257,14 @@ A behaviour-preserving reshape before the service and app are built on the engin
 - **The replay scripts share `scripts/replay_common.py`**: the `--ranking` and `--totals` options, the scratch warehouse, the day loop, the scorecard rows and the result file. Each script keeps its own options, data loading and table.
 - **Not done.** `_ledger.py` is still about 780 lines; splitting it would give the SQL two owners, which the design rules out. The replay scorecards differ from run to run in the last digit of some floats, before and after this change alike, so "identical" above means equal to 12 significant digits.
 
+### Honest ranges (24 Nov 2026)
+
+Evidence is in `docs/findings/2026-11-ranges.md`. These supersede the notes above where they conflict.
+
+- **`segment_ranking@4`.** The next-week range measures drift as a forecast reaches (the window's last week against the days before) and counts a cell's noise beyond binomial, from its alternate days. A forecast on clicks or spend resolves the day after its week; only conversions wait `immature_days`. Criteo click-rate coverage: 70.4% to 80.3%.
+- **`change@2`.** The next-window range counts both windows' Poisson noise and a spread that holds 80% of past window-to-window moves, per size band, learned from every window known on the day. Criteo coverage: 63.6% to 77.5%.
+- **Open after this round.** GA4 change ranges (63.8% corrected): calibration narrows them ahead of a seasonal turn. Bands under one expected event cannot reach 80%. The window's own ranking interval does not carry the noise factor yet.
+
 ## Open questions and risks
 
 - Should the default horizon be 7 days? The findings say a quarter of Criteo conversions arrive after a week. A 7-day horizon forecasts "conversions by day 7", not the true final count. Should the insight say "by day 7" or should the horizon be 14 or 30 with a shorter replay?
