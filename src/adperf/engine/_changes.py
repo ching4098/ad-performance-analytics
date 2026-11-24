@@ -207,7 +207,9 @@ class ChangeDetection:
 
     window_days: int = 7
     lag_days: int = 0
-    noise: Literal["week", "day"] = "week"
+    #: "day" by the replays: it detects traffic-confirmed shifts the "week" model misses,
+    #: at a placebo false-alarm rate under 10% (docs/findings/2026-11-change-detection.md)
+    noise: Literal["week", "day"] = "day"
     delay: DelayForecast = field(default_factory=DelayForecast)  # the early horizon
     history_days: int = 91
 
