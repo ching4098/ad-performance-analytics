@@ -43,11 +43,12 @@ testpaths = ["tests"]
 addopts = "-q"
 
 [tool.mypy]
-# The engine is checked on every test run (tests/test_types.py). Its modules share typed
-# contracts (Finding, Commitment, Step), and two parallel changes broke them in Nov 2026
-# in ways only a type check finds before the code runs.
-files = ["src/adperf/engine"]
+# The package is checked on every test run (tests/test_types.py) and in CI. The engine's
+# modules share typed contracts (Finding, Commitment, Step), and two parallel changes broke
+# them in Nov 2026 in ways only a type check finds before the code runs.
+files = ["src/adperf"]
 ignore_missing_imports = true
+plugins = ["pydantic.mypy"]
 
 [tool.ruff]
 line-length = 100

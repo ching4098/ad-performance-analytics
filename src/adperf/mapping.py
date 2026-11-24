@@ -82,7 +82,7 @@ class PlatformMapping(BaseModel):
         if unknown:
             raise MappingError(f"{self.platform}: unknown target columns {sorted(unknown)}")
         try:
-            Breakdown(tuple(self.dimensions))
+            Breakdown.parse("+".join(self.dimensions))
         except ValueError as exc:
             raise MappingError(f"{self.platform}: {exc}") from exc
 
@@ -190,10 +190,10 @@ def match_header(rows: list[list[str]], mapping: PlatformMapping, scan: int = 15
         wanted = [normalise_header(a)[0] for a in aliases]
         cells = [normalise_header(c)[0] for c in rows[best.row_index]]
         for alias in wanted:
-            j = next((j for j, c in enumerate(cells) if c == alias and j not in taken), None)
-            if j is not None:
-                best.dimensions[dim] = j
-                taken.add(j)
+            hit = next((j for j, c in enumerate(cells) if c == alias and j not in taken), None)
+            if hit is not None:
+                best.dimensions[dim] = hit
+                taken.add(hit)
                 break
     return best
 

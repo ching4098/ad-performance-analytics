@@ -40,7 +40,9 @@ class HfHubSource(Source):
         super().__init__(**kw)
         if route not in ("parquet", "tree"):
             raise SourceError("route must be 'parquet' or 'tree'")
-        self.route = route
+        # The option keeps its name, `-o route=tree`; the attribute does not, because
+        # `route` on a Source is the class's Route (what kind of source it is).
+        self.layout = route
         self.configs = {c.strip() for c in configs.split(",") if c.strip()}
 
     @property
@@ -49,7 +51,7 @@ class HfHubSource(Source):
 
     def fetch(self, dest_dir: Path) -> list[Path]:
         dest_dir.mkdir(parents=True, exist_ok=True)
-        if self.route == "parquet":
+        if self.layout == "parquet":
             files = self._fetch_parquet(dest_dir)
             if files:
                 return files
