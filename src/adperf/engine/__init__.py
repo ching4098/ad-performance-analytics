@@ -330,7 +330,7 @@ def _finalise(finding: Finding, analysis: Analysis, snap: _ledger.Snapshot,
     if finding.commitment is None:
         return Estimate(analysis.key, snap.as_of, snap.snapshot_id, finding, finding.value,
                         IDENTITY)
-    used = cal.for_(analysis.key, finding.commitment.stratum)
+    used = cal.for_(analysis.key, finding.commitment.stratum, finding.commitment.events)
     if used.n_scored == 0:
         finding = replace(finding, flags=finding.flags | {Flag.UNCALIBRATED})
     return Estimate(analysis.key, snap.as_of, snap.snapshot_id, finding,
@@ -552,11 +552,14 @@ def explain(con: duckdb.DuckDBPyConnection, estimate_id: str) -> Explanation:
 
 
 def track_record(
-    con: duckdb.DuckDBPyConnection, *, as_of: date | None = None
+    con: duckdb.DuckDBPyConnection, *, as_of: date | None = None,
+    by: Literal["stratum", "size"] = "stratum",
 ) -> list[ScorecardRow]:
+    """Scored forecasts per analysis and stratum, or with by="size" per analysis and band
+    of expected events (in `stratum`: "<1", "1-5", ... "1000+", or "unsized")."""
     ensure_schema(con)
     day = as_of or _ledger.snapshot(con).as_of
-    return _calibration.scorecard(_ledger.scores(con, as_of=day))
+    return _calibration.scorecard(_ledger.scores(con, as_of=day), by=by)
 
 
 def decide(con: duckdb.DuckDBPyConnection, recommendation_id: str,

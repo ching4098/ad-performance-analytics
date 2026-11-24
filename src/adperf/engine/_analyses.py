@@ -512,6 +512,7 @@ class SegmentRanking:
                     target,
                     {"naive": shown(r.n / r.x), "segment": shown(segment_rate)},
                     "thin" if thin else "usable",
+                    float(trials * r.point),
                 ),
             ))
         return findings
@@ -751,12 +752,14 @@ class DelayForecast:
                 {"naive": seen, "pooled_curve": seen / max(hist.pooled_share[a], 1e-3),
                  "own_curve": own_curve},
                 f"age={a}d" if seen >= 1 else f"age={a}d,none_seen",
+                point,
             ),
         )
 
 
-def _window_correlation(raw: pd.DataFrame, h: int, shrink: float) -> float:
-    """How far the errors of one campaign's recent days move together, from matured days.
+def _window_correlation(raw: pd.DataFrame, h: int, shrink: float) -> tuple[float, bool]:
+    """How far the errors of one campaign's recent days move together, from matured days,
+    and whether it was learned forward (True) or, with too few matured days, in-sample.
 
     The delay is learned from the older half of the matured days, and each window of `h`
     days in the newer half is forecast as if on its last day (day t at age window - t), so
@@ -775,7 +778,8 @@ def _window_correlation(raw: pd.DataFrame, h: int, shrink: float) -> float:
     final = wide.loc[:, h:].bfill(axis=1)[h]
     matured = final.notna()
     dates = final.index.get_level_values("date")
-    if dates[matured].nunique() >= 2 * h:
+    forward = dates[matured].nunique() >= 2 * h
+    if forward:
         split = dates[matured].min() + (dates[matured].max() - dates[matured].min()) / 2
         hist = _delay_history(raw[raw["date"] < split], h, shrink)
         matured &= dates >= split
@@ -797,14 +801,15 @@ def _window_correlation(raw: pd.DataFrame, h: int, shrink: float) -> float:
         parts.append(frame.assign(window=frame["date"] + pd.Timedelta(days=a), z=z, sq=z**2,
                                   n=1))
     if not parts:
-        return 0.0
+        return 0.0, forward
     w = pd.concat(parts).groupby(["platform", "account_key", "entity_key", "window"])[
         ["z", "sq", "n"]].sum()
     pairs = float((w["n"] * (w["n"] - 1)).sum())
     if pairs == 0:
-        return 0.0
+        return 0.0, forward
     mean_sq = max(float(w["sq"].sum() / w["n"].sum()), 1e-9)
-    return float(np.clip(float((w["z"] ** 2 - w["sq"]).sum()) / pairs / mean_sq, 0.0, 1.0))
+    rho = float(np.clip(float((w["z"] ** 2 - w["sq"]).sum()) / pairs / mean_sq, 0.0, 1.0))
+    return rho, forward
 
 
 @dataclass(frozen=True)
@@ -840,8 +845,13 @@ class CampaignTotal:
         if not days:
             return []
         h = self.delay.horizon_days
-        rho = 0.0 if self.together == "independent" else _window_correlation(
+        rho, forward = (0.0, True) if self.together == "independent" else _window_correlation(
             snap.restatements("campaign", max_age_days=2 * h), h, self.delay.shrink)
+        # Learned in-sample, rho runs low and the range narrow, less so as history grows.
+        # A stratum of its own keeps calibration from carrying the widening those totals
+        # needed over to the forward ones, which are honest raw
+        # (docs/findings/2026-11-calibration.md).
+        regime = "" if forward else ",short_history"
         start = snap.as_of - timedelta(days=h - 1)
         spend = (snap.totals("campaign", date_from=start, date_to=snap.as_of)
                  .groupby(["platform", "account_key", "entity_key"])["spend"].sum(min_count=1))
@@ -852,11 +862,12 @@ class CampaignTotal:
         for entity, group in by_campaign.items():
             cost = spend.get((entity.platform, entity.account_key, entity.key))
             findings += self._findings(entity, group, rho, h,
-                                       0.0 if cost is None or pd.isna(cost) else float(cost))
+                                       0.0 if cost is None or pd.isna(cost) else float(cost),
+                                       regime)
         return findings
 
     def _findings(self, entity: Entity, days: list[Finding], rho: float, h: int,
-                  spend: float) -> list[Finding]:
+                  spend: float, regime: str) -> list[Finding]:
         point = np.array([f.value.point for f in days])
         sd = np.log((np.array([f.value.hi for f in days]) + 0.5) / (point + 0.5)) / Z80
         s = (point + 0.5) * sd  # each day's spread in conversions
@@ -889,7 +900,8 @@ class CampaignTotal:
             value=Interval(total, lo, hi, self.delay.interval_level),
             evidence=evidence, flags=frozenset(flags),
             commitment=Commitment(target, {"naive": seen, "pooled_curve": base("pooled_curve"),
-                                           "own_curve": base("own_curve")}, "conversions"),
+                                           "own_curve": base("own_curve")},
+                                  f"conversions{regime}", total),
         )]
         # Cost per conversion is unbounded until a conversion has been seen.
         if spend > 0 and seen >= 1:
@@ -902,7 +914,8 @@ class CampaignTotal:
                 value=Interval(spend / total, spend / hi * (1 - 1e-9),
                                spend / lo * (1 + 1e-9), self.delay.interval_level),
                 evidence=replace(evidence, steps=(*steps, cost)), flags=frozenset(flags),
-                commitment=Commitment(target, {"naive": spend / seen}, "cost_per_conversion"),
+                commitment=Commitment(target, {"naive": spend / seen},
+                                      f"cost_per_conversion{regime}", total),
             ))
         return out
 

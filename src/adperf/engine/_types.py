@@ -216,11 +216,16 @@ class Target:
 
 @dataclass(frozen=True)
 class Commitment:
-    """Makes a Finding a prediction: a target, baselines that include "naive", a stratum."""
+    """Makes a Finding a prediction: a target, baselines that include "naive", a stratum,
+    and its size: the events the outcome is expected to be counted from (conversions for a
+    count or a cost per conversion, the numerator's events for a rate). Calibration scales
+    a rate's range on that count, and corrects forecasts of each size apart."""
 
     target: Target
     baselines: dict[str, float]
     stratum: str
+    #: None only on forecasts logged before sizes were recorded
+    events: float | None
 
     def __post_init__(self) -> None:
         if "naive" not in self.baselines:
@@ -323,6 +328,9 @@ class Score:
     raw: Interval
     corrected: Interval
     baselines: dict[str, float]
+    metric: Metric
+    #: Commitment.events; None for forecasts logged before it was recorded
+    events: float | None
 
     @property
     def covered(self) -> bool:
