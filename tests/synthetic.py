@@ -44,10 +44,12 @@ def day_exports(
     late_from: int = 0,
     bump: float = 0.0,
     step: tuple[str, str, int, float] | None = None,
+    spike: tuple[str, str, int, float] | None = None,
 ) -> list[engine.DatedRows]:
     """The two exports known on day d. `bump` adds conversions to every cell (to alter data).
     `step` = (campaign, device, from_day, factor) scales that cell's conversions from that
-    delivery day on, a shift for change detection to find."""
+    delivery day on, a shift for change detection to find. `spike`, the same, scales one
+    delivery day only."""
     rows = []
     for t in range(max(0, d - 7), d + 1):
         for c, (clicks, _) in CAMPAIGNS.items():
@@ -55,6 +57,8 @@ def day_exports(
                 final = _final(c, dev, t)
                 if step and (c, dev) == step[:2] and t >= step[2]:
                     final = round(final * step[3])
+                if spike and (c, dev) == spike[:2] and t == spike[2]:
+                    final = round(final * spike[3])
                 rows.append(
                     {
                         "date": EPOCH + timedelta(days=t),
