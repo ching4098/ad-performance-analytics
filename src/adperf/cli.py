@@ -274,6 +274,33 @@ def brief_cmd(
                                                               limit=limit))))
 
 
+@app.command("changes")
+def changes_cmd(
+    since: datetime | None = typer.Option(
+        None, "--since", formats=["%Y-%m-%d"],
+        help="First day of the period to explain; it is compared with as many days before. "
+             "Default: the last 7 days."),
+    as_of: datetime | None = AsOf,
+    show: int = typer.Option(10, help="Campaigns to print."),
+) -> None:
+    """What changed against the period before, whether it is real, and where it came from."""
+    with _friendly_errors(), _warehouse() as con:
+        report = engine.changes(con, as_of=_day(as_of), since=_day(since))
+    if not report.campaigns:
+        typer.echo("no change to report")
+        for reason in report.unmet:
+            typer.echo(f"  {reason}")
+        return
+    for line in report.summary:
+        typer.echo(line)
+    for change in report.campaigns[:show]:
+        typer.echo(f"  {change.estimate.estimate_id[:8]}  {change.headline}")
+        for step in change.path:
+            typer.echo(f"            {step}")
+    if len(report.campaigns) > show:
+        typer.echo(f"  ... {len(report.campaigns) - show} more campaign(s)")
+
+
 @recommend_app.command("approve")
 def recommend_approve(recommendation_id: str, note: str | None = typer.Option(None)) -> None:
     """Approve a recommendation from the latest run."""

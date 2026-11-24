@@ -1,0 +1,16 @@
+as of 2026-01-28: 22 Jan to 28 Jan against 15 Jan to 21 Jan, conversions by day 7 after delivery
+All campaigns: 2,071 against 2,228 (-7%), 556 of them still to arrive.
+  Most of the change came from C1 (-125).
+  1 real shift(s), 0 too early to tell, 3 within normal variation.
+  <id>  C1, 22 Jan to 28 Jan: 498 conversions by day 7 against 633 in the 7 days before (-21%), 157 of them still to arrive. A real shift: normal variation is ±10%.
+            By device, it came mostly from device mobile: 420 to 267 (-146 beyond noise; the campaign moved -135 in all).
+  <id>  C2, 22 Jan to 28 Jan: 626 conversions by day 7 against 636 in the 7 days before (-2%), 158 of them still to arrive. Within normal variation (±10%).
+  <id>  C3, 22 Jan to 28 Jan: 555 conversions by day 7 against 564 in the 7 days before (-2%), 140 of them still to arrive. Within normal variation (±10%).
+  <id>  C4, 22 Jan to 28 Jan: 391 conversions by day 7 against 395 in the 7 days before (-1%), 100 of them still to arrive. Within normal variation (±12%).
+
+as of 2026-01-28: 25 Jan to 28 Jan against 21 Jan to 24 Jan, conversions by day 7 after delivery
+All campaigns: 1,204 against 1,206 (no change), 468 of them still to arrive.
+  No campaign moved it beyond normal variation.
+  0 real shift(s), 0 too early to tell, 4 within normal variation.
+  <id>  C3, 25 Jan to 28 Jan: 320 conversions by day 7 against 321 in the 4 days before (no change), 118 of them still to arrive. Within normal variation (±14%).
+  ... 3 more campaign(s)

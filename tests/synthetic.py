@@ -38,19 +38,25 @@ def _seen(final: float, age: int, late: float) -> float:
 
 
 def day_exports(
-    d: int, *, late: float = 1.0, late_from: int = 0, bump: float = 0.0
+    d: int, *, late: float = 1.0, late_from: int = 0, bump: float = 0.0,
+    step: tuple[str, str, int, float] | None = None,
 ) -> list[engine.DatedRows]:
-    """The two exports known on day d. `bump` adds conversions to every cell (to alter data)."""
+    """The two exports known on day d. `bump` adds conversions to every cell (to alter data).
+    `step` = (campaign, device, from_day, factor) scales that cell's conversions from that
+    delivery day on, a shift for change detection to find."""
     rows = []
     for t in range(max(0, d - 7), d + 1):
         for c, (clicks, _) in CAMPAIGNS.items():
             for dev in DEVICES:
+                final = _final(c, dev, t)
+                if step and (c, dev) == step[:2] and t >= step[2]:
+                    final = round(final * step[3])
                 rows.append({
                     "date": EPOCH + timedelta(days=t), "campaign_id": c, "campaign_name": c.upper(),
                     "device": dev, "clicks": float(clicks),
                     "impressions": float(clicks * (20 if dev == "mobile" else 30)),
                     "spend": clicks * 0.5,
-                    "conversions": _seen(_final(c, dev, t), d - t, late if t >= late_from else 1.0)
+                    "conversions": _seen(final, d - t, late if t >= late_from else 1.0)
                     + bump,
                 })
     by_device = pd.DataFrame(rows)
