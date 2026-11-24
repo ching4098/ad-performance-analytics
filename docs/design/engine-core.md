@@ -265,6 +265,14 @@ Evidence is in `docs/findings/2026-11-ranges.md`. These supersede the notes abov
 - **`change@2`.** The next-window range counts both windows' Poisson noise and a spread that holds 80% of past window-to-window moves, per size band, learned from every window known on the day. Criteo coverage: 63.6% to 77.5%.
 - **Open after this round.** GA4 change ranges (63.8% corrected): calibration narrows them ahead of a seasonal turn. Bands under one expected event cannot reach 80%. The window's own ranking interval does not carry the noise factor yet.
 
+### Long real data and the calibration floor (25 Nov 2026)
+
+Evidence is in `docs/findings/2026-11-ga360-replay.md`, `2026-11-conjura-replay.md` and `2026-11-calibration-floor.md`. These supersede the notes above where they conflict.
+
+- **Two sources.** `ga360_sample` (BigQuery, one Parquet per day, 366 days) and `conjura_mmm` (Figshare, MD5-checked, 2019 to 2024). Conjura's purchases are per brand, never split across channels, and its numbers are final when published.
+- **A count's floor applies only when its target overlaps the days already observed.** `correct()` used `naive` as a floor for every count. That holds for a day still collecting late conversions and is wrong for change detection's next window, whose `naive` is this window's count. The floor pinned those ranges at the point on data that arrives complete. Coverage after calibration: Conjura 40.5% to 79.7%, GA360 61.8% to 79.1%, GA4 63.8% to 71.8%. Criteo's delay forecasts and totals are unchanged. This supersedes the earlier explanation of GA4's drop as calibration fitted on calm weeks; that explains part of it, the floor the rest.
+- **Open after this round.** Corrected count lower ends sit a fraction above a whole count, so an outcome equal to it misses; rounding them down alone over-widens (Criteo delay forecasts 82% to 96.5%), so raw and corrected ranges need one rule. The holiday weeks break the raw forecast (2.65 times the actual on GA360). When every day is uploaded once, the delay forecast and totals refuse to run instead of saying the source reports final numbers.
+
 ## Open questions and risks
 
 - Should the default horizon be 7 days? The findings say a quarter of Criteo conversions arrive after a week. A 7-day horizon forecasts "conversions by day 7", not the true final count. Should the insight say "by day 7" or should the horizon be 14 or 30 with a shorter replay?
