@@ -1,6 +1,7 @@
 """Importing this package registers every built-in source."""
 
 from adperf.sources import (
+    conjura_mmm,
     criteo_attribution,
     criteo_uplift,
     ga4_sample,
@@ -20,6 +21,7 @@ __all__ = [
     "Capability",
     "Route",
     "Source",
+    "conjura_mmm",
     "criteo_attribution",
     "criteo_uplift",
     "ga4_sample",

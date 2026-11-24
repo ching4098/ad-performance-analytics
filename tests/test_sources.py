@@ -34,6 +34,7 @@ def test_registry_lists_all_sources():
             "open_bandit",
             "meta_ad_library",
             "teads_watchtime",
+            "conjura_mmm",
             "ga4_sample",
             "upload_csv",
         ]
