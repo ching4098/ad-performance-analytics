@@ -28,3 +28,6 @@ graphify-out/*
 
 # agent worktrees
 .claude/worktrees/
+
+# Claude Code conversation exports: they contain everything pasted into the chat
+/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-*.txt
