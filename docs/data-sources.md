@@ -20,6 +20,7 @@ creative intelligence.
 | `criteo_attribution` | Criteo Attribution Modeling for Bidding | ~16M impressions over 30 days | CC BY-NC-SA 4.0 | C, D | `raw.criteo_attribution` | Multi-touch attribution, cost per impression |
 | `ga4_sample` | GA4 obfuscated sample e-commerce (BigQuery) | 92 days, 2020-11-01 to 2021-01-31 | Google public dataset terms (verify) | C, S | `raw.ga4_events` | Sessions, traffic source, purchases |
 | `ga360_sample` | GA360 obfuscated sample, Google Merchandise Store (BigQuery) | 366 days, 2016-08-01 to 2017-08-01; 903,653 sessions, 714,167 visitors, 12,115 transactions | Google public dataset terms (verify) | C, S | `raw.ga360_sessions` | Sessions with channel, traffic source, device, transactions and revenue; no cost |
+| `conjura_mmm` | Conjura multi-region MMM dataset (Figshare 25314841, version 3) | 132,759 series-days, 143 series (93 brands by territory), 2019-07-21 to 2024-06-02, 36.7 MB CSV | CC BY 4.0 | D | `raw.conjura_mmm` (staging `stg_conjura_mmm_daily`, `stg_conjura_mmm_channel`) | Spend, clicks and impressions per paid channel and purchases per brand, daily over years. Collection system not named |
 | `upload_csv` | Your Google Ads / Meta / TikTok / Amazon exports | yours | yours | D, C, A | `raw.upload_delivery` | Cross-platform daily delivery |
 
 No Phase 1 source covers rewarded ads in games (R). That needs self-generated data or an
@@ -55,8 +56,12 @@ SDK partner and is planned for a later phase.
   again. Same setup as `ga4_sample`. `staging.stg_ga360_sessions` turns revenue micros into
   dollars and the `date` string into a date.
 
+- **conjura_mmm**: Figshare public API. `GET https://api.figshare.com/v2/articles/25314841/versions/3` lists the files; `conjura_mmm_data.csv` and `conjura_mmm_data_dictionary.xlsx` download from their `download_url` (`ndownloader.figshare.com`). Each file is checked against the MD5 and size Figshare computed, and a mismatch removes it and fails the fetch. `-o version=N` pins another version. The dictionary lands beside the Parquet file. The record does not name the system that collected the numbers, so treat them as real with that caveat. Notes from the dictionary: purchases are web purchases per brand and territory, not per channel; channel spend is "all spend on this channel, regardless of its purpose"; "All Territories" rolls up the country series, and its money is in the brand's primary territory's currency; each series has at least 449 sequential days; discounts "are only available for completed purchases".
+
 ## Attribution
 
 CC BY and CC BY-SA datasets need credit wherever results are shown: Criteo AI Lab for the
 attribution dataset (Diemert et al., 2017), and Gao et al. (2022) for KuaiRec. Anything
 derived from the Criteo data must stay non-commercial and be shared under the same licence.
+
+The Conjura MMM dataset is CC BY 4.0. Cite it as: Anderson, Anthony (2024). *Multi-Region Marketing Mix Modelling (MMM) Dataset for Several eCommerce Brands*. figshare. Dataset. https://doi.org/10.6084/m9.figshare.25314841.v3
