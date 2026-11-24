@@ -407,8 +407,10 @@ def moved(finding: Finding) -> float:
 
 
 def call_of(finding: Finding) -> Call:
-    return next(s.values["call"] for s in finding.evidence.steps  # type: ignore[return-value]
-                if s.code == "change.call")
+    call = next(s.values["call"] for s in finding.evidence.steps if s.code == "change.call")
+    if call not in ("shift", "steady", "too_early"):
+        raise ValueError(f"unknown change call {call!r}")
+    return call  # type: ignore[return-value]
 
 
 def path(finding: Finding) -> tuple[str, ...]:

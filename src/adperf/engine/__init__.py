@@ -156,6 +156,8 @@ def ingest_export(
 
 def _name_the_split(blocked: UploadBlocked, unmatched: pd.DataFrame) -> UploadBlocked:
     """Guess which unmapped column splits the colliding rows, and say how to map it."""
+    if blocked.duplicates is None:
+        return blocked
     dup = unmatched[blocked.duplicates.to_numpy()]
     varying = [c for c in dup.columns if dup[c].nunique() > 1]
     if not varying:

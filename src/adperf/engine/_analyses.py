@@ -722,8 +722,9 @@ class DelayForecast:
             flags.add(Flag.NO_OWN_CURVE)
         # A file with no spend column says nothing about cost, so the step is left out.
         cost = (
-            (Step("delay.cost", {"spend": spend, "cpa_now": spend / seen if seen else None,
-                                 "cpa_forecast": spend / point}),)
+            (Step("delay.cost", {"spend": spend, "cpa_forecast": spend / point,
+                                 # no cost per conversion today until a conversion is seen
+                                 **({"cpa_now": spend / seen} if seen else {})}),)
             if spend > 0 and point > 0 else ()
         )
         steps = (
@@ -874,8 +875,8 @@ class CampaignTotal:
         total = float(point.sum())
 
         def base(name: str) -> float:
-            return float(sum(f.commitment.baselines[name]  # type: ignore[union-attr]
-                             for f in days))
+            return math.fsum(f.commitment.baselines[name]  # type: ignore[union-attr]
+                             for f in days)
 
         seen = base("naive")
         # Var(sum) with one correlation between any two days: (1 - rho) sum s^2 + rho (sum s)^2

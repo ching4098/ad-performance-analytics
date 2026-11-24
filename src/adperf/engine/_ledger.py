@@ -20,7 +20,7 @@ from datetime import date
 from itertools import groupby
 from operator import itemgetter
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 import pandas as pd
 
@@ -273,7 +273,10 @@ def record_decision(
     )
 
 
-def decisions(con: duckdb.DuckDBPyConnection) -> dict[str, str]:
+def decisions(
+    con: duckdb.DuckDBPyConnection,
+) -> dict[str, Literal["approved", "rejected"]]:
+    # The table's CHECK constraint holds verdict to these two values.
     return dict(con.execute("SELECT recommendation_id, verdict FROM engine.decisions").fetchall())
 
 
