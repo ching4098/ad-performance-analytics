@@ -25,18 +25,15 @@ from typing import TYPE_CHECKING, Literal
 
 import pandas as pd
 
-from . import _analyses, _brief, _calibration, _changes, _ledger
-from ._analyses import (
-    ANALYSES,
-    Analysis,
-    CampaignTotal,
-    Capability,
-    DelayForecast,
-    SegmentRanking,
-)
+from . import _brief, _calibration, _capability, _changes, _delay, _ledger
+from ._analyses import ANALYSES
 from ._brief import Pick
+from ._capability import Analysis, Capability
 from ._changes import ChangeDetection
+from ._delay import DelayForecast
 from ._ledger import ensure_schema
+from ._segments import SegmentRanking
+from ._totals import CampaignTotal
 from ._types import (
     DIMENSIONS,
     IDENTITY,
@@ -345,7 +342,7 @@ class RunReport:
 def capabilities(con: duckdb.DuckDBPyConnection, *, as_of: date | None = None) -> list[Capability]:
     ensure_schema(con)
     snap = _ledger.snapshot(con, as_of)
-    return _analyses.detect(_analyses.profile(snap), ANALYSES)
+    return _capability.detect(_capability.profile(snap), ANALYSES)
 
 
 def run(
@@ -361,7 +358,7 @@ def run(
     """
     ensure_schema(con)
     snap = _ledger.snapshot(con, as_of)
-    caps = _analyses.detect(_analyses.profile(snap), analyses)
+    caps = _capability.detect(_capability.profile(snap), analyses)
     cal = _calibration.calibrate(_ledger.scores(con, as_of=snap.as_of, strictly_before=True))
     estimates = [
         _finalise(f, cap.analysis, snap, cal)
@@ -633,7 +630,7 @@ def explain(con: duckdb.DuckDBPyConnection, estimate_id: str) -> Explanation:
         h = (f.commitment.target.resolves_on - f.commitment.target.date_to).days
         headline = (
             f"{who}, {_days(f)}: about {v.point:,.0f} conversions by day {h} "
-            f"({_analyses.horizon_name(h)} forecast; {level} range {v.lo:,.0f} to "
+            f"({_delay.horizon_name(h)} forecast; {level} range {v.lo:,.0f} to "
             f"{v.hi:,.0f}). {seen:,.0f} so far."
         )
     elif Flag.THIN in f.flags and f.metric.lower_is_better:

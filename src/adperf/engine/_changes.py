@@ -18,19 +18,10 @@ from typing import Literal
 import numpy as np
 import pandas as pd
 
-from ._analyses import (
-    Z80,
-    DataProfile,
-    DelayForecast,
-    Requirement,
-    Scope,
-    _log_interval,
-    _upload_ids,
-    _window_correlation,
-    has,
-    profile,
-)
+from ._capability import Z80, DataProfile, Requirement, Scope, _upload_ids, has, profile
+from ._delay import DelayForecast
 from ._ledger import Snapshot
+from ._totals import _log_interval, _window_correlation
 from ._types import (
     TOTAL,
     AnalysisKey,
