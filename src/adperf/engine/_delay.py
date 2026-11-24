@@ -10,14 +10,7 @@ from datetime import timedelta
 import numpy as np
 import pandas as pd
 
-from ._capability import (
-    Z80,
-    DataProfile,
-    Requirement,
-    Scope,
-    has,
-    restated_history,
-)
+from ._capability import Z80, DataProfile, Requirement, Scope, has, restated_history
 from ._ledger import Snapshot
 from ._types import (
     TOTAL,

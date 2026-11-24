@@ -16,12 +16,7 @@ import numpy as np
 import pandas as pd
 
 from ._ledger import MEASURES, Snapshot
-from ._types import (
-    AnalysisKey,
-    Breakdown,
-    EntityLevel,
-    Finding,
-)
+from ._types import AnalysisKey, Breakdown, EntityLevel, Finding
 
 Z80 = 1.2815515655446004  # standard normal quantile for a central 80% interval
 

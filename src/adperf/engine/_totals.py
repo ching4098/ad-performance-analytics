@@ -12,12 +12,7 @@ from typing import Literal
 import numpy as np
 import pandas as pd
 
-from ._capability import (
-    Z80,
-    DataProfile,
-    Requirement,
-    Scope,
-)
+from ._capability import Z80, DataProfile, Requirement, Scope
 from ._delay import _SERIES, DelayForecast, _delay_history, _delay_point, _matured
 from ._ledger import Snapshot
 from ._types import (
