@@ -105,6 +105,12 @@ STEP_TEMPLATES = {
     "ranking.drift": lambda v: (
         f"Rates in this breakdown move by about {float(v['relative_sd']):.0%} from one period "
         "to the next beyond chance, so the range for next week allows for that."
+        + (
+            f" Counts here vary {float(v['dispersion']):.1f} times as much as independent "
+            "trials would, and the range allows for that too."
+            if float(v.get("dispersion", 1.0)) > 1.0
+            else ""
+        )
     ),
     "ranking.forecast": lambda v: (
         f"Over the next {v['days']} days, at about {_n(v.get('exposure', v['trials']))} "

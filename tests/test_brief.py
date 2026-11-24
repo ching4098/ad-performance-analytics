@@ -68,8 +68,8 @@ def test_approved_advice_leaves_the_brief_and_is_scored_once_its_week_is_known(c
     (pending,) = engine.follow_ups(con, as_of=day(9))
     assert not pending.resolved
 
-    engine.run(con, as_of=day(22))
-    (up,) = engine.brief(con, as_of=day(22)).follow_ups
+    engine.run(con, as_of=day(15))  # the week of 9 to 15 Jan is known: clicks do not wait
+    (up,) = engine.brief(con, as_of=day(15)).follow_ups
     assert up.pick.recommendation == top.recommendation
     assert abs(up.effect_actual / C4_WEEKLY_GAIN - 1) < 0.02
 
@@ -120,7 +120,7 @@ GOLDEN = FIXTURES / "golden_brief.txt"
 def test_brief_cli_golden(settings):
     """Golden text. Regenerate with ADPERF_REGOLD=1 after a deliberate wording change."""
     con = connect(settings=settings)
-    _ingest(con, range(23))
+    _ingest(con, range(16))  # the approved week, 10 to 16 Jan, is scored on the 16th
     con.close()
     runner = CliRunner()
 

@@ -130,3 +130,75 @@ def test_explain_text_of_a_default_ranking_answer(settings):
     assert result.output == GOLDEN
     run = CliRunner().invoke(app, ["run"]).output
     assert 'For "BIG", favour device mobile over device desktop (click rate 7.48% vs 5.02%).' in run
+
+
+def _rate_upload(con, rate) -> None:
+    """Two campaigns x two devices, 28 days, 100,000 impressions a cell-day, clicks at
+    `rate(t)` on day t. Every count is exact, so nothing varies by chance."""
+    rows = [
+        {
+            "date": EPOCH + timedelta(days=t),
+            "campaign_id": c,
+            "campaign_name": c.upper(),
+            "device": dev,
+            "impressions": 100_000.0,
+            "clicks": float(round(100_000 * rate(t))),
+            "spend": 10.0,
+            "conversions": 1.0,
+        }
+        for c in ("big", "small")
+        for dev in ("mobile", "desktop")
+        for t in range(28)
+    ]
+    engine.ingest_rows(
+        con,
+        pd.DataFrame(rows),
+        platform="generic",
+        breakdown=DEVICE,
+        known_at=LAST,
+        source_file="rates.csv",
+    )
+
+
+def _ctr_forecasts(con) -> list[engine.Estimate]:
+    report = engine.run(con, as_of=LAST, analyses=(engine.SegmentRanking(engine.Metric.CTR),))
+    return [e for e in report.estimates if e.is_prediction]
+
+
+def test_a_rate_that_moved_in_the_last_week_is_inside_next_weeks_range(con):
+    """Click rate 10% for three weeks, then 13%. Next week's range must reach the latest
+    week's rate: drift is measured as a forecast reaches, the last week against the days
+    before, not between the window's halves, which dilute the move."""
+    _rate_upload(con, lambda t: 0.13 if t >= 21 else 0.10)
+    forecasts = _ctr_forecasts(con)
+    assert len(forecasts) == 4
+    for e in forecasts:
+        assert e.finding.value.point < 0.115
+        assert e.finding.value.hi >= 0.13
+
+
+def test_counts_noisier_than_binomial_get_a_wider_range(con, tmp_path):
+    """The same 10% click rate, smooth or alternating 8% and 12% day by day. Alternate days
+    show the counts vary far beyond binomial noise, so the forecast range is wider. The
+    first and last days sit at 10%, so the last week's rate equals the earlier days' and no
+    drift is seen: the width comes from the noise alone."""
+    _rate_upload(con, lambda t: 0.10)
+    smooth = _ctr_forecasts(con)[0].finding.value
+    other = connect(tmp_path / "noisy.duckdb")
+    try:
+        _rate_upload(other, lambda t: 0.10 if t in (0, 27) else (0.12 if t % 2 else 0.08))
+        noisy = _ctr_forecasts(other)[0].finding.value
+    finally:
+        other.close()
+    assert noisy.point == pytest.approx(smooth.point, rel=0.01)
+    assert noisy.hi - noisy.lo > 3 * (smooth.hi - smooth.lo)
+
+
+def test_a_click_rate_forecast_is_scored_once_its_week_is_over(con):
+    """Clicks do not arrive late, so a click-rate forecast resolves the day after its week;
+    a conversion-rate forecast waits for late conversions."""
+    _upload(con)
+    for metric, wait in ((engine.Metric.CTR, 7), (engine.Metric.CVR, 14)):
+        report = engine.run(con, as_of=LAST, analyses=(engine.SegmentRanking(metric),))
+        targets = {e.finding.commitment.target for e in report.estimates if e.is_prediction}
+        assert {t.resolves_on for t in targets} == {LAST + timedelta(days=wait)}, metric

@@ -64,26 +64,69 @@ def _additive_expectation(g: pd.DataFrame) -> pd.Series:
     return (smoothed("entity_key") * smoothed("segment") / max(rate, 1e-12)).clip(1e-9, 1 - 1e-9)
 
 
-def _relative_drift(cells: pd.DataFrame, split: pd.Timestamp) -> float:
-    """Variance of a cell's rate from one period to the next, relative to the rate squared,
-    beyond what binomial noise explains: the older part of the window against the newer."""
+def _paired(cells: pd.DataFrame, newer: pd.Series) -> pd.DataFrame:
+    """Per cell with exposure on both sides: events and exposure in the older days (n1, d1)
+    and the newer (n2, d2), the pooled rate p, the binomial variance of the difference of
+    the two rates, and the weight that makes the sum a precision-weighted mean."""
     keys = ["entity_key", "segment"]
-    halves = cells.assign(newer=cells["date"] >= split).pivot_table(
+    sides = cells.assign(newer=newer).pivot_table(
         index=keys, columns="newer", values=["n", "d"], aggfunc="sum"
     )
-    if halves.shape[1] < 4:
-        return 0.0
-    halves = halves.dropna()
-    n1, d1, n2, d2 = (
-        halves[(c, h)] for c, h in (("n", False), ("d", False), ("n", True), ("d", True))
+    if sides.shape[1] < 4:
+        return pd.DataFrame(columns=["n1", "d1", "n2", "d2", "p", "binom", "w"])
+    j = pd.DataFrame(
+        {
+            name: sides[(c, h)]
+            for name, (c, h) in {
+                "n1": ("n", False),
+                "d1": ("d", False),
+                "n2": ("n", True),
+                "d2": ("d", True),
+            }.items()
+        }
+    ).dropna()
+    j = j[(j["d1"] > 0) & (j["d2"] > 0)]
+    p = ((j["n1"] + j["n2"]) / (j["d1"] + j["d2"])).clip(1e-9, 1 - 1e-9)
+    return j.assign(
+        p=p,
+        binom=p * (1 - p) * (1 / j["d1"] + 1 / j["d2"]),
+        w=j["d1"] * j["d2"] / (j["d1"] + j["d2"]),
     )
-    ok = (d1 > 0) & (d2 > 0)
-    n1, d1, n2, d2 = n1[ok], d1[ok], n2[ok], d2[ok]
-    p = ((n1 + n2) / (d1 + d2)).clip(1e-9, 1 - 1e-9)
-    binom = p * (1 - p) * (1 / d1 + 1 / d2)
-    weight = d1 * d2 / (d1 + d2)
-    excess = (weight * ((n1 / d1 - n2 / d2) ** 2 - binom)).sum()
-    return float(max(excess / (2 * (weight * p**2).sum()), 0.0)) if weight.sum() else 0.0
+
+
+def _dispersion(cells: pd.DataFrame) -> float:
+    """How many times binomial noise a cell's count varies by: each cell's alternate days
+    against each other, so drift between periods cancels. At least 1. Impressions of one
+    user are not independent trials: on Criteo clicks vary by about 1.2 times binomial."""
+    alternate = (cells["date"] - cells["date"].min()).dt.days % 2 == 1
+    j = _paired(cells, alternate)
+    j = j[j["n1"] + j["n2"] > 0]
+    if j.empty:
+        return 1.0
+    ratio = (j["n1"] / j["d1"] - j["n2"] / j["d2"]) ** 2 / j["binom"]
+    return max(float(np.median(ratio)) / _MEDIAN_CHI2_1, 1.0)
+
+
+def _relative_drift(cells: pd.DataFrame, forecast_days: int, dispersion: float) -> float:
+    """Variance of a cell's rate over the next `forecast_days` days around its rate over the
+    window, relative to the rate squared, beyond `dispersion` times binomial noise.
+
+    Measured the way the forecast is made: the window's last `forecast_days` days (half the
+    window while it is shorter) against the days before. The older measure, the window's
+    first half against its second, halved, was about half of this on Criteo.
+    """
+    first, last = cells["date"].min(), cells["date"].max()
+    span = (last - first).days + 1
+    k = min(forecast_days, span // 2)
+    if k == 0:
+        return 0.0
+    j = _paired(cells, cells["date"] > last - pd.Timedelta(days=k))
+    scale = float((j["w"] * j["p"] ** 2).sum())
+    if not scale:
+        return 0.0
+    diff2 = (j["n1"] / j["d1"] - j["n2"] / j["d2"]) ** 2
+    excess = float((j["w"] * (diff2 - dispersion * j["binom"])).sum()) / scale
+    return max(excess, 0.0)
 
 
 def _with_drift(a: float, b: float, drift: float) -> tuple[float, float]:
@@ -129,6 +172,7 @@ def _gamma_poisson_interval(a: float, b: float, exposure: float, level: float) -
 #: (docs/findings/2026-11-segment-defaults.md). A rate needs 30 events.
 CPA_MIN_CONVERSIONS = 40.0
 RATE_MIN_EVENTS = 30.0
+_MEDIAN_CHI2_1 = NormalDist().inv_cdf(0.75) ** 2
 #: Spend is counted in units that buy this many conversions at the cut's pooled rate, so
 #: conversions per unit stay far below one and the Beta is, to rounding, the Gamma.
 _COST_UNIT_RATE = 1e-6
@@ -166,7 +210,7 @@ class SegmentRanking:
     @property
     def key(self) -> AnalysisKey:
         return AnalysisKey(
-            "segment_ranking", 3, f"metric={self.metric.name.lower()},window={self.window_days}"
+            "segment_ranking", 4, f"metric={self.metric.name.lower()},window={self.window_days}"
         )
 
     @property
@@ -209,7 +253,8 @@ class SegmentRanking:
         cells["x"] = cells[exposure] / unit
         cells["d"] = cells["x"] * self._matured_share(snap, cells)
         first = cells["date"].min()
-        drift = _relative_drift(cells, first + (cells["date"].max() - first) / 2)
+        dispersion = _dispersion(cells)
+        drift = _relative_drift(cells, self.forecast_days, dispersion)
         span = (snap.as_of - max(date_from, first.date())).days + 1
         keys = ["platform", "account_key", "entity_key", "segment"]
         g = cells.groupby(keys, as_index=False).agg(
@@ -236,10 +281,12 @@ class SegmentRanking:
         by_segment = g.groupby("segment")
         seg_rate = by_segment["n"].transform("sum") / by_segment["x"].transform("sum")
         immature = pd.Timestamp(snap.as_of - timedelta(days=self.immature_days))
+        # Late conversions settle `immature_days` after the week; clicks are final at once.
+        late = self.immature_days if events == "conversions" else 0
         target = Target(
             snap.as_of + timedelta(days=1),
             snap.as_of + timedelta(days=self.forecast_days),
-            snap.as_of + timedelta(days=self.forecast_days + self.immature_days),
+            snap.as_of + timedelta(days=self.forecast_days + late),
         )
 
         findings = []
@@ -313,16 +360,22 @@ class SegmentRanking:
             trials = round(r.x * self.forecast_days / span)
             if trials < 1 or (cost and thin):
                 continue  # below the floor no cost per conversion is shown, so none is forecast
-            fa, fb = _with_drift(r.a, r.b, drift)
+            # Counts `dispersion` times noisier than binomial carry the information of that
+            # many times fewer independent trials, in the window and in the week ahead.
+            fa, fb = _with_drift(r.a / dispersion, r.b / dispersion, drift)
+            effective = max(round(trials / dispersion), 1)
             if cost:
-                f_lo, f_hi = _gamma_poisson_interval(fa, fb, trials, self.interval_level)
+                f_lo, f_hi = _gamma_poisson_interval(fa, fb, effective, self.interval_level)
                 # A week with no conversion has no cost per conversion and is never scored.
                 f_lo, f_hi = max(f_lo, 1), max(f_hi, 1)
             else:
-                f_lo, f_hi = _beta_binomial_interval(fa, fb, trials, self.interval_level)
-            ends = sorted(shown(c / trials) for c in (f_lo, f_hi))
+                f_lo, f_hi = _beta_binomial_interval(fa, fb, effective, self.interval_level)
+            ends = sorted(shown(c / effective) for c in (f_lo, f_hi))
             ahead = (
-                Step("ranking.drift", {"relative_sd": math.sqrt(drift)}),
+                Step(
+                    "ranking.drift",
+                    {"relative_sd": math.sqrt(drift), "dispersion": dispersion},
+                ),
                 Step(
                     "ranking.forecast",
                     {

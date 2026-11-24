@@ -324,7 +324,7 @@ def test_segment_answers_are_scored_against_the_cells_later_rate(con):
     )
     target = forecast.finding.commitment.target
     assert (target.date_from, target.date_to) == (day(22), day(28))
-    assert target.resolves_on == day(35), "read once the last day has had 7 days to convert"
+    assert target.resolves_on == day(28), "clicks do not arrive late: read once the week ends"
     text = engine.explain(con, forecast.estimate_id).headline
     assert text.startswith("For C") and "click rate from 23 Jan to 29 Jan about" in text
 
