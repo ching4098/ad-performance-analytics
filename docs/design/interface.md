@@ -88,6 +88,10 @@ Every command takes `--json`, `--as-of DAY` (time travel) and `--data-dir`. Long
 - **Colour by role.** Label colour for answers, secondary for honest-state text (which must still pass contrast), and the accent for the forecast and the one primary action. Red and yellow are for blocking and warning quality issues only. No traffic-light colours on numbers, because a forecast is not good or bad.
 - **Accessibility.** VoiceOver reads each range as one sentence, the engine's own. Reduce Transparency, Increase Contrast and Full Keyboard Access are all supported, and every action has a menu command and a shortcut.
 
+### Prototype
+
+A clickable HTML prototype of this design is in `docs/design/prototype/` (open `index.html` in a browser). Its numbers are made-up design data, and it predates the brief, change detection, campaign totals and the two horizons; see its README.
+
 ## Synthesis decision
 
 Two runners designed full packages, each committed to a different architecture. Runner A (Fable) used a local engine service. Runner B (Sonnet) made the CLI's JSON output the only contract, with the app spawning `adperf` per request.
