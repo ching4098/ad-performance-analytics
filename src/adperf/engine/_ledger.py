@@ -146,7 +146,8 @@ CREATE TABLE IF NOT EXISTS engine.estimates (
     evidence      JSON NOT NULL,
     t_date_from DATE, t_date_to DATE, t_resolves_on DATE,
     baselines MAP(VARCHAR, DOUBLE), stratum VARCHAR,
-    logged_at     TIMESTAMP NOT NULL DEFAULT current_timestamp,
+    events        DOUBLE,  -- Commitment.events; NULL on rows logged before it existed
+    logged_at    TIMESTAMP NOT NULL DEFAULT current_timestamp,
     CHECK ((t_resolves_on IS NULL) = (baselines IS NULL)),
     CHECK ((t_resolves_on IS NULL) = (stratum IS NULL)),
     CHECK (baselines IS NULL OR map_contains(baselines, 'naive')),
@@ -186,6 +187,7 @@ def ensure_schema(con: duckdb.DuckDBPyConnection) -> None:
         col_type = types.get(col, "VARCHAR")
         con.execute(f"ALTER TABLE raw.upload_delivery ADD COLUMN IF NOT EXISTS {col} {col_type}")
     con.execute(_DDL)
+    con.execute("ALTER TABLE engine.estimates ADD COLUMN IF NOT EXISTS events DOUBLE")
 
 
 # --------------------------------------------------------------------------- writes
@@ -579,7 +581,7 @@ def scores(
             WITH {memo}
             SELECT e.estimate_id, e.analysis, e.stratum, e.as_of, m.resolved_on, m.actual,
                    e.raw_point, e.raw_lo, e.raw_hi, e.point, e.lo, e.hi, e.interval_level,
-                   map_keys(e.baselines), map_values(e.baselines)
+                   map_keys(e.baselines), map_values(e.baselines), e.metric, e.events
             FROM memo m JOIN engine.estimates e USING (estimate_id)
             WHERE m.actual IS NOT NULL AND e.as_of {made} {d}
             ORDER BY e.as_of, e.estimate_id
@@ -597,6 +599,8 @@ def scores(
                     raw=Interval(r[6], r[7], r[8], r[12]),
                     corrected=Interval(r[9], r[10], r[11], r[12]),
                     baselines=dict(zip(r[13], r[14], strict=True)),
+                    metric=Metric[r[15]],
+                    events=r[16],
                 )
             )
     con.unregister("score_inputs")
@@ -652,6 +656,7 @@ def _to_row(e: Estimate) -> dict[str, object]:
         "baseline_keys": list(c.baselines) if c else None,
         "baseline_values": [float(v) for v in c.baselines.values()] if c else None,
         "stratum": c.stratum if c else None,
+        "events": c.events if c else None,
     }
 
 
@@ -660,17 +665,18 @@ _SELECT = (
     "entity_key, entity_name, breakdown, segment, metric, rank, raw_point, raw_lo, raw_hi, "
     "point, lo, hi, interval_level, cal_bias, cal_widen, cal_n_scored, cal_coverage_before, "
     "flags, evidence, t_date_from, t_date_to, t_resolves_on, map_keys(baselines), "
-    "map_values(baselines), stratum FROM engine.estimates"
+    "map_values(baselines), stratum, events FROM engine.estimates"
 )
 
 
 def _from_row(r: tuple) -> Estimate:
     (eid, analysis, as_of, snap, platform, account, level, ent, name, bd, seg, metric, rank,
      rp, rlo, rhi, p, lo, hi, lvl, bias, widen, n, cov, flags, evidence, tf, tt, tr, bk, bv,
-     stratum) = r
+     stratum, events) = r
     ev = json.loads(evidence)
     breakdown = Breakdown.parse(bd)
-    commitment = (Commitment(Target(tf, tt, tr), dict(zip(bk, bv, strict=True)), stratum)
+    commitment = (Commitment(Target(tf, tt, tr), dict(zip(bk, bv, strict=True)), stratum,
+                             events)
                   if tr else None)
     finding = Finding(
         subject=Subject(Entity(platform, account, level, ent, name or ""),

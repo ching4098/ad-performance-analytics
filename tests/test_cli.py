@@ -140,6 +140,26 @@ def test_run_leads_with_each_campaigns_total(settings):
     assert text == golden
     assert "recent day(s) are still missing" in _run("explain", ids[0])
     assert "per conversion once late ones arrive" in _run("explain", ids[1])
+def test_track_record_reports_by_stratum_and_by_size(settings):
+    """Golden text. Regenerate with ADPERF_REGOLD=1 after a deliberate wording change."""
+    from adperf import engine
+    from adperf.warehouse import connect
+    from tests.synthetic import day, day_exports
+
+    con = connect(settings=settings)
+    for d in range(17):
+        for s in day_exports(d, late=2.0, late_from=8):
+            engine.ingest_rows(con, s.frame, platform=s.platform, breakdown=s.breakdown,
+                               known_at=s.known_at, source_file=s.source_file)
+        engine.run(con, as_of=day(d), analyses=(engine.DelayForecast(), engine.CampaignTotal()))
+    con.close()
+    text = _run("track-record")
+    golden = FIXTURES / "golden_track_record.txt"
+    if os.environ.get("ADPERF_REGOLD"):
+        golden.write_text(text, encoding="utf-8")
+    assert text == golden.read_text(encoding="utf-8")
+
+
 GOLDEN = FIXTURES / "two_horizons.txt"
 
 

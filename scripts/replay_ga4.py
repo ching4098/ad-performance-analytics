@@ -267,6 +267,11 @@ def main() -> dict:
         "first_day": first.isoformat(),
         "days": days,
         "scorecard": rows,
+        "scorecard_by_size": [{
+            "analysis": str(r.analysis), "size": r.stratum, "n": r.n,
+            "coverage_corrected": r.coverage, "coverage_raw": r.coverage_raw,
+            "median_ape_corrected": r.median_ape_corrected, "median_ape_raw": r.median_ape_raw,
+        } for r in engine.track_record(con, as_of=last, by="size")],
         "calibration_first_acted": {s: (d - first).days for s, d in acted},
         "capabilities_last_day": [
             {"analysis": c.analysis.title, "supported": c.supported, "unmet": list(c.unmet)}

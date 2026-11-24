@@ -384,8 +384,10 @@ def test_campaign_totals_are_scored_against_the_sum_of_their_days(con):
     _run_days(con, range(26))
     record = {r.stratum: r for r in engine.track_record(con, as_of=day(25))
               if r.analysis.name == "campaign_total"}
-    assert record["conversions"].n >= 4 * 5 and record["cost_per_conversion"].n >= 4 * 5
-    total = record["conversions"]
+    # totals scored by day 25 were made by day 18, before 14 matured days existed
+    assert set(record) == {"conversions,short_history", "cost_per_conversion,short_history"}
+    assert all(r.n >= 4 * 5 for r in record.values())
+    total = record["conversions,short_history"]
     assert total.actual_sum == pytest.approx(total.forecast_sum["raw"], rel=0.1)
     assert total.median_ape_raw < total.median_ape_baselines["naive"]
 
