@@ -236,6 +236,27 @@ Accepted by the orchestrator after review, a merge of each change onto the other
 - **The engine type-checks.** `tests/test_types.py` runs mypy on `adperf.engine` with every test run. The two contract changes above (`_window_correlation`'s return, `Commitment.events`) broke change detection when the branches met, and only a type check finds that before the code runs.
 - **Open after these rounds.** Segment click-rate ranges and change-detection ranges still under-cover (about 70% and 52 to 66% on Criteo). Totals expecting under one event cannot reach 80% coverage. `_pooled_share_by_age` is still duplicated. The 30-day forecast is weak early on GA4. The interface contract (`docs/design/interface.md`: `adperf serve`, `--json`, `upload` preview) is not built, and the CLI still uses today's command names.
 
+### Structure (Nov 2026)
+
+A behaviour-preserving reshape before the service and app are built on the engine. It supersedes the module map and the flow line above. The Criteo and GA4 replays (30 days) give the same scorecards before and after, and the test goldens are unchanged.
+
+| Module | Owns |
+|---|---|
+| `engine/__init__.py` | Re-exports only: `__all__` is the public surface |
+| `engine/_capability.py` | `DataProfile`, `profile`, `Requirement` and its constructors, the `Analysis` protocol, `Capability`, `detect`, `Z80` |
+| `engine/_analyses.py` | `ANALYSES`, the one list |
+| `engine/_segments.py`, `_delay.py`, `_totals.py`, `_changes.py` | One analysis each, with its private maths. `_delay.py` also owns `horizon_name` and the delay curve |
+| `engine/_ingest.py` | `ingest_export`, `ingest_rows`, `UploadBlocked` |
+| `engine/_run.py` | `run`, `capabilities`, `track_record`, `decide`, `replay`, `_recommend` |
+| `engine/_explain.py`, `_words.py` | `explain` and the step and flag templates; how numbers read |
+| `engine/_brief.py`, `_change_report.py` | `brief`, `follow_ups`, `brief_lines`; `changes` and the change sentences |
+
+- **One module per analysis, not an analyses subpackage.** Adding an analysis is a new module and one line in `_analyses.py` (plus its step templates in `_explain.py`, and an export if callers build it). A subpackage would add a level and the same two edits. The import-boundary test still holds: nothing outside the package imports a private module. `_capability.py` is separate from `_analyses.py` because the analyses import the protocol and the list imports the analyses.
+- **`__init__.py` re-exports and holds no functions.** The public functions alone came to about 700 lines, so they live in modules by what they do. The brief's and change detection's public functions sit beside their logic. Change detection's sentences and `changes` moved to `_change_report.py`, so `_changes.py` is the analysis only.
+- **One delay curve.** `_pooled_share_by_age` (segment ranking) and `DelayForecast` now both use `_matured` and `_pooled_share`. The two were already numerically identical: on every day of the 30-day Criteo and GA4 replays, at horizons 7 and 30, the old ranking curve and the forecast's pooled curve agree bit for bit. The ranking keeps its floor of 100 conversions at the horizon.
+- **The replay scripts share `scripts/replay_common.py`**: the `--ranking` and `--totals` options, the scratch warehouse, the day loop, the scorecard rows and the result file. Each script keeps its own options, data loading and table.
+- **Not done.** `_ledger.py` is still about 780 lines; splitting it would give the SQL two owners, which the design rules out. The replay scorecards differ from run to run in the last digit of some floats, before and after this change alike, so "identical" above means equal to 12 significant digits.
+
 ## Open questions and risks
 
 - Should the default horizon be 7 days? The findings say a quarter of Criteo conversions arrive after a week. A 7-day horizon forecasts "conversions by day 7", not the true final count. Should the insight say "by day 7" or should the horizon be 14 or 30 with a shorter replay?

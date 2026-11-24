@@ -27,17 +27,23 @@ Each --ranking replaces the default SegmentRanking, as in scripts/replay_criteo.
 from __future__ import annotations
 
 import argparse
-import json
-import time
 from datetime import date, timedelta
 from pathlib import Path
 
 import duckdb
 import pandas as pd
+from replay_common import (
+    add_ranking_and_totals,
+    day_totals,
+    fresh_warehouse,
+    replay_days,
+    scorecard_by_size,
+    scorecard_rows,
+    write_result,
+)
 
 from adperf import engine
 from adperf.config import get_settings
-from adperf.warehouse import connect
 
 ROOT = Path(__file__).resolve().parents[1]
 HORIZON = 7  # the early delay horizon, which the diagnostics below study
@@ -49,15 +55,6 @@ CHANNEL = """case
     when traffic_medium = 'referral' then 'referral'
     when traffic_medium = '(data deleted)' then 'deleted'
     else 'other' end"""
-
-
-def segment_ranking(spec: str) -> engine.SegmentRanking:
-    """`metric=cvr,window_days=14` -> a SegmentRanking."""
-    fields: dict[str, object] = {}
-    for part in filter(None, spec.split(",")):
-        name, _, value = part.partition("=")
-        fields[name] = engine.Metric[value.upper()] if name == "metric" else int(value)
-    return engine.SegmentRanking(**fields)
 
 
 def load_events(source: Path) -> tuple[date, pd.DataFrame, pd.DataFrame]:
@@ -233,10 +230,7 @@ def main() -> dict:
     parser.add_argument("--scratch", type=Path, default=ROOT / "data" / "replay_ga4.duckdb")
     parser.add_argument("--out", type=Path, default=ROOT / "logs" / "an" / "replay_ga4.json")
     parser.add_argument("--days", type=int, default=91)
-    parser.add_argument("--ranking", action="append", default=[], type=segment_ranking)
-    parser.add_argument(
-        "--totals", default="learned", help="comma-separated CampaignTotal `together` options"
-    )
+    add_ranking_and_totals(parser, "comma-separated CampaignTotal `together` options")
     parser.add_argument(
         "--restate-days",
         type=int,
@@ -253,70 +247,20 @@ def main() -> dict:
 
     first, users, buys = load_events(args.source)
     exports = daily_exports(first, args.days, users, buys, args.restate_days)
-    args.scratch.parent.mkdir(parents=True, exist_ok=True)
-    for stale in (args.scratch, args.scratch.with_suffix(".duckdb.wal")):
-        stale.unlink(missing_ok=True)
-    con = connect(args.scratch)
-
-    days = []
-    for d, (totals, by_device) in enumerate(exports):
-        known = first + timedelta(days=d)
-        started = time.perf_counter()
-        for frame, breakdown, name in (
-            (totals, engine.TOTAL, "total"),
-            (by_device, BREAKDOWN, "device"),
-        ):
-            engine.ingest_rows(
-                con,
-                frame,
-                platform="ga4",
-                breakdown=breakdown,
-                known_at=known,
-                source_file=f"ga4_day{d:02d}_{name}",
-            )
-        report = engine.run(con, as_of=known, analyses=analyses)
-        forecasts = [e for e in report.estimates if e.is_prediction]
-        ranking = [e for e in report.estimates if e.finding.rank is not None]
-        calibrated = [e for e in forecasts if e.calibration.bias != 1 or e.calibration.widen != 1]
-        days.append(
-            {
-                "day": d,
-                "as_of": known.isoformat(),
-                "forecasts": len(forecasts),
-                "forecasts_calibrated": len(calibrated),
-                "ranking_answers": len(ranking),
-                "ranking_thin": sum(engine.Flag.THIN in e.finding.flags for e in ranking),
-                "recommendations": len(report.recommendations),
-                "newly_logged": report.newly_logged,
-                "unsupported": sorted(
-                    {f"{c.analysis.title}: {u}" for c in report.capabilities for u in c.unmet}
-                ),
-                "seconds": round(time.perf_counter() - started, 2),
-            }
+    con = fresh_warehouse(args.scratch)
+    uploads = (
+        (
+            first + timedelta(days=d),
+            [(totals, engine.TOTAL, "total"), (by_device, BREAKDOWN, "device")],
         )
-        print(json.dumps(days[-1]))
+        for d, (totals, by_device) in enumerate(exports)
+    )
+    days = replay_days(con, uploads, analyses, platform="ga4")
 
     last = first + timedelta(days=args.days)
     rerun = engine.run(con, as_of=last, analyses=analyses)
     caps = engine.capabilities(con, as_of=last)
-    scorecard = engine.track_record(con, as_of=last)
-    rows = [
-        {
-            "analysis": str(r.analysis),
-            "stratum": r.stratum,
-            "n": r.n,
-            "nominal": r.nominal,
-            "coverage_corrected": r.coverage,
-            "coverage_raw": r.coverage_raw,
-            "median_ape_corrected": r.median_ape_corrected,
-            "median_ape_raw": r.median_ape_raw,
-            **{f"median_ape_{k}": v for k, v in r.median_ape_baselines.items()},
-            **{f"weighted_ape_{k}": v for k, v in r.weighted_ape.items()},
-            "actual_sum": r.actual_sum,
-            **{f"forecast_sum_{k}": v for k, v in r.forecast_sum.items()},
-        }
-        for r in scorecard
-    ]
+    rows = scorecard_rows(con, last)
     acted = con.execute(
         "SELECT stratum, min(as_of) FROM engine.estimates "
         "WHERE stratum IS NOT NULL AND (cal_bias <> 1 OR cal_widen <> 1) GROUP BY 1 ORDER BY 1"
@@ -325,18 +269,7 @@ def main() -> dict:
         "first_day": first.isoformat(),
         "days": days,
         "scorecard": rows,
-        "scorecard_by_size": [
-            {
-                "analysis": str(r.analysis),
-                "size": r.stratum,
-                "n": r.n,
-                "coverage_corrected": r.coverage,
-                "coverage_raw": r.coverage_raw,
-                "median_ape_corrected": r.median_ape_corrected,
-                "median_ape_raw": r.median_ape_raw,
-            }
-            for r in engine.track_record(con, as_of=last, by="size")
-        ],
+        "scorecard_by_size": scorecard_by_size(con, last),
         "calibration_first_acted": {s: (d - first).days for s, d in acted},
         "capabilities_last_day": [
             {"analysis": c.analysis.title, "supported": c.supported, "unmet": list(c.unmet)}
@@ -350,12 +283,7 @@ def main() -> dict:
             "revenue": float(buys.conversion_value.sum()),
         },
         "rerun_last_day_newly_logged": rerun.newly_logged,
-        "totals": {
-            "forecasts": sum(x["forecasts"] for x in days),
-            "ranking_answers": sum(x["ranking_answers"] for x in days),
-            "ranking_thin": sum(x["ranking_thin"] for x in days),
-            "recommendations": sum(x["recommendations"] for x in days),
-        },
+        "totals": day_totals(days),
     }
     con.close()
 
@@ -373,11 +301,7 @@ def main() -> dict:
             f"{r['analysis'][:24]:<24} {r['stratum']:<20} {r['n']:>6} {r['coverage_raw']:>8.1%} "
             f"{r['coverage_corrected']:>9.1%}   {med}   {wtd}"
         )
-    print(
-        json.dumps(result["totals"]), "calibration first acted:", result["calibration_first_acted"]
-    )
-    args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.out.write_text(json.dumps(result, indent=2), encoding="utf-8")
+    write_result(result, args.out)
     return result
 
 
