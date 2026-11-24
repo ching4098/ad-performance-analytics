@@ -65,23 +65,24 @@ def load_events(source: Path) -> tuple[date, pd.DataFrame, pd.DataFrame]:
         create temp table u as
         select user_pseudo_id,
                min(event_date) as cohort,
-               arg_min({CHANNEL}, event_ts) as channel,
-               arg_min(device_category, event_ts) as device
+               first({CHANNEL} order by event_ts, {CHANNEL}, device_category) as channel,
+               first(device_category order by event_ts, {CHANNEL}, device_category) as device
         from staging.stg_ga4_events group by 1""")
     first = con.execute("select min(event_date) from staging.stg_ga4_events").fetchone()[0]
     users = con.execute("""
         select cohort, channel, device as device, count(*) as new_users
-        from u group by 1, 2, 3""").df()
+        from u group by 1, 2, 3 order by 1, 2, 3""").df()
     buys = con.execute("""
         with p as (
             select user_pseudo_id, event_date, purchase_revenue_usd as revenue,
                    row_number() over (
                        partition by coalesce(transaction_id, user_pseudo_id || event_ts::varchar)
-                       order by event_ts) as rn
+                       order by event_ts, event_date, revenue, user_pseudo_id) as rn
             from staging.stg_ga4_events where event_name = 'purchase')
         select u.cohort, u.channel, u.device as device, p.event_date as bought,
                count(*) as conversions, sum(coalesce(p.revenue, 0)) as conversion_value
-        from p join u using (user_pseudo_id) where p.rn = 1 group by 1, 2, 3, 4""").df()
+        from p join u using (user_pseudo_id) where p.rn = 1
+        group by 1, 2, 3, 4 order by 1, 2, 3, 4""").df()
     con.close()
     for frame, cols in ((users, ["cohort"]), (buys, ["cohort", "bought"])):
         for c in cols:
