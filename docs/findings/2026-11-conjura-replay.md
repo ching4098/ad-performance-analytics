@@ -137,3 +137,5 @@ Calibration first acted on day 16 for click rate and on days 40 to 46 for the de
 - **P3 by spend, P5b by clicks** are added lines, judged against the original bands. **P5c is not reported.**
 - **Sampling.** 20 series for the daily replay, 40 for change detection, both drawn with seed 0.
 - **`scripts/replay_conjura.py` imports `scripts/changes.py`** for `answers`, `matured_days` and `judge`, so the judging code is shared, not copied.
+
+The test CSV in `tests/test_conjura_mmm.py` is a small synthetic frame with the real file's header; no number here comes from it.

@@ -11,6 +11,7 @@ DIRECTIVE = re.compile(
     r"# (type: ignore\[[a-z-]+(, [a-z-]+)*\]|noqa: [A-Z]+[0-9]+(, [A-Z]+[0-9]+)*)"
 )
 SQL_DIRECTIVE = re.compile(r"-- requires(_any)?: \S.*")
+SQL_IN_STRING = re.compile(r"(?:\n[ \t]*| )-- ")
 
 
 def _python_files() -> list[Path]:
@@ -41,6 +42,9 @@ def violations(path: Path) -> list[str]:
     kinds = (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
     for node in ast.walk(ast.parse(text)):
         documented = isinstance(node, kinds) and ast.get_docstring(node) is not None
+        is_text = isinstance(node, ast.Constant) and isinstance(node.value, str)
+        if is_text and SQL_IN_STRING.search(node.value):
+            found.append(f"{where}:{node.lineno}: SQL comment in a string")
         if documented and not _is_cli_command(node):
             line = getattr(node, "lineno", 1)
             found.append(f"{where}:{line}: docstring on {getattr(node, 'name', 'module')}")

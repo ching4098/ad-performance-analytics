@@ -123,3 +123,9 @@ Everything else in this file is counting, and counting was enough.
 ## Correction (24 Nov 2026)
 
 An earlier version included MegaFon, where a boosted model found five times more targeting signal. MegaFon's publisher generated that dataset synthetically, and the project does no analysis on made-up data, so its rows are removed. Without it, no real dataset here shows a large gain from uplift targeting.
+
+## Method notes (moved from code, 27 Nov 2026)
+
+- **CTR baseline**: every feature becomes a `field=value` token hashed into a fixed-width vector, the standard Avazu/Criteo baseline; AUC around 0.72 to 0.76 on Avazu is typical.
+- **Uplift**: Qini Q(k) = Y_t(k) - Y_c(k)·N_t(k)/N_c(k) over units ranked by predicted uplift, with tied scores entering together. The coefficient is the area above the random line divided by the same area for the perfect ordering, as in scikit-uplift's `qini_auc_score` with `negative_effect=True`. The base models are numpy L2 logit (Newton/IRLS) and ridge, with the intercept unpenalised; `model_factory` takes any estimator.
+- **Attribution**: time-decay credit uses a half-life of 7 days.

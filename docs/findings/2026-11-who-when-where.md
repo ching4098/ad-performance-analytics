@@ -113,3 +113,7 @@ ZOZOTOWN fashion recommendations, items chosen uniformly at random, 2.7M impress
 - Five of six datasets are observational. Their interactions describe how ads were served, and can reflect targeting or scheduling as much as audience taste.
 - Several factors are anonymised (Criteo context, Open Bandit users), so we know they matter but not what they are.
 - R² is measured per impression, where noise dominates. Shares and pick lifts are more meaningful than absolute R².
+
+## Method note (27 Nov 2026)
+
+Main effects are ridged with 50 rows of prior at the grand mean.

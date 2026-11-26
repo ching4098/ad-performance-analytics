@@ -90,8 +90,6 @@ CREATE TABLE IF NOT EXISTS engine.uploads (
     quality      JSON    NOT NULL
 );
 
--- Rows loaded before the engine have NULL breakdown / segment / known_at and read as the
--- total cut known on their load date.
 CREATE OR REPLACE VIEW engine.observations AS
 SELECT platform,
        coalesce(account_id, '')                  AS account_key,
@@ -115,7 +113,7 @@ QUALIFY row_number() OVER (
 
 CREATE TABLE IF NOT EXISTS engine.estimates (
     estimate_id   VARCHAR PRIMARY KEY,
-    estimate_key  VARCHAR NOT NULL UNIQUE,  -- first write wins per question
+    estimate_key  VARCHAR NOT NULL UNIQUE,
     analysis      VARCHAR NOT NULL,
     as_of         DATE    NOT NULL,
     snapshot_id   VARCHAR NOT NULL,
@@ -133,7 +131,7 @@ CREATE TABLE IF NOT EXISTS engine.estimates (
     evidence      JSON NOT NULL,
     t_date_from DATE, t_date_to DATE, t_resolves_on DATE,
     baselines MAP(VARCHAR, DOUBLE), stratum VARCHAR,
-    events        DOUBLE,  -- Commitment.events; NULL on rows logged before it existed
+    events        DOUBLE,
     logged_at    TIMESTAMP NOT NULL DEFAULT current_timestamp,
     CHECK ((t_resolves_on IS NULL) = (baselines IS NULL)),
     CHECK ((t_resolves_on IS NULL) = (stratum IS NULL)),
@@ -141,10 +139,6 @@ CREATE TABLE IF NOT EXISTS engine.estimates (
     CHECK (t_resolves_on IS NULL OR t_resolves_on > as_of)
 );
 
--- A memo, not a fact: deleting it changes no answer. An outcome resolved on day R reads
--- only uploads known on or before R, so it is keyed by a digest of those uploads and by the
--- cut it was read from. A backdated upload or a new cut changes the key, and the old row
--- is simply never matched again.
 CREATE TABLE IF NOT EXISTS engine.score_memo (
     estimate_id  VARCHAR NOT NULL,
     inputs       VARCHAR NOT NULL,
@@ -472,7 +466,7 @@ def scores(
                 JOIN engine.estimates e USING (estimate_id)
                 JOIN cut ON cut.platform = e.platform AND cut.account_key = e.account_key
                         AND cut.entity_key = e.entity_key AND cut.cut = m.cut
-                WHERE e.level = '{level}'  -- inputs stop at as_of, so resolved_on <= as_of
+                WHERE e.level = '{level}'
             )"""
         con.execute(
             f"""
@@ -516,7 +510,6 @@ def scores(
             actual AS (
                 SELECT estimate_id, any_value(resolved_on) AS resolved_on,
                        any_value(cut) AS cut,
-                       -- a count over several days or cells is their sum, a rate their ratio
                        CASE WHEN any_value(metric) IN ({counts}) THEN sum(CASE metric {num} END)
                             ELSE sum(CASE metric {num} END)
                                  / nullif(sum(CASE metric {den} END), 0) END AS actual

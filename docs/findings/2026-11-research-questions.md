@@ -161,3 +161,8 @@ One trap found on the way: the log ends at day 30, so "last click" means somethi
 ## Correction (24 Nov 2026)
 
 An earlier version also reported MegaFon, where uplift targeting won. MegaFon's publisher generated that dataset synthetically, and the project does no analysis on made-up data, so its results and the dataset are removed. The conclusion of section 3 rests on Hillstrom and Criteo Uplift only, and is unchanged.
+
+## Method notes (27 Nov 2026)
+
+- **Delay model (5)**: the per-campaign completion share is shrunk toward the global share with 50 pseudo-conversions of global behaviour. Each conversion is credited to its last click inside the same period (history days 0–14, forecast days 15–30), so both periods have the same cut-off.
+- **Quit (2)**: the hazard at second t is the share of those still watching at t who leave before t+1.

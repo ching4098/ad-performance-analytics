@@ -8,3 +8,14 @@ Rules:
 - Read graphify-out/GRAPH_REPORT.md only for broad architecture review or when query/path/explain do not surface enough context.
 - After modifying code, run `graphify update .` to keep the graph current (AST-only, no API cost).
 - A committed graphify-out/graph.json is rewritten whole on every build, so a large diff to it in a pull request is expected. Do not flag it as churn or suggest skipping the graph rebuild or its hooks.
+
+## No comments in code
+
+Code under `src/`, `tests/` and `scripts/` carries no comments and no docstrings. `tests/test_no_comments.py` enforces it and runs in CI.
+
+Rules:
+- Do not write a comment or docstring to explain, justify or warn. The only allowed forms are bare tool directives (`# type: ignore[code]`, `# noqa: CODE`, nothing after them), CLI command docstrings (they are `--help` text), and the `-- requires:` / `-- requires_any:` header lines in SQL files.
+- A rule the code must keep goes into a name, a type, an assert or a test, never a note to the next agent.
+- If a fix needs a justification to look acceptable, it is the wrong fix: fix the cause instead.
+- Reasons, method choices and data facts go in `docs/` (findings, design, `docs/data-sources.md`). `docs/` tracks the research and is free text.
+- Never loosen `tests/test_no_comments.py` to let a comment through.

@@ -161,3 +161,9 @@ Deviations from `engine-core.md`:
 - `CampaignTotal` strata are `conversions` and `cost_per_conversion` once the days' correlation is learned forward, and `...,short_history` before. Its analysis version is unchanged (1), so existing scores keep counting; old totals under the plain names were made under both methods.
 - `scorecard` and `track_record` take `by="size"`; the CLI's `track-record` prints both tables.
 - Shared lines touched: `run`'s printing is unchanged. `ANALYSES` is unchanged. `scripts/replay_criteo.py` and `scripts/replay_ga4.py` each gain one output key.
+
+## Reproducing (27 Nov 2026)
+
+Run `python scripts/calibration_bakeoff.py WAREHOUSE.duckdb --out results.json` on a copy of the replay warehouse; scoring writes `engine.score_memo`. An outcome resolved on day R reads only uploads known by R, so later uploads leave one memo row per estimate and cut; the bakeoff reads each estimate once (`any_value` per `estimate_id`). The script records `current_mismatch`, the count of estimates where design `current` does not reproduce the ledger, but does not stop on it; the 0 reported above was read from that field.
+
+The synthetic exports in `tests/synthetic.py` make conversions arrive later from `late_from` on, so a delay curve learned on earlier days runs low and calibration has something to correct. They check code behaviour only.

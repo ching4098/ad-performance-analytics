@@ -184,3 +184,7 @@ Deviations from `docs/design/engine-core.md`:
 - **Follow-up is a view, not a new prediction row.** The approved recommendation's two segment forecasts are already logged and scored; the follow-up reads their scores. No new `engine.estimates` rows or analysis.
 - **`_ledger.current_estimates` takes an optional list of entity keys**, so follow-up rebuilds a decision's pick from its campaigns' estimates only.
 - **`decide` is unchanged**, including its `decided_at` default, which reads the clock in the database. No answer depends on it.
+
+## Method note (27 Nov 2026)
+
+In `track`, P(right) uses a uniform prior within each z quintile; the quintile edges come from the resolved history.

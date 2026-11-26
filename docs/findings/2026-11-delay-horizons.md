@@ -149,3 +149,7 @@ These are deviations from `docs/design/engine-core.md` (not edited):
 - **First write wins is enforced by an anti-join insert, not `INSERT OR IGNORE`.** The `UNIQUE` constraint on `estimate_key` is unchanged, and so is the behaviour.
 - **The Criteo replay's restate window is a parameter** (`--restate-days`), no longer fixed at 8 days. A horizon H needs a window of at least H, and the script refuses anything shorter.
 - **Explanation templates:** a new `delay.rate` step, and a `delay.cost` sentence for days with no conversion yet.
+
+## Method note (27 Nov 2026)
+
+`--cells` joins each forecast to the cell as uploaded on its resolution day. That row exists only because every upload restates at least the horizon (`--restate-days >= H`).

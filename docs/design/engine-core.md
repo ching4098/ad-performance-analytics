@@ -286,3 +286,15 @@ Evidence is in `docs/findings/2026-11-ga360-replay.md`, `2026-11-conjura-replay.
 ## Next implementation step
 
 Add `breakdown`, `segment`, `known_at` and `upload_id` to the mapped frame and build `_ledger.ensure_schema` with `Snapshot.cells` and `Snapshot.restatements`, tested by uploading one cell three times and reading it back as of three dates.
+
+## Moved from code (27 Nov 2026)
+
+Code carries no comments now (README, "No comments in code"). These facts were comments in the engine and are recorded here:
+
+- `DIMENSIONS` is the one list of dimension names. Mapping YAMLs alias headers onto it, and a file may add its own dimensions with an `x_` prefix (Criteo's anonymised `x_cat6`), treated as context. `hour` is a dimension, not a grain: the date column stays daily.
+- `Commitment.events` is None only on forecasts logged before sizes were recorded; the `events` column was added to existing ledgers with `ADD COLUMN IF NOT EXISTS`.
+- Delivery rows loaded before the engine existed have NULL breakdown, segment and `known_at`, and read as the total cut known on their load date.
+- `engine.score_memo` is a memo, not a fact: deleting it changes no answer. An outcome resolved on day R reads only uploads known by R, so a memo row is keyed by a digest of those uploads and the cut it was read from; a backdated upload or a new cut changes the key, and the old row is never matched again. A resolved outcome is a count's sum over days and cells, or a rate's ratio of sums.
+- Cost per conversion is ranked as conversions per unit of spend and shown inverted. Spend is counted in units that buy 1e-6 conversions at the cut's pooled rate, so the Beta is, to rounding, the Gamma. A week with no conversion is never scored for it.
+- Counts `dispersion` times noisier than binomial carry the information of that many times fewer independent trials, so the segment forecast divides the posterior's a and b, and the week's trials, by `dispersion`.
+- Change detection logs no next-window forecast when `lag_days > 0` (the next window is already partly known) or when a window holds a day the engine cannot forecast (it has no level).

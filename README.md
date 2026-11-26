@@ -345,6 +345,21 @@ pytest
 The tests are offline. `tests/test_types.py` also runs mypy over `adperf.engine` with
 every test run.
 
+### No comments in code
+
+Code under `src/`, `tests/` and `scripts/` carries no comments and no docstrings;
+`tests/test_no_comments.py` fails on any. The only exceptions are bare tool directives
+(`# type: ignore[code]`, `# noqa: CODE`), the docstrings of CLI commands (they are the
+`--help` text) and the `-- requires:` header lines the SQL build reads.
+
+Comments go stale, nobody enforces them, and they give the next agent somewhere to justify a
+quick fix instead of making it. So put each kind of note in the place that does hold:
+
+- A rule the code must keep: a name, a type, an assert or a test.
+- What a command does: its `--help` text.
+- Why something was chosen, and what the data showed: `docs/` (findings, design, data
+  sources), which is free text and is meant to track the research.
+
 GitHub Actions (`.github/workflows/ci.yml`) runs the same four steps on every pull request
 and on pushes to `main`, on Python 3.10 and 3.12. Dependabot (`.github/dependabot.yml`)
 opens weekly updates for pip dependencies and for the actions the workflow uses.

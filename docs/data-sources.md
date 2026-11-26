@@ -65,3 +65,41 @@ attribution dataset (Diemert et al., 2017), and Gao et al. (2022) for KuaiRec. A
 derived from the Criteo data must stay non-commercial and be shared under the same licence.
 
 The Conjura MMM dataset is CC BY 4.0. Cite it as: Anderson, Anthony (2024). *Multi-Region Marketing Mix Modelling (MMM) Dataset for Several eCommerce Brands*. figshare. Dataset. https://doi.org/10.6084/m9.figshare.25314841.v3
+
+## Column notes
+
+These were comments in the source, staging SQL and mapping files. They live here now (see
+"No comments in code" in the README).
+
+- **Uploads**: built-in mappings cover Google Ads report downloads, Meta Ads Manager exports
+  and TikTok Ads Manager custom reports (English and Japanese UI), and Amazon Ads console
+  reports (Sponsored Products/Brands daily, and DSP). Within a mapping, an earlier alias for a
+  column wins over a later one; `generic` holds the unified names plus every platform's
+  aliases, merged at load time.
+- **criteo_attribution**: `timestamp` and `conversion_timestamp` are seconds from the start
+  of the 30-day window; `conversion_timestamp` is -1 when there was no conversion, and
+  staging turns it into NULL.
+- **criteo_uplift**: v2.1 is randomised with 85% treated. `exposure` is whether a treated
+  user actually saw an ad; it is post-treatment, so staging keeps it out of the features.
+- **sklift_uplift**: Lenta's `group` is `test` or `control` and `response_att` is the
+  target. X5 staging joins train rows to client attributes. In `fct_uplift`, treatment is 1
+  for any treated arm, one row per unit and outcome.
+- **kuairec**: `watch_ratio = play_duration / video_duration`; it can exceed 1 when a video is
+  replayed.
+- **open_bandit**: `_part` is `<policy>_<campaign>`, e.g. `random_women`. `position` 1 is
+  left, 2 centre, 3 right. The user-item affinity columns differ per campaign, so only the
+  shared columns are kept. The Thompson-sampling logs (`bts`) are ten times larger than the
+  random ones; pass `-o policies=random,bts` to get both.
+- **teads_watchtime**: one row per auction won; `seconds_played` is the label;
+  `user_avg_seconds_played` is the viewer's past average, NULL for a first view.
+- **conjura_mmm**: one row per series (a brand in one territory, or "All Territories") and
+  day. Never sum across territories: "All Territories" already rolls up the country series.
+  In the channel view, a channel the series did not use is NULL in the file and has no row; a
+  zero stays 0. Each value is cast first, because a column empty throughout the file reads as
+  text. `net_value` is merchandise value after discount (original price minus gross
+  discount), before shipping, tax and returns, which the dataset does not carry.
+- **lambda_memorability**: staging is a passthrough (`SELECT * EXCLUDE (_loaded_at)`) until
+  its column layout is confirmed against the real dump.
+- **ga4_sample / ga360_sample**: `gcloud auth login` alone does not create
+  application-default credentials, and making them needs a browser; a borrowed gcloud token
+  lasts about an hour.
