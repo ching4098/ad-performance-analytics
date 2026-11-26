@@ -1,7 +1,3 @@
-"""Segment ranking: the segments inside each campaign, ranked on a rate, with a forecast
-of each cell's next week so the answers get scored.
-"""
-
 from __future__ import annotations
 
 import math
@@ -44,8 +40,6 @@ from ._types import (
 
 
 def _prior_strength(n: pd.Series, d: pd.Series, expected: pd.Series) -> float:
-    """How many trials the expectation is worth: method of moments on the spread of
-    observed rates around it, beyond what binomial noise explains."""
     observed = n / d
     excess = (d * ((observed - expected) ** 2 - expected * (1 - expected) / d)).sum()
     tau2 = max(excess / d.sum(), 1e-12)
@@ -53,9 +47,9 @@ def _prior_strength(n: pd.Series, d: pd.Series, expected: pd.Series) -> float:
 
 
 def _additive_expectation(g: pd.DataFrame) -> pd.Series:
-    """entity rate x segment rate / overall rate, each lightly smoothed."""
     rate = g["n"].sum() / g["d"].sum()
-    pseudo = 10.0 / max(rate, 1e-9)  # ten pseudo-events of the overall rate
+    pseudo_events = 10.0
+    pseudo = pseudo_events / max(rate, 1e-9)
 
     def smoothed(by: str) -> pd.Series:
         s = g.groupby(by)[["n", "d"]].transform("sum")
@@ -65,9 +59,6 @@ def _additive_expectation(g: pd.DataFrame) -> pd.Series:
 
 
 def _paired(cells: pd.DataFrame, newer: pd.Series) -> pd.DataFrame:
-    """Per cell with exposure on both sides: events and exposure in the older days (n1, d1)
-    and the newer (n2, d2), the pooled rate p, the binomial variance of the difference of
-    the two rates, and the weight that makes the sum a precision-weighted mean."""
     keys = ["entity_key", "segment"]
     sides = cells.assign(newer=newer).pivot_table(
         index=keys, columns="newer", values=["n", "d"], aggfunc="sum"
@@ -95,9 +86,6 @@ def _paired(cells: pd.DataFrame, newer: pd.Series) -> pd.DataFrame:
 
 
 def _dispersion(cells: pd.DataFrame) -> float:
-    """How many times binomial noise a cell's count varies by: each cell's alternate days
-    against each other, so drift between periods cancels. At least 1. Impressions of one
-    user are not independent trials: on Criteo clicks vary by about 1.2 times binomial."""
     alternate = (cells["date"] - cells["date"].min()).dt.days % 2 == 1
     j = _paired(cells, alternate)
     j = j[j["n1"] + j["n2"] > 0]
@@ -108,13 +96,6 @@ def _dispersion(cells: pd.DataFrame) -> float:
 
 
 def _relative_drift(cells: pd.DataFrame, forecast_days: int, dispersion: float) -> float:
-    """Variance of a cell's rate over the next `forecast_days` days around its rate over the
-    window, relative to the rate squared, beyond `dispersion` times binomial noise.
-
-    Measured the way the forecast is made: the window's last `forecast_days` days (half the
-    window while it is shorter) against the days before. The older measure, the window's
-    first half against its second, halved, was about half of this on Criteo.
-    """
     first, last = cells["date"].min(), cells["date"].max()
     span = (last - first).days + 1
     k = min(forecast_days, span // 2)
@@ -130,7 +111,6 @@ def _relative_drift(cells: pd.DataFrame, forecast_days: int, dispersion: float) 
 
 
 def _with_drift(a: float, b: float, drift: float) -> tuple[float, float]:
-    """The Beta with the same mean whose variance also carries `drift` x mean squared."""
     p = a / (a + b)
     var = p * (1 - p) / (a + b + 1) + drift * p**2
     s = max(p * (1 - p) / var - 1, 1.0)
@@ -138,7 +118,6 @@ def _with_drift(a: float, b: float, drift: float) -> tuple[float, float]:
 
 
 def _beta_binomial_interval(a: float, b: float, trials: int, level: float) -> tuple[int, int]:
-    """Central `level` interval of a Beta-binomial count, exact up to 5,000 trials."""
     tail = (1 - level) / 2
     if trials > 5000:
         mean = trials * a / (a + b)
@@ -154,8 +133,6 @@ def _beta_binomial_interval(a: float, b: float, trials: int, level: float) -> tu
 
 
 def _gamma_poisson_interval(a: float, b: float, exposure: float, level: float) -> tuple[int, int]:
-    """Central `level` interval of a Poisson count at `exposure` whose rate is Gamma(a, b):
-    a negative binomial, summed term by term."""
     tail = (1 - level) / 2
     q = exposure / (b + exposure)
     mean = a * q / (1 - q)
@@ -167,20 +144,13 @@ def _gamma_poisson_interval(a: float, b: float, exposure: float, level: float) -
     return int(np.searchsorted(cdf, tail)), int(np.searchsorted(cdf, 1 - tail))
 
 
-#: Conversions a cell needs before its cost per conversion is shown. Measured on Criteo:
-#: under 40, a 28-day cost per conversion has a relative standard error above 20%
-#: (docs/findings/2026-11-segment-defaults.md). A rate needs 30 events.
 CPA_MIN_CONVERSIONS = 40.0
 RATE_MIN_EVENTS = 30.0
 _MEDIAN_CHI2_1 = NormalDist().inv_cdf(0.75) ** 2
-#: Spend is counted in units that buy this many conversions at the cut's pooled rate, so
-#: conversions per unit stay far below one and the Beta is, to rounding, the Gamma.
 _COST_UNIT_RATE = 1e-6
 
 
 def _counted(metric: Metric) -> tuple[str, str]:
-    """(events, exposure) whose rate the ranking estimates. Cost per conversion is ranked as
-    conversions per unit of spend and shown inverted."""
     if metric is Metric.CPA:
         return "conversions", "spend"
     return metric.numerator, metric.denominator or "impressions"
@@ -188,15 +158,6 @@ def _counted(metric: Metric) -> tuple[str, str]:
 
 @dataclass(frozen=True)
 class SegmentRanking:
-    """Rank the segments inside each campaign (or ad), with intervals, and forecast each
-    cell's value over the next `forecast_days`, so the answers get scored.
-
-    Segments are compared within one campaign, never across campaigns: campaigns sell
-    different things, so a cross-campaign pick mostly reports which one is cheap. The
-    ranking interval is about the window. The forecast is about the next week, so it also
-    carries the drift between periods and the noise of a week's volume.
-    """
-
     metric: Metric
     window_days: int = 28
     interval_level: float = 0.8
@@ -215,7 +176,6 @@ class SegmentRanking:
 
     @property
     def min_events(self) -> float:
-        """Events a cell needs before its answer is more than the pooled one."""
         return CPA_MIN_CONVERSIONS if self.metric is Metric.CPA else RATE_MIN_EVENTS
 
     @property
@@ -228,8 +188,6 @@ class SegmentRanking:
         return cuts or [Scope(TOTAL, "campaign")]
 
     def _matured_share(self, snap: Snapshot, cells: pd.DataFrame) -> pd.Series:
-        """Share of each day's eventual conversions that has usually arrived by now: 1 for
-        matured days, and for every day when the events do not arrive late."""
         if _counted(self.metric)[0] != "conversions":
             return pd.Series(1.0, index=cells.index)
         age = (pd.Timestamp(snap.as_of) - cells["date"]).dt.days
@@ -247,7 +205,6 @@ class SegmentRanking:
         unit = _COST_UNIT_RATE * cells[exposure].sum() / max(cells["n"].sum(), 1.0) if cost else 1.0
 
         def shown(rate: float) -> float:
-            """A rate of events per counting unit, as the metric the user reads."""
             return unit / rate if cost else rate
 
         cells["x"] = cells[exposure] / unit
@@ -281,12 +238,11 @@ class SegmentRanking:
         by_segment = g.groupby("segment")
         seg_rate = by_segment["n"].transform("sum") / by_segment["x"].transform("sum")
         immature = pd.Timestamp(snap.as_of - timedelta(days=self.immature_days))
-        # Late conversions settle `immature_days` after the week; clicks are final at once.
-        late = self.immature_days if events == "conversions" else 0
+        settle_days = self.immature_days if events == "conversions" else 0
         target = Target(
             snap.as_of + timedelta(days=1),
             snap.as_of + timedelta(days=self.forecast_days),
-            snap.as_of + timedelta(days=self.forecast_days + late),
+            snap.as_of + timedelta(days=self.forecast_days + settle_days),
         )
 
         findings = []
@@ -358,15 +314,13 @@ class SegmentRanking:
                 )
             )
             trials = round(r.x * self.forecast_days / span)
-            if trials < 1 or (cost and thin):
-                continue  # below the floor no cost per conversion is shown, so none is forecast
-            # Counts `dispersion` times noisier than binomial carry the information of that
-            # many times fewer independent trials, in the window and in the week ahead.
+            cost_not_shown = cost and thin
+            if trials < 1 or cost_not_shown:
+                continue
             fa, fb = _with_drift(r.a / dispersion, r.b / dispersion, drift)
             effective = max(round(trials / dispersion), 1)
             if cost:
                 f_lo, f_hi = _gamma_poisson_interval(fa, fb, effective, self.interval_level)
-                # A week with no conversion has no cost per conversion and is never scored.
                 f_lo, f_hi = max(f_lo, 1), max(f_hi, 1)
             else:
                 f_lo, f_hi = _beta_binomial_interval(fa, fb, effective, self.interval_level)
@@ -412,13 +366,6 @@ class SegmentRanking:
 
 
 def ranking_metric(cut: CutProfile) -> Metric:
-    """The metric segments are ranked on by default, from what the export contains.
-
-    Click rate wherever there are impressions: on the Criteo replay it answered 96% of
-    campaigns, its clear picks held the next week 85% of the time, and a campaign's own
-    pick beat one segment for all by 12%. Cost per conversion answered 30% and conversion
-    rate 36%, and neither beat the one-segment pick (docs/findings/2026-11-segment-defaults.md).
-    """
     return Metric.CTR if {"clicks", "impressions"} <= cut.present else Metric.CVR
 
 
@@ -436,8 +383,6 @@ def ranked_by_default(metric: Metric) -> Requirement:
 
 @dataclass(frozen=True)
 class DefaultSegmentRanking(SegmentRanking):
-    """A SegmentRanking that runs only on the cuts whose default metric is its own."""
-
     @property
     def requires(self) -> tuple[Requirement, ...]:
         return (*super().requires, ranked_by_default(self.metric))

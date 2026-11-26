@@ -1,15 +1,3 @@
-"""The ledger: the only module that reads or writes the warehouse for the engine.
-
-Two append-only facts and one user-authored fact:
-
-  raw.upload_delivery   "upload U, known on day K, said cell X had these counts"
-  engine.estimates      "on day D, given snapshot S, analysis A answered Q with V"
-  engine.decisions      "the person approved / rejected recommendation R"
-
-Everything else (current delivery, outcomes, scores, calibration) is derived from those by
-a query parameterised on `as_of`.
-"""
-
 from __future__ import annotations
 
 import hashlib
@@ -50,10 +38,9 @@ from ._types import (
 if TYPE_CHECKING:
     import duckdb
 
-# --------------------------------------------------------------------------- schema
 
-#: The one definition of a delivery row: (column, type, role).
-DELIVERY_SCHEMA: tuple[tuple[str, str, str], ...] = (
+ColumnRole = Literal["key", "label", "time", "measure"]
+DELIVERY_SCHEMA: tuple[tuple[str, str, ColumnRole], ...] = (
     ("date", "DATE", "key"),
     ("platform", "VARCHAR", "key"),
     ("account_id", "VARCHAR", "key"),
@@ -179,7 +166,6 @@ CREATE TABLE IF NOT EXISTS engine.decisions (
 
 
 def ensure_schema(con: duckdb.DuckDBPyConnection) -> None:
-    """Idempotent. Creates or extends raw.upload_delivery, then the engine objects."""
     con.execute("CREATE SCHEMA IF NOT EXISTS raw")
     con.execute(_RAW_DDL)
     types = {c: t for c, t, _ in DELIVERY_SCHEMA}
@@ -188,9 +174,6 @@ def ensure_schema(con: duckdb.DuckDBPyConnection) -> None:
         con.execute(f"ALTER TABLE raw.upload_delivery ADD COLUMN IF NOT EXISTS {col} {col_type}")
     con.execute(_DDL)
     con.execute("ALTER TABLE engine.estimates ADD COLUMN IF NOT EXISTS events DOUBLE")
-
-
-# --------------------------------------------------------------------------- writes
 
 
 def append_upload(
@@ -205,11 +188,6 @@ def append_upload(
     matched: dict[str, str],
     quality: QualityReport,
 ) -> int:
-    """Append one upload's rows and its `engine.uploads` record. Returns rows written.
-
-    Idempotent: `load_parquet` skips a Parquet it has seen, and the uploads row is written
-    after the load, so a crash between the two is repaired by running again.
-    """
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / f"upload_delivery__{upload_id}.parquet"
         frame.loc[:, list(COLUMNS)].to_parquet(path, index=False)
@@ -234,8 +212,6 @@ def append_upload(
 
 
 def append_estimates(con: duckdb.DuckDBPyConnection, estimates: list[Estimate]) -> tuple[int, int]:
-    """Insert estimates whose question was not yet answered. First write wins per
-    estimate_key. Returns (rows added, questions whose stored answer differs: drift)."""
     if not estimates:
         return 0, 0
     df = pd.DataFrame([_to_row(e) for e in estimates])
@@ -245,8 +221,6 @@ def append_estimates(con: duckdb.DuckDBPyConnection, estimates: list[Estimate]) 
         "WHERE e.estimate_id <> df.estimate_id"
     ).fetchone()
     cols = [c for c in df.columns if c not in ("baseline_keys", "baseline_values")]
-    # An anti-join, not INSERT OR IGNORE: same rows kept, but DuckDB's conflict path checks
-    # row by row and took ~12 s per 10k estimates on a 150k-row ledger.
     con.execute(
         f"INSERT INTO engine.estimates ({', '.join(cols)}, baselines) "
         f"SELECT {', '.join(cols)}, CASE WHEN baseline_keys IS NULL THEN NULL "
@@ -280,7 +254,6 @@ def record_decision(
 def decisions(
     con: duckdb.DuckDBPyConnection,
 ) -> dict[str, Literal["approved", "rejected"]]:
-    # The table's CHECK constraint holds verdict to these two values.
     return dict(con.execute("SELECT recommendation_id, verdict FROM engine.decisions").fetchall())
 
 
@@ -295,9 +268,6 @@ def upload_quality(con: duckdb.DuckDBPyConnection, upload_ids: tuple[str, ...]) 
     return QualityReport(issues)
 
 
-# --------------------------------------------------------------------------- reads
-
-
 def _entity_col(level: EntityLevel) -> str:
     return {"campaign": "campaign_key", "ad": "ad_key"}[level]
 
@@ -307,9 +277,6 @@ def _name_col(level: EntityLevel) -> str:
 
 
 def _cut_cte(as_of: date, level: EntityLevel) -> str:
-    """The one cut per series (amendment 3): the total cut if any upload of the entity
-    known at `as_of` has it, else the coarsest breakdown. Every version uses that cut, so
-    a change of cut between uploads cannot look like late conversions."""
     ent = _entity_col(level)
     return f"""
     cut AS (
@@ -330,8 +297,6 @@ def _sum_measures(prefix: str = "") -> str:
 
 @dataclass(frozen=True)
 class Snapshot:
-    """Everything the engine knew on `as_of`. The only way analyses see delivery data."""
-
     as_of: date
     snapshot_id: str
     _con: duckdb.DuckDBPyConnection
@@ -356,7 +321,6 @@ class Snapshot:
         return [Breakdown.parse(b) for (b,) in rows]
 
     def cut_stats(self) -> pd.DataFrame:
-        """One row per breakdown: what the cut contains, for the data profile."""
         present = ", ".join(f"count({m}) AS n_{m}" for m in MEASURES)
         return self._con.execute(
             f"""
@@ -381,7 +345,6 @@ class Snapshot:
         date_from: date | None = None,
         date_to: date | None = None,
     ) -> pd.DataFrame:
-        """Current value of each cell of one breakdown, rolled up to `level`."""
         ent, name = _entity_col(level), _name_col(level)
         return self._con.execute(
             f"""
@@ -403,7 +366,6 @@ class Snapshot:
         date_from: date | None = None,
         date_to: date | None = None,
     ) -> pd.DataFrame:
-        """Delivery per (date, entity) from the one cut chosen per series."""
         ent, name = _entity_col(level), _name_col(level)
         return self._con.execute(
             f"""
@@ -422,11 +384,6 @@ class Snapshot:
         ).df()
 
     def restatements(self, level: EntityLevel, *, max_age_days: int) -> pd.DataFrame:
-        """How each (date, entity) total grew as it was re-uploaded: one row per version.
-
-        Columns: date, platform, account_key, entity_key, known_at, age_days, measures.
-        Each version is the sum of the cut's cells at their latest value known that day.
-        """
         ent = _entity_col(level)
         cell = "platform, account_key, campaign_key, ad_key, segment, date"
         return self._con.execute(
@@ -465,7 +422,6 @@ class Snapshot:
 
 
 def snapshot(con: duckdb.DuckDBPyConnection, as_of: date | None = None) -> Snapshot:
-    """`as_of=None` means the latest known_at in the ledger, not the wall clock."""
     if as_of is None:
         row = con.execute("SELECT max(known_at) FROM engine.observations").fetchone()
         if not row or row[0] is None:
@@ -480,7 +436,6 @@ def snapshot(con: duckdb.DuckDBPyConnection, as_of: date | None = None) -> Snaps
 
 
 def _inputs_by_day(con: duckdb.DuckDBPyConnection, as_of: date) -> pd.DataFrame:
-    """For each known_at up to `as_of`: a digest of every upload known on or before it."""
     pairs = con.execute(
         "SELECT DISTINCT known_at, upload_id FROM engine.observations WHERE known_at <= ? "
         "ORDER BY ALL",
@@ -498,17 +453,6 @@ def _inputs_by_day(con: duckdb.DuckDBPyConnection, as_of: date) -> pd.DataFrame:
 def scores(
     con: duckdb.DuckDBPyConnection, *, as_of: date, strictly_before: bool = False
 ) -> list[Score]:
-    """Every prediction whose outcome was observable on `as_of`, joined to that outcome.
-
-    The outcome is read from the first upload on or after `resolves_on` that restated the
-    target's cells, at each cell's latest version known on that day. strictly_before=True
-    keeps only predictions made before `as_of`, which is what calibration uses.
-
-    An outcome resolved on day R depends only on the uploads known on or before R and on
-    the cut its cells were read from, so each one is computed once and kept in
-    `engine.score_memo` under a digest of those uploads. Only predictions with no memo row
-    for the current uploads and cut are computed here; the result equals a full recompute.
-    """
     out: list[Score] = []
     made = "<" if strictly_before else "<="
     num = " ".join(f"WHEN '{m.name}' THEN {m.numerator}" for m in Metric)
@@ -612,9 +556,6 @@ def scores(
             )
     con.unregister("score_inputs")
     return out
-
-
-# --------------------------------------------------------------------------- estimate rows
 
 
 def _to_row(e: Estimate) -> dict[str, object]:
@@ -751,7 +692,6 @@ def _from_row(r: tuple) -> Estimate:
 
 
 def get_estimate(con: duckdb.DuckDBPyConnection, estimate_id: str) -> Estimate:
-    """Primary-key read; accepts a unique id prefix."""
     rows = con.execute(
         f"{_SELECT} WHERE starts_with(estimate_id, ?) LIMIT 2", [estimate_id]
     ).fetchall()
@@ -764,8 +704,6 @@ def get_estimate(con: duckdb.DuckDBPyConnection, estimate_id: str) -> Estimate:
 def current_estimates(
     con: duckdb.DuckDBPyConnection, as_of: date, entity_keys: list[str] | None = None
 ) -> list[Estimate]:
-    """The answer that stood for each question asked on `as_of` (first write wins), for
-    every entity or only those named."""
     if entity_keys is not None:
         rows = con.execute(
             f"{_SELECT} WHERE as_of = ? AND list_contains(?, entity_key) ORDER BY estimate_key",
