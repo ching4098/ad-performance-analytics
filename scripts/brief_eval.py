@@ -1,24 +1,3 @@
-"""Rank a replay's daily recommendations several ways and score each ordering on what happened.
-
-Reads a replay warehouse written by scripts/replay_criteo.py or replay_ga4.py (use a copy:
-scoring writes engine.score_memo). Every number comes from that replay's real data: the
-recommendations the engine made, and the outcomes its own scoring read the next week.
-
-Pass rule, fixed before running:
-  An ordering passes if, over the evaluable days, its top-5 precision (favoured segment's
-  next-week rate really above the other's) is at least 5 points above the uncapped list's
-  precision with the day-bootstrap 80% interval of the difference above zero, in both
-  halves of the days. Among passing orderings, the highest top-5 precision wins; within 2
-  points, the higher share of expected effect captured.
-
-Usage: python scripts/brief_eval.py WAREHOUSE --max-day N --out OUT.json [--seed 1] [--rotate]
-
---rotate approves each day's top 5 so that advice is not shown again (as engine.brief does
-with decided advice); without it each day is ranked on its own. The warehouse must hold no
-decisions. --max-day is the last as-of day whose next week is in the data (23 for the
-37-day Criteo replay, 77 for GA4).
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -35,20 +14,17 @@ import numpy as np
 from adperf import engine
 
 KS = (1, 3, 5)
-ROTATE = False  # --rotate: advice approved once is not shown again, as engine.brief does
+ROTATE = False
 
 
 def _rate(metric: engine.Metric, x: float) -> float:
-    """Events per unit of exposure, as `Pick.gap` counts them."""
     return 1.0 / x if metric is engine.Metric.CPA else x
 
 
 def collect(con, max_day: int):
-    """Each day's picks (every recommendation, as `engine.brief` sees it uncapped), with
-    the outcome the engine's own scoring read for its two segments the next week."""
     first_day = con.execute("SELECT min(as_of) FROM engine.estimates").fetchone()[0]
     last = con.execute("SELECT max(as_of) FROM engine.estimates").fetchone()[0]
-    engine.track_record(con, as_of=last)  # scores every resolved forecast into the memo
+    engine.track_record(con, as_of=last)
     actual = dict(
         con.execute(
             "SELECT estimate_id, any_value(actual) FROM engine.score_memo "
@@ -93,9 +69,6 @@ def collect(con, max_day: int):
 
 
 def track_record_p(history: list[dict], z: float) -> float:
-    """P(right) for a pick at strength z, from earlier resolved picks: the share right among
-    the resolved picks in the same z quintile (quintile edges from that history), with a
-    uniform prior."""
     if len(history) < 50:
         return 0.5
     zs = np.array([h["z"] for h in history])
@@ -118,7 +91,7 @@ def order(rows, how, history, rng):
         key = lambda r: r["effect"] * r["confidence"]  # noqa: E731
     elif how == "effect_lo":
         key = lambda r: r["lo"]  # noqa: E731
-    elif how == "effect_lo_z":  # added after GA4: ranges clear of zero first, the rest by z
+    elif how == "effect_lo_z":
         return sorted(rows, key=lambda r: (-max(r["lo"], 0.0), -r["z"], r["id"]))
     elif how == "z":
         key = lambda r: r["z"]  # noqa: E731
@@ -131,8 +104,8 @@ def order(rows, how, history, rng):
 
 def evaluate(days, hows, seed, eval_days):
     rng = random.Random(seed)
-    per = {h: defaultdict(list) for h in [*hows, "uncapped"]}  # how -> metric -> per-day values
-    decided = defaultdict(set)  # (how, rep) -> advice already shown and approved
+    per = {h: defaultdict(list) for h in [*hows, "uncapped"]}
+    decided = defaultdict(set)
     for d in eval_days:
         rows = days[d]
         history = [
@@ -170,7 +143,6 @@ def evaluate(days, hows, seed, eval_days):
 
 
 def _tally(cells, camps):
-    """(right, judged) per campaign, in the order of `camps`."""
     ix = {c: i for i, c in enumerate(camps)}
     right, n = np.zeros(len(camps)), np.zeros(len(camps))
     for c, ok in cells:
@@ -199,7 +171,6 @@ def summarise(per, hows, boot_seed):
         res["distinct_advice@5"] = len({a for day in p["advice"] for a in day})
         res["distinct_campaigns@5"] = len({a.split("|")[0] for day in p["advice"] for a in day})
         if how != "random":
-            # day bootstrap of (top-5 precision - uncapped precision)
             r5 = np.array(p["right@5"], float)
             n5 = np.array(p["n@5"], float)
             ru, nu = np.array(unc["right"], float), np.array(unc["n"], float)
@@ -209,7 +180,6 @@ def summarise(per, hows, boot_seed):
                 i = rng.integers(0, len(udays), len(udays))
                 diffs.append(r5[i].sum() / n5[i].sum() - ru[i].sum() / nu[i].sum())
             res["diff@5_80"] = [float(np.quantile(diffs, 0.1)), float(np.quantile(diffs, 0.9))]
-            # campaign-clustered bootstrap: the same campaigns recur day after day
             camps = sorted({c for c, _ in unc["cells"]})
             t_r, t_n = _tally(p["cells"], camps)
             u_r, u_n = _tally(unc["cells"], camps)
@@ -228,7 +198,6 @@ def summarise(per, hows, boot_seed):
 
 
 def follow_up(days, eval_days, how="effect_x_conf"):
-    """Approve every top-5 pick of each day; compare the predicted effect with what happened."""
     rng = random.Random(0)
     approved, decided = [], set()
     for d in eval_days:
@@ -260,13 +229,10 @@ def follow_up(days, eval_days, how="effect_x_conf"):
 
 
 def shipped_key(r):
-    """engine.Pick.rank_key, on a row: ranges clear of zero by their low end, then by z."""
     return (-max(r["lo"], 0.0), -r["z"], r["id"])
 
 
 def cap_curve(days, eval_days):
-    """Precision and effect share of the shipped top k, each day on its own and approving
-    all k each day."""
     judged = {d: [r for r in days[d] if r["judged"]] for d in eval_days}
     out = {}
     for k in (1, 3, 5, 10, 20, 50, 100):
@@ -298,7 +264,6 @@ def cap_curve(days, eval_days):
 
 
 def confidence_calibration(days, eval_days):
-    """Stated chance of holding (Pick.confidence) against the share that held."""
     rows = [r for d in eval_days for r in days[d] if r["judged"]]
     out = []
     for lo, hi in [
@@ -324,12 +289,26 @@ def confidence_calibration(days, eval_days):
 
 
 def main():
-    ap = argparse.ArgumentParser()
+    ap = argparse.ArgumentParser(
+        description="Rank a replay's daily recommendations several ways and score each ordering"
+        " on what happened. WAREHOUSE is a replay warehouse from scripts/replay_criteo.py or"
+        " scripts/replay_ga4.py holding no decisions; pass a copy, because scoring writes"
+        " engine.score_memo."
+    )
     ap.add_argument("warehouse", type=Path)
-    ap.add_argument("--max-day", type=int, required=True)
+    ap.add_argument(
+        "--max-day",
+        type=int,
+        required=True,
+        help="last as-of day whose next week is in the data (23 for Criteo, 77 for GA4)",
+    )
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--seed", type=int, default=1)
-    ap.add_argument("--rotate", action="store_true")
+    ap.add_argument(
+        "--rotate",
+        action="store_true",
+        help="approve each day's top 5 so that advice is not shown again, as engine.brief does",
+    )
     args = ap.parse_args()
     global ROTATE
     ROTATE = args.rotate
@@ -353,7 +332,6 @@ def main():
         "first_half": judged_days[:half],
         "second_half": judged_days[half:],
     }
-    # the track record exists only once picks have resolved: compare everything there too
     tracked = [
         d
         for d in judged_days
@@ -375,7 +353,6 @@ def main():
         }
         for how in ("effect_x_conf", "effect", "z", "effect_lo", "effect_lo_z"):
             result["follow_up"].setdefault(name, {})[how] = follow_up(days, ds, how)
-    # everything the engine recommended, top-5 or not, for the follow-up baseline
     allj = [r for d in judged_days for r in days[d] if r["judged"]]
     result["share_lo_above_zero"] = float(np.mean([r["lo"] > 0 for r in allj]))
     result["follow_up_all_picks"] = {
@@ -385,7 +362,6 @@ def main():
         "range_coverage": float(np.mean([r["lo"] <= r["real_effect"] <= r["hi"] for r in allj])),
         "sign_right": float(np.mean([r["real_effect"] > 0 for r in allj])),
     }
-    # does the same campaign come back day after day?
     seen, repeats = set(), []
     for d in judged_days:
         top = order(days[d], "effect_x_conf", [], random.Random(0))[:5]

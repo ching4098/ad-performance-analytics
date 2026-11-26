@@ -1,31 +1,3 @@
-"""Choose SegmentRanking's default metric and its cost-per-conversion floor from replays.
-
-Two subcommands (docs/findings/2026-11-segment-defaults.md):
-
-  floor   From the Criteo source: how far a campaign x segment cell's cost per conversion
-          (CPA) moves between two halves of the same 28 days, by the cell's conversions.
-          The floor is the smallest conversion count from which the full window's CPA has
-          a relative standard error of at most 20%, in that bucket and every larger one.
-          GA4 has no spend, so it cannot be tested there.
-
-  score   Score replay warehouses (scripts/replay_criteo.py or replay_ga4.py with
-          --ranking metric=...). Truth is read from the replay's own ledger: the latest
-          upload known by date + 7 days, which restates conversions by day 7 after the click.
-
-Criteria, fixed before the full runs:
-  gate      the top pick is right the next week in at least 80% of judged recommendations
-            (20+ judged), and the engine's volume-weighted error is no worse than naive.
-  coverage  the shipped default's corrected coverage is 77% to 83% on usable cells.
-  choice    with spend present, cost per conversion if it passes the gate (cost is the
-            decision scale, 2026-11-cost.md). Among rate metrics, the one whose
-            per-campaign pick beats one global pick with the 80% range above zero, then
-            the lower THIN share.
-
-Usage:
-  python scripts/segment_defaults.py floor --derived DIR [--out F]
-  python scripts/segment_defaults.py score --days-scored N NAME=WAREHOUSE.duckdb ... [--out F]
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -41,11 +13,8 @@ import pandas as pd
 Z80 = 1.2815515655446004
 BUCKETS = (1, 5, 10, 15, 20, 25, 30, 40, 50, 60, 80, 100, 150, 250, 10**9)
 
-# --------------------------------------------------------------------------- floor
-
 
 def criteo_cells(derived: Path, first: int = 0, last: int = 27) -> pd.DataFrame:
-    """Per (day, campaign, segment): cost and conversions within 7 days of the click."""
     con = duckdb.connect()
     return con.execute(f"""
         SELECT d.day, d.campaign_id AS campaign, d.seg AS segment, d.cost,
@@ -59,13 +28,6 @@ def criteo_cells(derived: Path, first: int = 0, last: int = 27) -> pd.DataFrame:
 
 
 def cpa_spread(cells: pd.DataFrame, half: pd.Series, seed: int = 0) -> pd.DataFrame:
-    """Per conversion bucket: the 80% range of log(CPA_A / CPA_B) between the halves, and
-    the implied relative standard error of the whole window's CPA.
-
-    A half with no conversions has an infinite CPA and stays in, so a bucket where many
-    halves convert nothing cannot look stable. Each half holds about C/2 conversions, so
-    Var(log A - log B) = 2 x 2 x Var(log CPA from C) and the window's error is sd / 2.
-    """
     by = (
         cells.assign(half=half)
         .groupby(["campaign", "segment", "half"])[["cost", "conversions"]]
@@ -83,7 +45,7 @@ def cpa_spread(cells: pd.DataFrame, half: pd.Series, seed: int = 0) -> pd.DataFr
     for lo, hi in itertools.pairwise(BUCKETS):
         pick = ((total >= lo) & (total < hi)).to_numpy()
         r = ratio[pick]
-        r = r[~np.isnan(r)]  # both halves without a conversion: no CPA at all
+        r = r[~np.isnan(r)]
         if len(r) < 30:
             rows.append({"from": lo, "to": hi, "cells": len(r)})
             continue
@@ -108,7 +70,6 @@ def cpa_spread(cells: pd.DataFrame, half: pd.Series, seed: int = 0) -> pd.DataFr
 
 
 def floor_from(spread: pd.DataFrame, limit: float = 0.20) -> int | None:
-    """Smallest bucket start from which every judged bucket has relative SE <= limit."""
     judged = spread.dropna(subset=["relative_se"])
     ok = (judged["relative_se"] <= limit).to_numpy()
     for i in range(len(judged)):
@@ -149,11 +110,7 @@ def floor(args: argparse.Namespace) -> dict:
     return out
 
 
-# --------------------------------------------------------------------------- score
-
-
 def ledger(warehouse: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """(estimates of segment_ranking, truth per (date, entity, segment) at age 7 days)."""
     con = duckdb.connect(str(warehouse), read_only=True)
     est = con.execute("""
         SELECT as_of, analysis, entity_key, segment, metric, rank, raw_point, raw_lo, raw_hi,
@@ -179,7 +136,6 @@ def ledger(warehouse: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
     return est.drop(columns="flags"), truth
 
 
-#: metric -> (events, exposure, lower is better)
 RATES = {
     "CTR": ("clicks", "impressions", False),
     "CVR": ("conversions", "clicks", False),
@@ -193,8 +149,6 @@ def _week(truth: pd.DataFrame, day: int, events: str, exposure: str) -> pd.DataF
 
 
 def outcomes(fc: pd.DataFrame, truth: pd.DataFrame, metric: str) -> pd.DataFrame:
-    """Each forecast with the next week's events (N), exposure (D) and the metric's value.
-    The ledger leaves a CPA unscored when the week had no conversion; so does this."""
     events, exposure, lower = RATES[metric]
     rows = []
     for day, g in fc.groupby("day"):
@@ -207,8 +161,6 @@ def outcomes(fc: pd.DataFrame, truth: pd.DataFrame, metric: str) -> pd.DataFrame
 
 
 def recommendation_hits(rk: pd.DataFrame, truth: pd.DataFrame, metric: str) -> dict:
-    """Within each campaign: rank 1 vs rank 2, both usable. `rule` adds the engine's
-    non-overlap condition. Right = rank 1 had more events per exposure the next week."""
     events, exposure, lower = RATES[metric]
     hits = {"rule": [], "any": []}
     for (day, ent), g in rk[rk["rank"] <= 2].groupby(["day", "entity_key"]):
@@ -232,9 +184,6 @@ def recommendation_hits(rk: pd.DataFrame, truth: pd.DataFrame, metric: str) -> d
 
 
 def picks(rk: pd.DataFrame, truth: pd.DataFrame, metric: str, window: int = 28) -> dict:
-    """Per (day, campaign): the campaign's best usable segment against the one segment that
-    is best across all campaigns over the window. Both are valued next week at events per
-    exposure relative to the campaign's own window rate, so campaigns are comparable."""
     events, exposure, _ = RATES[metric]
     pairs = []
     for day, g in rk.groupby("day"):
@@ -277,8 +226,6 @@ def picks(rk: pd.DataFrame, truth: pd.DataFrame, metric: str, window: int = 28) 
             "lift_80": [float(np.quantile(boot, 0.1)), float(np.quantile(boot, 0.9))],
         }
 
-    # The engine only picks among usable segments. Where the global segment is thin in a
-    # campaign, the campaign's pick could not have been it, so report those apart.
     both = [r for r in pairs if r[3]]
     return {**lift(pairs), "global_segment_usable_too": lift(both) if both else {"units": 0}}
 
@@ -299,20 +246,16 @@ def evaluate(name: str, warehouse: Path, last_answer_day: int, last_forecast_day
         )
 
     def err(df: pd.DataFrame, col: str) -> float | None:
-        """Volume-weighted: |implied events - actual events| / actual events."""
         if not len(df):
             return None
         implied = df["D"] / df[col] if lower else df[col] * df["D"]
         return float((implied - df["N"]).abs().sum() / df["N"].sum())
 
     def bias(df: pd.DataFrame, col: str) -> float | None:
-        """Actual events over the events the forecast implies; 1 is unbiased."""
         implied = df["D"] / df[col] if lower else df[col] * df["D"]
         return float(df["N"].sum() / implied.sum()) if len(df) else None
 
     def err_gap(df: pd.DataFrame) -> list[float] | None:
-        """80% range of engine minus naive error, resampling whole cells (a cell's
-        forecasts on successive days share their weeks)."""
         if not len(df):
             return None
         per = (
@@ -375,12 +318,17 @@ def score(args: argparse.Namespace) -> dict:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser()
+    parser = argparse.ArgumentParser(
+        description="Choose SegmentRanking's default metric and its cost-per-conversion floor"
+        " from replays."
+    )
     sub = parser.add_subparsers(dest="cmd", required=True)
-    f = sub.add_parser("floor")
+    f = sub.add_parser(
+        "floor", help="CPA spread between two halves of the Criteo source, by conversions"
+    )
     f.add_argument("--derived", type=Path, required=True)
     f.add_argument("--out", type=Path)
-    s = sub.add_parser("score")
+    s = sub.add_parser("score", help="score replay warehouses run with --ranking metric=...")
     s.add_argument(
         "--last-answer-day",
         type=int,

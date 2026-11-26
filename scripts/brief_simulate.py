@@ -1,13 +1,3 @@
-"""Approve every brief item day by day through the shipped engine, then read the follow-ups.
-
-Runs on a COPY of a replay warehouse (it writes decisions). Every number comes from the
-replay's real data. The outcome is observational: nobody moved volume in the replay, so
-a follow-up says whether the predicted gap between two segments held, not what acting on
-it would have caused (docs/findings/2026-11-brief-and-follow-up.md).
-
-Usage: python scripts/brief_simulate.py WAREHOUSE_COPY --max-day 23 [--limit 5]
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -22,7 +12,10 @@ from adperf import engine
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser()
+    ap = argparse.ArgumentParser(
+        description="Approve every brief item day by day through the shipped engine, then read"
+        " the follow-ups. Pass a COPY of a replay warehouse: this writes decisions."
+    )
     ap.add_argument("warehouse", type=Path)
     ap.add_argument("--max-day", type=int, required=True)
     ap.add_argument("--limit", type=int, default=5)

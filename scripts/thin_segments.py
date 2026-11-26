@@ -1,22 +1,3 @@
-"""Compare SegmentRanking remedies for thin cells on Criteo replays.
-
-Each warehouse comes from `scripts/replay_criteo.py --ranking <spec>`. For each, this scores
-the logged next-week rate forecasts against the truth (conversions by day 7 after the click,
-the same outcome the engine scores), and reports:
-
-  thin        share of ranking answers flagged THIN, by count and by clicks
-  recs        recommendations passing the non-overlap rule (daily sum and distinct)
-  coverage    of the forecast interval, raw and corrected, against nominal 80%
-  posterior   mid-PIT coverage of the ranking posterior itself, given the clicks that came
-  error       median absolute error (rate points) and click-weighted error, engine / naive
-  picks       next-week rate of per-segment picks vs one global pick
-
-Usage: python scripts/thin_segments.py --derived DIR NAME=WAREHOUSE.duckdb [...] [--out F]
-
-The losing contenders (remedy=pooled|coarse, exposure=raw|matured, drift on the ranking
-interval) were SegmentRanking options at commit 91246d0; check it out to replay them.
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -31,10 +12,11 @@ import pandas as pd
 EPOCH = pd.Timestamp("2026-01-01")
 NOMINAL = 0.8
 THIN = 30.0
+LAST_TRUTH_DAY = 30
+LAST_DAY_WITH_FULL_NEXT_WEEK = LAST_TRUTH_DAY - 7
 
 
 def truth(derived: Path) -> pd.DataFrame:
-    """Per (day, campaign, segment): clicks, impressions, conversions by day 7."""
     con = duckdb.connect()
     return con.execute(f"""
         SELECT d.day, d.campaign_id::VARCHAR AS entity_key, d.seg::VARCHAR AS segment,
@@ -66,7 +48,6 @@ def estimates(warehouse: Path) -> pd.DataFrame:
 
 
 def outcomes(fc: pd.DataFrame, t: pd.DataFrame, metric: str) -> pd.DataFrame:
-    """Join each forecast to its next-week truth. Forecasts whose week had no exposure drop."""
     num, den = ("clicks", "impressions") if metric == "CTR" else ("conversions", "clicks")
     rows = []
     for day, group in fc.groupby("day"):
@@ -81,7 +62,6 @@ def outcomes(fc: pd.DataFrame, t: pd.DataFrame, metric: str) -> pd.DataFrame:
 
 
 def _mid_pit(a: float, b: float, n: int, k: int) -> float:
-    """P(X < k) + P(X = k) / 2 for X ~ Beta-binomial(n, a, b)."""
     if n > 5000:
         mean = n * a / (a + b)
         sd = math.sqrt(n * a * b * (a + b + n) / ((a + b) ** 2 * (a + b + 1)))
@@ -95,8 +75,6 @@ def _mid_pit(a: float, b: float, n: int, k: int) -> float:
 
 
 def picks(rk: pd.DataFrame, t: pd.DataFrame, metric: str) -> dict:
-    """Per (day, segment): the best non-THIN answer's next-week rate against the rate of
-    the one entity with the best smoothed overall rate (30+ events in the window)."""
     num, den = ("clicks", "impressions") if metric == "CTR" else ("conversions", "clicks")
     diffs, same = [], 0
     for day, g in rk.groupby("day"):
@@ -134,8 +112,6 @@ def picks(rk: pd.DataFrame, t: pd.DataFrame, metric: str) -> dict:
 
 
 def recommendation_hits(rk: pd.DataFrame, t: pd.DataFrame, metric: str) -> dict:
-    """The engine's rule (rank 1's interval wholly above rank 2's, neither THIN), re-derived
-    from the logged answers: how often did rank 1 have the higher rate the next week?"""
     num, den = ("clicks", "impressions") if metric == "CTR" else ("conversions", "clicks")
     hits = []
     for (day, seg), g in rk[rk["rank"] <= 2].groupby(["day", "segment"]):
@@ -159,8 +135,9 @@ def evaluate(name: str, warehouse: Path, t: pd.DataFrame) -> dict:
     replay = json.loads(warehouse.with_suffix(".json").read_text(encoding="utf-8"))
     metric = est["metric"].iloc[0]
     rk = est[est["rank"].notna()]
-    # the truth runs to day 30, so only forecasts made by day 23 have a whole week
-    fc = outcomes(est[est["t_date_from"].notna() & (est["day"] <= 23)], t, metric)
+    fc = outcomes(
+        est[est["t_date_from"].notna() & (est["day"] <= LAST_DAY_WITH_FULL_NEXT_WEEK)], t, metric
+    )
     usable = fc[~fc["thin"]]
     late = fc[fc["cal_n_scored"] > 0]
     fc["pit"] = [
@@ -210,13 +187,14 @@ def evaluate(name: str, warehouse: Path, t: pd.DataFrame) -> dict:
             }
             for s, g in fc.groupby("stratum")
         },
-        "picks": picks(rk[rk["day"] <= 23], t, metric),
-        "recommendation_hits": recommendation_hits(rk[rk["day"] <= 23], t, metric),
+        "picks": picks(rk[rk["day"] <= LAST_DAY_WITH_FULL_NEXT_WEEK], t, metric),
+        "recommendation_hits": recommendation_hits(
+            rk[rk["day"] <= LAST_DAY_WITH_FULL_NEXT_WEEK], t, metric
+        ),
     }
 
 
 def thin_by_window(t: pd.DataFrame, day: int = 30) -> dict[int, float]:
-    """Share of campaign x segment cells under 30 conversions, for longer windows."""
     out = {}
     for w in (7, 14, 28):
         cells = (
@@ -230,7 +208,10 @@ def thin_by_window(t: pd.DataFrame, day: int = 30) -> dict[int, float]:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser()
+    parser = argparse.ArgumentParser(
+        description="Compare SegmentRanking remedies for thin cells on Criteo replays. Each"
+        " warehouse comes from scripts/replay_criteo.py --ranking <spec>."
+    )
     parser.add_argument("--derived", type=Path, required=True)
     parser.add_argument("--out", type=Path)
     parser.add_argument("variants", nargs="+", help="name=path/to/warehouse.duckdb")

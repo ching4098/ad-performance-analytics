@@ -1,19 +1,3 @@
-"""Judge change detection on the real Criteo and GA4 replays. Nothing is injected or altered.
-
-The pass rule is in docs/findings/2026-11-change-detection.md, fixed before the first run.
-Each day's export is ingested as the replay scripts make it; then, for every window end e and
-every maturity k = 0..7 days after it, `ChangeDetection(lag_days=k)` runs as of e + k with each
-noise model. The k = 7 answers are the matured truth. Ground truth:
-
-  persistence   the matured next window lies on the new side of the geometric midpoint
-  traffic       clicks (no delay, little noise) moved by 25% or more
-  placebo       the same 14 matured days split into alternate days, so each half holds
-                every weekday once; real values, regrouped, so any difference is noise
-  maturity      a call made at k < 7 against the call made at k = 7
-
-Usage: python scripts/changes.py criteo|ga4|ga360 [--step 1] [--scratch PATH] [--out PATH]
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -45,7 +29,6 @@ def _script(name: str):
 
 
 def exports(dataset: str, derived: Path, source: Path):
-    """(first day, last click day, [(known_at, [(frame, breakdown, name)])])."""
     if dataset == "criteo":
         rc = _script("replay_criteo")
         out = [
@@ -72,7 +55,6 @@ def exports(dataset: str, derived: Path, source: Path):
 
 
 def matured_days(con, last: date) -> pd.DataFrame:
-    """Every (campaign, segment, date) cell at age 7, in both cuts: what each day settled at."""
     return (
         con.execute(f"""
         SELECT campaign_key AS entity_key, breakdown, segment, date, conversions, clicks
@@ -85,7 +67,6 @@ def matured_days(con, last: date) -> pd.DataFrame:
 
 
 def answers(con, first: date) -> pd.DataFrame:
-    """Every logged change answer (not its forecast), read back from the ledger."""
     rows = []
     for analysis, key, evidence in con.execute(
         "SELECT analysis, entity_key, evidence FROM engine.estimates "
@@ -128,7 +109,6 @@ def call_of(z):
 
 
 def judge(df: pd.DataFrame, cells: pd.DataFrame, first: date, last_click: date) -> dict:
-    """The pass lines and the reported breakdowns, per noise model."""
     tot = cells[cells.breakdown == ""].pivot_table(
         index="entity_key", columns="date", values="conversions", aggfunc="sum"
     )
@@ -139,7 +119,6 @@ def judge(df: pd.DataFrame, cells: pd.DataFrame, first: date, last_click: date) 
         d["dir"] = call_of(d["z"])
         d.loc[d["call"] == "too_early", "dir"] = "too_early"
         mat = d[d.k == 7].set_index(["end", "entity_key"])
-        # The next window, matured: the answer for the window ending 7 days later.
         nxt = mat["cur"].rename("next")
         mat = mat.join(
             nxt.set_axis(
@@ -159,7 +138,6 @@ def judge(df: pd.DataFrame, cells: pd.DataFrame, first: date, last_click: date) 
         )
         flag = mat["dir"].isin(["up", "down"])
 
-        # P1 placebo: alternate days of the same 14 matured days, with the run's own rel.
         rows = []
         for (end, key), r in mat.iterrows():
             if key not in tot.index:
@@ -189,7 +167,6 @@ def judge(df: pd.DataFrame, cells: pd.DataFrame, first: date, last_click: date) 
         big = (pl["a"] + pl["b"]) >= 30
         check = np.abs(z_of(pl["p_sql"], pl["c_sql"], pl["rel"]) - pl["z"]).max()
 
-        # P3 traffic-confirmed shifts.
         cr = (mat["clicks_cur"] + 1) / (mat["clicks_prev"] + 1)
         traffic = (cr >= 1.25) | (cr <= 0.8)
         agree = np.where(cr >= 1, mat["dir"] == "up", mat["dir"] == "down")
@@ -209,7 +186,6 @@ def judge(df: pd.DataFrame, cells: pd.DataFrame, first: date, last_click: date) 
         p3 = traffic & (mat["prev"] >= 100)
         conv_ratio = ((mat["cur"] + 0.5) / (mat["prev"] + 0.5))[p3]
 
-        # P4 maturity: early calls against the matured call.
         early = d[d.k < 7].join(
             mat[["dir"]].rename(columns={"dir": "truth"}), on=["end", "entity_key"], how="inner"
         )
@@ -228,7 +204,6 @@ def judge(df: pd.DataFrame, cells: pd.DataFrame, first: date, last_click: date) 
                     ((g["raw_dir"] == "down") & (g["truth"] != "down")).sum()
                 ),
             }
-        # P3 by maturity: traffic-confirmed, judged on the early call.
         early_t = early.join(
             pd.DataFrame({"tr": traffic & (mat["prev"] >= 100), "up": cr >= 1}),
             on=["end", "entity_key"],
@@ -238,7 +213,6 @@ def judge(df: pd.DataFrame, cells: pd.DataFrame, first: date, last_click: date) 
             for k, g in early_t[early_t["tr"].fillna(False).astype(bool)].groupby("k")
         }
 
-        # P5 attribution, on flagged shifts that name a segment.
         seg = cells[cells.breakdown != ""]
         segw = {}
         for (end, key), r in mat[flag & mat["segment"].notna()].iterrows():
@@ -274,8 +248,6 @@ def judge(df: pd.DataFrame, cells: pd.DataFrame, first: date, last_click: date) 
                 persist_named.append(bool(keeps[named]))
                 persist_raw.append(bool(keeps[raw]))
 
-        # Account total to campaign: the campaign named as moving the total most, beyond
-        # noise, against the campaign with the largest raw move in the total's direction.
         acct = []
         for _, g in mat[has_next].groupby(level=0):
             delta = g["cur"] - g["prev"]
@@ -292,8 +264,6 @@ def judge(df: pd.DataFrame, cells: pd.DataFrame, first: date, last_click: date) 
                 )
 
         persisted = flag & has_next & (size >= 10)
-        # The truth's own ceiling, whatever the detector: how often large matured moves
-        # (over 50%, 100+ conversions) persist.
         large = (
             has_next
             & (size >= 100)
@@ -361,7 +331,9 @@ def judge(df: pd.DataFrame, cells: pd.DataFrame, first: date, last_click: date) 
 
 
 def main() -> dict:
-    parser = argparse.ArgumentParser()
+    parser = argparse.ArgumentParser(
+        description="Judge change detection on the real Criteo, GA4 and GA360 replays."
+    )
     parser.add_argument("dataset", choices=["criteo", "ga4", "ga360"])
     parser.add_argument("--step", type=int, default=1, help="days between window ends")
     parser.add_argument("--derived", type=Path, default=ROOT / "data" / "derived")

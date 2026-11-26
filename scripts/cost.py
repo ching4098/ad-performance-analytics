@@ -1,22 +1,3 @@
-"""Does judging ads on cost change which campaign wins a segment, and is a cost ranking stable?
-
-Criteo Attribution only (the one loaded dataset with a price per impression). Rows split into
-random halves by user, as in scripts/hte.py; every headline is run on several split seeds.
-
-Pass/fail criteria, fixed before the runs:
-  Q1 cost depends on campaign x context: extra R2 of the interaction >= 3x the shuffled control
-     and split-half correlation of cell deviations beats the shuffled control by >= 0.1.
-  Q2 the cost-based pick matters: it differs from the rate-based pick in >= 25% of segments and
-     the rate-based pick loses >= 5% on the cost scale on half B, beyond the spread across seeds.
-  Q3 a ranking is stable: mean split-half Spearman within segment >= 0.5. Shrinkage "buys"
-     stability if it adds >= 0.05.
-  Q4 price already reflects performance: slope of relative conversion rate on relative cost per
-     impression across segments within a campaign >= 0.7 (rate rises one for one with price,
-     so CPA is flat); not priced in if <= 0.3.
-
-Usage: python scripts/cost.py [--seeds 1 2 3] [--out path.json]
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -31,10 +12,10 @@ import pandas as pd
 from adperf.config import get_settings
 
 AXES = ("cat1", "cat2", "cat4", "cat6", "cat8", "cat9", "day_of_week")
-MIN_CELL = hte.MIN_CELL_PICK  # impressions per campaign x segment in each half
+MIN_CELL = hte.MIN_CELL_PICK
 MIN_ADS = hte.MIN_ADS_PICK
-PRIOR_CONV = 10.0  # pseudo-conversions in the shrunk estimate, fixed before the runs
-MIN_CLICKS_CELL = 30  # clicks per half for a cost-per-click cell
+PRIOR_CONV = 10.0
+MIN_CLICKS_CELL = 30
 VALUES = ("n", "cost", "cost2", "lc", "lc2", "click", "conv", "attr")
 
 
@@ -54,7 +35,6 @@ def load(c: duckdb.DuckDBPyConnection) -> dict[str, np.ndarray]:
 
 
 def quarter(h: np.ndarray, seed: int) -> np.ndarray:
-    """Split users into 4 groups by a salted splitmix64 hash; halves are q<2 and q>=2."""
     with np.errstate(over="ignore"):
         z = h + np.uint64(seed) * np.uint64(0x9E3779B97F4A7C15)
         z = (z ^ (z >> np.uint64(30))) * np.uint64(0xBF58476D1CE4E5B9)
@@ -64,7 +44,6 @@ def quarter(h: np.ndarray, seed: int) -> np.ndarray:
 
 
 def shuffle_within(camp: np.ndarray, seg: np.ndarray, seed: int) -> np.ndarray:
-    """Permute segment labels within each campaign: keeps its segment mix, kills pairing."""
     rng = np.random.default_rng(seed)
     by_camp = np.argsort(camp, kind="stable")
     by_rand = np.lexsort((rng.random(len(camp)), camp))
@@ -74,7 +53,6 @@ def shuffle_within(camp: np.ndarray, seg: np.ndarray, seed: int) -> np.ndarray:
 
 
 def cells(d: dict, seg: np.ndarray, q: np.ndarray) -> pd.DataFrame:
-    """Sums per (campaign, segment, quarter)."""
     cost = d["cost"]
     lc = np.log(cost)
     df = pd.DataFrame(
@@ -96,7 +74,6 @@ def cells(d: dict, seg: np.ndarray, q: np.ndarray) -> pd.DataFrame:
 
 
 def halves(cl: pd.DataFrame) -> pd.DataFrame:
-    """One row per (campaign, segment) with _a and _b sums, rows with both halves kept."""
     a = cl[cl["q"] < 2].groupby(["ad", "seg"])[list(VALUES)].sum().add_suffix("_a")
     b = cl[cl["q"] >= 2].groupby(["ad", "seg"])[list(VALUES)].sum().add_suffix("_b")
     return a.join(b, how="inner").reset_index()
@@ -107,11 +84,7 @@ def eligible(hb: pd.DataFrame, min_cell: int = MIN_CELL) -> pd.DataFrame:
     return e.groupby("seg").filter(lambda g: len(g) >= MIN_ADS).reset_index(drop=True)
 
 
-# ---- Q1: does cost vary by campaign, segment, and their interaction ----------------------
-
-
 def ratio_interaction(hb: pd.DataFrame, num: str, den: str, min_den: float) -> dict:
-    """Split-half agreement of campaign x segment deviations of log(num/den), weighted by den."""
     e = hb[(hb[f"{den}_a"] >= min_den) & (hb[f"{den}_b"] >= min_den)]
     e = e[(e[f"{num}_a"] > 0) & (e[f"{num}_b"] > 0)]
     if len(e) < 20:
@@ -120,7 +93,7 @@ def ratio_interaction(hb: pd.DataFrame, num: str, den: str, min_den: float) -> d
     lb = np.log(e[f"{num}_b"] / e[f"{den}_b"])
     w = e[f"{den}_a"]
     fit = pd.DataFrame({"ad": e["ad"], "seg": e["seg"], "n": w, "sy": w * la})
-    old, hte.RIDGE = hte.RIDGE, 1.0  # the default ridge leaves campaign effects in the residual
+    old, hte.RIDGE = hte.RIDGE, 1.0
     try:
         mu, a, s = hte.fit_additive(fit)
     finally:
@@ -201,11 +174,7 @@ def campaign_spread(d: dict) -> dict:
     }
 
 
-# ---- Q2: does the winner change --------------------------------------------------------
-
-
 def criteria(e: pd.DataFrame, camp_eff: dict[str, pd.Series]) -> dict[str, pd.Series]:
-    """Scores on half A. Higher is better for every one."""
     out = {
         "conv_rate": e["conv_a"] / e["n_a"],
         "conv_per_cost": e["conv_a"] / e["cost_a"],
@@ -220,7 +189,7 @@ def criteria(e: pd.DataFrame, camp_eff: dict[str, pd.Series]) -> dict[str, pd.Se
     return out
 
 
-PAIRS = {  # cost-based pick, rate-based pick it is compared with
+PAIRS = {
     "conv_per_cost": "conv_rate",
     "attr_per_cost": "attr_rate",
     "click_per_cost": "click_rate",
@@ -265,7 +234,6 @@ def picks(hb: pd.DataFrame, min_cell: int = MIN_CELL) -> dict:
     w = seg_w.reindex(pick_ad[names[0]].index).to_numpy()
 
     def policy(ads: pd.Series) -> dict[str, float]:
-        """Fill each segment's half-B volume from the chosen campaign, at its half-B rates."""
         t = cellb.reindex(pd.MultiIndex.from_arrays([ads.index, ads.to_numpy()]))
         m = {
             c: float(np.average(t[c], weights=w))
@@ -305,9 +273,6 @@ def q2(d: dict, seed: int, min_cell: int = MIN_CELL) -> dict:
         null = picks(halves(cells(d, shuffle_within(d["camp"], d[axis], seed), q)), min_cell)
         out[axis] = {"real": real, "shuffled": null}
     return out
-
-
-# ---- Q3: is a cost ranking stable ------------------------------------------------------
 
 
 def spearman_by_segment(e: pd.DataFrame, a: pd.Series, b: pd.Series, min_ads: int = 5) -> dict:
@@ -409,9 +374,6 @@ def q3(d: dict, seed: int) -> dict:
     return out
 
 
-# ---- Q4: does the market already price segments in -----------------------------------
-
-
 @dataclass
 class PriceFit:
     slope: float
@@ -484,7 +446,10 @@ def q4(d: dict, seed: int) -> dict:
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser()
+    ap = argparse.ArgumentParser(
+        description="Criteo Attribution: does judging ads on cost change which campaign wins"
+        " a segment, and is a cost ranking stable?"
+    )
     ap.add_argument("--seeds", type=int, nargs="+", default=[1, 2, 3])
     ap.add_argument("--out", default="cost_results.json")
     ap.add_argument("--warehouse", default=str(get_settings().warehouse_path))

@@ -1,40 +1,3 @@
-"""Replay the Conjura multi-region MMM dataset through the engine, one daily upload at a time.
-
-The collection system behind the dataset is not named by its publisher. Every number this
-script reports comes from the file as published; nothing is injected, scaled or guessed.
-
-Mapping (docs/findings/2026-11-conjura-replay.md gives the reasons):
-  entity      one MMM series = a brand in one territory, or its "All Territories" roll-up.
-              account_id = campaign_id = the series id, so the engine never adds a roll-up
-              to its own countries, or one currency to another.
-  total cut   spend, clicks, impressions = the sum over the series' paid channels that day;
-              conversions = ALL_PURCHASES; conversion_value = merchandise value after
-              discount (ALL_PURCHASES_ORIGINAL_PRICE - ALL_PURCHASES_GROSS_DISCOUNT).
-  channel cut (`x_channel`) spend, clicks, impressions per paid channel. No conversions:
-              purchases are per brand, and are never split across channels here.
-  uploads     the numbers are final when published. Day d's upload restates days d-R..d
-              (R = --restate-days, default 7) with those same final values, so a day has a
-              version at every age up to R and the engine's maturity rules can read it. With
-              R = 0 each day is uploaded once.
-
-Pass rules, fixed before the first run (the same bands as the earlier findings):
-  delay forecast    corrected 80% coverage within 75% to 85% at every age with 100+ scored
-                    forecasts; corrected volume-weighted error below both baselines at ages
-                    0 to 3; calibration, where it acts, moves coverage toward 80%.
-  segment click rate / change next-window ranges
-                    corrected 80% coverage within 75% to 85%, overall and in each size band
-                    with 200+ scored forecasts.
-  change detection  P1 placebo flags at most 10%; P2 flags that persist at least 75%;
-                    P3 traffic-confirmed shifts (clicks moved 25%+, 100+ matured purchases)
-                    flagged in the clicks' direction at least 50%; P4 early calls agreeing
-                    with the matured call at least 90%; P5a segment named early = named once
-                    matured at least 80%; P5b named segment's own move persists at least 70%.
-
-Usage:
-  python scripts/replay_conjura.py replay  [--series N] [--seed 0] [--restate-days 7] ...
-  python scripts/replay_conjura.py changes [--series N] [--seed 0] [--step 7] [--lags 0,7] ...
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -75,7 +38,6 @@ def _script(name: str):
 
 
 def pick_series(source: Path, n: int | None, seed: int) -> list[str]:
-    """All series ids, or `n` of them drawn at random with `seed` from the sorted list."""
     con = duckdb.connect(str(source), read_only=True)
     ids = [
         r[0]
@@ -88,7 +50,6 @@ def pick_series(source: Path, n: int | None, seed: int) -> list[str]:
 
 
 def load_cuts(source: Path, series: list[str]) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """(total cut, channel cut) for the series, as engine rows keyed by date."""
     con = duckdb.connect(str(source), read_only=True)
     con.execute("create temp table pick (series_id varchar)")
     con.executemany("insert into pick values (?)", [(s,) for s in series])
@@ -115,7 +76,6 @@ def load_cuts(source: Path, series: list[str]) -> tuple[pd.DataFrame, pd.DataFra
 
 
 def uploads(total: pd.DataFrame, channel: pd.DataFrame, restate: int, last: date | None = None):
-    """Day d's upload: dates d-restate..d of both cuts, at their final values."""
     first = min(total["date"])
     last = last or max(total["date"])
     by_t = dict(tuple(total.groupby("date")))
@@ -141,9 +101,6 @@ def ingest(con: duckdb.DuckDBPyConnection, day_uploads) -> None:
                     known_at=known,
                     source_file=f"{PLATFORM}_day{d:04d}_{name}",
                 )
-
-
-# ------------------------------------------------------------------------------ replay
 
 
 def run_replay(args: argparse.Namespace, series: list[str]) -> dict:
@@ -202,8 +159,6 @@ def run_replay(args: argparse.Namespace, series: list[str]) -> dict:
 
 
 def delay_points(con: duckdb.DuckDBPyConnection) -> dict:
-    """What the delay forecast says about conversions that are already complete: the ratio
-    of its point to what had arrived, by analysis and age."""
     return {
         f"{a} {s}": {"n": n, "point_over_seen_mean": r, "range_width_mean": w}
         for a, s, n, r, w in con.execute("""
@@ -216,7 +171,6 @@ def delay_points(con: duckdb.DuckDBPyConnection) -> dict:
 
 
 def totals_check(con: duckdb.DuckDBPyConnection, total: pd.DataFrame) -> dict:
-    """Campaign totals and cost per purchase from the ledger, beside the file's own sums."""
     led = con.execute("""
         select campaign_key, sum(spend) spend, sum(conversions) conv from (
             select campaign_key, date, arg_max(spend, known_at) spend,
@@ -230,9 +184,6 @@ def totals_check(con: duckdb.DuckDBPyConnection, total: pd.DataFrame) -> dict:
         "spend_max_abs_diff": float((j["spend"] - j["spend_file"]).abs().max()),
         "conv_max_abs_diff": float((j["conv"] - j["conversions_file"]).abs().max()),
     }
-
-
-# ------------------------------------------------------------------------------ changes
 
 
 def run_changes(args: argparse.Namespace, series: list[str]) -> dict:
@@ -301,10 +252,6 @@ def run_changes(args: argparse.Namespace, series: list[str]) -> dict:
 
 
 def naive_floor(con: duckdb.DuckDBPyConnection) -> list[dict]:
-    """Where calibration acted on a next-window forecast, how often the corrected low end
-    sits on the `naive` baseline (this window's arrivals), and coverage of each range.
-    `correct()` floors a count at `naive`, which suits a delay forecast (the same days can
-    only gain conversions) but not a forecast of the next window."""
     return [
         dict(zip(("stratum", "calibrated", "lo_on_naive", "width_ratio"), r, strict=True))
         for r in con.execute("""
@@ -321,14 +268,6 @@ def naive_floor(con: duckdb.DuckDBPyConnection) -> list[dict]:
 def channel_checks(
     df: pd.DataFrame, total: pd.DataFrame, channel: pd.DataFrame, first: date, last_click: date
 ) -> dict:
-    """The lines changes.py cannot judge on this data, judged on what the file does hold.
-
-    P3 by spend: as P3, with the series' paid spend moving 25%+ instead of its clicks.
-    P5b by clicks: purchases have no channel, so the named channel's own purchases cannot
-    persist or not. The engine names a channel by its share of clicks (it splits a
-    campaign's change by click share when a segment has no conversions); this checks
-    whether that channel's own clicks move persists into the next window.
-    """
     out = {}
     t = total.assign(day=[(d - first).days for d in total["date"]])
     for noise, d in df[df.k == 7].groupby("noise"):
@@ -383,12 +322,20 @@ def _clicks_persist(d: pd.DataFrame, channel: pd.DataFrame, first: date, last_cl
 
 
 def main() -> dict:
-    parser = argparse.ArgumentParser()
+    parser = argparse.ArgumentParser(
+        description="Replay the Conjura multi-region MMM dataset through the engine, one daily"
+        " upload at a time (replay), or judge change detection on it (changes)."
+    )
     parser.add_argument("mode", choices=["replay", "changes"])
     parser.add_argument("--source", type=Path, default=get_settings().warehouse_path)
     parser.add_argument("--series", type=int, default=0, help="sample this many series; 0 = all")
     parser.add_argument("--seed", type=int, default=0)
-    parser.add_argument("--restate-days", type=int, default=7)
+    parser.add_argument(
+        "--restate-days",
+        type=int,
+        default=7,
+        help="days each upload restates at their final values; 0 uploads each day once",
+    )
     parser.add_argument("--days", type=int, default=0, help="replay: stop after this many days")
     parser.add_argument("--step", type=int, default=7, help="changes: days between window ends")
     parser.add_argument("--lags", default="0,1,2,3,4,5,6,7", help="changes: maturities")

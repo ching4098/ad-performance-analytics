@@ -1,22 +1,3 @@
-"""Forecast a campaign's final conversions from an early read (Criteo Attribution).
-
-Clicks in days 0-14 are history; clicks in days 15-30 are the campaigns being forecast.
-Conversions are tracked for 30 days after each click, so the final count is known.
-
-Each conversion is credited to its last click inside the same period. The log ends at day
-30, so a later click can hide an earlier one in history but not in the forecast period.
-Picking the last click per period gives both halves the same cut-off.
-
-Forecasts compared, for a read taken `w` after the click:
-  global    early count / the all-campaign share of conversions seen by `w` in history
-  campaign  early count / the campaign's own share seen by `w` in history, shrunk toward
-            the global share when the campaign has few historical conversions
-  no_read   test clicks x the campaign's historical conversion rate (ignores the early count)
-  blend     average of campaign and no_read
-
-Usage: python scripts/delay_model.py
-"""
-
 from __future__ import annotations
 
 import json
@@ -28,7 +9,7 @@ from adperf.config import get_settings
 
 SPLIT_S = 15 * 86400
 WINDOWS = {"1 day": 86400, "3 days": 3 * 86400, "7 days": 7 * 86400}
-SHRINK = 50  # pseudo-conversions of global behaviour added to each campaign
+SHRINK = 50
 
 
 def main() -> dict:
