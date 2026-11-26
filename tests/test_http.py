@@ -18,16 +18,17 @@ def test_token_bucket_burst_then_refill(fake_time):
     bucket = TokenBucket(rate=1.0, burst=3, clock=fake_time.clock, sleep=fake_time.sleep)
     assert [bucket.acquire() for _ in range(3)] == [0, 0, 0]
     assert bucket.acquire() == pytest.approx(1.0)
-    fake_time.now += 10  # long idle: refills only up to burst
+    long_idle = 10
+    fake_time.now += long_idle
     assert [bucket.acquire() for _ in range(3)] == [0, 0, 0]
-    assert bucket.acquire() == pytest.approx(1.0)
+    assert bucket.acquire() == pytest.approx(1.0), "a long idle refills only up to burst"
 
 
 def test_rate_limit_is_per_host(make_client, fake_time):
     client = make_client(lambda r: httpx.Response(200, text="ok"), use_cache=False)
     client.get("https://a.example/1")
     client.get("https://b.example/1")
-    assert fake_time.sleeps == []  # different hosts do not wait for each other
+    assert fake_time.sleeps == [], "different hosts do not wait for each other"
     client.get("https://a.example/2")
     assert fake_time.sleeps == [pytest.approx(1.0)]
 
@@ -42,9 +43,10 @@ def test_retries_5xx_with_exponential_backoff(make_client, fake_time):
     client = make_client(handler, use_cache=False)
     assert client.get("https://api.example/x").text == "ok"
     assert len(calls) == 3
-    # backoff_base=1s doubling, jitter pinned to its max; the backoff sleeps also cover
-    # the 1 req/s rate limit, so no extra rate-limit waits appear.
-    assert fake_time.sleeps == [pytest.approx(1.0), pytest.approx(2.0)]
+    backoff_base = 1.0
+    assert fake_time.sleeps == [pytest.approx(backoff_base), pytest.approx(2 * backoff_base)], (
+        "backoff doubles with jitter at its max, and covers the 1 req/s rate limit"
+    )
 
 
 def test_gives_up_after_max_retries(make_client):
@@ -115,7 +117,7 @@ def test_robots_enforced_in_scrape_mode(make_client):
     assert client.get("https://site.example/public/a").text == "page"
     with pytest.raises(RobotsDisallowed):
         client.get("https://site.example/no-adperf/a")
-    assert hits.count("/robots.txt") == 1  # parsed once per origin
+    assert hits.count("/robots.txt") == 1, "robots.txt is parsed once per origin"
     assert "/no-adperf/a" not in hits
 
 
@@ -170,4 +172,4 @@ def test_download_streams_to_file_and_skips_existing(make_client, tmp_path):
     assert client.download("https://files.example/f", dest).read_bytes() == b"x" * 5000
     assert not dest.with_name("file.bin.part").exists()
     client.download("https://files.example/f", dest)
-    assert len(calls) == 2  # one 502 retry, then cached on disk
+    assert len(calls) == 2, "one 502 retry, then cached on disk"

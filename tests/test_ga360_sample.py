@@ -1,9 +1,3 @@
-"""ga360_sample: dry run before every query, one file per day, landed days never re-queried.
-
-The BigQuery client is a fake returning two made-up sessions per day; no analytical number
-comes from it.
-"""
-
 from __future__ import annotations
 
 import sys
