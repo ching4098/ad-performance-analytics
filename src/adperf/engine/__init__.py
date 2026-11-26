@@ -1,24 +1,7 @@
-"""adperf.engine: the public surface. The CLI is a thin shell over these functions.
-
-    ingest_export / ingest_rows   data in, checked, appended to the ledger
-    capabilities                  what the data supports, and what is missing
-    run                           analyses -> corrected estimates -> logged -> recommendations
-    explain                       one estimate, in plain language, from its own row
-    track_record                  how past predictions did
-    decide                        approve / reject a recommendation
-    brief                         the day's recommendations, ranked and capped, and follow-ups
-    replay                        run the engine day by day over dated snapshots
-
-Every function takes the day it is answering for. Nothing in here reads the wall clock.
-"""
-
 from __future__ import annotations
 
 from ._analyses import ANALYSES
 from ._brief import Brief, FollowUp, Pick, brief, brief_lines, follow_ups
-
-# The `X as X` imports keep names that were importable from here before the module split,
-# though they are not in __all__.
 from ._capability import Analysis as Analysis
 from ._capability import Capability
 from ._change_report import Change, ChangeReport, changes

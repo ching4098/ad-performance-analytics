@@ -1,7 +1,3 @@
-"""The delay forecast: each campaign's conversions at the horizon for recent days, from
-the delay curve learned on matured (re-uploaded) days.
-"""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -28,33 +24,20 @@ from ._types import (
     Target,
 )
 
-#: Two delay horizons by default: an early number that is scored from day 8, and the
-#: 30-day number (all of Criteo's attributed conversions), scored from day 31.
 EARLY_HORIZON_DAYS = 7
 FINAL_HORIZON_DAYS = 30
 
 
 def horizon_name(days: int) -> str:
-    """How `run`, `explain` and `capabilities` name a delay horizon. Shorter than the final
-    horizon is "early". The product word for the final number is not decided, so it is
-    named by its length: a placeholder (docs/findings/2026-11-two-horizons.md)."""
     return "early" if days < FINAL_HORIZON_DAYS else f"{days}-day"
 
 
 @dataclass(frozen=True)
 class _DelayHistory:
-    """What the matured campaign-days (those re-uploaded at or past the horizon) say.
-
-    Per age a < horizon: the share of the horizon count seen by a, pooled and per campaign
-    (shrunk toward pooled). Per campaign: horizon conversions per click, shrunk toward
-    pooled. `kappa` is how much a day's conversion rate wanders around its campaign's
-    (gamma shape; large = steady). Per age: the log spread of forecasts on big cells.
-    """
-
     pooled_share: np.ndarray
-    share: pd.DataFrame  # campaign key x age
+    share: pd.DataFrame
     pooled_rate: float
-    rate: pd.Series  # campaign key -> conversions per click by the horizon
+    rate: pd.Series
     kappa: float
     spread: np.ndarray
     own_final: pd.Series
@@ -65,8 +48,6 @@ _SERIES = ["platform", "account_key", "entity_key", "date"]
 
 
 def _matured(raw: pd.DataFrame, h: int) -> tuple[pd.DataFrame, pd.Series]:
-    """Each campaign-day's conversions by age (0 to 2h), and its count at the horizon: the
-    first version at or past it, NaN for days not yet re-uploaded that late."""
     wide = raw.pivot_table(
         index=_SERIES, columns="age_days", values="conversions", aggfunc="sum"
     ).reindex(columns=range(2 * h + 1))
@@ -74,8 +55,6 @@ def _matured(raw: pd.DataFrame, h: int) -> tuple[pd.DataFrame, pd.Series]:
 
 
 def _pooled_share(known: pd.DataFrame, final: pd.Series, h: int) -> np.ndarray:
-    """The pooled delay curve: per age a < h, the share of the matured days' horizon count
-    that had arrived by a. `known` is the count known at each age, over matured days."""
     share = np.empty(h)
     for a in range(h):
         ok = known[a].notna()
@@ -86,7 +65,7 @@ def _pooled_share(known: pd.DataFrame, final: pd.Series, h: int) -> np.ndarray:
 def _delay_history(raw: pd.DataFrame, h: int, shrink: float) -> _DelayHistory:
     by_campaign = [0, 1, 2]
     wide, final = _matured(raw, h)
-    known = wide.ffill(axis=1)  # value known at each age: the latest version so far
+    known = wide.ffill(axis=1)
     clicks = raw.groupby(_SERIES)["clicks"].last().reindex(final.index)
     matured = final.notna()
     m_known, m_final, m_clicks = known[matured], final[matured], clicks[matured]
@@ -95,8 +74,6 @@ def _delay_history(raw: pd.DataFrame, h: int, shrink: float) -> _DelayHistory:
     pooled_rate = float(m_final[priced].sum() / max(m_clicks[priced].sum(), 1e-9))
     camp_final = m_final[priced].groupby(level=by_campaign).sum()
     camp_clicks = m_clicks[priced].groupby(level=by_campaign).sum()
-    # Pseudo-clicks from how far campaign rates spread beyond binomial noise: campaigns
-    # differ a lot, so a few hundred clicks of its own outweigh the pooled rate.
     p = min(max(pooled_rate, 1e-9), 1 - 1e-9)
     excess = float((camp_clicks * ((camp_final / camp_clicks - p) ** 2) - p * (1 - p)).sum())
     tau2 = max(excess / max(float(camp_clicks.sum()), 1e-9), 1e-12)
@@ -111,7 +88,6 @@ def _delay_history(raw: pd.DataFrame, h: int, shrink: float) -> _DelayHistory:
         sums = pd.DataFrame({"seen": seen, "final": fin}).groupby(level=by_campaign).sum()
         share[a] = (sums["seen"] + shrink * pooled_share[a]) / (sums["final"] + shrink)
 
-    # Day-to-day wander of the rate, by moments: Var(final) = E + E^2 / kappa.
     expected = (
         m_clicks[priced] * rate.reindex(m_final[priced].index.droplevel("date")).to_numpy()
     ).to_numpy()
@@ -149,14 +125,6 @@ def _delay_share(hist: _DelayHistory, keys: pd.Index, a: int) -> np.ndarray:
 def _delay_point(
     hist: _DelayHistory, keys: pd.Index, a: int, seen: np.ndarray, clicks: np.ndarray
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """For cells of age `a`: the forecast at the horizon, the variance of what is still to
-    come, and the old seen / share forecast.
-
-    The day's final count is Poisson(lam) with lam ~ Gamma(kappa, kappa / E), E = clicks x
-    the campaign's rate. What has been seen, Poisson(lam x share), updates lam, so a day
-    with none seen yet is forecast below E, and a busy day above it. Cells with no clicks
-    known fall back to seen / share.
-    """
     share = _delay_share(hist, keys, a)
     own_curve = seen / share
     has_clicks = np.nan_to_num(clicks, nan=0.0) > 0
@@ -171,14 +139,6 @@ def _delay_point(
 
 @dataclass(frozen=True)
 class DelayForecast:
-    """Forecast each campaign's conversions at the horizon for recent days, including days
-    with none seen yet, from the early count and the day's clicks.
-
-    The campaign's share-seen-by-age curve and its conversions per click are both learned
-    from matured days and shrunk toward the pooled ones. Days with nothing seen and no
-    clicks are not forecast.
-    """
-
     horizon_days: int = 7
     shrink: float = 50.0
     interval_level: float = 0.8
@@ -262,7 +222,6 @@ class DelayForecast:
         flags = {Flag.IMMATURE}
         if not own:
             flags.add(Flag.NO_OWN_CURVE)
-        # A file with no spend column says nothing about cost, so the step is left out.
         cost = (
             (
                 Step(
@@ -270,7 +229,6 @@ class DelayForecast:
                     {
                         "spend": spend,
                         "cpa_forecast": spend / point,
-                        # no cost per conversion today until a conversion is seen
                         **({"cpa_now": spend / seen} if seen else {}),
                     },
                 ),
@@ -321,8 +279,6 @@ class DelayForecast:
 
 
 def _pooled_share_by_age(snap: Snapshot, horizon: int) -> dict[int, float]:
-    """The pooled delay curve (`_pooled_share`) as {age: share}. Empty until some day has
-    been re-uploaded that late and the matured days hold 100 conversions at the horizon."""
     hist = snap.restatements("campaign", max_age_days=2 * horizon)
     if hist.empty:
         return {}

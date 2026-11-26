@@ -1,7 +1,3 @@
-"""Run the analyses as of one day, correct and log their answers, derive recommendations,
-and the track record, decisions and replay built on them.
-"""
-
 from __future__ import annotations
 
 from collections.abc import Iterable
@@ -48,11 +44,10 @@ class RunReport:
     capabilities: tuple[Capability, ...]
     estimates: tuple[Estimate, ...]
     recommendations: tuple[Recommendation, ...]
-    newly_logged: int  # 0 on a re-run with nothing new
+    newly_logged: int
 
     @property
     def totals(self) -> tuple[Estimate, ...]:
-        """Each campaign's recent conversions and cost per conversion, largest first."""
         name = CampaignTotal().key.name
         mine = [e for e in self.estimates if e.analysis.name == name]
         size = {
@@ -84,11 +79,6 @@ def run(
     as_of: date | None = None,
     analyses: tuple[Analysis, ...] = ANALYSES,
 ) -> RunReport:
-    """Answer everything the data supports, as of one day.
-
-    A function of (uploads known on or before as_of, estimates logged for earlier days).
-    Running it twice adds nothing. `as_of=None` is the latest known_at in the ledger.
-    """
     ensure_schema(con)
     snap = _ledger.snapshot(con, as_of)
     caps = _capability.detect(_capability.profile(snap), analyses)
@@ -148,8 +138,6 @@ def _finalise(
 
 
 def _recommend(estimates: list[Estimate]) -> list[Recommendation]:
-    """Within a campaign, if the rank-1 segment's interval lies wholly on the better side of
-    the rank-2 segment's and neither is THIN, recommend favouring it there."""
     ranked = sorted(
         (e for e in estimates if e.finding.rank in (1, 2)),
         key=lambda e: (_entity_key(e), e.finding.rank),
@@ -202,8 +190,6 @@ def track_record(
     as_of: date | None = None,
     by: Literal["stratum", "size"] = "stratum",
 ) -> list[ScorecardRow]:
-    """Scored forecasts per analysis and stratum, or with by="size" per analysis and band
-    of expected events (in `stratum`: "<1", "1-5", ... "1000+", or "unsized")."""
     ensure_schema(con)
     day = as_of or _ledger.snapshot(con).as_of
     return _calibration.scorecard(_ledger.scores(con, as_of=day), by=by)
@@ -217,8 +203,6 @@ def decide(
     as_of: date | None = None,
     note: str | None = None,
 ) -> Recommendation:
-    """Re-derives the recommendation for `as_of` from the logged answers, records the
-    verdict with the text shown."""
     ensure_schema(con)
     if as_of is None:
         row = con.execute("SELECT max(as_of) FROM engine.estimates").fetchone()
@@ -239,8 +223,6 @@ def decide(
 
 @dataclass(frozen=True)
 class DatedRows:
-    """What one day's export would have contained."""
-
     known_at: date
     platform: str
     breakdown: Breakdown
@@ -254,8 +236,6 @@ def replay(
     *,
     analyses: tuple[Analysis, ...] = ANALYSES,
 ) -> list[ScorecardRow]:
-    """For each day in order: ingest that day's rows, then `run(as_of=day)`. Returns the
-    track record as of the last day. Point `con` at a scratch warehouse."""
     last = None
     for day, batch in groupby(snapshots, key=lambda s: s.known_at):
         for s in batch:

@@ -1,7 +1,3 @@
-"""The one list of analyses `run` and `capabilities` use by default. An analysis lives
-in its own module and is added here.
-"""
-
 from __future__ import annotations
 
 from ._capability import Analysis
@@ -10,7 +6,6 @@ from ._segments import DefaultSegmentRanking
 from ._totals import CampaignTotal
 from ._types import Metric
 
-#: The one list of analyses.
 ANALYSES: tuple[Analysis, ...] = (
     DefaultSegmentRanking(Metric.CTR),
     DefaultSegmentRanking(Metric.CVR),

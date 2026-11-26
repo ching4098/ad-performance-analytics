@@ -1,5 +1,3 @@
-"""Data in: files and frames are checked here and appended to the ledger."""
-
 from __future__ import annotations
 
 import hashlib
@@ -26,14 +24,12 @@ class UploadReport:
     upload_id: str
     known_at: date
     breakdown: Breakdown
-    rows: int  # 0 when the identical upload was already loaded
+    rows: int
     matched: dict[str, str]
     quality: QualityReport
 
 
 class UploadBlocked(ValueError):
-    """The file was refused and nothing was written. `.report` says why."""
-
     def __init__(self, report: UploadReport, duplicates: pd.Series | None = None) -> None:
         super().__init__(
             "; ".join(i.detail for i in report.quality.issues if i.severity is Severity.BLOCK)
@@ -68,10 +64,6 @@ def ingest_export(
     mapping: PlatformMapping | None = None,
     dimensions: dict[str, str] | None = None,
 ) -> UploadReport:
-    """Boundary for files: decode and map, archive the original, then `ingest_rows`.
-
-    `dimensions` maps a dimension name to the header that holds it (`--dimension`).
-    """
     from adperf.config import get_settings
     from adperf.mapping import load_mapping, map_export
 
@@ -135,7 +127,6 @@ def ingest_export(
 
 
 def _name_the_split(blocked: UploadBlocked, unmatched: pd.DataFrame) -> UploadBlocked:
-    """Guess which unmapped column splits the colliding rows, and say how to map it."""
     if blocked.duplicates is None:
         return blocked
     dup = unmatched[blocked.duplicates.to_numpy()]
@@ -172,11 +163,6 @@ def ingest_rows(
     matched: dict[str, str] | None = None,
     parse_issues: QualityReport | None = None,
 ) -> UploadReport:
-    """The one way rows enter the ledger. `ingest_export` and `replay` both end here.
-
-    `frame` has the delivery columns it knows (missing ones are empty) and one column per
-    dimension of `breakdown`. Raises UploadBlocked if two rows share a cell key.
-    """
     ensure_schema(con)
     missing = [d for d in breakdown.dims if d not in frame.columns]
     if missing or "date" not in frame.columns:

@@ -1,5 +1,3 @@
-"""One logged answer in plain language, rendered from its own row."""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -31,7 +29,6 @@ class Explanation:
         return "\n".join(lines)
 
 
-#: One template per Step.code. A test walks ANALYSES and fails on a missing one.
 STEP_TEMPLATES = {
     "delay.seen": lambda v: (
         f"{_n(v['seen'])} conversions had arrived {v['age']} day(s) after delivery."
@@ -135,8 +132,6 @@ def _days(f: Finding) -> str:
 
 
 def explain(con: duckdb.DuckDBPyConnection, estimate_id: str) -> Explanation:
-    """Rendered from the estimate's own row plus the quality reports of the uploads it
-    names. Reads no delivery data, so the explanation of a past answer cannot drift."""
     ensure_schema(con)
     est = _ledger.get_estimate(con, estimate_id)
     f, v = est.finding, est.value
@@ -165,7 +160,6 @@ def explain(con: duckdb.DuckDBPyConnection, estimate_id: str) -> Explanation:
         )
     elif f.commitment:
         seen = f.commitment.baselines["naive"]
-        # A campaign total covers several days; its horizon counts from the last of them.
         h = (f.commitment.target.resolves_on - f.commitment.target.date_to).days
         headline = (
             f"{who}, {_days(f)}: about {v.point:,.0f} conversions by day {h} "

@@ -1,7 +1,3 @@
-"""Campaign total: the sum of a campaign's recent day forecasts, with a range that adds
-how far its days miss together.
-"""
-
 from __future__ import annotations
 
 import math
@@ -33,20 +29,6 @@ from ._types import (
 
 
 def _window_correlation(raw: pd.DataFrame, h: int, shrink: float) -> tuple[float, bool]:
-    """How far the errors of one campaign's recent days move together, from matured days,
-    and whether it was learned forward (True) or, with too few matured days, in-sample.
-
-    The delay is learned from the older half of the matured days, and each window of `h`
-    days in the newer half is forecast as if on its last day (day t at age window - t), so
-    the forecasts meet days they were not fitted on, as live ones do. Fitted on the same
-    days, a campaign's rate absorbs the error its days share, and the correlation reads
-    about half as high (findings 2026-11-campaign-totals). Until there are 2h matured days
-    the halves are too short, and all days are used for both.
-
-    Method of moments on standardised log errors: the mean product of two different days'
-    errors in a window over the mean squared error. 0 means the days miss independently,
-    1 that they miss as one.
-    """
     wide, final = _matured(raw, h)
     matured = final.notna()
     dates = final.index.get_level_values("date")
@@ -88,16 +70,7 @@ def _window_correlation(raw: pd.DataFrame, h: int, shrink: float) -> tuple[float
 
 @dataclass(frozen=True)
 class CampaignTotal:
-    """Each campaign's conversions over its recent unmatured days, once late ones arrive,
-    and its cost per conversion over them when the upload has spend.
-
-    The point is the sum of the delay forecast's days. The days' errors are not
-    independent (a campaign whose conversions run late runs late on every day), so the
-    range adds the share of error they have in common, learned from matured days.
-    """
-
-    delay: DelayForecast = DelayForecast()  # noqa: RUF009 (a frozen dataclass)
-    #: "independent" combines the days as if they missed on their own (for comparison)
+    delay: DelayForecast = DelayForecast()  # noqa: RUF009
     together: Literal["learned", "independent"] = "learned"
 
     title = "Each campaign's recent conversions once late ones arrive"
@@ -126,10 +99,6 @@ class CampaignTotal:
                 snap.restatements("campaign", max_age_days=2 * h), h, self.delay.shrink
             )
         )
-        # Learned in-sample, rho runs low and the range narrow, less so as history grows.
-        # A stratum of its own keeps calibration from carrying the widening those totals
-        # needed over to the forward ones, which are honest raw
-        # (docs/findings/2026-11-calibration.md).
         regime = "" if forward else ",short_history"
         start = snap.as_of - timedelta(days=h - 1)
         spend = (
@@ -153,7 +122,7 @@ class CampaignTotal:
     ) -> list[Finding]:
         point = np.array([f.value.point for f in days])
         sd = np.log((np.array([f.value.hi for f in days]) + 0.5) / (point + 0.5)) / Z80
-        s = (point + 0.5) * sd  # each day's spread in conversions
+        day_spread = (point + 0.5) * sd
         total = float(point.sum())
 
         def base(name: str) -> float:
@@ -163,11 +132,12 @@ class CampaignTotal:
             )
 
         seen = base("naive")
-        # Var(sum) with one correlation between any two days: (1 - rho) sum s^2 + rho (sum s)^2
         lo, hi = _log_interval(
-            total, seen, (1 - rho) * float((s**2).sum()) + rho * float(s.sum()) ** 2
+            total,
+            seen,
+            (1 - rho) * float((day_spread**2).sum()) + rho * float(day_spread.sum()) ** 2,
         )
-        alone_lo, alone_hi = _log_interval(total, seen, float((s**2).sum()))
+        alone_lo, alone_hi = _log_interval(total, seen, float((day_spread**2).sum()))
         t0 = min(f.evidence.date_from for f in days)
         t1 = max(f.evidence.date_to for f in days)
         target = Target(t0, t1, t1 + timedelta(days=h))
@@ -204,7 +174,6 @@ class CampaignTotal:
                 ),
             )
         ]
-        # Cost per conversion is unbounded until a conversion has been seen.
         if spend > 0 and seen >= 1:
             cost = Step(
                 "total.cost",
@@ -214,8 +183,6 @@ class CampaignTotal:
                 Finding(
                     subject=subject,
                     metric=Metric.CPA,
-                    # A total that ends at what was seen lands exactly on spend / lo, and the
-                    # scorer's ratio of sums can round just past it, so the bounds give 1e-9.
                     value=Interval(
                         spend / total,
                         spend / hi * (1 - 1e-9),
@@ -233,8 +200,6 @@ class CampaignTotal:
 
 
 def _log_interval(point: float, floor: float, var: float) -> tuple[float, float]:
-    """Central 80% range of a count with this variance, log-normal in count + 0.5, never
-    below what is already seen."""
     centre, sd = math.log(point + 0.5), math.sqrt(var) / (point + 0.5)
     return (
         max(floor, math.exp(centre - Z80 * sd) - 0.5),

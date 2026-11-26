@@ -1,10 +1,3 @@
-"""What the data supports: the data profile, the requirements an analysis declares, the
-Analysis protocol, and `detect`. Pure: frames in, Findings out.
-
-A capability is the verdict of an analysis's own `requires` on a DataProfile measured
-from the snapshot. The same verdict prints in `adperf capabilities` and gates `run`.
-"""
-
 from __future__ import annotations
 
 from collections.abc import Callable
@@ -18,9 +11,7 @@ import pandas as pd
 from ._ledger import MEASURES, Snapshot
 from ._types import AnalysisKey, Breakdown, EntityLevel, Finding
 
-Z80 = 1.2815515655446004  # standard normal quantile for a central 80% interval
-
-# --------------------------------------------------------------------------- profile
+Z80 = 1.2815515655446004
 
 
 @dataclass(frozen=True)
@@ -43,8 +34,6 @@ class DataProfile:
     date_min: date | None
     date_max: date | None
     cuts: tuple[CutProfile, ...]
-    #: age_days -> conversions in versions observed at exactly that age, over cells that
-    #: were uploaded more than once. Empty if no cell was ever re-uploaded.
     restated_conversions_by_age: dict[int, float]
     max_restated_age: int
     currencies: frozenset[str]
@@ -91,9 +80,6 @@ def profile(snap: Snapshot) -> DataProfile:
     )
 
 
-# --------------------------------------------------------------------------- requirements
-
-
 @dataclass(frozen=True)
 class Scope:
     breakdown: Breakdown
@@ -102,8 +88,6 @@ class Scope:
 
 @dataclass(frozen=True)
 class Requirement:
-    """`check` returns None when it holds, or one sentence saying what to supply."""
-
     name: str
     check: Callable[[DataProfile, Scope], str | None]
 
@@ -178,13 +162,7 @@ def restated_history(horizon_days: int, min_conversions: float) -> Requirement:
     return Requirement(f"restated_history({horizon_days}, {min_conversions:g})", check)
 
 
-# --------------------------------------------------------------------------- analyses
-
-
 class Analysis(Protocol):
-    """Declares what it needs and returns Findings. It does not read the warehouse, log
-    predictions, apply calibration or write prose."""
-
     @property
     def title(self) -> str: ...
 
@@ -211,7 +189,6 @@ class Capability:
 
 
 def detect(prof: DataProfile, analyses: tuple[Analysis, ...]) -> list[Capability]:
-    """For each analysis and each of its scopes, evaluate `requires`. The only evaluator."""
     out = []
     for analysis in analyses:
         for scope in analysis.scopes(prof):

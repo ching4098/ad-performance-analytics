@@ -1,5 +1,3 @@
-"""How numbers read in the engine's sentences."""
-
 from __future__ import annotations
 
 from ._types import Metric

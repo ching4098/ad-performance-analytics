@@ -1,7 +1,3 @@
-"""What change detection's answers say: the sentences, the total over campaigns, and the
-public `changes`.
-"""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -22,8 +18,6 @@ if TYPE_CHECKING:
 
 
 def summarise(findings: list[Finding]) -> tuple[float, float, float, list[tuple[Entity, float]]]:
-    """The total over campaigns: (before, now, still to arrive, the campaigns that moved it
-    beyond noise with their part of the change, largest first)."""
     if not findings:
         return 0.0, 0.0, 0.0, []
     v = [{s.code: s.values for s in f.evidence.steps} for f in findings]
@@ -57,7 +51,6 @@ def call_of(finding: Finding) -> Call:
 
 
 def path(finding: Finding) -> tuple[str, ...]:
-    """The steps below a campaign's change: the day and the segments that moved it."""
     return tuple(
         STEP_TEMPLATES[s.code](s.values)
         for s in finding.evidence.steps
@@ -73,7 +66,6 @@ def change_pct(prev: float, cur: float) -> str:
 
 
 def headline(finding: Finding) -> str:
-    """One sentence for a change answer or its next-window forecast."""
     v = {s.code: s.values for s in finding.evidence.steps}
     t, noise, call = v["change.total"], v["change.noise"], v["change.call"]
     who = finding.subject.entity.label()
@@ -161,9 +153,6 @@ STEP_TEMPLATES = {
 
 @dataclass(frozen=True)
 class Change:
-    """One campaign's change: its logged answer, the call, its sentence, and the path below
-    it (the day and the segments that moved it)."""
-
     estimate: Estimate
     call: Literal["shift", "steady", "too_early"]
     headline: str
@@ -178,9 +167,7 @@ class ChangeReport:
     total_before: float
     total: float
     still_to_arrive: float
-    #: campaigns that moved the total beyond noise, with their part, largest first
     drivers: tuple[tuple[str, float], ...]
-    #: real shifts first, then too early, then steady; each by the size of its move
     campaigns: tuple[Change, ...]
     unmet: tuple[str, ...]
 
@@ -221,9 +208,6 @@ class ChangeReport:
 def changes(
     con: duckdb.DuckDBPyConnection, *, as_of: date | None = None, since: date | None = None
 ) -> ChangeReport:
-    """What moved from `since` to `as_of` against the same number of days before, per
-    campaign and in total, and whether each move is a real shift. The campaign answers and
-    their next-window forecasts are logged like any other, so the calls get scored."""
     ensure_schema(con)
     day = _ledger.snapshot(con, as_of).as_of
     days = (day - since).days + 1 if since else 7

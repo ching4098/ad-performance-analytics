@@ -1,11 +1,3 @@
-"""The brief: a day's recommendations as predictions about next week, ranked and capped.
-
-A recommendation compares two segments' rates over the last window. Each segment also has a
-forecast for next week (SegmentRanking logs both), so a recommendation carries a prediction:
-next week the favoured segment's rate should beat the other's by about the forecast gap.
-That prediction is what the brief ranks on and what follow-up scores. Nothing here is stored.
-"""
-
 from __future__ import annotations
 
 import math
@@ -25,7 +17,6 @@ if TYPE_CHECKING:
 
 
 def _rate(metric: Metric, x: float) -> float:
-    """Events per unit of exposure. Cost per conversion is spend per event, so inverted."""
     return 1.0 / x if metric is Metric.CPA else x
 
 
@@ -36,13 +27,6 @@ def _sd(metric: Metric, iv: Interval) -> float:
 
 @dataclass(frozen=True)
 class Pick:
-    """One recommendation as a prediction about the week after `as_of`.
-
-    `favoured` and `other` are the two segments' next-week forecasts (calibrated), and
-    `volume` is the other segment's expected exposure next week (impressions, clicks or
-    spend), the amount a person could move.
-    """
-
     recommendation: Recommendation
     as_of: date
     metric: Metric
@@ -52,12 +36,10 @@ class Pick:
 
     @property
     def resolves_on(self) -> date:
-        """The day the week it predicts can be scored."""
         return self.favoured.finding.commitment.target.resolves_on  # type: ignore[union-attr]
 
     @property
     def gap(self) -> float:
-        """Expected events per unit of exposure gained by the move (positive = better)."""
         m = self.metric
         return _rate(m, self.favoured.value.point) - _rate(m, self.other.value.point)
 
@@ -68,47 +50,31 @@ class Pick:
 
     @property
     def effect(self) -> float:
-        """Extra events (clicks or conversions) next week if the other's volume moved."""
         return self.gap * self.volume
 
     @property
     def effect_range(self) -> tuple[float, float]:
-        """80% range of the effect, from the two forecasts' ranges taken as independent."""
         half = Z80 * self.gap_sd * self.volume
         return self.effect - half, self.effect + half
 
     @property
     def confidence(self) -> float:
-        """Chance, from the two next-week ranges, that the favoured segment does better."""
         if self.gap_sd == 0:
             return 1.0 if self.gap > 0 else 0.0
         return 0.5 * (1 + math.erf(self.gap / self.gap_sd / math.sqrt(2)))
 
     @property
     def rank_key(self) -> tuple[float, float]:
-        """What the brief orders by, largest first: the low end of the effect's 80% range,
-        for picks whose range clears zero, then the rest by confidence.
-
-        On the Criteo replay this put the favoured segment ahead the next week 97% of the
-        time in the top five (86% for all picks), against 89% for ordering by expected
-        effect alone. Ordering by the low end alone failed on GA4, where no range cleared
-        zero and it put the smallest picks first (docs/findings/2026-11-brief-and-follow-up.md).
-        """
         lo = self.effect_range[0]
         return (max(lo, 0.0), self.gap / self.gap_sd if self.gap_sd else math.inf)
 
     @property
     def advice(self) -> tuple[object, ...]:
-        """The same advice on another day: campaign, favoured segment, other segment."""
         f, o = self.favoured.finding, self.other.finding
         return (str(self.favoured.analysis), f.subject.entity, f.subject.segment, o.subject.segment)
 
 
 def picks(estimates: list[Estimate], recs: list[Recommendation]) -> list[Pick]:
-    """Pair each recommendation with the next-week forecasts of its two segments.
-
-    A recommendation whose segments have no forecast (no volume expected next week) has
-    nothing to predict and is left out."""
     by_id = {e.estimate_id: e for e in estimates}
     forecast = {
         (e.analysis, e.finding.subject, e.finding.metric): e
@@ -132,13 +98,6 @@ def picks(estimates: list[Estimate], recs: list[Recommendation]) -> list[Pick]:
 
 @dataclass(frozen=True)
 class FollowUp:
-    """An approved recommendation, scored as the prediction it made about the next week.
-
-    Assumes the person acted on it (a placeholder: whether to ask is a product decision).
-    The outcome is the two segments' rates as they happened, so it says whether the advice
-    held, not what acting on it caused.
-    """
-
     pick: Pick
     favoured_actual: float | None = None
     other_actual: float | None = None
@@ -149,8 +108,6 @@ class FollowUp:
 
     @property
     def effect_actual(self) -> float | None:
-        """The gain the move would have brought at the rates that happened, on the volume
-        that was forecast (the same volume `Pick.effect` uses)."""
         if self.favoured_actual is None or self.other_actual is None:
             return None
         m = self.pick.metric
@@ -160,9 +117,6 @@ class FollowUp:
 
 @dataclass(frozen=True)
 class Brief:
-    """The day's open recommendations, best first, at most `limit` of them, and the
-    approved ones whose week was scored in the last 7 days, those that did not hold first."""
-
     as_of: date
     limit: int
     items: tuple[Pick, ...]
@@ -178,10 +132,6 @@ def _picks_on(
 
 
 def brief(con: duckdb.DuckDBPyConnection, *, as_of: date | None = None, limit: int = 5) -> Brief:
-    """The day's recommendations, surest large gains first (`Pick.rank_key`), capped at
-    `limit` (5 is a placeholder: the cap is a product decision), and the follow-up of every
-    approved recommendation whose next week has been scored. Reads only logged answers, so
-    `run` must have answered `as_of` first. Advice already decided on is not shown again."""
     ensure_schema(con)
     if as_of is None:
         row = con.execute("SELECT max(as_of) FROM engine.estimates").fetchone()
@@ -211,29 +161,28 @@ def brief(con: duckdb.DuckDBPyConnection, *, as_of: date | None = None, limit: i
 def _decided_picks(
     con: duckdb.DuckDBPyConnection, as_of: date, *, verdict: Literal["approved", "rejected"]
 ) -> list[Pick]:
-    """The picks behind each decision made on a day on or before `as_of`."""
     rows = con.execute(
         "SELECT recommendation_id, basis FROM engine.decisions WHERE verdict = ? ORDER BY 1",
         [verdict],
     ).fetchall()
-    by_day: dict[date, dict[str, str]] = {}  # day -> recommendation id -> entity key
+    entity_key_by_rec_on_day: dict[date, dict[str, str]] = {}
     for rid, basis in rows:
         first = _ledger.get_estimate(con, basis[0])
         if first.as_of <= as_of:
-            by_day.setdefault(first.as_of, {})[rid] = first.finding.subject.entity.key
+            entity_key_by_rec_on_day.setdefault(first.as_of, {})[rid] = (
+                first.finding.subject.entity.key
+            )
     out = []
-    for day, ids in sorted(by_day.items()):
+    for day, entity_key_by_rec in sorted(entity_key_by_rec_on_day.items()):
         out += [
             p
-            for p in _picks_on(con, day, sorted(set(ids.values())))
-            if p.recommendation.recommendation_id in ids
+            for p in _picks_on(con, day, sorted(set(entity_key_by_rec.values())))
+            if p.recommendation.recommendation_id in entity_key_by_rec
         ]
     return out
 
 
 def follow_ups(con: duckdb.DuckDBPyConnection, *, as_of: date) -> list[FollowUp]:
-    """Every recommendation approved on or before `as_of`, with its outcome once the week it
-    predicted has been scored."""
     ensure_schema(con)
     picks = _decided_picks(con, as_of, verdict="approved")
     if not picks:
@@ -246,7 +195,6 @@ def follow_ups(con: duckdb.DuckDBPyConnection, *, as_of: date) -> list[FollowUp]
 
 
 def _gained(m: Metric) -> str:
-    """What a move between segments gains: ranking on cost per conversion gains conversions."""
     return "conversions" if m is Metric.CPA else m.numerator
 
 
@@ -263,7 +211,6 @@ def _effect_words(p: Pick) -> str:
 
 
 def brief_lines(b: Brief) -> list[str]:
-    """The brief as plain text: the CLI prints it and the app can show it as is."""
     lines = [f"Brief for {b.as_of}"]
     if not b.items:
         lines.append("  Nothing to decide today.")
