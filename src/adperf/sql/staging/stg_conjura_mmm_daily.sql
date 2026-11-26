@@ -1,9 +1,4 @@
 -- requires: raw.conjura_mmm
--- One row per Conjura MMM series (a brand in one territory, or "All Territories") and day.
--- Purchases are per brand and territory, never per channel. Money is in currency_code.
--- "All Territories" rolls up the brand's country series, so never sum across territories.
--- net_value is merchandise value after discount (original price minus gross discount):
--- before shipping, tax and returns, which the dataset does not carry.
 CREATE OR REPLACE VIEW staging.stg_conjura_mmm_daily AS
 SELECT
     mmm_timeseries_id AS series_id,

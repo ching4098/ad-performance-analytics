@@ -1,5 +1,3 @@
-"""File helpers shared by sources: archive extraction and CSV-to-Parquet conversion."""
-
 from __future__ import annotations
 
 import gzip
@@ -15,7 +13,6 @@ def _lit(value: str) -> str:
 
 
 def extract_members(archive: Path, dest: Path, suffixes: tuple[str, ...]) -> list[Path]:
-    """Extract members ending in `suffixes` into `dest`, flattening paths (no zip-slip)."""
     dest.mkdir(parents=True, exist_ok=True)
     out: list[Path] = []
     with zipfile.ZipFile(archive) as zf:
@@ -40,7 +37,6 @@ def gunzip(path: Path) -> Path:
 def csv_to_parquet(
     src: Path, dest: Path, *, delim: str | None = None, all_varchar: bool = False
 ) -> Path:
-    """Convert a delimited text file (optionally .gz) to Parquet with DuckDB."""
     opts = ["header = true", "sample_size = -1"]
     if delim is not None:
         opts.append(f"delim = {_lit(delim)}")

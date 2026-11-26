@@ -1,5 +1,3 @@
-"""LAMBDA long-term ad memorability dataset from Hugging Face."""
-
 from __future__ import annotations
 
 from adperf.sources.base import Capability, Route, register

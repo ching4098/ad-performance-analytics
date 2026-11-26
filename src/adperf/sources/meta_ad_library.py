@@ -1,15 +1,3 @@
-"""Meta Ad Library API (`ads_archive`): ads, run dates and, for some ads, reach or spend.
-
-Coverage, per Meta: any ad delivered to the EU or UK in the past year, and political or
-issue ads anywhere. Ordinary commercial ads shown only in Japan are not in it.
-
-Needs a token for an account that has finished Meta's Ad Library setup (identity
-confirmation at facebook.com/ID). Store it with `adperf secret set meta-token`. The token
-goes in an Authorization header, so it never appears in URLs, the cache or error text.
-
-    adperf fetch meta_ad_library -o countries=DE,FR -o terms=sale -o pages=5
-"""
-
 from __future__ import annotations
 
 import json
@@ -22,7 +10,7 @@ import duckdb
 from adperf.secrets import SecretError, require_secret
 from adperf.sources.base import Capability, Route, Source, SourceError, register
 
-UTC = timezone.utc  # datetime.UTC needs Python 3.11; this project supports 3.10
+UTC = timezone.utc
 API = "https://graph.facebook.com/v21.0/ads_archive"
 FIELDS = (
     "id,page_id,page_name,ad_creation_time,ad_delivery_start_time,ad_delivery_stop_time,"
@@ -99,10 +87,10 @@ class MetaAdLibrary(Source):
                         "ad_json": json.dumps(ad, ensure_ascii=False),
                     }
                 )
-            nxt = body.get("paging", {}).get("next")
-            if not nxt:
+            next_page_url_with_query = body.get("paging", {}).get("next")
+            if not next_page_url_with_query:
                 break
-            url, params = nxt, None  # `next` already carries the query, without the token
+            url, params = next_page_url_with_query, None
         if not rows:
             raise SourceError("the Ad Library returned no ads for this query")
         dest_dir.mkdir(parents=True, exist_ok=True)

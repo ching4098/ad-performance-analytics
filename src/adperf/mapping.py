@@ -1,10 +1,3 @@
-"""Map ad-platform CSV exports onto the unified daily delivery schema.
-
-Column mappings live in `adperf/mappings/<platform>.yaml`. Headers are compared after
-NFKC normalisation, case folding and whitespace collapsing, and a trailing currency code
-such as "(JPY)" is stripped from the header and kept as the row currency.
-"""
-
 from __future__ import annotations
 
 import csv
@@ -69,7 +62,6 @@ class MappingError(ValueError):
 class PlatformMapping(BaseModel):
     platform: str
     columns: dict[str, list[str]]
-    #: segment dimension (adperf.engine.DIMENSIONS, or an x_ name) -> header aliases
     dimensions: dict[str, list[str]] = Field(default_factory=dict)
     default_currency: str | None = None
     percent_of_views: list[str] = Field(default_factory=list)
@@ -87,7 +79,6 @@ class PlatformMapping(BaseModel):
             raise MappingError(f"{self.platform}: {exc}") from exc
 
     def with_dimensions(self, extra: dict[str, str]) -> PlatformMapping:
-        """A copy where each `name=Header` alias comes first for its dimension."""
         dims = {k: list(v) for k, v in self.dimensions.items()}
         for raw_name, header in extra.items():
             name = raw_name.strip().casefold()
@@ -96,7 +87,6 @@ class PlatformMapping(BaseModel):
 
 
 def normalise_header(text: str) -> tuple[str, str | None]:
-    """Return (normalised header, currency code if the header carried one)."""
     text = unicodedata.normalize("NFKC", str(text)).strip().strip('"')
     currency = None
     m = _CURRENCY_SUFFIX.match(text)
@@ -111,10 +101,6 @@ def _read_yaml(name: str) -> dict[str, Any]:
 
 
 def load_mapping(platform: str, path: Path | None = None) -> PlatformMapping:
-    """Load a built-in mapping, or a custom YAML file if `path` is given.
-
-    "generic" merges its own aliases (the unified column names) with every platform's.
-    """
     if path is not None:
         return PlatformMapping(**yaml.safe_load(path.read_text(encoding="utf-8")))
     if platform not in PLATFORMS:
@@ -154,29 +140,26 @@ def _rows(text: str) -> list[list[str]]:
 @dataclass
 class HeaderMatch:
     row_index: int
-    columns: dict[str, int]  # unified column -> source column index
-    currencies: dict[str, str] = field(default_factory=dict)  # unified column -> currency
-    dimensions: dict[str, int] = field(default_factory=dict)  # dimension -> column index
+    columns: dict[str, int]
+    currencies: dict[str, str] = field(default_factory=dict)
+    dimensions: dict[str, int] = field(default_factory=dict)
 
 
 def match_header(rows: list[list[str]], mapping: PlatformMapping, scan: int = 15) -> HeaderMatch:
-    """Find the header row (exports often start with report titles) and map its columns."""
-    # alias -> (target, rank); a lower rank wins when several columns match one target,
-    # e.g. Meta's "Day" beats "Reporting starts" and "Link clicks" beats "Clicks (all)".
-    lookup: dict[str, tuple[str, int]] = {}
+    target_and_preference: dict[str, tuple[str, int]] = {}
     for target, aliases in mapping.columns.items():
-        for rank, alias in enumerate(aliases):
-            lookup.setdefault(normalise_header(alias)[0], (target, rank))
+        for preference, alias in enumerate(aliases):
+            target_and_preference.setdefault(normalise_header(alias)[0], (target, preference))
     best: HeaderMatch | None = None
     for i, row in enumerate(rows[:scan]):
-        chosen: dict[str, tuple[int, int, str | None]] = {}  # target -> (rank, index, currency)
+        chosen: dict[str, tuple[int, int, str | None]] = {}
         for j, cell in enumerate(row):
             key, currency = normalise_header(cell)
-            if key not in lookup:
+            if key not in target_and_preference:
                 continue
-            target, rank = lookup[key]
-            if target not in chosen or rank < chosen[target][0]:
-                chosen[target] = (rank, j, currency)
+            target, preference = target_and_preference[key]
+            if target not in chosen or preference < chosen[target][0]:
+                chosen[target] = (preference, j, currency)
         cols = {t: j for t, (_, j, _) in chosen.items()}
         currencies = {t: c for t, (_, _, c) in chosen.items() if c}
         if len(cols) >= 2 and (best is None or len(cols) > len(best.columns)):
@@ -228,12 +211,12 @@ def normalise_value(value: object) -> str:
 
 @dataclass
 class MappedExport:
-    frame: pd.DataFrame  # UNIFIED_COLUMNS, then one column per matched dimension
-    matched: dict[str, str]  # unified column or dimension -> original header
-    dropped_rows: int  # total/summary rows and rows without a parseable date
+    frame: pd.DataFrame
+    matched: dict[str, str]
+    dropped_rows: int
     dimensions: tuple[str, ...] = ()
-    unparsed: dict[str, tuple[int, str]] = field(default_factory=dict)  # col -> (n, example)
-    unmatched: pd.DataFrame = field(default_factory=pd.DataFrame)  # other columns, by header
+    unparsed: dict[str, tuple[int, str]] = field(default_factory=dict)
+    unmatched: pd.DataFrame = field(default_factory=pd.DataFrame)
 
 
 def map_export(
@@ -243,7 +226,6 @@ def map_export(
     currency: str | None = None,
     mapping: PlatformMapping | None = None,
 ) -> MappedExport:
-    """Turn a platform export (bytes) into a frame with exactly UNIFIED_COLUMNS."""
     mapping = mapping or load_mapping(platform)
     rows = _rows(_decode(raw))
     header = match_header(rows, mapping)

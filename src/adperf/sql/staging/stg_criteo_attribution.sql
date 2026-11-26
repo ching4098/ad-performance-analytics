@@ -1,6 +1,4 @@
 -- requires: raw.criteo_attribution
--- One row per impression. timestamp and conversion_timestamp are seconds from the
--- start of the 30-day window; conversion_timestamp is -1 when there was no conversion.
 CREATE OR REPLACE VIEW staging.stg_criteo_attribution AS
 SELECT
     CAST("timestamp" AS BIGINT) AS ts_offset_s,

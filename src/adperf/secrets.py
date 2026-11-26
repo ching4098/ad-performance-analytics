@@ -1,10 +1,3 @@
-"""API tokens kept out of the repo and out of `.env`.
-
-A token is read from the environment variable first (`ADPERF_<NAME>`), then from the
-OS credential store through `keyring`: Windows Credential Manager, macOS Keychain, or the
-Secret Service on Linux. Nothing here writes a token to disk in plain text.
-"""
-
 from __future__ import annotations
 
 import os
@@ -74,7 +67,6 @@ def delete_secret(name: str) -> bool:
 
 
 def describe(name: str) -> str:
-    """Where a secret would come from, without revealing it."""
     _check(name)
     if os.environ.get(_env_var(name)):
         return f"set via {_env_var(name)}"

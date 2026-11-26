@@ -1,6 +1,4 @@
 -- requires: raw.kuairec
--- Watch events from the big and small KuaiRec matrices. watch_ratio = play_duration /
--- video_duration and can exceed 1 when a video is replayed.
 CREATE OR REPLACE VIEW staging.stg_kuairec_watch AS
 SELECT
     CAST(user_id AS BIGINT) AS user_id,

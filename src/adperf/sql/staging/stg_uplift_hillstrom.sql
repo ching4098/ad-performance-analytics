@@ -1,5 +1,4 @@
 -- requires: raw.uplift_hillstrom
--- Hillstrom e-mail test: two treatment arms (Mens/Womens E-Mail) against "No E-Mail".
 CREATE OR REPLACE VIEW staging.stg_uplift_hillstrom AS
 SELECT
     'hillstrom' AS dataset,

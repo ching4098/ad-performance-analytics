@@ -1,5 +1,3 @@
-"""`adperf` command line."""
-
 from __future__ import annotations
 
 from collections.abc import Iterator
@@ -214,11 +212,10 @@ def run_cmd(
         )
         for issue in report.quality.issues:
             typer.echo(f"  {issue.severity.value}: {issue.detail}")
-        # One section per analysis, so an early forecast never reads as the final one.
-        led_by = {e.analysis for e in totals}
+        printed_with_totals = {e.analysis for e in totals}
         for analysis in dict.fromkeys(c.analysis for c in report.capabilities):
-            if analysis.key in led_by:
-                continue  # its answers were printed first, above
+            if analysis.key in printed_with_totals:
+                continue
             own = [e for e in forecasts if e.analysis == analysis.key]
             if not own:
                 unmet = dict.fromkeys(

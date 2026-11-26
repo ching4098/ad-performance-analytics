@@ -1,6 +1,4 @@
 -- requires: raw.criteo_uplift
--- Criteo Uplift v2.1: randomised incrementality tests, 85% treated. `exposure` is whether a
--- treated user actually saw an ad; it is post-treatment, so it is kept out of the features.
 CREATE OR REPLACE VIEW staging.stg_uplift_criteo AS
 SELECT
     'criteo' AS dataset,

@@ -1,5 +1,3 @@
-"""DuckDB warehouse: schemas, the `_load_log` lineage table and idempotent loads."""
-
 from __future__ import annotations
 
 import hashlib
@@ -38,7 +36,6 @@ class LoadResult:
 def connect(
     path: Path | None = None, *, settings: Settings | None = None
 ) -> duckdb.DuckDBPyConnection:
-    """Open the warehouse, creating it and its schemas if needed."""
     path = path or (settings or get_settings()).warehouse
     path.parent.mkdir(parents=True, exist_ok=True)
     con = duckdb.connect(str(path))
@@ -47,7 +44,7 @@ def connect(
 
 
 def init_warehouse(con: duckdb.DuckDBPyConnection) -> None:
-    from adperf.engine import ensure_schema  # the engine imports this module
+    from adperf.engine import ensure_schema
 
     for schema in SCHEMAS:
         con.execute(f"CREATE SCHEMA IF NOT EXISTS {schema}")
@@ -101,11 +98,6 @@ def load_parquet(
     path: Path,
     extra: dict[str, str] | None = None,
 ) -> LoadResult:
-    """Append a Parquet file to a raw table, once per checksum.
-
-    Adds `_source_file`, `_loaded_at` and any `extra` constant columns. New columns in
-    later files are added to the table, so schema drift between dumps does not break loads.
-    """
     schema, name = qualified(table)
     fq = f"{schema}.{name}"
     checksum = file_checksum(path)

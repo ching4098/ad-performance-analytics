@@ -1,5 +1,4 @@
 -- requires: staging.stg_upload_delivery
--- Daily delivery per ad across uploaded platforms, with ratio metrics computed from sums.
 CREATE OR REPLACE TABLE marts.fct_ad_delivery_daily AS
 WITH totals AS (
     SELECT

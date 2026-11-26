@@ -1,4 +1,3 @@
-# Any export already using the unified names, plus every platform's aliases (merged at load time).
 platform: generic
 percent_of_views: []
 columns:

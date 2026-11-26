@@ -1,16 +1,3 @@
-"""Conjura multi-region marketing-mix (MMM) dataset on Figshare (CC BY 4.0).
-
-Daily spend, clicks and impressions per paid channel (Google, Meta, TikTok) and purchases
-per brand and territory, for about 100 anonymised eCommerce brands, 2019-07-21 to
-2024-06-02. The record does not name the system that collected the numbers.
-
-Files come through Figshare's public API, pinned to a version, and each download is
-checked against the MD5 and size Figshare computed. The data dictionary lands beside the
-Parquet file. Cite as: Anderson, Anthony (2024). Multi-Region Marketing Mix Modelling (MMM)
-Dataset for Several eCommerce Brands. figshare. Dataset.
-https://doi.org/10.6084/m9.figshare.25314841.v3
-"""
-
 from __future__ import annotations
 
 import hashlib

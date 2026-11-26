@@ -1,13 +1,3 @@
-"""Shared Hugging Face dataset download logic, over plain HTTPS.
-
-Two routes:
-- "parquet": ask the datasets-server for its Parquet conversion of every config/split
-  (https://datasets-server.huggingface.co/parquet?dataset=<id>). Large datasets can be
-  converted only partially; the API says so with `partial: true` and we warn.
-- "tree": list the repo files (https://huggingface.co/api/datasets/<id>/tree/main) and
-  download the original CSV/TSV/Parquet files through the `resolve/main` route.
-"""
-
 from __future__ import annotations
 
 import logging
@@ -31,8 +21,6 @@ def hf_headers(token: str | None) -> dict[str, str] | None:
 
 
 class HfHubSource(Source):
-    """Base class: subclasses set `repo_id` and `table`."""
-
     repo_id: str
     table: str
 
@@ -40,9 +28,7 @@ class HfHubSource(Source):
         super().__init__(**kw)
         if route not in ("parquet", "tree"):
             raise SourceError("route must be 'parquet' or 'tree'")
-        # The option keeps its name, `-o route=tree`; the attribute does not, because
-        # `route` on a Source is the class's Route (what kind of source it is).
-        self.layout = route
+        self.hf_route = route
         self.configs = {c.strip() for c in configs.split(",") if c.strip()}
 
     @property
@@ -51,7 +37,7 @@ class HfHubSource(Source):
 
     def fetch(self, dest_dir: Path) -> list[Path]:
         dest_dir.mkdir(parents=True, exist_ok=True)
-        if self.layout == "parquet":
+        if self.hf_route == "parquet":
             files = self._fetch_parquet(dest_dir)
             if files:
                 return files

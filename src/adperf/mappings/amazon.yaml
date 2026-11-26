@@ -1,4 +1,3 @@
-# Amazon Ads console reports (Sponsored Products/Brands daily, and DSP). Earlier aliases win.
 platform: amazon
 percent_of_views: []
 columns:

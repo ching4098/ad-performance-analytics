@@ -1,10 +1,3 @@
-"""Google Merchandise Store GA4 sample (BigQuery public data), exported per day to Parquet.
-
-Needs `pip install 'adperf[gcp]'`, `gcloud auth application-default login`, and a GCP
-project for billing (ADPERF_GCP_PROJECT or `-o project=...`). The sample covers
-2020-11-01 to 2021-01-31; one day scans well under 1 GB, inside the BigQuery free tier.
-"""
-
 from __future__ import annotations
 
 import importlib
@@ -52,11 +45,6 @@ def _days(start: date, end: date) -> list[date]:
 
 
 def _credentials() -> Any:
-    """Application-default credentials, else a short-lived token from the gcloud login.
-
-    `gcloud auth login` alone does not create application-default credentials, and
-    making them needs a browser. The gcloud token lasts about an hour, enough for a fetch.
-    """
     import shutil
     import subprocess
 

@@ -1,5 +1,3 @@
-"""KuaiRec short-video watch logs (watch_ratio, play_duration) from Hugging Face."""
-
 from __future__ import annotations
 
 from adperf.sources.base import Capability, Route, register

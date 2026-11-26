@@ -1,7 +1,4 @@
 -- requires: raw.upload_delivery
--- Typed delivery rows from uploaded exports, total cut only: rows broken down by a
--- segment are other cuts of the same delivery and must not be summed into the totals.
--- When two uploads cover the same date/platform/account/campaign/ad, the most recent wins.
 CREATE OR REPLACE VIEW staging.stg_upload_delivery AS
 SELECT
     CAST(date AS DATE) AS date,

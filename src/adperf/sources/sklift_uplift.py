@@ -1,9 +1,3 @@
-"""Uplift datasets (Hillstrom, Lenta, X5 RetailHero) via scikit-uplift's fetchers.
-
-MegaFon is not offered: its publisher generated it synthetically, and adperf does no
-analysis on made-up data.
-"""
-
 from __future__ import annotations
 
 import importlib
@@ -52,11 +46,10 @@ class SkliftUplift(Source):
     def fetch(self, dest_dir: Path) -> list[Path]:
         ds = _sklift_datasets()
         dest_dir.mkdir(parents=True, exist_ok=True)
-        # sklift keeps its own download cache; share it across dated landings.
-        home = str(self.settings.cache_dir / "sklift")
+        cache_shared_across_landings = str(self.settings.cache_dir / "sklift")
         out: list[Path] = []
         for key in self.datasets:
-            out.extend(getattr(self, f"_fetch_{key}")(ds, home, dest_dir))
+            out.extend(getattr(self, f"_fetch_{key}")(ds, cache_shared_across_landings, dest_dir))
         return out
 
     @staticmethod
@@ -81,7 +74,6 @@ class SkliftUplift(Source):
         return [_write(self._frame(bunch), dest / "uplift_lenta.parquet")]
 
     def _fetch_x5(self, ds: Any, home: str, dest: Path) -> list[Path]:
-        # fetch_x5 always downloads purchases (several GB); we only land it on request.
         bunch = ds.fetch_x5(data_home=home)
         train = bunch.data.train.copy()
         train["target"] = bunch.target.to_numpy()

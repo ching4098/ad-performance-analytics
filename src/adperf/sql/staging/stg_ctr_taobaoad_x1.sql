@@ -1,6 +1,4 @@
 -- requires: raw.reczoo_taobaoad_x1
--- Event-level CTR rows. The label column is "label", "click" or "clk" depending on the
--- dump; every other non-metadata column is packed into a features map.
 CREATE OR REPLACE VIEW staging.stg_ctr_taobaoad_x1 AS
 SELECT
     'taobaoad_x1' AS dataset,

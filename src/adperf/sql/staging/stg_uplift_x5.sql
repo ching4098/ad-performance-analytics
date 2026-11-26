@@ -1,5 +1,4 @@
 -- requires: raw.uplift_x5_train, raw.uplift_x5_clients
--- X5 RetailHero: train rows joined to client attributes.
 CREATE OR REPLACE VIEW staging.stg_uplift_x5 AS
 SELECT
     'x5' AS dataset,
