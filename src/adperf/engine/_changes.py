@@ -1,12 +1,3 @@
-"""What moved between two windows of days, and whether it is more than normal variation.
-
-Every campaign-day is read as conversions by day h after delivery (the early delay
-horizon): the version uploaded at that age once the day has matured, the delay forecast
-while it has not. Both windows are compared on that footing, so a week still missing late
-conversions does not read as a drop. A change is "a real shift" when it falls outside the
-campaign's normal variation, "too early" when late conversions could still decide it.
-"""
-
 from __future__ import annotations
 
 import math
@@ -41,8 +32,6 @@ from ._types import (
 )
 
 Call = Literal["shift", "steady", "too_early"]
-#: A change is a real shift outside the central 90% of normal variation: about one
-#: steady campaign in ten is flagged by chance.
 LEVEL = 0.9
 Z_FLAG = NormalDist().inv_cdf(0.5 + LEVEL / 2)
 _KEY = ["platform", "account_key", "entity_key"]
@@ -61,9 +50,6 @@ def spans(days: int) -> Requirement:
 def _by_day(
     snap: Snapshot, delay: DelayForecast, date_from: date, date_to: date
 ) -> tuple[pd.DataFrame, float]:
-    """One row per campaign-day: `value` is conversions by day h, `seen` what has arrived,
-    `s` the delay forecast's spread in conversions (0 once matured), `unknown` a young day
-    the engine cannot forecast yet. Also the correlation of one campaign's day errors."""
     h = delay.horizon_days
     days = snap.totals("campaign", date_from=date_from, date_to=date_to)
     if days.empty:
@@ -113,8 +99,6 @@ def _by_day(
 
 
 def _known_by_day(days: pd.DataFrame) -> pd.DataFrame:
-    """Campaigns x dates of `value`: 0 where a campaign had no delivery, NaN where a young
-    day has no forecast, so no window that holds it is compared."""
     by = days.groupby([*_KEY, "date"])
     value = by["value"].sum().where(~by["unknown"].any())
     wide = value.unstack("date").reindex(columns=sorted(days["date"].unique()))
@@ -123,9 +107,6 @@ def _known_by_day(days: pd.DataFrame) -> pd.DataFrame:
 
 
 def _fit_excess(a: np.ndarray, b: np.ndarray, c: np.ndarray, q: float, share: float = 0.5) -> float:
-    """The smallest x >= 0 with quantile(a / (b + x c), share) <= q: the extra variance
-    that puts `share` of history inside its own spread, as a right spread would. At the
-    median, the few real shifts in history do not count as normal variation."""
     if len(a) == 0:
         return math.nan
     if np.quantile(a / b, share) <= q:
@@ -140,13 +121,11 @@ def _fit_excess(a: np.ndarray, b: np.ndarray, c: np.ndarray, q: float, share: fl
 def _chi2_median(k: int) -> float:
     if k == 1:
         return NormalDist().inv_cdf(0.75) ** 2
-    return k * (1 - 2 / (9 * k)) ** 3  # Wilson-Hilferty
+    wilson_hilferty = k * (1 - 2 / (9 * k)) ** 3
+    return wilson_hilferty
 
 
 def _pairs(wide: pd.DataFrame, n: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Every adjacent pair of n-day windows (campaigns x days, `wide`) with 20 or more
-    conversions between them: log(window / window before) squared, its Poisson variance,
-    and the pair's mean window. Windows holding a NaN day are left out."""
     if wide.shape[1] < 2 * n:
         return np.empty(0), np.empty(0), np.empty(0)
     sums = wide.T.rolling(n).sum().T.to_numpy()
@@ -158,28 +137,15 @@ def _pairs(wide: pd.DataFrame, n: int) -> tuple[np.ndarray, np.ndarray, np.ndarr
 
 
 def _week_drift(wide: pd.DataFrame, n: int) -> tuple[float, int]:
-    """Normal variation of log(window / window before) beyond Poisson noise, from every
-    pair of adjacent n-day windows in matured history: a median fit, so real shifts in
-    history do not count as normal. Also the number of pairs."""
     a, b, _ = _pairs(wide, n)
     return _fit_excess(a, b, np.ones_like(a), _chi2_median(1)), len(a)
 
 
-#: Bands of a pair's mean window, in conversions, for the next window's spread: under
-#: 25, 25 to 100, 100 to 1,000, more. A band with fewer pairs takes the pooled fit.
 _SPREAD_EDGES = (25.0, 100.0, 1000.0)
 _MIN_PAIRS = 30
 
 
 def _next_spread(wide: pd.DataFrame, n: int) -> Callable[[float], float] | None:
-    """The extra variance a forecast of the next window needs, by the size of the window
-    it starts from: the smallest that holds 80% of the moves between adjacent windows of
-    that size, real shifts included. None without a pair.
-
-    A quantile, not a mean: moves have heavy tails, and on Criteo a mean put 92% of large
-    campaigns' next windows inside an 80% range. By size: larger campaigns move less in
-    proportion, and one fit for all left mid-sized ones at 73%.
-    """
     a, b, m = _pairs(wide, n)
     if not len(a):
         return None
@@ -195,8 +161,6 @@ def _next_spread(wide: pd.DataFrame, n: int) -> Callable[[float], float] | None:
 
 
 def _day_dispersion(wide: pd.DataFrame, n: int) -> float:
-    """phi in Var(day) = m + phi m^2: how much a campaign's days scatter around their
-    window's mean beyond Poisson noise, from matured n-day windows."""
     x = wide.to_numpy()
     parts = []
     for end in range(x.shape[1], n - 1, -n):
@@ -209,19 +173,17 @@ def _day_dispersion(wide: pd.DataFrame, n: int) -> float:
     ss = np.concatenate([p[0] for p in parts])
     m = np.concatenate([p[1] for p in parts])
     k = n - 1
-    phi = _fit_excess(ss, k * m, k * m**2, _chi2_median(k) / k)  # SS / (k var) ~ chi2_k / k
+    scaled_ss_median = _chi2_median(k) / k
+    phi = _fit_excess(ss, k * m, k * m**2, scaled_ss_median)
     return 0.0 if math.isnan(phi) else phi
 
 
 def _shrunk(delta: np.ndarray, var: np.ndarray) -> np.ndarray:
-    """A contribution pulled toward zero by its own noise: none of it survives when the
-    move is within one noise standard deviation."""
     d2 = np.maximum(delta**2, 1e-12)
     return delta * np.clip(1 - var / d2, 0.0, 1.0)
 
 
 def _z(prev: float, cur: float, rel: float) -> tuple[float, float]:
-    """(z, null sd) of log(cur / prev): Poisson noise at the pair's mean plus `rel`."""
     m = (prev + cur) / 2
     sd = math.sqrt(2 / (m + 0.5) + rel)
     return math.log((cur + 0.5) / (prev + 0.5)) / sd, sd
@@ -237,22 +199,10 @@ def _date(text: object) -> date:
 
 @dataclass(frozen=True)
 class ChangeDetection:
-    """Each campaign's conversions over the last `window_days` days against the
-    `window_days` before, whether the change is a real shift, and where it came from.
-
-    Both windows count conversions by day h after delivery, delay-corrected where days are
-    young. Normal variation is learned from matured history: `noise="week"` from how much
-    adjacent windows usually differ, `noise="day"` from how much days scatter within one.
-    With `lag_days=0` it also forecasts the next window, so the call is scored: a real
-    shift should hold.
-    """
-
     window_days: int = 7
     lag_days: int = 0
-    #: "day" by the replays: it detects traffic-confirmed shifts the "week" model misses,
-    #: at a placebo false-alarm rate under 10% (docs/findings/2026-11-change-detection.md)
     noise: Literal["week", "day"] = "day"
-    delay: DelayForecast = field(default_factory=DelayForecast)  # the early horizon
+    delay: DelayForecast = field(default_factory=DelayForecast)
     history_days: int = 91
 
     title = "What changed against the window before, and whether it is real"
@@ -288,9 +238,6 @@ class ChangeDetection:
         drift, pairs = _week_drift(wide, n)
         model = self.noise if self.noise == "day" or not math.isnan(drift) else "day"
         rel = drift if model == "week" else 2 * phi / n
-        # The next window's spread is learned from every adjacent pair of windows known
-        # today, young days at their delay forecast: matured pairs alone take three windows
-        # to appear, and day noise alone leaves out how weeks move.
         spread = _next_spread(_known_by_day(days), n)
         ahead = spread if spread is not None else (lambda size: rel)
 
@@ -319,8 +266,6 @@ class ChangeDetection:
     def _segments(
         self, snap: Snapshot, now: pd.DataFrame, date_from: date, date_to: date
     ) -> dict[tuple, dict[Breakdown, pd.DataFrame]]:
-        """Per campaign and breakdown: each segment's share of every day's value, from what
-        has arrived in the segment (its clicks when nothing has)."""
         out: dict[tuple, dict[Breakdown, pd.DataFrame]] = {}
         for bd in snap.breakdowns():
             if not bd.dims:
@@ -424,9 +369,8 @@ class ChangeDetection:
             v = p_d + c_d + phi * (p_d**2 + c_d**2) + by_day["s"][True].to_numpy() ** 2
             part = _shrunk(c_d - p_d, v) * sign
             i = int(np.argmax(part))
-            # One day is named only when it holds a third of the change; otherwise the
-            # move is spread over the window and naming a day would mislead.
-            if part[i] > 0 and part[i] >= abs(cur - prev) / 3:
+            holds_a_third_of_change = part[i] >= abs(cur - prev) / 3
+            if part[i] > 0 and holds_a_third_of_change:
                 steps.append(
                     Step(
                         "change.day",
@@ -490,14 +434,14 @@ class ChangeDetection:
                 flags=flags,
             )
         ]
-        if self.lag_days or c_unknown:
-            return out  # a lagged window's next one is partly known; an unknown has no level
-        # The scored claim: the next window lands near this one. Scored by call, so the
-        # track record shows whether real shifts hold (and beat the window before).
+        next_window_partly_known = self.lag_days > 0
+        has_no_level = c_unknown
+        if next_window_partly_known or has_no_level:
+            return out
         point = cur
-        # The next window's own Poisson noise, this window's (the point is a count, not
-        # the campaign's true level), how windows move, and the delay forecast's spread.
-        f_sd = math.sqrt(2 / (point + 0.5) + ahead(cur) + c_var / (cur + 0.5) ** 2)
+        both_windows_poisson = 2 / (point + 0.5)
+        delay_spread = c_var / (cur + 0.5) ** 2
+        f_sd = math.sqrt(both_windows_poisson + ahead(cur) + delay_spread)
         centre = math.log(point + 0.5)
         lo = max(0.0, math.exp(centre - Z80 * f_sd) - 0.5)
         hi = math.exp(centre + Z80 * f_sd) - 0.5
