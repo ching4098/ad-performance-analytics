@@ -1,5 +1,3 @@
-"""Criteo Attribution Modeling for Bidding dataset (CC BY-NC-SA 4.0)."""
-
 from __future__ import annotations
 
 import shutil
@@ -9,8 +7,6 @@ from typing import Any
 from adperf.sources._files import csv_to_parquet, extract_members, gunzip
 from adperf.sources.base import Capability, Route, Source, SourceError, register
 
-# Criteo's own go.criteo.net link returned 404 in Nov 2026; the Hugging Face mirror is
-# the same TSV, gzipped. Pass -o url=... to use a zip from elsewhere.
 URL = (
     "https://huggingface.co/datasets/criteo/criteo-attribution-dataset"
     "/resolve/main/criteo_attribution_dataset.tsv.gz"

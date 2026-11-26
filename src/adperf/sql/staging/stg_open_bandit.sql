@@ -1,6 +1,4 @@
 -- requires: raw.open_bandit, raw.open_bandit_items
--- ZOZOTOWN recommendation slots. _part is '<policy>_<campaign>', e.g. 'random_women'.
--- position: 1 left, 2 centre, 3 right.
 CREATE OR REPLACE VIEW staging.stg_open_bandit AS
 SELECT
     split_part(b._part, '_', 1) AS policy,

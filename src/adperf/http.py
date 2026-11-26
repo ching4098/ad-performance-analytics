@@ -1,12 +1,3 @@
-"""Polite HTTP client: per-host rate limiting, backoff, robots.txt, on-disk cache.
-
-Rules (see docs/scraping-policy.md):
-- every request goes through a per-host token bucket (default 1 req/s);
-- 5xx and transport errors are retried with exponential backoff and jitter;
-- 403 and 429 raise `StopCrawling` straight away, with no retry;
-- in "scrape" mode, robots.txt is fetched once per host and enforced (RFC 9309).
-"""
-
 from __future__ import annotations
 
 import hashlib
@@ -25,6 +16,9 @@ import httpx
 
 from adperf.config import Settings, get_settings
 
+ROBOTS_UNAVAILABLE_ALLOWS_ALL: list[str] = []
+ROBOTS_UNREACHABLE_DISALLOWS_ALL = ["User-agent: *", "Disallow: /"]
+
 Mode = Literal["api", "scrape"]
 
 
@@ -36,16 +30,14 @@ class HttpError(RuntimeError):
 
 
 class StopCrawling(HttpError):
-    """The server refused (403) or asked us to slow down (429). Do not retry."""
+    pass
 
 
 class RobotsDisallowed(HttpError):
-    """robots.txt disallows this URL for our user agent."""
+    pass
 
 
 class TokenBucket:
-    """Token bucket: `rate` tokens per second, up to `burst` stored."""
-
     def __init__(
         self,
         rate: float,
@@ -64,7 +56,6 @@ class TokenBucket:
         self._lock = threading.Lock()
 
     def acquire(self) -> float:
-        """Take one token, sleeping if needed. Returns seconds waited."""
         with self._lock:
             now = self._clock()
             self._tokens = min(self.burst, self._tokens + (now - self._last) * self.rate)
@@ -80,8 +71,6 @@ class TokenBucket:
 
 
 class HostRateLimiter:
-    """One token bucket per host. A robots.txt Crawl-delay can lower a host's rate."""
-
     def __init__(
         self,
         rate: float,
@@ -125,8 +114,6 @@ class CachedResponse:
 
 
 class ResponseCache:
-    """Stores successful GET responses on disk, keyed by URL, with a TTL."""
-
     def __init__(self, directory: Path, ttl_seconds: float) -> None:
         self.dir = directory
         self.ttl = ttl_seconds
@@ -171,8 +158,6 @@ def _with_params(url: str, params: dict[str, Any] | None) -> str:
 
 
 class PoliteClient:
-    """httpx wrapper that every source uses for network access."""
-
     def __init__(
         self,
         settings: Settings | None = None,
@@ -216,8 +201,6 @@ class PoliteClient:
     def close(self) -> None:
         self._client.close()
 
-    # robots.txt -----------------------------------------------------------
-
     def _robots_for(self, url: str) -> urllib.robotparser.RobotFileParser:
         parts = urlsplit(url)
         origin = f"{parts.scheme}://{parts.netloc}"
@@ -234,9 +217,9 @@ class PoliteClient:
         if status == 200:
             parser.parse(resp.text.splitlines())
         elif 400 <= status < 500 and status != 429:
-            parser.parse([])  # RFC 9309: robots.txt "unavailable" means no restrictions
+            parser.parse(ROBOTS_UNAVAILABLE_ALLOWS_ALL)
         else:
-            parser.parse(["User-agent: *", "Disallow: /"])  # unreachable: assume full disallow
+            parser.parse(ROBOTS_UNREACHABLE_DISALLOWS_ALL)
         delay = parser.crawl_delay(self.user_agent)
         if delay:
             self.limiter.set_min_interval(parts.netloc, float(delay))
@@ -250,8 +233,6 @@ class PoliteClient:
         if self.mode == "scrape" and not self.allowed(url):
             raise RobotsDisallowed(f"robots.txt disallows {url}", url)
 
-    # requests -------------------------------------------------------------
-
     def _backoff(self, attempt: int, retry_after: str | None) -> float:
         delay = min(self.settings.backoff_max, self.settings.backoff_base * (2**attempt))
         delay *= 0.5 + self._jitter() / 2
@@ -260,7 +241,6 @@ class PoliteClient:
         return delay
 
     def _send(self, url: str, *, stream: bool = False, **kwargs: Any) -> httpx.Response:
-        """GET with rate limiting and retries. Caller must close streamed responses."""
         self._check_robots(url)
         host = urlsplit(url).netloc
         last_error = ""
@@ -324,7 +304,6 @@ class PoliteClient:
         headers: dict[str, str] | None = None,
         overwrite: bool = False,
     ) -> Path:
-        """Stream `url` to `dest` (via a .part file). Skips if `dest` already exists."""
         if dest.exists() and not overwrite:
             return dest
         dest.parent.mkdir(parents=True, exist_ok=True)

@@ -1,8 +1,4 @@
 -- requires: raw.conjura_mmm
--- One row per Conjura MMM series, day and paid channel that has a value that day.
--- A channel the series did not use is NULL in the file and has no row here; a zero stays 0.
--- Each value is cast first: a column that is empty throughout a file reads as text.
--- Spend is in the series' currency_code. No purchases here: the file has none per channel.
 CREATE OR REPLACE VIEW staging.stg_conjura_mmm_channel AS
 WITH long AS (
     UNPIVOT (

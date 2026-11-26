@@ -1,6 +1,4 @@
 -- requires: raw.teads_watchtime
--- One row per Teads outstream video-ad auction won. seconds_played is the label.
--- user_avg_seconds_played is the viewer's past average, NULL for a first view.
 CREATE OR REPLACE VIEW staging.stg_teads_watchtime AS
 SELECT
     auction_id,

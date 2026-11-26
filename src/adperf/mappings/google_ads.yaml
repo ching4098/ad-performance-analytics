@@ -1,5 +1,3 @@
-# Google Ads report download (English and Japanese UI). Earlier aliases win.
-# "Video played to N%" columns are rates, so they are converted to counts with video_views.
 platform: google_ads
 percent_of_views: [video_p25, video_p50, video_p75, video_p100]
 columns:

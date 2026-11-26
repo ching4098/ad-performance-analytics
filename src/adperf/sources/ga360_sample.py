@@ -1,15 +1,3 @@
-"""Google Merchandise Store GA360 sample (BigQuery public data), one Parquet per day.
-
-Sessions only: no hits. The sample covers 2016-08-01 to 2017-08-01 (366 daily tables). Each
-query covers a run of up to 31 missing days and is dry-run first; it is refused if the
-dry run is over `MAX_BYTES_BILLED`, which is also set as the job's billing cap. The full
-year took 12 queries, 112 MB scanned and 141 MB billed (24 Nov 2026). Days already landed,
-in this or an earlier dated landing directory, are not queried again.
-
-Needs `pip install 'adperf[gcp]'`, a Google login (see `ga4_sample._credentials`) and a GCP
-project (ADPERF_GCP_PROJECT or `-o project=...`); the BigQuery sandbox is enough.
-"""
-
 from __future__ import annotations
 
 import importlib
@@ -55,7 +43,6 @@ def _days(start: date, end: date) -> list[date]:
 
 
 def _runs(days: list[date]) -> list[list[date]]:
-    """Consecutive days grouped into runs of at most RUN_DAYS."""
     runs: list[list[date]] = []
     for d in days:
         if runs and d - runs[-1][-1] == timedelta(days=1) and len(runs[-1]) < RUN_DAYS:
@@ -70,7 +57,6 @@ def _target(dest_dir: Path, day: date) -> Path:
 
 
 def _landed(dest_dir: Path, day: date) -> Path | None:
-    """The day's file in this landing directory or an earlier dated one beside it."""
     name = _target(dest_dir, day).name
     return next(iter(sorted(dest_dir.parent.glob(f"*/{name}"))), None)
 
@@ -137,8 +123,7 @@ class Ga360Sample(Source):
                     rows = frame[frame["day"] == f"{day:%Y%m%d}"]
                     if rows.empty:
                         raise SourceError(f"no GA360 sessions returned for {day}")
-                    # Written aside and renamed, so a crash never leaves a day that looks landed.
-                    part = _target(dest_dir, day).with_suffix(".part")
-                    rows.reset_index(drop=True).to_parquet(part, index=False)
-                    part.replace(_target(dest_dir, day))
+                    unfinished = _target(dest_dir, day).with_suffix(".part")
+                    rows.reset_index(drop=True).to_parquet(unfinished, index=False)
+                    unfinished.replace(_target(dest_dir, day))
         return [p for d in self.days if (p := _landed(dest_dir, d))]

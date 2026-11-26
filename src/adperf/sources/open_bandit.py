@@ -1,10 +1,3 @@
-"""Open Bandit Dataset from ZOZOTOWN, a Japanese fashion store (CC BY 4.0).
-
-Only the uniform-random policy logs are fetched by default. Items were shown at random
-there, so click rates by item and position are causal. The Thompson-sampling logs (`bts`)
-are ten times larger; pass -o policies=random,bts to get both.
-"""
-
 from __future__ import annotations
 
 from pathlib import Path
@@ -17,8 +10,7 @@ from adperf.sources.base import Capability, Route, Source, SourceError, register
 HUB = "https://huggingface.co/datasets/zozonext/open-bandit/resolve/main"
 CAMPAIGNS = ("all", "men", "women")
 POLICIES = ("random", "bts")
-# The affinity columns differ per campaign, so only the shared columns are kept.
-COLUMNS = (
+COLUMNS_SHARED_BY_ALL_CAMPAIGNS = (
     "timestamp, item_id, position, click, propensity_score, "
     "user_feature_0, user_feature_1, user_feature_2, user_feature_3"
 )
@@ -53,7 +45,13 @@ class OpenBandit(Source):
                 items = self.client.download(
                     f"{HUB}/{policy}/{camp}/item_context.csv", dest_dir / f"{part}_items.csv"
                 )
-                out.append(self._convert(csv, dest_dir / f"open_bandit__{part}.parquet", COLUMNS))
+                out.append(
+                    self._convert(
+                        csv,
+                        dest_dir / f"open_bandit__{part}.parquet",
+                        COLUMNS_SHARED_BY_ALL_CAMPAIGNS,
+                    )
+                )
                 out.append(
                     self._convert(
                         items,

@@ -1,9 +1,3 @@
-"""Logistic-regression CTR baseline with the hashing trick (needs `adperf[models]`).
-
-Every feature becomes a "field=value" token, hashed into a fixed-width sparse vector.
-That is the standard Avazu/Criteo baseline; AUC around 0.72-0.76 on Avazu is typical.
-"""
-
 from __future__ import annotations
 
 import importlib
@@ -98,7 +92,6 @@ def run_on_frame(
     seed: int = 0,
     **kw: Any,
 ) -> CtrBaselineResult:
-    """Baseline on a flat frame (one column per field), e.g. an Avazu CSV."""
     label_col = label_col or next((c for c in LABEL_CANDIDATES if c in df.columns), None)
     if label_col is None:
         raise ValueError(f"no label column; expected one of {LABEL_CANDIDATES}")
@@ -117,12 +110,11 @@ def run_on_warehouse(
     seed: int = 0,
     **kw: Any,
 ) -> CtrBaselineResult:
-    """Baseline on `marts.fct_ctr_events` rows for one dataset (a reservoir sample)."""
-    # USING SAMPLE applies before WHERE, so filter in a subquery first.
     rows = con.execute(
-        "SELECT label, split, features FROM ("
+        "WITH events_of_dataset AS ("
         "  SELECT * FROM marts.fct_ctr_events WHERE dataset = ?"
-        f") USING SAMPLE reservoir({int(limit)} ROWS) REPEATABLE ({int(seed)})",
+        ") SELECT label, split, features FROM events_of_dataset"
+        f" USING SAMPLE reservoir({int(limit)} ROWS) REPEATABLE ({int(seed)})",
         [dataset],
     ).fetchall()
     if not rows:

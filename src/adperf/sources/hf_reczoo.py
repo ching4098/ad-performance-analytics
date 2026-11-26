@@ -1,5 +1,3 @@
-"""Reczoo CTR benchmark splits (Avazu_x1, TaobaoAd_x1) from Hugging Face."""
-
 from __future__ import annotations
 
 import shutil
@@ -45,7 +43,6 @@ class HfReczoo(Source):
                     raise SourceError(f"{archive.name} contains no CSV files")
                 for csv in csvs:
                     target = dest_dir / f"reczoo_{key}__{safe_part(csv.stem)}.parquet"
-                    # Features are categorical IDs: keep them as text, cast the label in staging.
                     out.append(csv_to_parquet(csv, target, all_varchar=True))
             finally:
                 shutil.rmtree(scratch, ignore_errors=True)

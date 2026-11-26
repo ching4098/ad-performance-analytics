@@ -1,21 +1,3 @@
-"""Uplift modelling baselines and Qini evaluation, in plain numpy.
-
-Learners:
-- two-model (T-learner): separate outcome models for treated and control, uplift = p1 - p0;
-- S-learner: one model on [X, t, X*t], uplift = f(X, 1) - f(X, 0).
-
-The default base model is an L2-regularised logistic regression (binary outcomes) or ridge
-regression (continuous outcomes) fitted here with Newton steps, so nothing beyond numpy
-is required. Pass `model_factory` to use any estimator with fit/predict(_proba).
-
-Qini curve: rank units by predicted uplift, and at each cutoff k compute
-    Q(k) = Y_t(k) - Y_c(k) * N_t(k) / N_c(k)
-where Y and N are cumulative outcome sums and counts in the treated (t) and control (c)
-groups. Units with tied scores enter together. The Qini coefficient is the area between
-the model's curve and the straight random-targeting line, divided by the same area for
-the perfect ordering (as scikit-uplift's `qini_auc_score` with negative_effect=True).
-"""
-
 from __future__ import annotations
 
 from collections.abc import Callable
@@ -33,7 +15,6 @@ def _trapezoid(x: Array, y: Array) -> float:
 
 
 def qini_curve(y: Array, t: Array, score: Array) -> tuple[Array, Array]:
-    """Points (n targeted, Qini value) of the Qini curve, starting at (0, 0)."""
     y, t, score = (np.asarray(a, dtype=float) for a in (y, t, score))
     if not (len(y) == len(t) == len(score)):
         raise ValueError("y, t and score must have the same length")
@@ -50,19 +31,16 @@ def qini_curve(y: Array, t: Array, score: Array) -> tuple[Array, Array]:
 
 
 def qini_area(y: Array, t: Array, score: Array) -> float:
-    """Area between the Qini curve and the random-targeting line."""
     x, q = qini_curve(y, t, score)
     return _trapezoid(x, q) - x[-1] * q[-1] / 2.0
 
 
 def perfect_score(y: Array, t: Array) -> Array:
-    """Ordering for the optimum curve: treated responders first, control responders last."""
     y, t = np.asarray(y, dtype=float), np.asarray(t, dtype=float)
     return y * t - y * (1 - t)
 
 
 def qini_coefficient(y: Array, t: Array, score: Array) -> float:
-    """Normalised Qini: 1 for the perfect ordering, 0 for random targeting."""
     best = qini_area(y, t, perfect_score(y, t))
     if best == 0:
         return 0.0
@@ -73,9 +51,13 @@ class Model(Protocol):
     def fit(self, X: Array, y: Array) -> Any: ...
 
 
-class NumpyLogit:
-    """L2-regularised logistic regression fitted by Newton-Raphson (IRLS)."""
+def _l2_penalty_sparing_intercept(l2: float, width: int) -> Array:
+    penalty = l2 * np.eye(width)
+    penalty[0, 0] = 0.0
+    return penalty
 
+
+class NumpyLogit:
     def __init__(self, l2: float = 1.0, max_iter: int = 50, tol: float = 1e-8) -> None:
         self.l2, self.max_iter, self.tol = l2, max_iter, tol
         self.coef_: Array | None = None
@@ -83,8 +65,7 @@ class NumpyLogit:
     def fit(self, X: Array, y: Array) -> NumpyLogit:
         Xb = np.c_[np.ones(len(X)), X]
         w = np.zeros(Xb.shape[1])
-        penalty = self.l2 * np.eye(Xb.shape[1])
-        penalty[0, 0] = 0.0  # no penalty on the intercept
+        penalty = _l2_penalty_sparing_intercept(self.l2, Xb.shape[1])
         for _ in range(self.max_iter):
             p = 1.0 / (1.0 + np.exp(-np.clip(Xb @ w, -35, 35)))
             grad = Xb.T @ (p - y) + penalty @ w
@@ -103,16 +84,13 @@ class NumpyLogit:
 
 
 class NumpyRidge:
-    """Ridge regression (closed form) for continuous outcomes such as spend."""
-
     def __init__(self, l2: float = 1.0) -> None:
         self.l2 = l2
         self.coef_: Array | None = None
 
     def fit(self, X: Array, y: Array) -> NumpyRidge:
         Xb = np.c_[np.ones(len(X)), X]
-        penalty = self.l2 * np.eye(Xb.shape[1])
-        penalty[0, 0] = 0.0
+        penalty = _l2_penalty_sparing_intercept(self.l2, Xb.shape[1])
         self.coef_ = np.linalg.solve(Xb.T @ Xb + penalty, Xb.T @ y)
         return self
 
@@ -159,7 +137,6 @@ def s_learner_uplift(
 
 
 def design_matrix(df: pd.DataFrame, features: list[str], max_levels: int = 50) -> Array:
-    """One-hot encode text columns (dropping ones with > max_levels values), standardise all."""
     keep = [
         c
         for c in features
@@ -178,7 +155,7 @@ class UpliftResult:
     qini_area: float
     n_train: int
     n_test: int
-    ate_test: float  # observed treated-minus-control mean outcome on the test split
+    ate_test: float
 
 
 def evaluate_uplift(
@@ -217,7 +194,6 @@ ID_COLUMNS = ("dataset", "unit_id", "treatment_arm", "treatment")
 def load_uplift_frame(
     con: Any, dataset: str, outcome: str, *, limit: int = 200_000, seed: int = 0
 ) -> tuple[pd.DataFrame, list[str]]:
-    """Read `staging.stg_uplift_<dataset>` and return (frame, feature columns)."""
     if not dataset.isidentifier():
         raise ValueError(f"bad dataset name {dataset!r}")
     outcomes = [

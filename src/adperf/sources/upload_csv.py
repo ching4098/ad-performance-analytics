@@ -1,5 +1,3 @@
-"""User-provided ad platform exports, mapped to the unified delivery schema."""
-
 from __future__ import annotations
 
 import hashlib
@@ -42,7 +40,6 @@ class UploadCsv(Source):
         self.last_result: MappedExport | None = None
 
     def fetch(self, dest_dir: Path) -> list[Path]:
-        """Copy the original export into the landing dir and write the mapped Parquet next to it."""
         if self.file is None or not self.file.is_file():
             raise SourceError("upload_csv needs an existing file (-o file=<path>)")
         raw = self.file.read_bytes()

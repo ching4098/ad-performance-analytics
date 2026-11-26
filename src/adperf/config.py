@@ -1,5 +1,3 @@
-"""Runtime settings, read from ADPERF_* environment variables and `.env`."""
-
 from __future__ import annotations
 
 from datetime import date
@@ -55,7 +53,6 @@ class Settings(BaseSettings):
         return self.warehouse_path
 
     def landing_dir(self, source: str, day: date | None = None) -> Path:
-        """Dated landing directory for one source: data/raw/<source>/<YYYY-MM-DD>/."""
         return self.raw_dir / source / (day or date.today()).isoformat()
 
 

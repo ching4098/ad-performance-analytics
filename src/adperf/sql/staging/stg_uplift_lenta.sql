@@ -1,5 +1,4 @@
 -- requires: raw.uplift_lenta
--- Lenta SMS campaign: group is 'test' or 'control'; response_att is the target.
 CREATE OR REPLACE VIEW staging.stg_uplift_lenta AS
 SELECT
     'lenta' AS dataset,

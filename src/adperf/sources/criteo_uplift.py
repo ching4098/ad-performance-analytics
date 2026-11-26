@@ -1,5 +1,3 @@
-"""Criteo Uplift Prediction dataset v2.1 (CC BY-NC-SA 4.0)."""
-
 from __future__ import annotations
 
 from pathlib import Path

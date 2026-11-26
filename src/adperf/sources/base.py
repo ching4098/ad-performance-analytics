@@ -1,12 +1,6 @@
-"""Source interface and registry.
-
-A source fetches files into a dated landing directory and loads them into `raw.*`.
-Landed Parquet files follow `<table>[__<part>].parquet`; the default `load` appends
-each file to `raw.<table>` and records `<part>` in a `_part` column.
-"""
-
 from __future__ import annotations
 
+import importlib
 import re
 from abc import ABC, abstractmethod
 from collections.abc import Iterable
@@ -39,7 +33,7 @@ class Route(str, Enum):
 
 
 class SourceError(RuntimeError):
-    """Raised for missing optional dependencies, bad options or unexpected payloads."""
+    pass
 
 
 class Source(ABC):
@@ -60,8 +54,7 @@ class Source(ABC):
         return self._client
 
     @abstractmethod
-    def fetch(self, dest_dir: Path) -> list[Path]:
-        """Download or produce files into `dest_dir`; return the Parquet files to load."""
+    def fetch(self, dest_dir: Path) -> list[Path]: ...
 
     def load(self, con: duckdb.DuckDBPyConnection, files: Iterable[Path]) -> list[LoadResult]:
         return [self._load_one(con, f) for f in files if f.suffix == ".parquet"]
@@ -77,7 +70,6 @@ class Source(ABC):
 
 
 def safe_part(text: str) -> str:
-    """Make a string safe for use in a landed file name."""
     return re.sub(r"[^A-Za-z0-9_-]+", "-", text).strip("-").lower() or "part"
 
 
@@ -93,7 +85,7 @@ def register(cls: S) -> S:
 
 
 def get_source(name: str, **options: object) -> Source:
-    from adperf import sources  # noqa: F401  (imports every source module)
+    importlib.import_module("adperf.sources")
 
     try:
         cls = REGISTRY[name]

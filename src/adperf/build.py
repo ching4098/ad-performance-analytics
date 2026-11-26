@@ -1,11 +1,3 @@
-"""Run the staging and mart SQL in `adperf/sql/`.
-
-Each file may start with directives:
-  -- requires: raw.a, raw.b          run only if every relation exists
-  -- requires_any: staging.x, ...    run if at least one exists; `{{ union_all }}` in the
-                                     body becomes a UNION ALL BY NAME over those that do
-"""
-
 from __future__ import annotations
 
 import re
@@ -31,7 +23,6 @@ class StepResult:
 
 
 def sql_files() -> list[tuple[str, Traversable]]:
-    """(name, file) pairs: staging first, then marts, alphabetical within a layer."""
     root = resources.files("adperf.sql")
     out: list[tuple[str, Traversable]] = []
     for layer in LAYERS:
@@ -45,7 +36,6 @@ def _relations(text: str) -> list[str]:
 
 
 def render(con: duckdb.DuckDBPyConnection, sql: str) -> tuple[str | None, str]:
-    """Resolve directives. Returns (sql to run or None to skip, reason)."""
     directives = {k: _relations(v) for k, v in _DIRECTIVE.findall(sql)}
     missing = [r for r in directives.get("requires", []) if not table_exists(con, r)]
     if missing:
