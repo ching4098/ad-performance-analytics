@@ -15,7 +15,6 @@ FIXTURES = Path(__file__).parent / "fixtures"
 
 @pytest.fixture
 def settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Settings:
-    """Settings rooted in a temp dir; also what get_settings() returns during the test."""
     monkeypatch.setenv("ADPERF_DATA_DIR", str(tmp_path / "data"))
     monkeypatch.setenv("ADPERF_CONTACT", "test@example.com")
     monkeypatch.chdir(tmp_path)
@@ -32,8 +31,6 @@ def con(settings: Settings):
 
 
 class FakeTime:
-    """Deterministic clock: sleep() advances now()."""
-
     def __init__(self) -> None:
         self.now = 0.0
         self.sleeps: list[float] = []

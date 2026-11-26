@@ -1,5 +1,3 @@
-"""Offline stand-ins for remote services used by the source tests."""
-
 from __future__ import annotations
 
 import gzip
@@ -80,7 +78,6 @@ def kuairec_matrix(n: int = 5, offset: int = 0) -> pd.DataFrame:
 
 
 def install_fake_sklift(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
-    """Register a fake `sklift.datasets` built from the Hillstrom-shaped fixture."""
     calls: list[dict[str, Any]] = []
     hill = pd.read_csv(FIXTURES / "uplift_hillstrom.csv")
     rng = np.random.default_rng(0)
@@ -140,8 +137,6 @@ def install_fake_sklift(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]
 
 
 class FakeBigQuery:
-    """Minimal google.cloud.bigquery surface: Client.query(...).to_dataframe()."""
-
     class ScalarQueryParameter:
         def __init__(self, name: str, type_: str, value: str) -> None:
             self.name, self.type_, self.value = name, type_, value

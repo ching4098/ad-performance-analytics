@@ -18,32 +18,46 @@ from adperf.analysis.uplift_qini import (
 )
 from tests.conftest import FIXTURES
 
-# Hand-worked example (see the test body for the arithmetic).
 Y = np.array([1, 0, 1, 0, 1, 0])
 T = np.array([1, 1, 0, 0, 1, 0])
 SCORE = np.array([0.9, 0.8, 0.7, 0.6, 0.5, 0.4])
 
 
+def _qini_point(treated_n: int, treated_resp: int, control_n: int, control_resp: int) -> float:
+    return treated_resp - (control_resp * treated_n / control_n if control_n else 0)
+
+
 def test_qini_curve_hand_computed():
-    # k: treated n/resp, control n/resp -> Q = Yt - Yc * Nt/Nc  (0 when Nc = 0)
-    # 1: 1/1, 0/0 -> 1      2: 2/1, 0/0 -> 1      3: 2/1, 1/1 -> 1 - 2 = -1
-    # 4: 2/1, 2/1 -> 0      5: 3/2, 2/1 -> 0.5    6: 3/2, 3/1 -> 1
     x, q = qini_curve(Y, T, SCORE)
     assert x.tolist() == [0, 1, 2, 3, 4, 5, 6]
-    assert q.tolist() == pytest.approx([0, 1, 1, -1, 0, 0.5, 1])
+    by_hand = [
+        0,
+        _qini_point(1, 1, 0, 0),
+        _qini_point(2, 1, 0, 0),
+        _qini_point(2, 1, 1, 1),
+        _qini_point(2, 1, 2, 1),
+        _qini_point(3, 2, 2, 1),
+        _qini_point(3, 2, 3, 1),
+    ]
+    assert by_hand == [0, 1, 1, -1, 0, 0.5, 1]
+    assert q.tolist() == pytest.approx(by_hand)
 
 
 def test_qini_coefficient_hand_computed():
-    # Model area (trapezoids) = 0.5 + 1 + 0 - 0.5 + 0.25 + 0.75 = 2.0; random = 6 * 1 / 2 = 3
+    model_trapezoids = 0.5 + 1 + 0 - 0.5 + 0.25 + 0.75
+    random_line = 6 * 1 / 2
+    perfect_trapezoids_over_tied_groups = 2 + 6 + 1.5
+    assert qini_area(Y, T, SCORE) == pytest.approx(model_trapezoids - random_line)
     assert qini_area(Y, T, SCORE) == pytest.approx(-1.0)
-    # Perfect ordering scores [1, 0, -1, 0, 1, 0]; tied groups give points
-    # (0,0) (2,2) (5,2) (6,1): area 2 + 6 + 1.5 = 9.5, minus 3 -> 6.5
+    perfect_area = perfect_trapezoids_over_tied_groups - random_line
+    assert qini_coefficient(Y, T, SCORE) == pytest.approx(-1.0 / perfect_area)
     assert qini_coefficient(Y, T, SCORE) == pytest.approx(-1.0 / 6.5)
 
 
 def test_qini_reference_points():
     assert qini_coefficient(Y, T, Y * T - Y * (1 - T)) == pytest.approx(1.0)
-    assert qini_coefficient(Y, T, np.zeros(6)) == pytest.approx(0.0)  # all tied = random line
+    all_tied = np.zeros(6)
+    assert qini_coefficient(Y, T, all_tied) == pytest.approx(0.0), "all tied is the random line"
 
 
 def test_numpy_logit_recovers_coefficients():
@@ -76,7 +90,7 @@ def test_evaluate_uplift_on_fixture():
     for method in ("two_model", "s_learner"):
         r = evaluate_uplift(df, features=features, outcome_col="visit", method=method, seed=1)
         assert r.n_train + r.n_test == len(df)
-        assert r.qini > 0.1  # fixture has a real effect for recent customers
+        assert r.qini > 0.1, "the fixture has a real effect for recent customers"
         assert r.ate_test > 0
 
 

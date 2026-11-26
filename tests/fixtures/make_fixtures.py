@@ -1,5 +1,3 @@
-"""Regenerate the synthetic test fixtures: python tests/fixtures/make_fixtures.py"""
-
 from __future__ import annotations
 
 import csv
@@ -13,7 +11,6 @@ HERE = Path(__file__).parent
 
 
 def avazu_zip() -> None:
-    """Avazu_x1-style zip: label + 6 hashed categorical fields, with a learnable signal."""
     rng = np.random.default_rng(7)
     n = 400
     feats = {
@@ -36,7 +33,6 @@ def avazu_zip() -> None:
 
 
 def uplift_csv() -> None:
-    """Hillstrom-shaped data where e-mail lifts visits mainly for recent customers."""
     rng = np.random.default_rng(11)
     n = 600
     recency = rng.integers(1, 13, n)

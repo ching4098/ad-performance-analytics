@@ -1,5 +1,3 @@
-"""Sources that read a local file or a stored token: Teads watch time, Meta Ad Library."""
-
 from __future__ import annotations
 
 import json

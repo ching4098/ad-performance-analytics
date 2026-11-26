@@ -163,7 +163,7 @@ def test_rerunning_a_day_logs_nothing_new(con):
 
 def test_a_backdated_upload_does_not_rewrite_the_answer_that_stood(con):
     first = _run_days(con, range(10))
-    for s in day_exports(8, bump=5):
+    for s in day_exports(8, extra_conversions_per_cell=5):
         engine.ingest_rows(
             con,
             s.frame,
@@ -188,7 +188,7 @@ def test_a_run_never_sees_uploads_known_after_its_day(settings, tmp_path):
     try:
         for d in range(10):
             ingest_day(clean, d)
-            ingest_day(altered, d, bump=7 if d > 6 else 0)
+            ingest_day(altered, d, extra_conversions_per_cell=7 if d > 6 else 0)
         for con in (clean, altered):
             for d in range(6):
                 engine.run(con, as_of=day(d))
@@ -226,9 +226,11 @@ def test_nothing_outside_the_engine_imports_its_private_modules():
     assert offenders == []
 
 
+CONVERSIONS_ARRIVE_LATER_FROM_DAY_8 = {"late": 2.0, "late_from": 8}
+
+
 def test_forecasts_are_scored_and_the_score_corrects_the_next_run(con):
-    # From delivery day 8 on, conversions arrive later than the history the curve learned.
-    last = _run_days(con, range(26), late=2.0, late_from=8)
+    last = _run_days(con, range(26), **CONVERSIONS_ARRIVE_LATER_FROM_DAY_8)
     record = {r.stratum: r for r in engine.track_record(con, as_of=day(25))}
     assert record["age=1d"].n >= 20
     forecasts = [e for e in last.estimates if e.analysis.name == "delay_forecast"]
@@ -247,18 +249,19 @@ def _forget_remembered_scores(con) -> None:
 
 
 def test_remembered_scores_equal_a_full_recompute_on_any_day(con):
-    _run_days(con, range(26), late=2.0, late_from=8)
-    for d in (25, 12, 18, 9, 25):  # back in time, forward, back again
+    _run_days(con, range(26), **CONVERSIONS_ARRIVE_LATER_FROM_DAY_8)
+    back_in_time_forward_and_back_again = (25, 12, 18, 9, 25)
+    for d in back_in_time_forward_and_back_again:
         remembered = engine.track_record(con, as_of=day(d))
-        # Calibration comes from the remembered scores. Re-running the day gives the same
-        # answer ids only if it equals the calibration used when the day was first run.
         again = engine.run(con, as_of=day(d))
-        assert again.newly_logged == 0 and not again.quality.issues
+        assert again.newly_logged == 0 and not again.quality.issues, (
+            "remembered scores must give the calibration used when the day was first run"
+        )
         _forget_remembered_scores(con)
         assert engine.track_record(con, as_of=day(d)) == remembered
 
     before = engine.track_record(con, as_of=day(25))
-    for s in day_exports(8, bump=5):  # a backdated upload changes outcomes resolved on day 8
+    for s in day_exports(8, extra_conversions_per_cell=5):
         engine.ingest_rows(
             con,
             s.frame,
@@ -268,43 +271,42 @@ def test_remembered_scores_equal_a_full_recompute_on_any_day(con):
             source_file="late.csv",
         )
     remembered = engine.track_record(con, as_of=day(25))
-    assert remembered != before
+    assert remembered != before, "a backdated upload changes outcomes resolved on day 8"
     _forget_remembered_scores(con)
     assert engine.track_record(con, as_of=day(25)) == remembered
 
 
-def _solo(s: engine.DatedRows) -> pd.DataFrame:
-    """Campaign c1's rows of one export, as a campaign named "solo"."""
+def _c1_rows_as_campaign_solo(s: engine.DatedRows) -> pd.DataFrame:
     return s.frame[s.frame["campaign_id"] == "c1"].assign(campaign_id="solo")
 
 
 def test_remembered_scores_follow_a_change_of_cut(con):
-    # "solo" is uploaded by device only, so its outcomes are read from the device cut ...
     for d in range(20):
         ingest_day(con, d)
         device = day_exports(d)[1]
         engine.ingest_rows(
             con,
-            _solo(device),
+            _c1_rows_as_campaign_solo(device),
             platform="generic",
             breakdown=device.breakdown,
             known_at=device.known_at,
             source_file=f"solo_{d}.csv",
         )
         engine.run(con, as_of=day(d))
-    before = engine.track_record(con, as_of=day(19))
-    # ... until a total upload for it arrives, which moves every solo outcome to that cut.
+    scored_from_the_device_cut = engine.track_record(con, as_of=day(19))
     total = day_exports(19)[0]
     engine.ingest_rows(
         con,
-        _solo(total),
+        _c1_rows_as_campaign_solo(total),
         platform="generic",
         breakdown=engine.TOTAL,
         known_at=total.known_at,
         source_file="solo_total.csv",
     )
     remembered = engine.track_record(con, as_of=day(19))
-    assert remembered != before
+    assert remembered != scored_from_the_device_cut, (
+        "a total upload for solo moves every solo outcome to the total cut"
+    )
     _forget_remembered_scores(con)
     assert engine.track_record(con, as_of=day(19)) == remembered
 
@@ -394,10 +396,10 @@ def test_a_day_with_nothing_seen_yet_is_forecast_from_its_clicks(con):
     assert 0 <= small.value.lo <= small.value.point <= small.value.hi
     assert small.finding.commitment.stratum == "age=0d,none_seen"
     assert small.finding.commitment.baselines["naive"] == 0
-    assert "q3" not in today  # nothing seen and no clicks: nothing to forecast
+    assert "q3" not in today, "nothing seen and no clicks: nothing to forecast"
     text = engine.explain(con, small.estimate_id).text
     assert "No conversion has arrived yet" in text and "100 clicks" in text
-    assert "cost per conversion" not in text  # the upload has no spend to speak of
+    assert "cost per conversion" not in text, "the upload has no spend to speak of"
 
 
 def _by_horizon(report: engine.RunReport) -> dict[int, list[engine.Estimate]]:
@@ -436,7 +438,7 @@ def test_an_early_and_a_30_day_forecast_run_by_default(con):
         h: next(e for e in es if e.finding.commitment.target.date_from == day(34))
         for h, es in both.items()
     }
-    assert today[30].value.point > today[7].value.point  # a quarter still to come after day 7
+    assert today[30].value.point > today[7].value.point, "a quarter is still to come after day 7"
 
 
 def test_recommendations_need_non_overlapping_intervals(con):
@@ -453,8 +455,7 @@ def test_recommendations_need_non_overlapping_intervals(con):
 
 
 def test_a_campaign_total_sums_its_days_and_widens_for_days_that_miss_together(con):
-    # Conversions arrive later from day 8 on, so every recent day of a campaign misses alike.
-    report = _run_days(con, range(20), late=2.0, late_from=8)
+    report = _run_days(con, range(20), **CONVERSIONS_ARRIVE_LATER_FROM_DAY_8)
     days = [e.finding for e in report.estimates if e.analysis.name == "delay_forecast"]
     totals = {(e.finding.subject.entity.key, e.finding.metric): e.finding for e in report.totals}
     assert [e.finding.subject.entity.key for e in report.totals][:2] == ["c1", "c1"], (
@@ -482,7 +483,7 @@ def test_a_campaign_total_sums_its_days_and_widens_for_days_that_miss_together(c
     )
 
     cpa = totals[("c1", engine.Metric.CPA)]
-    spend = 7 * 2 * CAMPAIGNS["c1"][0] * 0.5
+    spend = 7 * 2 * CAMPAIGNS["c1"].clicks_per_device_per_day * 0.5
     assert cpa.value.point == pytest.approx(spend / c1.value.point)
     assert cpa.value.lo == pytest.approx(spend / c1.value.hi)
     assert cpa.commitment.baselines["naive"] == pytest.approx(
@@ -499,8 +500,9 @@ def test_campaign_totals_are_scored_against_the_sum_of_their_days(con):
         for r in engine.track_record(con, as_of=day(25))
         if r.analysis.name == "campaign_total"
     }
-    # totals scored by day 25 were made by day 18, before 14 matured days existed
-    assert set(record) == {"conversions,short_history", "cost_per_conversion,short_history"}
+    assert set(record) == {"conversions,short_history", "cost_per_conversion,short_history"}, (
+        "totals scored by day 25 were made by day 18, before 14 matured days existed"
+    )
     assert all(r.n >= 4 * 5 for r in record.values())
     total = record["conversions,short_history"]
     assert total.actual_sum == pytest.approx(total.forecast_sum["raw"], rel=0.1)
@@ -529,5 +531,5 @@ def test_cost_per_conversion_needs_spend_and_a_conversion_seen(con):
     metrics = {}
     for e in engine.run(con, as_of=day(9)).totals:
         metrics.setdefault(e.finding.subject.entity.key, set()).add(e.finding.metric)
-    assert metrics["q1"] == metrics["q2"] == {engine.Metric.CONVERSIONS}  # no spend column
+    assert metrics["q1"] == metrics["q2"] == {engine.Metric.CONVERSIONS}, "no spend column"
     assert metrics["c1"] == {engine.Metric.CONVERSIONS, engine.Metric.CPA}

@@ -1,9 +1,3 @@
-"""conjura_mmm: Figshare API fetch, MD5 check, and the staging views.
-
-The CSV here is a small synthetic frame with the real file's header. No analytical number
-anywhere in the project comes from it.
-"""
-
 from __future__ import annotations
 
 import hashlib
@@ -144,14 +138,13 @@ def test_fetch_verifies_lands_parquet_and_stages(settings, make_client, con):
         "SELECT series_id, date::VARCHAR, channel, spend, clicks, impressions "
         "FROM staging.stg_conjura_mmm_channel ORDER BY series_id, date, channel"
     ).fetchall()
-    # A zero stays a row; a channel the series left empty has none.
     assert channel == [
         ("s1", "2023-01-01", "google_paid_search", 2.0, 3.0, 30.0),
         ("s1", "2023-01-01", "meta_facebook", 5.0, 7.0, 700.0),
         ("s1", "2023-01-02", "google_paid_search", 0.0, 0.0, 0.0),
         ("s1", "2023-01-02", "meta_facebook", 5.0, 7.0, 700.0),
         ("s2", "2023-01-01", "meta_facebook", 5.0, 7.0, 700.0),
-    ]
+    ], "a zero stays a row; a channel the series left empty has none"
 
 
 def test_fetch_refuses_a_file_that_does_not_match_figshare(settings, make_client):

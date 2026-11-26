@@ -1,6 +1,3 @@
-"""Change detection on a synthetic fixture. These check behaviour only; no analytical number
-in docs/findings/2026-11-change-detection.md comes from them."""
-
 from __future__ import annotations
 
 import math
@@ -15,13 +12,12 @@ from adperf import engine
 from adperf.cli import app
 from adperf.warehouse import connect
 from tests.conftest import FIXTURES
-from tests.synthetic import day, ingest_day
+from tests.synthetic import CellScale, day, ingest_day
 
-#: c1's mobile conversions fall to 60% from day 21: c1's total drops by about a quarter.
-STEP = ("c1", "mobile", 21, 0.6)
+C1_MOBILE_FALLS_TO_60_PERCENT = CellScale("c1", "mobile", 21, 0.6)
 
 
-def _ingest(con, days, step=STEP) -> None:
+def _ingest(con, days, step=C1_MOBILE_FALLS_TO_60_PERCENT) -> None:
     for d in days:
         ingest_day(con, d, step=step)
 
@@ -44,19 +40,19 @@ def test_a_shift_is_called_real_and_traced_to_its_segment_and_steady_ones_are_no
     assert "A real shift" in c1.headline
     assert any("came mostly from device mobile" in p for p in c1.path)
     assert report.drivers and report.drivers[0][0] == "C1"
-    assert report.campaigns[0] is c1  # real shifts first
+    assert report.campaigns[0] is c1, "real shifts are listed first"
 
 
 def test_a_young_week_is_read_once_late_conversions_arrive_not_as_a_drop(con):
-    """As of the window's last day a third of its conversions are still to come. The
-    seen-so-far count would read as a drop for every campaign."""
     _ingest(con, range(21), step=None)
     report = engine.changes(con, as_of=day(20))
     for change in report.campaigns:
         steps = {s.code: s.values for s in change.estimate.finding.evidence.steps}
         total = steps["change.total"]
-        assert float(total["seen"]) < 0.85 * float(total["prev"])
-        assert change.call == "steady", change.headline
+        assert float(total["seen"]) < 0.85 * float(total["prev"]), (
+            "the young week's seen-so-far count should still lack its late conversions"
+        )
+        assert change.call == "steady", f"seen-so-far read as a drop: {change.headline}"
     assert report.still_to_arrive > 0
     assert "still to arrive" in report.summary[1]
 
@@ -83,7 +79,6 @@ def test_a_call_is_logged_with_a_next_window_forecast_that_gets_scored(con):
 
 
 def test_changes_cli_golden(settings):
-    """Golden text. Regenerate with ADPERF_REGOLD=1 after a deliberate wording change."""
     con = connect(settings=settings)
     _ingest(con, range(28))
     con.close()
@@ -99,60 +94,56 @@ def test_changes_cli_golden(settings):
 
 
 Z80 = NormalDist().inv_cdf(0.9)
+C1_MOBILE_DOUBLES_FROM_DAY_7 = CellScale("c1", "mobile", 7, 2.0)
+C1_MOBILE_TEN_TIMES_ON_DAY_20 = CellScale("c1", "mobile", 20, 10.0)
 
 
-def _next_windows(con, d: int) -> dict[str, engine.Interval]:
-    """Each campaign's forecast of the next window, made as of day d."""
+def _next_window_forecast_by_campaign(con, d: int) -> dict[str, engine.Interval]:
     report = engine.run(con, as_of=day(d), analyses=(engine.ChangeDetection(),))
     return {
         e.finding.subject.entity.key: e.finding.value for e in report.estimates if e.is_prediction
     }
 
 
-def _reach(v: engine.Interval) -> float:
-    """How far up the range reaches, on the log scale the forecast is made on."""
+def _log_reach_above_point(v: engine.Interval) -> float:
     return math.log((v.hi + 0.5) / (v.point + 0.5))
 
 
 def test_the_next_window_range_holds_the_poisson_noise_of_both_windows(con):
-    """The forecast is this window's count, itself one Poisson draw from the campaign's
-    level, so the next window differs from it by the noise of two windows, not one."""
     _ingest(con, range(21), step=None)
-    forecasts = _next_windows(con, 20)
+    forecasts = _next_window_forecast_by_campaign(con, 20)
     assert len(forecasts) == 4
+    poisson_windows = 2
     for v in forecasts.values():
-        assert _reach(v) >= Z80 * math.sqrt(2 / (v.point + 0.5)) - 1e-9
+        assert (
+            _log_reach_above_point(v) >= Z80 * math.sqrt(poisson_windows / (v.point + 0.5)) - 1e-9
+        ), "the range must hold the Poisson noise of this window and the next, not one"
 
 
 def test_a_move_before_two_matured_windows_widens_next_window_ranges(con, tmp_path):
-    """c1 doubles from day 7. As of day 14 no two matured windows exist yet, but the move is
-    known from young days at their delay forecast, so the next window's range allows for
-    moves like it; with day noise alone, c3's range would not change."""
     _ingest(con, range(15), step=None)
-    steady = _next_windows(con, 14)["c3"]
+    steady = _next_window_forecast_by_campaign(con, 14)["c3"]
     other = connect(tmp_path / "moved.duckdb")
     try:
-        _ingest(other, range(15), step=("c1", "mobile", 7, 2.0))
-        moved = _next_windows(other, 14)["c3"]
+        _ingest(other, range(15), step=C1_MOBILE_DOUBLES_FROM_DAY_7)
+        moved = _next_window_forecast_by_campaign(other, 14)["c3"]
     finally:
         other.close()
-    assert abs(moved.point / steady.point - 1) < 0.01  # c3's own count barely moves
-    assert _reach(moved) > 1.5 * _reach(steady)
+    assert abs(moved.point / steady.point - 1) < 0.01, "c3's own count barely moves"
+    assert _log_reach_above_point(moved) > 1.5 * _log_reach_above_point(steady), (
+        "a move seen only in young days must widen other campaigns' next-window ranges"
+    )
 
 
 def test_a_one_day_spike_in_one_campaign_does_not_widen_every_range(con):
-    """c1's mobile conversions are ten times usual on day 20 only. The next window's spread
-    holds 80% of past moves, so the few windows holding the spike do not set it, as a mean
-    over all moves would."""
     for d in range(35):
-        ingest_day(con, d, step=None, spike=("c1", "mobile", 20, 10.0))
-    assert _reach(_next_windows(con, 34)["c3"]) < 0.2
+        ingest_day(con, d, step=None, spike=C1_MOBILE_TEN_TIMES_ON_DAY_20)
+    assert _log_reach_above_point(_next_window_forecast_by_campaign(con, 34)["c3"]) < 0.2, (
+        "the few windows holding c1's spike must not set c3's range"
+    )
 
 
 def test_a_large_steady_campaign_is_not_given_small_campaigns_swings(con):
-    """Two large campaigns are steady at 1,000 conversions a day; two small ones swing
-    between 30 and 15 a day week by week. Moves are learned per size of window, so the large
-    campaigns' next-window range stays near their Poisson noise."""
     level = {
         "big1": lambda t: 1000.0,
         "big2": lambda t: 1000.0,
@@ -179,6 +170,10 @@ def test_a_large_steady_campaign_is_not_given_small_campaigns_swings(con):
             known_at=day(d),
             source_file=f"levels_{d}.csv",
         )
-    forecasts = _next_windows(con, 34)
-    assert _reach(forecasts["small1"]) > 0.3
-    assert _reach(forecasts["big1"]) < 0.05
+    forecasts = _next_window_forecast_by_campaign(con, 34)
+    assert _log_reach_above_point(forecasts["small1"]) > 0.3, (
+        "a small campaign's weekly swings widen its range"
+    )
+    assert _log_reach_above_point(forecasts["big1"]) < 0.05, (
+        "a large steady campaign's range stays near its Poisson noise, not the small swings"
+    )

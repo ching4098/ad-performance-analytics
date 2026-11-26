@@ -113,7 +113,6 @@ def test_engine_commands(settings, tmp_path):
 
 
 def test_run_leads_with_each_campaigns_total(settings):
-    """Golden: one synthetic campaign's totals come first, then the day forecasts."""
     import re
 
     from adperf import engine
@@ -145,7 +144,6 @@ def test_run_leads_with_each_campaigns_total(settings):
 
 
 def test_track_record_reports_by_stratum_and_by_size(settings):
-    """Golden text. Regenerate with ADPERF_REGOLD=1 after a deliberate wording change."""
     from adperf import engine
     from adperf.warehouse import connect
     from tests.synthetic import day, day_exports
@@ -174,7 +172,6 @@ GOLDEN = FIXTURES / "two_horizons.txt"
 
 
 def test_run_and_explain_tell_the_early_forecast_from_the_30_day_one(settings):
-    """Golden text. Regenerate with ADPERF_REGOLD=1 after a deliberate wording change."""
     from adperf import engine
     from adperf.warehouse import connect
     from tests.synthetic import day, slow_campaign_export

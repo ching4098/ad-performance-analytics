@@ -237,7 +237,7 @@ def test_ga4_exports_one_file_per_day(settings, monkeypatch, con):
     assert cfg.query_parameters[0].value == "20210130"
     assert cfg.maximum_bytes_billed > 0
     src.fetch(settings.landing_dir(src.name))
-    assert len(bq.queries) == 2  # existing day files are not re-queried
+    assert len(bq.queries) == 2, "existing day files are not re-queried"
     src.load(con, files)
     assert con.execute("SELECT count(*) FROM raw.ga4_events").fetchone()[0] == 4
 

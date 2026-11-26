@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import math
 
 import pytest
 
@@ -46,14 +47,13 @@ def test_meta_export():
     result = _map("meta_export.csv", "meta")
     df = result.frame
     assert list(df.columns) == list(UNIFIED_COLUMNS)
-    assert df["date"].tolist() == [
-        dt.date(2024, 1, 15),
-        dt.date(2024, 1, 16),
-    ]  # "Day", not "Reporting starts"
+    assert df["date"].tolist() == [dt.date(2024, 1, 15), dt.date(2024, 1, 16)], (
+        'the date comes from "Day", not "Reporting starts"'
+    )
     first = df.iloc[0]
     assert first["spend"] == 45678.0 and first["currency"] == "JPY"
     assert first["impressions"] == 12345.0
-    assert first["clicks"] == 321.0  # Link clicks beats Clicks (all)
+    assert first["clicks"] == 321.0, '"Link clicks" beats "Clicks (all)"'
     assert first["video_p100"] == 1000.0
     assert first["campaign_id"] == "120200000001"
     assert result.matched["spend"] == "Amount spent (JPY)"
@@ -62,13 +62,13 @@ def test_meta_export():
 def test_google_ads_utf16_with_titles_totals_and_percentages():
     result = _map("google_ads_export.csv", "google_ads")
     df = result.frame
-    assert len(df) == 2 and result.dropped_rows == 2  # two "Total:" rows
+    assert len(df) == 2 and result.dropped_rows == 2, 'the two "Total:" rows are dropped'
     assert set(df["currency"]) == {"USD"}
     search, video = df.iloc[0], df.iloc[1]
     assert search["spend"] == 310.5 and search["conversion_value"] == 1200.0
-    assert search["video_views"] != search["video_views"]  # " --" -> NaN
+    assert math.isnan(search["video_views"]), '" --" parses as NaN'
     assert video["impressions"] == 20000.0
-    assert video["video_p25"] == 4000.0  # 50% of 8,000 views
+    assert video["video_p25"] == 0.50 * 8000, "a percentage is applied to the views"
     assert video["video_p100"] == 2000.0
 
 
@@ -83,7 +83,7 @@ def test_japanese_meta_cp932_with_total_row():
     assert len(result.frame) == 1 and result.dropped_rows == 1
     row = result.frame.iloc[0]
     assert row["campaign_name"] == "冬セール"
-    assert row["impressions"] == 12345.0  # full-width digits
+    assert row["impressions"] == 12345.0, "full-width digits parse"
     assert row["spend"] == 45678.0 and row["currency"] == "JPY"
 
 

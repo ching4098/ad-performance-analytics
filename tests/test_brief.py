@@ -1,10 +1,3 @@
-"""The brief: ranked, capped recommendations, and the follow-up of approved ones.
-
-Synthetic campaigns where mobile's click rate (5%) beats desktop's (3.3%) in every campaign,
-so every campaign gets the same advice. Campaign c4 delivers three times its usual volume,
-so moving its desktop impressions gains the most.
-"""
-
 from __future__ import annotations
 
 import os
@@ -16,19 +9,27 @@ from adperf import engine
 from adperf.cli import app
 from adperf.warehouse import connect
 from tests.conftest import FIXTURES
-from tests.synthetic import day, day_exports
+from tests.synthetic import CAMPAIGNS, IMPRESSIONS_PER_CLICK, day, day_exports
 
 MEASURES = ["clicks", "impressions", "spend", "conversions"]
-#: c4's desktop impressions in a week (700 clicks x 3 x 30 impressions per click x 7 days)
-#: times the click-rate gap (1/20 - 1/30): the clicks moving them to mobile would gain
-C4_WEEKLY_GAIN = 700 * 3 * 30 * 7 * (1 / 20 - 1 / 30)
+C4_VOLUME_MULTIPLIER = 3
+C4_WEEKLY_DESKTOP_IMPRESSIONS = (
+    CAMPAIGNS["c4"].clicks_per_device_per_day
+    * C4_VOLUME_MULTIPLIER
+    * IMPRESSIONS_PER_CLICK["desktop"]
+    * 7
+)
+CLICK_RATE_GAP_MOBILE_OVER_DESKTOP = (
+    1 / IMPRESSIONS_PER_CLICK["mobile"] - 1 / IMPRESSIONS_PER_CLICK["desktop"]
+)
+C4_WEEKLY_GAIN = C4_WEEKLY_DESKTOP_IMPRESSIONS * CLICK_RATE_GAP_MOBILE_OVER_DESKTOP
 
 
 def _ingest(con, days: range) -> None:
     for d in days:
         for s in day_exports(d):
             frame = s.frame.copy()
-            frame.loc[frame["campaign_id"] == "c4", MEASURES] *= 3
+            frame.loc[frame["campaign_id"] == "c4", MEASURES] *= C4_VOLUME_MULTIPLIER
             engine.ingest_rows(
                 con,
                 frame,
@@ -68,8 +69,9 @@ def test_approved_advice_leaves_the_brief_and_is_scored_once_its_week_is_known(c
     (pending,) = engine.follow_ups(con, as_of=day(9))
     assert not pending.resolved
 
-    engine.run(con, as_of=day(15))  # the week of 9 to 15 Jan is known: clicks do not wait
-    (up,) = engine.brief(con, as_of=day(15)).follow_ups
+    approved_week_is_known = day(15)
+    engine.run(con, as_of=approved_week_is_known)
+    (up,) = engine.brief(con, as_of=approved_week_is_known).follow_ups
     assert up.pick.recommendation == top.recommendation
     assert abs(up.effect_actual / C4_WEEKLY_GAIN - 1) < 0.02
 
@@ -85,15 +87,16 @@ def test_rejected_advice_is_not_shown_again(con):
     assert not b.follow_ups
 
 
-def _reshaped(
+PointLoHi = tuple[float, float, float]
+
+
+def _with_next_week_forecasts_and_volume(
     p: engine.Pick,
-    favoured: tuple[float, float, float],
-    other: tuple[float, float, float],
+    favoured: PointLoHi,
+    other: PointLoHi,
     volume: float,
 ) -> engine.Pick:
-    """`p` with other next-week forecasts (point, lo, hi) and volume."""
-
-    def forecast(e: engine.Estimate, v: tuple[float, float, float]) -> engine.Estimate:
+    def forecast(e: engine.Estimate, v: PointLoHi) -> engine.Estimate:
         return replace(e, value=replace(e.value, point=v[0], lo=v[1], hi=v[2]))
 
     return replace(
@@ -105,11 +108,15 @@ def test_when_no_gain_is_sure_the_surest_pick_comes_first_not_the_smallest(con):
     _ingest(con, range(9))
     engine.run(con, as_of=day(8))
     real = engine.brief(con, as_of=day(8)).items[0]
-    # Neither range clears zero. The large pick is the likelier to hold (z 1.0 against
-    # 0.2), but the low end of its gain is far below zero only because its volume is large.
-    likely = _reshaped(real, (0.030, 0.026, 0.034), (0.026, 0.022, 0.030), volume=100_000)
-    unlikely = _reshaped(real, (0.030, 0.010, 0.050), (0.026, 0.006, 0.046), volume=10)
-    assert likely.effect_range[0] < unlikely.effect_range[0] < 0
+    likely = _with_next_week_forecasts_and_volume(
+        real, (0.030, 0.026, 0.034), (0.026, 0.022, 0.030), volume=100_000
+    )
+    unlikely = _with_next_week_forecasts_and_volume(
+        real, (0.030, 0.010, 0.050), (0.026, 0.006, 0.046), volume=10
+    )
+    assert likely.effect_range[0] < unlikely.effect_range[0] < 0, (
+        "neither range clears zero; the large pick's low end is lower only for its volume"
+    )
     assert likely.confidence > unlikely.confidence
     assert max([unlikely, likely], key=lambda p: p.rank_key) is likely
 
@@ -118,9 +125,9 @@ GOLDEN = FIXTURES / "golden_brief.txt"
 
 
 def test_brief_cli_golden(settings):
-    """Golden text. Regenerate with ADPERF_REGOLD=1 after a deliberate wording change."""
     con = connect(settings=settings)
-    _ingest(con, range(16))  # the approved week, 10 to 16 Jan, is scored on the 16th
+    day_the_approved_week_is_scored = 15
+    _ingest(con, range(day_the_approved_week_is_scored + 1))
     con.close()
     runner = CliRunner()
 
@@ -135,8 +142,8 @@ def test_brief_cli_golden(settings):
         if line.strip().startswith("id "):
             cli("recommend", "approve", line.split()[1])
     cli("run")
-    # two follow-ups and a limit of one: a count, then one follow-up
-    text = first + cli("brief", "--limit", "1")
+    two_follow_ups_capped_to_one = cli("brief", "--limit", "1")
+    text = first + two_follow_ups_capped_to_one
     if os.environ.get("ADPERF_REGOLD"):
         GOLDEN.write_text(text, encoding="utf-8")
     assert text == GOLDEN.read_text(encoding="utf-8")

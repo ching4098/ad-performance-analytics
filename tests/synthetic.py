@@ -1,15 +1,8 @@
-"""Synthetic daily exports with a known conversion delay, for engine tests.
-
-Day d's export restates delivery days d-7..d in two cuts: totals, and by device. Each
-day's conversions arrive along `SHARE_BY_AGE`. From delivery day `late_from` on they arrive
-later (`late` > 1), so a curve learned from earlier days runs low and calibration has
-something to correct.
-"""
-
 from __future__ import annotations
 
 import math
 from datetime import date, timedelta
+from typing import NamedTuple
 
 import pandas as pd
 
@@ -17,12 +10,28 @@ from adperf import engine
 
 EPOCH = date(2026, 1, 1)
 DEVICES = ("mobile", "desktop")
+IMPRESSIONS_PER_CLICK = {"mobile": 20, "desktop": 30}
 SHARE_BY_AGE = (0.40, 0.60, 0.72, 0.80, 0.86, 0.91, 0.95, 1.0)
-CAMPAIGNS = {  # campaign -> (clicks per device per day, cvr by device)
-    "c1": (1000, {"mobile": 0.06, "desktop": 0.03}),
-    "c2": (900, {"mobile": 0.03, "desktop": 0.07}),
-    "c3": (800, {"mobile": 0.05, "desktop": 0.05}),
-    "c4": (700, {"mobile": 0.04, "desktop": 0.04}),
+DAYS_RESTATED = 7
+
+
+class Campaign(NamedTuple):
+    clicks_per_device_per_day: int
+    cvr_by_device: dict[str, float]
+
+
+class CellScale(NamedTuple):
+    campaign: str
+    device: str
+    delivery_day: int
+    factor: float
+
+
+CAMPAIGNS = {
+    "c1": Campaign(1000, {"mobile": 0.06, "desktop": 0.03}),
+    "c2": Campaign(900, {"mobile": 0.03, "desktop": 0.07}),
+    "c3": Campaign(800, {"mobile": 0.05, "desktop": 0.05}),
+    "c4": Campaign(700, {"mobile": 0.04, "desktop": 0.04}),
 }
 
 
@@ -42,23 +51,19 @@ def day_exports(
     *,
     late: float = 1.0,
     late_from: int = 0,
-    bump: float = 0.0,
-    step: tuple[str, str, int, float] | None = None,
-    spike: tuple[str, str, int, float] | None = None,
+    extra_conversions_per_cell: float = 0.0,
+    step: CellScale | None = None,
+    spike: CellScale | None = None,
 ) -> list[engine.DatedRows]:
-    """The two exports known on day d. `bump` adds conversions to every cell (to alter data).
-    `step` = (campaign, device, from_day, factor) scales that cell's conversions from that
-    delivery day on, a shift for change detection to find. `spike`, the same, scales one
-    delivery day only."""
     rows = []
-    for t in range(max(0, d - 7), d + 1):
+    for t in range(max(0, d - DAYS_RESTATED), d + 1):
         for c, (clicks, _) in CAMPAIGNS.items():
             for dev in DEVICES:
                 final = _final(c, dev, t)
-                if step and (c, dev) == step[:2] and t >= step[2]:
-                    final = round(final * step[3])
-                if spike and (c, dev) == spike[:2] and t == spike[2]:
-                    final = round(final * spike[3])
+                if step and (c, dev) == (step.campaign, step.device) and t >= step.delivery_day:
+                    final = round(final * step.factor)
+                if spike and (c, dev) == (spike.campaign, spike.device) and t == spike.delivery_day:
+                    final = round(final * spike.factor)
                 rows.append(
                     {
                         "date": EPOCH + timedelta(days=t),
@@ -66,9 +71,10 @@ def day_exports(
                         "campaign_name": c.upper(),
                         "device": dev,
                         "clicks": float(clicks),
-                        "impressions": float(clicks * (20 if dev == "mobile" else 30)),
+                        "impressions": float(clicks * IMPRESSIONS_PER_CLICK[dev]),
                         "spend": clicks * 0.5,
-                        "conversions": _seen(final, d - t, late if t >= late_from else 1.0) + bump,
+                        "conversions": _seen(final, d - t, late if t >= late_from else 1.0)
+                        + extra_conversions_per_cell,
                     }
                 )
     by_device = pd.DataFrame(rows)
@@ -85,11 +91,12 @@ def day_exports(
     ]
 
 
+SLOW_CAMPAIGN_DAYS_TO_CONVERT = 30
+
+
 def slow_campaign_export(d: int) -> engine.DatedRows:
-    """Day d's total export for one campaign whose conversions take 30 days to arrive (about
-    three quarters by day 7), restating delivery days d-30..d."""
     rows = []
-    for t in range(max(0, d - 30), d + 1):
+    for t in range(max(0, d - SLOW_CAMPAIGN_DAYS_TO_CONVERT), d + 1):
         final = 50.0 + 10.0 * ((t * 3) % 5 - 2)
         share = (1 - math.exp(-(min(d - t, 29) + 1) / 5)) / (1 - math.exp(-6))
         rows.append(

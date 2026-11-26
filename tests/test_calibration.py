@@ -1,9 +1,3 @@
-"""Calibration by metric type and cell size (docs/findings/2026-11-calibration.md).
-
-These runs use the synthetic exports in tests/synthetic.py to check behaviour. No number in
-the findings comes from them.
-"""
-
 from __future__ import annotations
 
 import math
@@ -16,6 +10,7 @@ from adperf import engine
 from tests.synthetic import EPOCH, SHARE_BY_AGE, day, ingest_day
 
 SIZES = ("<1", "1-5", "5-25", "25-100", "100-1000", "1000+")
+CONVERSIONS_ARRIVE_COMPLETE = 0.0
 
 
 def _run(con, days, analyses, *, tiny: bool = False, **kw) -> engine.RunReport:
@@ -25,7 +20,7 @@ def _run(con, days, analyses, *, tiny: bool = False, **kw) -> engine.RunReport:
         if tiny:
             engine.ingest_rows(
                 con,
-                _tiny_export(d, **kw),
+                _tiny_campaign_export(d, **kw),
                 platform="generic",
                 breakdown=engine.TOTAL,
                 known_at=day(d),
@@ -36,8 +31,7 @@ def _run(con, days, analyses, *, tiny: bool = False, **kw) -> engine.RunReport:
     return report
 
 
-def _tiny_export(d: int, *, late: float = 1.0, late_from: int = 0) -> pd.DataFrame:
-    """A campaign with 2 to 4 conversions a day, arriving like the others."""
+def _tiny_campaign_export(d: int, *, late: float = 1.0, late_from: int = 0) -> pd.DataFrame:
     rows = []
     for t in range(max(0, d - 7), d + 1):
         share = SHARE_BY_AGE[min(d - t, len(SHARE_BY_AGE) - 1)]
@@ -63,9 +57,11 @@ def test_a_rate_keeps_its_point_and_its_range_moves_on_the_click_count(con):
     for e in corrected:
         raw, new = e.finding.value, e.value
         assert new.point == raw.point, "calibration never moves a rate's point"
-        clicks = e.finding.commitment.events / raw.point  # expected clicks per unit of rate
+        expected_clicks_per_unit_rate = e.finding.commitment.events / raw.point
 
-        def up(v: float, clicks: float = clicks, p: float = raw.point) -> float:
+        def up(
+            v: float, clicks: float = expected_clicks_per_unit_rate, p: float = raw.point
+        ) -> float:
             return math.log((v * clicks + 0.5) / (p * clicks + 0.5))
 
         assert up(new.hi) == pytest.approx(e.calibration.widen * up(raw.hi), rel=1e-6)
@@ -79,9 +75,10 @@ def test_forecasts_of_different_sizes_in_one_stratum_get_their_own_range(con):
             stratum[e.finding.subject.entity.key] = e
     big, tiny = stratum["c1"], stratum["tiny"]
     assert big.calibration.n_scored == tiny.calibration.n_scored >= 20
-    assert big.calibration.bias == tiny.calibration.bias
-    # one stratum, so one bias; each size band's own record sets its range
-    assert big.calibration.widen != pytest.approx(tiny.calibration.widen, rel=0.01)
+    assert big.calibration.bias == tiny.calibration.bias, "one stratum, so one bias"
+    assert big.calibration.widen != pytest.approx(tiny.calibration.widen, rel=0.01), (
+        "each size band's own record sets its range"
+    )
 
     by_size = engine.track_record(con, as_of=day(25), by="size")
     bands = {r.stratum for r in by_size}
@@ -90,30 +87,28 @@ def test_forecasts_of_different_sizes_in_one_stratum_get_their_own_range(con):
 
 
 def test_totals_made_on_a_short_history_are_calibrated_apart(con):
-    """With fewer than 14 matured days the days' correlation is learned in-sample and the
-    range runs narrow; from then on it is learned forward and is honest raw."""
     _run(con, range(20), (engine.CampaignTotal(),))
     strata = {
         e.finding.commitment.stratum
         for e in engine.run(con, as_of=day(19), analyses=(engine.CampaignTotal(),)).estimates
     }
-    assert strata == {"conversions,short_history", "cost_per_conversion,short_history"}
+    assert strata == {"conversions,short_history", "cost_per_conversion,short_history"}, (
+        "totals made on under 14 matured days are calibrated in their own stratum"
+    )
     ingest_day(con, 20)
     strata = {
         e.finding.commitment.stratum
         for e in engine.run(con, as_of=day(20), analyses=(engine.CampaignTotal(),)).estimates
     }
-    assert strata == {"conversions", "cost_per_conversion"}
+    assert strata == {"conversions", "cost_per_conversion"}, (
+        "from 14 matured days on, totals are calibrated in the main strata"
+    )
 
 
 def test_a_forecast_of_a_later_window_is_not_floored_at_this_windows_count(con):
-    """Change detection's next-window forecast has this window's count as its naive
-    baseline. That count is no floor on the next window, so calibration may put the
-    range below it. With conversions that arrive complete (`late=0`, as in data published
-    as final numbers) the count equals the forecast, which is where a floor did harm."""
     nexts = []
     for d in range(70):
-        ingest_day(con, d, late=0.0)
+        ingest_day(con, d, late=CONVERSIONS_ARRIVE_COMPLETE)
         report = engine.run(con, as_of=day(d), analyses=(engine.ChangeDetection(),))
         nexts += [
             e
@@ -121,12 +116,12 @@ def test_a_forecast_of_a_later_window_is_not_floored_at_this_windows_count(con):
             if e.is_prediction and e.calibration.n_scored >= 20 and e.calibration.widen != 1.0
         ]
     assert nexts, "calibration acted on some next-window forecasts"
-    assert any(e.value.lo < e.finding.commitment.baselines["naive"] for e in nexts)
+    assert any(e.value.lo < e.finding.commitment.baselines["naive"] for e in nexts), (
+        "this window's count is no floor on a next-window range"
+    )
 
 
 def test_a_count_keeps_its_floor_when_its_target_is_already_partly_seen(con):
-    """A delay forecast's target is a day already partly seen, so a corrected range never
-    goes below what was seen."""
     report = _run(con, range(26), (engine.DelayForecast(),), tiny=True, late=2.0, late_from=8)
     corrected = [
         e
@@ -135,4 +130,6 @@ def test_a_count_keeps_its_floor_when_its_target_is_already_partly_seen(con):
     ]
     assert corrected
     for e in corrected:
-        assert e.value.lo >= e.finding.commitment.baselines["naive"]
+        assert e.value.lo >= e.finding.commitment.baselines["naive"], (
+            "a corrected delay-forecast range never goes below what was already seen"
+        )
