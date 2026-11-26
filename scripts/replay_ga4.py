@@ -1,29 +1,3 @@
-"""Replay the GA4 Merchandise Store sample through the engine, one daily export at a time.
-
-Pass/fail criteria, fixed before the first run (they are stated in the findings too):
-  honest ranges    corrected 80% coverage within 5 points of 80% at every age with at
-                   least 100 scored forecasts; ages with fewer are reported, not judged.
-  beats baselines  volume-weighted error of the corrected forecast below both baselines
-                   ("seen so far" and the pooled curve) at ages 0 to 3, and no more than
-                   1 point above either at ages 4 to 6.
-  self-correction  calibration acts at some age, and where it acts the corrected coverage
-                   is closer to 80% than the raw coverage.
-
-Mapping. Entity ("campaign") = first-touch channel (CHANNEL in scripts/ga4.py). Breakdown
-= device_category of the user's first event. A user's cohort day t is the day they were
-first seen. `clicks` = new users on cohort day t, `conversions` = distinct transactions by
-those users and `conversion_value` = their revenue, both credited to t and counted only
-if they happened by upload day d. Spend and impressions stay null. Day d's upload
-restates cohort days d-R..d (R = --restate-days, default 7) in two cuts, totals per
-channel and channel by device.
-
-Usage: python scripts/replay_ga4.py [--source PATH] [--scratch PATH] [--out PATH]
-           [--ranking metric=cvr ...]
-
-Each --ranking replaces the default SegmentRanking, as in scripts/replay_criteo.py.
-           [--days 91] [--restate-days 7]
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -46,7 +20,7 @@ from adperf import engine
 from adperf.config import get_settings
 
 ROOT = Path(__file__).resolve().parents[1]
-HORIZON = 7  # the early delay horizon, which the diagnostics below study
+HORIZON = 7
 BREAKDOWN = engine.Breakdown(("device",))
 CHANNEL = """case
     when traffic_medium = 'cpc' then 'paid search'
@@ -58,7 +32,6 @@ CHANNEL = """case
 
 
 def load_events(source: Path) -> tuple[date, pd.DataFrame, pd.DataFrame]:
-    """(first day, new users per cohort cell, transactions per cohort cell and purchase day)."""
     con = duckdb.connect(str(source), read_only=True)
     con.execute("set memory_limit='6GB'")
     con.execute(f"""
@@ -91,7 +64,6 @@ def load_events(source: Path) -> tuple[date, pd.DataFrame, pd.DataFrame]:
 
 
 def daily_exports(first: date, days: int, users: pd.DataFrame, buys: pd.DataFrame, restate: int):
-    """(totals, by device) for upload days 0..days, as a platform export would restate them."""
     keys = ["cohort", "channel", "device"]
     out = []
     for d in range(days + 1):
@@ -117,7 +89,6 @@ def daily_exports(first: date, days: int, users: pd.DataFrame, buys: pd.DataFram
 
 
 def zero_so_far(first: date, days: int, buys: pd.DataFrame) -> dict:
-    """Channel-days the delay forecast skips (nothing converted yet) that did convert by day 7."""
     per = buys.groupby(["cohort", "channel", "bought"], as_index=False)["conversions"].sum()
     per["age"] = [(b - c).days for b, c in zip(per.bought, per.cohort, strict=True)]
     per["day"] = [(c - first).days for c in per.cohort]
@@ -148,12 +119,6 @@ def zero_so_far(first: date, days: int, buys: pd.DataFrame) -> dict:
 
 
 def diagnostics(con: duckdb.DuckDBPyConnection, last: date, buys: pd.DataFrame) -> dict:
-    """What sits behind the scorecard: bias, cell size, and calibrated-only forecasts.
-
-    Reads the logged forecasts and scores them against the source data directly: the actual
-    for cohort day t is the channel's transactions by t + 7 days, the value the day-(t+7)
-    upload restates.
-    """
     est = con.execute(
         """select estimate_id as id, entity_key as channel, t_date_from as cohort,
                   stratum as age, raw_point as raw, point as corrected, raw_lo, raw_hi, lo, hi,
@@ -226,7 +191,10 @@ def diagnostics(con: duckdb.DuckDBPyConnection, last: date, buys: pd.DataFrame) 
 
 
 def main() -> dict:
-    parser = argparse.ArgumentParser()
+    parser = argparse.ArgumentParser(
+        description="Replay the GA4 Merchandise Store sample through the engine, one daily"
+        " export at a time."
+    )
     parser.add_argument("--source", type=Path, default=get_settings().warehouse_path)
     parser.add_argument("--scratch", type=Path, default=ROOT / "data" / "replay_ga4.duckdb")
     parser.add_argument("--out", type=Path, default=ROOT / "logs" / "an" / "replay_ga4.json")

@@ -1,9 +1,3 @@
-"""First-pass descriptive analysis over the public datasets in the warehouse.
-
-Usage: python scripts/first_pass.py {criteo|kuairec|taobao|lambda}
-Prints JSON. Read-only; run `adperf fetch/load/build` first.
-"""
-
 from __future__ import annotations
 
 import json
@@ -39,7 +33,6 @@ def criteo() -> dict:
                count(distinct case when attributed=1 then conversion_id end) attributed_conversions
         from {t}""",
     )[0]
-    # Touchpoints = clicked impressions that belong to a conversion path.
     c.execute(f"""
         create temp table tp as
         select conversion_id, campaign_id, ts_offset_s, conversion_ts_offset_s,
@@ -65,7 +58,6 @@ def criteo() -> dict:
                avg((gap_s<=7*86400)::int) within_7d
         from tp where rn=n""",
     )[0]
-    # Credit per campaign under four rules. Time decay: half-life 7 days.
     c.execute("""
         create temp table credit as
         with w as (select *, pow(0.5, gap_s/(7*86400.0)) d from tp),
@@ -143,7 +135,6 @@ def kuairec() -> dict:
         select quantile_cont(r,0.1) p10, quantile_cont(r,0.5) p50, quantile_cont(r,0.9) p90
         from (select video_id, avg((watch_ratio<0.25)::int) r from {small} group by 1)""",
     )[0]
-    # Share of variance in the early-quit flag explained by user vs by video (one-way, eta^2).
     out["early_quit_variance_share"] = rows(
         c,
         f"""

@@ -1,21 +1,3 @@
-"""Score the delay forecast per horizon, age band and cell type from replay outputs.
-
-Input: the --cells parquet that `replay_criteo.py --horizons H --cells PATH` writes, one per
-horizon, and the Criteo conversions parquet (for how much of the final count each horizon's
-target holds). Prints Markdown tables for docs/findings/2026-11-delay-horizons.md.
-
-Errors, per forecast f and outcome a:
-  median APE     median |f - a| / max(a, 1)  (absolute error when a <= 1)
-  weighted APE   sum |f - a| / sum a          (volume-weighted)
-  campaign APE   the weighted APE after summing f and a per campaign within the band: the
-                 fair test for zero-so-far days, where a single day's outcome is mostly 0
-                 and any mean forecast loses to "0" on absolute error
-  sum ratio      sum f / sum a
-
-Usage: python scripts/delay_horizons.py --cells 7=PATH 14=PATH 30=PATH [--derived DIR]
-       (PATH may repeat when one replay ran several horizons)
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -37,7 +19,6 @@ def band(age: int) -> str:
 
 def load(path: Path) -> pd.DataFrame:
     df = pd.read_parquet(path)
-    # The candidate runs named their method in the key; the shipped analysis has one.
     df["method"] = df["analysis"].str.extract(r"method=(\w+)")[0].fillna("credibility")
     df["age"] = (pd.to_datetime(df["date"]) - pd.to_datetime(df["as_of"])).dt.days.abs()
     df["band"] = df["age"].map(band)
@@ -89,12 +70,19 @@ def pct(x: float) -> str:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--cells", nargs="+", required=True, help="H=PATH per horizon")
+    parser = argparse.ArgumentParser(
+        description="Score the delay forecast per horizon, age band and cell type from the"
+        " --cells parquet files that scripts/replay_criteo.py writes. Prints Markdown tables."
+    )
+    parser.add_argument(
+        "--cells",
+        nargs="+",
+        required=True,
+        help="H=PATH per horizon; PATH may repeat when one replay ran several horizons",
+    )
     parser.add_argument("--derived", type=Path, default=ROOT / "data" / "derived")
     args = parser.parse_args()
     paths = {int(k): Path(v) for k, v in (c.split("=", 1) for c in args.cells)}
-    # One file may hold several horizons (a run with --horizons 7,30): keep H's rows.
     frames = [load(p).assign(horizon=h) for h, p in sorted(paths.items())]
     df = pd.concat(
         [

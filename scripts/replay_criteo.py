@@ -1,28 +1,3 @@
-"""Replay Criteo Attribution through the engine, one daily export at a time.
-
-Day d's export restates click days d-R..d (R = --restate-days), as a platform export
-would: clicks, cost and impressions for day t, and the conversions attributed to clicks on t
-that had arrived by the end of day d. Clicks stop at day 30 but conversions keep arriving
-until day 60, so with --days > 30 the later exports only restate old click days. Each day
-comes in the cuts named by --cuts: totals, and by `x_cat6`. The engine ingests the day,
-then runs as of that day, so every forecast is made without later data and is scored once
-the upload --horizon days on arrives. A forecast at horizon h can only be scored if R >= h.
-
-Reads <derived>/criteo_{delivery,conversions}.parquet. Writes a scratch warehouse (recreated
-each run) and the scorecard as JSON.
-
-Usage: python scripts/replay_criteo.py [--days 30] [--restate-days 7] [--horizons 7]
-           [--cuts total,x_cat6] [--ranking metric=ctr,window_days=14 ...]
-           [--derived DIR] [--warehouse PATH] [--out PATH] [--cells PATH]
-
-Each --ranking replaces the default SegmentRankings with one built from those fields
-(scripts/thin_segments.py compares them). `--horizons ""` runs no delay forecast.
-
-Horizon study (docs/findings/2026-11-delay-horizons.md), one run per horizon H:
-  python scripts/replay_criteo.py --days 30+H --restate-days H --horizons H --cuts total
-           --cells cells-hH.parquet
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -48,7 +23,6 @@ BREAKDOWN = engine.Breakdown(("x_cat6",))
 
 
 def daily_exports(derived: Path, days: int, restate: int):
-    """(totals, by x_cat6) for each day 0..days."""
     src = duckdb.connect()
     delivery = src.execute(
         f"SELECT day, campaign_id, seg, impressions, clicks, cost "
@@ -76,10 +50,21 @@ def daily_exports(derived: Path, days: int, restate: int):
 
 
 def main() -> dict:
-    parser = argparse.ArgumentParser()
+    parser = argparse.ArgumentParser(
+        description="Replay Criteo Attribution through the engine, one daily export at a time."
+        " Reads <derived>/criteo_{delivery,conversions}.parquet; writes a scratch warehouse"
+        " (recreated each run) and the scorecard as JSON."
+    )
     parser.add_argument("--days", type=int, default=30, help="last as-of day")
-    parser.add_argument("--restate-days", type=int, default=7)
-    parser.add_argument("--horizons", default="7", help="comma-separated delay horizons")
+    parser.add_argument(
+        "--restate-days",
+        type=int,
+        default=7,
+        help="click days each export restates; a horizon h is scored only if this is >= h",
+    )
+    parser.add_argument(
+        "--horizons", default="7", help='comma-separated delay horizons; "" runs no delay forecast'
+    )
     parser.add_argument("--cuts", default="total,x_cat6")
     parser.add_argument("--derived", type=Path, default=ROOT / "data" / "derived")
     parser.add_argument("--warehouse", type=Path, default=ROOT / "data" / "replay.duckdb")
@@ -141,8 +126,6 @@ def main() -> dict:
         "WHERE t_resolves_on IS NOT NULL GROUP BY 1"
     ).fetchall()
     if args.cells:
-        # Each scored campaign-total forecast with its outcome: the cell as uploaded on the
-        # resolution day (every upload restates the horizon, so that row exists).
         con.execute(f"""
             COPY (
                 SELECT e.analysis, e.stratum, e.as_of, e.entity_key, e.t_date_from AS date,

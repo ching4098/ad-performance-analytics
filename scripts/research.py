@@ -1,12 +1,3 @@
-"""Research questions on the public datasets. Prints JSON.
-
-Usage: python scripts/research.py {delay|quit|uplift|groups} [uplift dataset]
-  delay   Criteo: does a campaign ranking made after 1 day hold by day 30?
-  quit    KuaiRec: when do viewers leave, second by second?
-  uplift  Hillstrom, Criteo: uplift targeting against likely-buyer targeting.
-  groups  TaobaoAd: do audience groups differ in what they click?
-"""
-
 from __future__ import annotations
 
 import json
@@ -36,13 +27,11 @@ def _spearman(a: np.ndarray, b: np.ndarray) -> float:
 
 
 def delay() -> dict:
-    """Conversions are tracked for 30 days after each click, so nothing is censored."""
     c = con()
     windows = {"h1": 3600, "d1": 86400, "d3": 3 * 86400, "d7": 7 * 86400, "d14": 14 * 86400}
     sums = ", ".join(
         f"sum((conversion_ts_offset_s-ts_offset_s<={s})::int) as {k}" for k, s in windows.items()
     )
-    # Each conversion is counted once, on its last click, and timed from that click.
     df = c.execute(f"""
         with last as (
             select *, row_number() over (partition by conversion_id order by ts_offset_s desc) as rn
@@ -62,7 +51,6 @@ def delay() -> dict:
         seen = (big[k] / big.final).to_numpy()
         cvr = (big[k] / big.clicks).to_numpy()
         early_top = set(np.argsort(-cvr)[: len(top)])
-        # Pairs of campaigns whose order flips between the early read and the final one.
         i, j = np.triu_indices(len(big), 1)
         flips = np.mean(np.sign(cvr[i] - cvr[j]) * np.sign(final_cvr[i] - final_cvr[j]) < 0)
         res[k] = {
@@ -75,7 +63,6 @@ def delay() -> dict:
             "pairs_flipped": float(flips),
         }
     out["by_window"] = res
-    # Scale the day-1 count by the global completion rate: how wrong is the forecast per campaign?
     g = big.d1.sum() / big.final.sum()
     err = (big.d1 / g - big.final) / big.final
     out["d1_scaled_forecast_error"] = {
@@ -96,7 +83,6 @@ def quit_curve() -> dict:
                from staging.stg_kuairec_watch
                where matrix like 'interactions_small%' and video_duration_ms>=7000)"""
     out: dict = {}
-    # Survival at whole seconds; hazard = share of those still watching at t who leave before t+1.
     surv = ", ".join(f"avg((play_duration_ms>={t * 1000})::int) as s{t}" for t in range(0, 31))
     for r in rows(c, f"select band, count(*) as views, {surv} from {small} group by 1 order by 1"):
         s = [r[f"s{t}"] for t in range(0, 31)]
@@ -106,7 +92,6 @@ def quit_curve() -> dict:
             "still_watching_at_s": {t: round(s[t], 4) for t in (1, 2, 3, 5, 7, 10, 15, 20, 30)},
             "hazard_per_second": [round(h, 4) if h is not None else None for h in hz[:20]],
         }
-    # Where in the video do people leave, relative to its end? Videos of 10s or more.
     out["leave_relative_to_end"] = rows(
         c,
         f"""
@@ -115,7 +100,6 @@ def quit_curve() -> dict:
                avg((play_duration_ms > video_duration_ms + 1000)::int) as stayed_past_end
         from {small} where video_duration_ms >= 10000""",
     )[0]
-    # How much of leaving within 5 seconds is down to the viewer, and how much to the video?
     out["quit_within_5s_variance_share"] = rows(
         c,
         f"""
@@ -134,7 +118,6 @@ def quit_curve() -> dict:
         select quantile_cont(a, 0.1) as p10, quantile_cont(a, 0.5) as p50, quantile_cont(a, 0.9) as p90
         from (select avg((play_duration_ms<5000)::int) as a from {small} group by video_id)""",
     )[0]
-    # Planning a skip experiment: a viewer's 5-second quit rate varies, so views are not independent.
     u = c.execute(f"""select user_id, count(*) as n, avg((play_duration_ms<5000)::int) as q
                       from {small} group by 1""").df()
     p = float((u.q * u.n).sum() / u.n.sum())
@@ -167,7 +150,6 @@ def uplift(only: str | None = None) -> dict:
     jobs = (
         ("hillstrom", "visit", 200_000, 5),
         ("hillstrom", "conversion", 200_000, 5),
-        # Small effects on a 15% control group need far more rows.
         ("criteo", "visit", 2_000_000, 3),
         ("criteo", "conversion", 2_000_000, 3),
     )
@@ -194,7 +176,6 @@ def uplift(only: str | None = None) -> dict:
             m1, m0 = fit(tr & (t == 1)), fit(tr & (t == 0))
             scores = {
                 "uplift": m1.predict_proba(X[te])[:, 1] - m0.predict_proba(X[te])[:, 1],
-                # What most ad platforms optimise: who converts when shown the ad.
                 "likely_buyer": m1.predict_proba(X[te])[:, 1],
                 "random": rng.random(te.sum()),
             }
@@ -206,7 +187,6 @@ def uplift(only: str | None = None) -> dict:
                 for k in (0.1, 0.2, 0.3, 0.5):
                     idx = order[: int(len(order) * k)]
                     lift = yt[idx][tt[idx] == 1].mean() - yt[idx][tt[idx] == 0].mean()
-                    # Extra conversions per 1,000 people in the population if only this slice is treated.
                     r[f"lift_top{int(k * 100)}"] = float(lift)
                     r[f"extra_per_1000_top{int(k * 100)}"] = float(lift * k * 1000)
                 run[name] = r
@@ -239,7 +219,6 @@ def groups() -> dict:
     out["top40_categories_share_of_impressions"] = rows(
         c, "select avg((cate_id in (select cate_id from top))::int) as s from t"
     )[0]["s"]
-    # Per category: women's click rate over men's. A noise-only spread is estimated from standard errors.
     g = c.execute("""
         select cate_id, sum((gender='2')::int) as n_f, sum((gender='1')::int) as n_m,
                avg(clk) filter (where gender='2') as f, avg(clk) filter (where gender='1') as m,
@@ -261,7 +240,6 @@ def groups() -> dict:
         "category_ctr_min_pct": float(g.ctr.min() * 100),
         "category_ctr_max_pct": float(g.ctr.max() * 100),
     }
-    # Per category: youngest two age levels against the rest.
     a = c.execute("""
         select cate_id, sum((age in ('1','2'))::int) as n_y, sum((age in ('4','5','6'))::int) as n_o,
                avg(clk) filter (where age in ('1','2')) as y, avg(clk) filter (where age in ('4','5','6')) as o

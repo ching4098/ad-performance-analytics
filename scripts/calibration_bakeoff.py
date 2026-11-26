@@ -1,22 +1,3 @@
-"""Compare calibration designs on a replayed ledger, offline.
-
-An analysis never reads scores, so the raw forecasts in a replay's ledger do not depend on
-calibration. Replaying day by day, fitting a design on the scores known before each day
-(made before it, resolved by it) and applying it to that day's raw forecasts, gives exactly
-what the engine would have logged with that design. Design `current` reproduces the
-ledger's own corrected intervals; the script checks that before reporting anything.
-
-Usage: python scripts/calibration_bakeoff.py WAREHOUSE.duckdb [--out results.json]
-
-Pass rule, fixed before the runs (docs/findings/2026-11-calibration.md): corrected 80%
-coverage within 75% to 85% for each family (delay day forecasts, campaign-total conversions,
-campaign-total cost per conversion, segment click rate) and for every size band of a family
-with at least 200 scored forecasts. Judged on forecasts made once the current engine could
-act on their stratum (20 scores before the day), the same rows for every design. Size is
-the forecast's expected events (conversions, or clicks for click rate), banded
-<1, 1-5, 5-25, 25-100, 100-1000, 1000+.
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -53,7 +34,6 @@ def _size(metric: str, raw_point: float, evidence: str) -> float:
     steps = {s["code"]: s["values"] for s in json.loads(evidence)["steps"]}
     if "ranking.forecast" in steps:
         trials = steps["ranking.forecast"]["trials"]
-        # cost per conversion is ranked as conversions per unit of spend
         return (
             trials * raw_point
             if metric != "CPA"
@@ -65,12 +45,9 @@ def _size(metric: str, raw_point: float, evidence: str) -> float:
 
 
 def load(path: Path) -> pd.DataFrame:
-    con = duckdb.connect(str(path), read_only=False)  # scoring writes its memo
-    # every outcome known on the last day, into engine.score_memo
+    con = duckdb.connect(str(path), read_only=False)
     scored = sum(r.n for r in engine.track_record(con))
     first = con.execute("SELECT min(date) FROM engine.observations").fetchone()[0]
-    # An outcome resolved on day R reads only uploads known by R, so later uploads leave
-    # one memo row per estimate and cut; the replays read each estimate from one cut.
     scores = con.execute(
         "SELECT estimate_id, any_value(resolved_on) AS resolved_on, any_value(actual) AS actual "
         "FROM engine.score_memo WHERE actual IS NOT NULL GROUP BY 1"
@@ -92,9 +69,9 @@ def load(path: Path) -> pd.DataFrame:
     df["band"] = band(df["size"].to_numpy())
     df["as_of"] = pd.to_datetime(df["as_of"])
     df["resolved_on"] = pd.to_datetime(df["resolved_on"])
-    # CampaignTotal learns the days' correlation forward once 2h dates have matured (h = 7,
-    # each date matures h days after it), in-sample before: a change of method on a known day.
-    forward = df.as_of >= pd.Timestamp(first) + pd.Timedelta(days=3 * 7 - 1)
+    horizon_days = 7
+    first_forward_day = 2 * horizon_days + horizon_days - 1
+    forward = df.as_of >= pd.Timestamp(first) + pd.Timedelta(days=first_forward_day)
     total = df.analysis.str.startswith("campaign_total")
     df["stratum_r"] = np.where(
         total, df.stratum + np.where(forward, ",forward", ",in_sample"), df.stratum
@@ -102,20 +79,14 @@ def load(path: Path) -> pd.DataFrame:
     return df.reset_index(drop=True)
 
 
-# ------------------------------------------------------------------------ scales
-
-
 class Scale:
-    """A monotone increasing transform h(x) per forecast, with its inverse."""
-
     def __init__(self, kind: str, df: pd.DataFrame):
-        #: "eventsnb" is the events scale with no bias for rates: only the range moves
         self.rate_bias = kind != "eventsnb"
         self.kind = "events" if kind == "eventsnb" else kind
         self.metric = df["metric"].to_numpy()
         p = np.maximum(df["raw_point"].to_numpy(dtype=float), 1e-12)
         self.k = np.where(self.metric == "CONVERSIONS", 1.0, df["size"].to_numpy() / p)
-        self.ep = df["size"].to_numpy() * p  # for cost per conversion: events = E p / x
+        self.ep = df["size"].to_numpy() * p
         self.rate = np.isin(self.metric, ["CTR", "CVR"])
         self.cpa = self.metric == "CPA"
 
@@ -160,9 +131,6 @@ def _z(sc: Scale, actual, centre, lo, hi, point) -> np.ndarray:
     return np.where(gap >= 0, gap / up, -gap / down)
 
 
-# ------------------------------------------------------------------------ designs
-
-
 def _wquantile(x: np.ndarray, wt: np.ndarray, q: float) -> float:
     if np.all(wt == wt[0]):
         return float(np.quantile(x, q))
@@ -179,8 +147,6 @@ def _fit_group(
     wt: np.ndarray,
     prior: tuple[float, float] = (1.0, 1.0),
 ) -> tuple[float, float, int]:
-    """(bias, widen) for rows g, shrunk toward `prior` by n / (n + SHRINK), with n the
-    effective number of scores under the weights `wt` (all 1 without recency)."""
     n = len(g)
     if n < MIN_SCORED:
         return prior[0], prior[1], n
@@ -208,7 +174,6 @@ def _fit_group(
 def _quantile_slope(
     logz: np.ndarray, x: np.ndarray, level: float, wt: np.ndarray
 ) -> tuple[float, float]:
-    """Linear quantile regression of logz on x at `level`, by a grid over the slope."""
     best = (math.inf, 0.0, 0.0)
     for beta in np.linspace(-1.0, 1.0, 81):
         resid = logz - beta * x
@@ -221,15 +186,8 @@ def _quantile_slope(
 
 
 def design(name: str, train: pd.DataFrame, test: pd.DataFrame) -> pd.DataFrame:
-    """Corrected (point, lo, hi) for `test`, fitted on `train`. Never reads test outcomes.
-
-    `name` is scale/strata/half-life: scale log05 (the engine's), events or logit; strata
-    stratum (the engine's), bands (size bands shrunk toward the stratum's fit), bands_id
-    (size bands shrunk toward no change) or smooth (widening log-linear in log size); and
-    the half-life in days of the weight on older scores, or `all` for equal weights.
-    """
     scale, strata, half, *regime = name.split("/")
-    if regime:  # campaign totals: a stratum per way of learning the days' correlation
+    if regime:
         train = train.assign(stratum=train.stratum_r)
         test = test.assign(stratum=test.stratum_r)
     both = pd.concat([train, test], ignore_index=True)
@@ -242,7 +200,7 @@ def design(name: str, train: pd.DataFrame, test: pd.DataFrame) -> pd.DataFrame:
         wt = 0.5 ** (age / float(half))
     bias = np.ones(len(test))
     widen = np.ones(len(test))
-    widen_up = np.full(len(test), np.nan)  # NaN: the same as `widen`
+    widen_up = np.full(len(test), np.nan)
     train_groups = defaultdict(list)
     for i, key in enumerate(zip(train.analysis, train.stratum, strict=True)):
         train_groups[key].append(i)
@@ -252,7 +210,7 @@ def design(name: str, train: pd.DataFrame, test: pd.DataFrame) -> pd.DataFrame:
     if strata == "pooled":
         return _pooled(sc, both, nt, test, level, wt, train_groups, test_groups, scale)
     for key, ti in test_groups.items():
-        gi = np.array(train_groups.get(key, []), dtype=int)  # rows of `both` too
+        gi = np.array(train_groups.get(key, []), dtype=int)
         ti = np.array(ti)
         b0, w0, n = _fit_group(sc, gi, both, level, wt)
         if strata == "stratum":
@@ -269,9 +227,7 @@ def design(name: str, train: pd.DataFrame, test: pd.DataFrame) -> pd.DataFrame:
         elif strata == "quad":
             bias[ti], widen[ti] = b0, w0
             if n < MIN_SCORED or w0 <= 1.0:
-                continue  # over-covering strata narrow by the multiplier, as now
-            # under-covering: add one log-variance to every side, sized so that the
-            # weighted 80% of scored distances fall inside, shrunk by n / (n + SHRINK)
+                continue
             wg = wt[gi]
             n_eff = float(wg.sum() ** 2 / (wg**2).sum())
             shrink = n_eff / (n_eff + SHRINK)
@@ -324,9 +280,6 @@ def design(name: str, train: pd.DataFrame, test: pd.DataFrame) -> pd.DataFrame:
 
 
 def _pooled(sc, both, nt, test, level, wt, train_groups, test_groups, scale) -> pd.DataFrame:
-    """Stratum fit as the engine does, times a size-band factor learned across all strata of
-    the analysis: the band's own 80% quantile of distance relative to the stratum-corrected
-    interval, shrunk to 1 by n / (n + SHRINK)."""
     nb = len(both)
     b_all, w_all = np.ones(nb), np.ones(nb)
     for key in set(train_groups) | set(test_groups):
@@ -339,7 +292,7 @@ def _pooled(sc, both, nt, test, level, wt, train_groups, test_groups, scale) -> 
     ratio = z / w_all
     is_train = np.arange(nb) < nt
     analysis, bands = both.analysis.to_numpy(), both.band.to_numpy()
-    acted = (b_all != 1.0) | (w_all != 1.0)  # the stratum had enough scores
+    acted = (b_all != 1.0) | (w_all != 1.0)
     fw = np.ones(nb)
     for a in set(test.analysis):
         for b in set(bands[nt:][analysis[nt:] == a]):
@@ -357,7 +310,6 @@ def _pooled(sc, both, nt, test, level, wt, train_groups, test_groups, scale) -> 
 
 
 def _apply(test: pd.DataFrame, bias, widen, sc: Scale, widen_up=None) -> pd.DataFrame:
-    """Same rule as `_calibration.correct`, on the design's scale."""
     widen_up = widen if widen_up is None else widen_up
     p, lo, hi = (test[c].to_numpy(dtype=float) for c in ("raw_point", "raw_lo", "raw_hi"))
     hp = sc.h(p)
@@ -394,10 +346,7 @@ def replay(df: pd.DataFrame, name: str) -> pd.DataFrame:
 
 
 def gate_rows(df: pd.DataFrame) -> np.ndarray:
-    """Rows whose (analysis, stratum) had MIN_SCORED scores before the day: the current
-    engine could act on them. The same rows for every design."""
     ok = np.zeros(len(df), dtype=bool)
-    # strata as they were before totals were split by how ρ was learned
     base = df.stratum.str.replace(",short_history", "", regex=False)
     for _, g in df.assign(stratum=base).groupby(["analysis", "stratum"]):
         for day, rows in g.groupby("as_of"):
@@ -442,7 +391,10 @@ DESIGNS = (
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser()
+    ap = argparse.ArgumentParser(
+        description="Compare calibration designs on a replayed ledger, offline. Pass a copy of"
+        " the replay warehouse: scoring writes engine.score_memo."
+    )
     ap.add_argument("warehouse", type=Path)
     ap.add_argument("--out", type=Path)
     ap.add_argument("--designs", default=",".join(DESIGNS))
@@ -451,15 +403,12 @@ def main() -> None:
     df["gate"] = gate_rows(df)
     result: dict = {"rows": len(df), "gate_rows": int(df.gate.sum()), "designs": {}}
     for name in args.designs.split(","):
-        # "logged": the corrected intervals the engine itself logged in this ledger
         r = (
             df.assign(c_point=df.point, c_lo=df.lo, c_hi=df.hi)
             if name == "logged"
             else replay(df, name)
         )
         if name == "log05/stratum/all":
-            # On a ledger logged before size calibration this must be 0: the harness
-            # reproduces what that engine logged.
             off = (np.abs(r.c_lo - r.lo) > 1e-6 * (1 + np.abs(r.lo))) | (
                 np.abs(r.c_hi - r.hi) > 1e-6 * (1 + np.abs(r.hi))
             )

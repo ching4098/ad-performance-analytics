@@ -1,7 +1,3 @@
-"""What scripts/replay_criteo.py and scripts/replay_ga4.py share: the --ranking and --totals
-options, a fresh scratch warehouse, the day loop (ingest a day's export, then run as of
-that day), the scorecard rows and the result file."""
-
 from __future__ import annotations
 
 import argparse
@@ -17,12 +13,10 @@ import pandas as pd
 from adperf import engine
 from adperf.warehouse import connect
 
-#: One day's upload: the day it was known, and (frame, breakdown, cut name) per cut.
 Upload = tuple[date, list[tuple[pd.DataFrame, engine.Breakdown, str]]]
 
 
 def segment_ranking(spec: str) -> engine.SegmentRanking:
-    """`metric=ctr,window_days=14` -> a SegmentRanking."""
     fields: dict[str, object] = {}
     for part in filter(None, spec.split(",")):
         name, _, value = part.partition("=")
@@ -31,13 +25,11 @@ def segment_ranking(spec: str) -> engine.SegmentRanking:
 
 
 def add_ranking_and_totals(parser: argparse.ArgumentParser, totals_help: str) -> None:
-    """--ranking (repeatable; replaces the default SegmentRankings) and --totals."""
     parser.add_argument("--ranking", action="append", default=[], type=segment_ranking)
     parser.add_argument("--totals", default="learned", help=totals_help)
 
 
 def fresh_warehouse(path: Path) -> duckdb.DuckDBPyConnection:
-    """A connection to an empty scratch warehouse at `path`, recreated on each run."""
     path.parent.mkdir(parents=True, exist_ok=True)
     for stale in (path, path.with_suffix(".duckdb.wal")):
         stale.unlink(missing_ok=True)
@@ -53,9 +45,6 @@ def replay_days(
     ingest_seconds: bool = False,
     echo_unsupported: bool = True,
 ) -> list[dict]:
-    """Ingest each day's upload, run as of that day, and return one summary row per day,
-    printed as it is made. `ingest_seconds` adds the time spent ingesting to each row;
-    `echo_unsupported` prints the unmet requirements too (they are always in the row)."""
     days: list[dict] = []
     for d, (known, cuts) in enumerate(uploads):
         started = time.perf_counter()
@@ -96,7 +85,6 @@ def replay_days(
 
 
 def scorecard_rows(con: duckdb.DuckDBPyConnection, last: date) -> list[dict]:
-    """The track record as of `last`, one row per analysis and stratum."""
     return [
         {
             "analysis": str(r.analysis),
@@ -117,7 +105,6 @@ def scorecard_rows(con: duckdb.DuckDBPyConnection, last: date) -> list[dict]:
 
 
 def scorecard_by_size(con: duckdb.DuckDBPyConnection, last: date) -> list[dict]:
-    """The track record as of `last`, one row per analysis and band of expected events."""
     return [
         {
             "analysis": str(r.analysis),
@@ -133,13 +120,11 @@ def scorecard_by_size(con: duckdb.DuckDBPyConnection, last: date) -> list[dict]:
 
 
 def day_totals(days: list[dict]) -> dict:
-    """The day rows' counts, summed over the replay."""
     keys = ("forecasts", "ranking_answers", "ranking_thin", "recommendations")
     return {k: sum(x[k] for x in days) for k in keys}
 
 
 def write_result(result: dict, out: Path) -> None:
-    """Print the totals line and write the result as JSON."""
     print(
         json.dumps(result["totals"]), "calibration first acted:", result["calibration_first_acted"]
     )

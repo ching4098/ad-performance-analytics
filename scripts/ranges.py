@@ -1,20 +1,3 @@
-"""Judge forecast ranges on replayed ledgers: 80% coverage and error, overall and by size band.
-
-Reads ledgers written by scripts/replay_criteo.py, scripts/replay_ga4.py or scripts/changes.py
-(each is copied first, because scoring writes its memo) and prints, per family, the raw and
-corrected coverage of every scored forecast, its median and volume-weighted error, and the
-same per size band (the engine's bands of expected events). Each argument is NAME=PATH;
-families are compared across the named ledgers.
-
-Pass rule, fixed before the runs (docs/findings/2026-11-ranges.md): corrected 80% coverage
-within 75% to 85% for segment click-rate forecasts and change-detection next-window
-forecasts, overall and in each size band with at least 200 scored forecasts. Error no more
-than 1 point worse than before.
-
-Usage: python scripts/ranges.py before=W0.duckdb after=W1.duckdb [--json out.json]
-           [--days FROM:TO]   (only forecasts made on replay days FROM..TO)
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -44,13 +27,12 @@ def family(analysis: str, metric: str) -> str:
 
 
 def scored(path: Path) -> pd.DataFrame:
-    """Every scored forecast in the ledger at `path`, one row each."""
     with tempfile.TemporaryDirectory() as tmp:
         copy = Path(tmp) / "ledger.duckdb"
         shutil.copy(path, copy)
         con = duckdb.connect(str(copy))
         last = con.execute("SELECT max(known_at) FROM engine.observations").fetchone()[0]
-        engine.track_record(con, as_of=last)  # fills engine.score_memo
+        engine.track_record(con, as_of=last)
         df = con.execute(
             """SELECT e.analysis, e.metric, e.stratum, e.events,
                       e.as_of - (SELECT min(date) FROM engine.observations) AS day,
@@ -89,7 +71,10 @@ def judge(df: pd.DataFrame) -> dict:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser()
+    parser = argparse.ArgumentParser(
+        description="Judge forecast ranges on replayed ledgers: 80% coverage and error, overall"
+        " and by size band. Each ledger is copied first, because scoring writes its memo."
+    )
     parser.add_argument("ledgers", nargs="+", help="NAME=PATH")
     parser.add_argument("--days", default=None, help="FROM:TO, replay days the forecast was made")
     parser.add_argument("--json", type=Path, default=None)

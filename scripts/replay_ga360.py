@@ -1,32 +1,3 @@
-"""Replay the GA360 Merchandise Store sample (a year of sessions) through the engine, one
-daily export at a time. The same cohort replay as scripts/replay_ga4.py, on 366 days.
-
-Pass rule, fixed before the first run (stated in docs/findings/2026-11-ga360-replay.md):
-  honest ranges    corrected 80% coverage within 75% to 85% in every stratum and every
-                   size band with at least 200 scored forecasts, for each scored family
-                   (7-day and 30-day delay forecasts, campaign totals). The band under one
-                   expected event is reported, not judged: it cannot reach 80% at any length
-                   (2026-11-ranges.md).
-  beats baselines  reported against the GA4 rule: volume-weighted error of the corrected
-                   7-day forecast below both baselines at ages 0 to 3.
-  calibration      the day it first acted per stratum; it has settled in a stratum when the
-                   median bias and widen of that stratum's forecasts on each of the last 91
-                   replay days are within 10% of their value on the last day.
-
-Mapping. Entity ("campaign") = channelGrouping of the user's first session in the sample:
-Google's own grouping of source and medium, so no mapping is guessed. Breakdown = device
-category of that session. Cohort day t = the user's first session date in the sample.
-`clicks` = new users on t, `conversions` = transactions in any session by those users and
-`conversion_value` = their revenue, both credited to t and counted only once the session's
-date is on or before upload day d. Spend and impressions stay null. Day d's upload restates
-cohort days d-R..d (R = --restate-days, default 30, so the 30-day forecast can run) in two
-cuts, totals per channel and channel by device.
-
-Usage: python scripts/replay_ga360.py --source WAREHOUSE [--scratch PATH] [--out PATH]
-           [--days 365] [--restate-days 30] [--ranking metric=cvr ...]
-WAREHOUSE holds staging.stg_ga360_sessions (`adperf fetch/load ga360_sample`, `adperf build`).
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -53,7 +24,6 @@ SETTLE_DAYS, SETTLE_TOLERANCE = 91, 0.10
 
 
 def load_sessions(source: Path) -> tuple[date, pd.DataFrame, pd.DataFrame]:
-    """(first day, new users per cohort cell, transactions per cohort cell and purchase day)."""
     con = duckdb.connect(str(source), read_only=True)
     con.execute("""
         create temp table u as
@@ -83,7 +53,6 @@ def load_sessions(source: Path) -> tuple[date, pd.DataFrame, pd.DataFrame]:
 
 
 def delay_profile(buys: pd.DataFrame) -> dict:
-    """Share of each cohort month's transactions (within 30 days) seen by age 0, 7 and 30."""
     age = pd.Series([(b - c).days for b, c in zip(buys.bought, buys.cohort, strict=True)])
     month = pd.Series([f"{c:%Y-%m}" for c in buys.cohort])
     conv = buys.conversions.reset_index(drop=True)
@@ -101,7 +70,6 @@ def delay_profile(buys: pd.DataFrame) -> dict:
 
 
 def calibration_path(con: duckdb.DuckDBPyConnection, first: date, last: date) -> dict:
-    """Per analysis and stratum: first day calibration acted, and whether it settled."""
     df = con.execute(
         """select analysis, stratum, as_of, median(cal_bias) as bias, median(cal_widen) as widen
            from engine.estimates where stratum is not null and cal_bias is not null
@@ -135,7 +103,6 @@ def calibration_path(con: duckdb.DuckDBPyConnection, first: date, last: date) ->
 
 
 def by_month(con: duckdb.DuckDBPyConnection, last: date) -> list[dict]:
-    """Scored forecasts by analysis and month the forecast was made: coverage and error."""
     return (
         con.execute(
             """select e.analysis, strftime(e.as_of, '%Y-%m') as month, count(*) as n,
@@ -160,8 +127,16 @@ def by_month(con: duckdb.DuckDBPyConnection, last: date) -> list[dict]:
 
 
 def main() -> dict:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--source", type=Path, required=True)
+    parser = argparse.ArgumentParser(
+        description="Replay the GA360 Merchandise Store sample through the engine, one daily"
+        " export at a time."
+    )
+    parser.add_argument(
+        "--source",
+        type=Path,
+        required=True,
+        help="warehouse holding staging.stg_ga360_sessions (adperf fetch/load/build)",
+    )
     parser.add_argument("--scratch", type=Path, default=ROOT / "data" / "replay_ga360.duckdb")
     parser.add_argument("--out", type=Path, default=ROOT / "logs" / "an" / "replay_ga360.json")
     parser.add_argument("--days", type=int, default=365)

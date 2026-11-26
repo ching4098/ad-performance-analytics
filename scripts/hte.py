@@ -1,23 +1,3 @@
-"""Which ads are better for whom, when and where: ad x segment interaction tests.
-
-For each (dataset, outcome, segment axis), rows are split into random halves by hash.
-On half A we fit an additive model, outcome = grand mean + ad effect + segment effect
-(weighted backfitting on cell aggregates, lightly ridged), then estimate each ad x segment
-deviation and shrink it by empirical Bayes. Half B scores three predictions:
-
-  additive       grand mean + ad + segment
-  interaction    additive + shrunk ad x segment deviation
-  shuffled       the same as interaction, but segment labels permuted within each ad on
-                 both halves, so any real interaction is destroyed (noise floor)
-
-Reported per axis: share of half-B variance explained by the additive model, extra share
-from interactions, the same extra under shuffling, the split-half correlation of raw cell
-deviations, and the gain from picking the best ad per segment over one best ad overall.
-
-Usage: python scripts/hte.py <dataset> [--sample N]
-Datasets: teads, taobao, avazu, open_bandit, criteo, kuairec
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -30,15 +10,15 @@ import pandas as pd
 
 from adperf.config import get_settings
 
-RIDGE = 50.0  # main effects shrink like this many rows of prior at the grand mean
-MIN_CELL_PICK = 200  # rows per ad x segment in each half before a cell counts for picking
+RIDGE = 50.0
+MIN_CELL_PICK = 200
 MIN_ADS_PICK = 3
 
 
 @dataclass(frozen=True)
 class Axis:
     name: str
-    expr: str  # SQL for the segment label
+    expr: str
 
 
 @dataclass(frozen=True)
@@ -76,7 +56,6 @@ SPECS: dict[str, Spec] = {
         ),
         split_key="hash(auction_id)",
     ),
-    # Uniform-random item choice, so item x segment effects here are causal.
     "open_bandit": Spec(
         table="staging.stg_open_bandit",
         ad="campaign || ':' || item_id::varchar",
@@ -93,7 +72,6 @@ SPECS: dict[str, Spec] = {
         where="policy = 'random'",
         split_key="hash(shown_at, item_id, position, user_feature_0, user_feature_1)",
     ),
-    # Taobao display ads, 8 days in 2017. Who: Alibaba user profile; where: pid (2 slots).
     "taobao": Spec(
         table="(select label, features['adgroup_id'] as adgroup_id, features['cate_id'] as cate_id, features['brand'] as brand,"
         " features['userid'] as userid, features['final_gender_code'] as gender,"
@@ -115,7 +93,6 @@ SPECS: dict[str, Spec] = {
         ),
         split_key="hash(userid)",
     ),
-    # Every user in the small matrix watched every video: no exposure bias at all.
     "kuairec": Spec(
         table="(select i.user_id, i.video_id, least(try_cast(i.watch_ratio as double), 2.0) as wr,"
         " try_cast(i.time as timestamp) as ts, u.gender, u.age_range,"
@@ -157,7 +134,6 @@ def load_cells(
     src += f" using sample reservoir({sample} rows) repeatable (1))" if sample else ")"
     seg = axis.expr
     if shuffle:
-        # Permute segment labels within each ad: keeps each ad's segment mix, kills pairing.
         seg = "first_value(seg0) over (partition by ad order by hash(rid, 7))"
         inner = (
             f"select {spec.ad} as ad, coalesce(({axis.expr})::varchar, '(missing)') as seg0, {y} as y, "
@@ -218,7 +194,6 @@ def _predict(fit_on: pd.DataFrame, at: pd.MultiIndex, tau2: float, within: float
 
 
 def choose_tau2(q0: pd.DataFrame, q1: pd.DataFrame, within: float) -> float:
-    """Interaction variance chosen by two-fold cross-validation inside half A."""
     q0, q1 = _sum(q0), _sum(q1)
     grid = [0.0] + [within * f for f in (1e-5, 3e-5, 1e-4, 3e-4, 1e-3, 3e-3, 1e-2, 3e-2)]
     best, best_sse = 0.0, np.inf
@@ -248,7 +223,6 @@ def evaluate(cells: pd.DataFrame) -> dict:
     sampling = within / A["n"].to_numpy()
     shrunk = pd.Series(dev * tau2 / (tau2 + sampling), index=A.index)
 
-    # Score on B via cell aggregates: SSE = syy - 2 p sy + n p^2.
     nB, syB, syyB = B["n"].to_numpy(), B["sy"].to_numpy(), B["syy"].to_numpy()
     sse = lambda p: float((syyB - 2 * p * syB + nB * p * p).sum())  # noqa: E731
     muB = syB.sum() / nB.sum()
@@ -257,7 +231,6 @@ def evaluate(cells: pd.DataFrame) -> dict:
     p_int = p_add + shrunk.reindex(B.index).fillna(0).to_numpy()
     r2_add, r2_int = 1 - sse(p_add) / sst, 1 - sse(p_int) / sst
 
-    # Split-half agreement of raw deviations, cells with enough rows in both halves.
     both = A.add_suffix("_a").join(B.add_suffix("_b"), how="inner")
     both = both[(both["n_a"] >= MIN_CELL_PICK) & (both["n_b"] >= MIN_CELL_PICK)]
     if len(both) >= 10:
@@ -267,7 +240,6 @@ def evaluate(cells: pd.DataFrame) -> dict:
     else:
         corr = None
 
-    # Pick the best ad per segment on A, value it on B, against one best ad for everyone.
     pick = both.reset_index()
     pick["pred_a"] = pick["sy_a"] / pick["n_a"]
     pick["val_b"] = pick["sy_b"] / pick["n_b"]
@@ -312,7 +284,10 @@ def evaluate(cells: pd.DataFrame) -> dict:
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser()
+    ap = argparse.ArgumentParser(
+        description="Which ads are better for whom, when and where: ad x segment interaction"
+        " tests on split halves."
+    )
     ap.add_argument("dataset", choices=sorted(SPECS))
     ap.add_argument("--sample", type=int, default=None)
     ap.add_argument("--outcome", default=None)

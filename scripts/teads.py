@@ -1,13 +1,3 @@
-"""Watch time on real video ads (Teads, one day of outstream impressions). Prints JSON.
-
-Usage: python scripts/teads.py {overview|curve|drivers|model}
-  overview  watch time by creative length, device, country
-  curve     share still watching at each second, by creative length
-  drivers   how much of the variance in seconds played each factor explains on its own
-  model     gradient-boosted watch-time model: what a creative, a placement and a
-            viewer's history add, scored on held-out creatives
-"""
-
 from __future__ import annotations
 
 import json
@@ -108,12 +98,6 @@ FACTORS = {
 
 
 def drivers() -> dict:
-    """One-way eta squared: share of variance in seconds played explained by each factor.
-
-    Factors with many levels overfit, so each is also scored on a split: group means from
-    half the data, applied to the other half. Viewer history is scored on returning viewers
-    only, since first views have none.
-    """
     c = con()
     c.execute(f"""create temp table b as
         select *, hash(auction_id) % 2 = 0 as fit_half from {T}""")
@@ -168,10 +152,8 @@ def model() -> dict:
     ]
     X = df.copy()
     for col in cat:
-        # Keep the 250 commonest levels per column; the rest share one code.
         top = X[col].value_counts().index[:250]
         X[col] = X[col].where(X[col].isin(top)).astype("category").cat.codes
-    # Hold out whole creatives, so the score is for ads the model has not seen.
     creatives = df["creative_id"].unique()
     rng = np.random.default_rng(0)
     test_cr = set(rng.choice(creatives, size=len(creatives) // 4, replace=False))

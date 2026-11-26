@@ -1,16 +1,3 @@
-"""Google Merchandise Store GA4 sample (Nov 2020 to Jan 2021). Prints JSON.
-
-Usage: python scripts/ga4.py {overview|channels|delay|countries}
-  overview   users, sessions, purchases, revenue, and the checkout funnel
-  channels   funnel and revenue per user by first-touch channel and device
-  delay      days and sessions from a user's first visit to their first purchase
-  countries  user conversion rate by country
-
-Traffic source in this export is the channel that first brought the user, not the one
-behind each session; per-session source is missing on almost every event. So these
-compare channels by the users they acquired, not by the sessions they drove.
-"""
-
 from __future__ import annotations
 
 import json
@@ -112,7 +99,6 @@ def channels() -> dict:
 
 
 def delay() -> dict:
-    """Users first seen in November, followed until 31 January: at least 61 days."""
     c = con()
     c.execute("""
         create temp table p as
