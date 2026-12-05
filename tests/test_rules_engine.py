@@ -27,8 +27,8 @@ def _step_codes_in_engine_source() -> set[str]:
 def test_every_step_an_analysis_can_log_has_a_sentence_in_explain():
     codes = _step_codes_in_engine_source()
     assert codes, "no Step(...) calls found; the scan no longer sees the analyses"
-    assert codes - set(engine.STEP_TEMPLATES) == set()
+    assert codes - set(engine.say.STEP_TEMPLATES) == set()
 
 
 def test_every_flag_has_a_sentence_in_explain():
-    assert set(engine.Flag) - set(engine.FLAG_TEMPLATES) == set()
+    assert set(engine.Flag) - set(engine.say.FLAG_TEMPLATES) == set()

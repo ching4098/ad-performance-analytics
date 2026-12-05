@@ -11,6 +11,7 @@ import pytest
 from adperf import engine
 from adperf.build import run_build
 from adperf.warehouse import connect
+from tests.conftest import explain_data, explain_text
 from tests.synthetic import (
     CAMPAIGNS,
     DEVICES,
@@ -240,7 +241,7 @@ def test_forecasts_are_scored_and_the_score_corrects_the_next_run(con):
 
     late = engine.track_record(con, as_of=day(25))
     assert sum(r.median_ape_corrected for r in late) < sum(r.median_ape_raw for r in late)
-    text = engine.explain(con, corrected[0].estimate_id).text
+    text = explain_text(con, corrected[0].estimate_id)
     assert "earlier forecasts" in text and "scaled by" in text
 
 
@@ -327,7 +328,7 @@ def test_segment_answers_are_scored_against_the_cells_later_rate(con):
     target = forecast.finding.commitment.target
     assert (target.date_from, target.date_to) == (day(22), day(28))
     assert target.resolves_on == day(28), "clicks do not arrive late: read once the week ends"
-    text = engine.explain(con, forecast.estimate_id).headline
+    text = explain_data(con, forecast.estimate_id).headline.text
     assert text.startswith("For C") and "click rate from 23 Jan to 29 Jan about" in text
 
 
@@ -361,7 +362,7 @@ def test_next_weeks_range_is_wider_than_the_windows_and_says_why(con):
     for k, answer in ranked.items():
         forecast = ahead[k].finding.value
         assert forecast.hi - forecast.lo > answer.value.hi - answer.value.lo
-    because = engine.explain(con, next(iter(ahead.values())).estimate_id).because
+    because = [s.text for s in explain_data(con, next(iter(ahead.values())).estimate_id).because]
     assert any("next week allows for that" in line for line in because)
 
 
@@ -397,7 +398,7 @@ def test_a_day_with_nothing_seen_yet_is_forecast_from_its_clicks(con):
     assert small.finding.commitment.stratum == "age=0d,none_seen"
     assert small.finding.commitment.baselines["naive"] == 0
     assert "q3" not in today, "nothing seen and no clicks: nothing to forecast"
-    text = engine.explain(con, small.estimate_id).text
+    text = explain_text(con, small.estimate_id)
     assert "No conversion has arrived yet" in text and "100 clicks" in text
     assert "cost per conversion" not in text, "the upload has no spend to speak of"
 
@@ -490,7 +491,9 @@ def test_a_campaign_total_sums_its_days_and_widens_for_days_that_miss_together(c
     assert cpa.commitment.baselines["naive"] == pytest.approx(
         spend / c1.commitment.baselines["naive"]
     )
-    because = engine.explain(con, next(e.estimate_id for e in report.totals)).because
+    because = [
+        s.text for s in explain_data(con, next(e.estimate_id for e in report.totals)).because
+    ]
     assert any("miss in the same direction" in line for line in because)
 
 

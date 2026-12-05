@@ -6,9 +6,9 @@ from typing import TYPE_CHECKING, Literal
 
 import numpy as np
 
-from . import _ledger
+from . import _ledger, _say
 from ._capability import Z80
-from ._changes import LEVEL, Call, ChangeDetection, _date, _shrunk
+from ._changes import Call, ChangeDetection, _shrunk
 from ._ledger import ensure_schema
 from ._run import run
 from ._types import Entity, Estimate, Finding, Unmet
@@ -52,112 +52,10 @@ def call_of(finding: Finding) -> Call:
 
 def path(finding: Finding) -> tuple[str, ...]:
     return tuple(
-        STEP_TEMPLATES[s.code](s.values)
+        _say.STEP_TEMPLATES[s.code](s.values)
         for s in finding.evidence.steps
         if s.code in ("change.day", "change.segment")
     )
-
-
-def change_pct(prev: float, cur: float) -> str:
-    if prev == 0:
-        return "new"
-    x = cur / prev - 1
-    return "no change" if abs(x) < 0.005 else f"{x:+.0%}"
-
-
-def headline(finding: Finding) -> str:
-    v = {s.code: s.values for s in finding.evidence.steps}
-    t, noise, call = v["change.total"], v["change.noise"], v["change.call"]
-    who = finding.subject.entity.label()
-    prev, cur = float(t["prev"]), float(t["cur"])
-    days = (_date(t["cur_to"]) - _date(t["cur_from"])).days + 1
-    if finding.commitment:
-        c = finding.commitment
-        why = (
-            "if last year's move over the same weeks repeats"
-            if "last_year" in v.get("change.next", {})
-            else "if the shift holds"
-            if call["call"] == "shift"
-            else "if the level holds"
-        )
-        return (
-            f"{who}, {c.target.date_from:%d %b} to {c.target.date_to:%d %b}: about "
-            f"{finding.value.point:,.0f} conversions by day {t['horizon']} {why} "
-            f"(80% range {finding.value.lo:,.0f} to {finding.value.hi:,.0f})."
-        )
-    late = cur - float(t["seen"])
-    head = (
-        f"{who}, {_date(t['cur_from']):%d %b} to {_date(t['cur_to']):%d %b}: "
-        f"{cur:,.0f} conversions by day {t['horizon']} against {prev:,.0f} in the {days} "
-        f"days before ({change_pct(prev, cur)})"
-    )
-    head += f", {late:,.0f} of them still to arrive. " if late >= 0.5 else ". "
-    rng = f"±{float(noise['range']):.0%}"
-    if call["call"] == "shift":
-        return head + f"A real shift: normal variation is {rng}."
-    if call["call"] == "steady":
-        return head + f"Within normal variation ({rng})."
-    return head + (
-        f"Too early to tell: late conversions could still decide it. Check again "
-        f"on {_date(call['check_on']):%d %b}."
-    )
-
-
-STEP_TEMPLATES = {
-    "change.total": lambda v: (
-        f"Conversions by day {v['horizon']} after delivery: {float(v['cur']):,.0f} from "
-        f"{_date(v['cur_from']):%d %b} to {_date(v['cur_to']):%d %b} against "
-        f"{float(v['prev']):,.0f} from {_date(v['prev_from']):%d %b}; clicks went from "
-        f"{float(v['clicks_prev']):,.0f} to {float(v['clicks_cur']):,.0f}."
-        + (
-            f" {float(v['seen']):,.0f} have arrived; the rest is the delay forecast "
-            f"(80% range {float(v['lo']):,.0f} to {float(v['hi']):,.0f})."
-            if float(v["cur"]) - float(v["seen"]) >= 0.5
-            else ""
-        )
-    ),
-    "change.noise": lambda v: (
-        f"For a campaign of this size, {LEVEL:.0%} of changes between "
-        + ("adjacent windows" if v["model"] == "week" else "windows of steady days")
-        + f" fall within ±{float(v['range']):.0%}"
-        + (
-            f" (learned from {int(v['pairs']):,} matured window pairs)."
-            if v["model"] == "week"
-            else " (learned from how much days scatter within a window)."
-        )
-        + f" This change is {abs(float(v['z'])):.1f} times its usual spread."
-    ),
-    "change.call": lambda v: {
-        "shift": "That is outside normal variation: a real shift.",
-        "steady": "That is within normal variation.",
-        "too_early": (
-            f"Late conversions still to come could put it on either side; the "
-            f"window matures on {_date(v['check_on']):%d %b}."
-        ),
-    }[str(v["call"])],
-    "change.day": lambda v: (
-        f"The day that moved most: {_date(v['day']):%a %d %b}, {float(v['prev']):,.0f} to "
-        f"{float(v['cur']):,.0f} against the same weekday before ({float(v['part']):+,.0f} "
-        f"beyond noise; the campaign moved {float(v['of']):+,.0f} in all)."
-    ),
-    "change.segment": lambda v: (
-        f"By {v['breakdown']}, it came mostly from {v['segment']}: {float(v['prev']):,.0f} "
-        f"to {float(v['cur']):,.0f} ({float(v['part']):+,.0f} beyond noise; the campaign "
-        f"moved {float(v['of']):+,.0f} in all)."
-    ),
-    "change.next": lambda v: (
-        f"Next {v['days']} days: "
-        + (
-            f"this window's level, moved as the same weeks moved a year earlier "
-            f"({float(v['last_year_before']):,.0f} to {float(v['last_year']):,.0f})."
-            if "last_year" in v
-            else "a real shift should hold at the new level."
-            if v["call"] == "shift"
-            else "about this window's level."
-        )
-        + " This forecast is scored when they mature."
-    ),
-}
 
 
 @dataclass(frozen=True)
@@ -185,7 +83,7 @@ class ChangeReport:
         if not self.campaigns:
             return ()
         (a, b), (c, d) = self.window, self.before
-        change = change_pct(self.total_before, self.total)
+        change = _say.change_pct(self.total_before, self.total)
         lines = [
             f"as of {self.as_of}: {a:%d %b} to {b:%d %b} against {c:%d %b} to {d:%d %b}, "
             "conversions by day 7 after delivery",
@@ -231,7 +129,7 @@ def changes(
             Change(
                 e,
                 call_of(e.finding),
-                headline(e.finding),
+                _say.change_headline(e.finding).text,
                 path(e.finding),
             )
             for e in answers

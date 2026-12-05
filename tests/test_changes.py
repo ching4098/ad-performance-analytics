@@ -12,7 +12,7 @@ from typer.testing import CliRunner
 from adperf import engine
 from adperf.cli import app
 from adperf.warehouse import connect
-from tests.conftest import FIXTURES
+from tests.conftest import FIXTURES, explain_text
 from tests.synthetic import CellScale, day, ingest_day, ingest_seasonal_history
 
 C1_MOBILE_FALLS_TO_60_PERCENT = CellScale("c1", "mobile", 21, 0.6)
@@ -75,7 +75,7 @@ def test_a_call_is_logged_with_a_next_window_forecast_that_gets_scored(con):
     rows = [r for r in engine.track_record(con, as_of=day(34)) if r.analysis.name == "change"]
     assert rows and {r.stratum for r in rows} <= {"shift", "steady", "too_early"}
     assert all("before" in r.median_ape_baselines for r in rows)
-    text = engine.explain(con, again.campaigns[0].estimate.estimate_id).text
+    text = explain_text(con, again.campaigns[0].estimate.estimate_id)
     assert "Conversions by day 7 after delivery" in text and "normal variation" in text
 
 
@@ -211,7 +211,7 @@ def test_a_holiday_forecast_moves_as_the_same_weeks_moved_a_year_earlier(con):
         )
         assert e.finding.value.lo <= e.finding.value.point <= e.finding.value.hi
         assert engine.Flag.NO_SEASON_PRECEDENT not in e.finding.flags
-    text = engine.explain(con, next(iter(forecasts.values())).estimate_id).text
+    text = explain_text(con, next(iter(forecasts.values())).estimate_id)
     assert "a year earlier" in text
     assert "last year's move" in text
 
@@ -220,7 +220,7 @@ def test_a_holiday_week_without_a_year_of_history_keeps_its_level_and_says_so(co
     ingest_seasonal_history(con, first=date(2025, 9, 1), as_of=DEC_1, dip_from=None)
     forecasts = _season_forecasts(con, DEC_1)
     assert forecasts
-    text = engine.explain(con, next(iter(forecasts.values())).estimate_id).text
+    text = explain_text(con, next(iter(forecasts.values())).estimate_id)
     assert "no data for the same weeks a year earlier" in text
     for e in forecasts.values():
         assert e.finding.commitment is not None

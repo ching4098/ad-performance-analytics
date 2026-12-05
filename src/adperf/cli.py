@@ -11,6 +11,7 @@ import typer
 from adperf import engine
 from adperf.build import run_build
 from adperf.config import get_settings
+from adperf.contract.render import text_of
 from adperf.http import HttpError
 from adperf.loading import LoadResult
 from adperf.mapping import PLATFORMS, MappingError, load_mapping
@@ -198,7 +199,7 @@ def run_cmd(
             campaigns = list(dict.fromkeys(e.finding.subject.entity for e in totals))
             for est in totals:
                 if est.finding.subject.entity in campaigns[:show]:
-                    headline = engine.explain(con, est.estimate_id).headline
+                    headline = engine.say.headline(est).text
                     typer.echo(f"  {est.estimate_id[:8]}  {headline}")
             if len(campaigns) > show:
                 typer.echo(f"  ... {len(campaigns) - show} more campaign(s)")
@@ -228,7 +229,7 @@ def run_cmd(
                 continue
             typer.echo(f"  {analysis.title}: {len(own)} forecast(s)")
             for est in own[:show]:
-                headline = engine.explain(con, est.estimate_id).headline
+                headline = engine.say.headline(est).text
                 typer.echo(f"    {est.estimate_id[:8]}  {headline}")
             if len(own) > show:
                 typer.echo(f"    ... {len(own) - show} more")
@@ -240,7 +241,7 @@ def run_cmd(
 def explain_cmd(estimate_id: str) -> None:
     """Explain one logged answer in plain language."""
     with _friendly_errors(), _warehouse() as con:
-        typer.echo(engine.explain(con, estimate_id).text)
+        typer.echo(text_of(engine.explain_view(con, estimate_id)))
 
 
 @app.command("track-record")

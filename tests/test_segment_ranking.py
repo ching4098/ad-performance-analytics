@@ -11,6 +11,7 @@ from typer.testing import CliRunner
 from adperf import engine
 from adperf.cli import app
 from adperf.warehouse import connect
+from tests.conftest import explain_data
 from tests.synthetic import EPOCH
 
 DEVICE = engine.Breakdown(("device",))
@@ -113,7 +114,7 @@ def test_below_the_floor_a_cost_per_conversion_is_not_shown_or_forecast(con):
         and e.finding.subject.segment.key == "desktop"
         and e.finding.subject.entity.key == "small"
     ]
-    assert engine.explain(con, thin.estimate_id).headline == (
+    assert explain_data(con, thin.estimate_id).headline.text == (
         "For SMALL, device desktop: not enough data yet for a cost per conversion. "
         "14 conversions from 01 Jan to 28 Jan; it takes 40."
     )

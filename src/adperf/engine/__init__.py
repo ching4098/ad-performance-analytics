@@ -8,9 +8,6 @@ from ._capability import Capability
 from ._change_report import Change, ChangeReport, changes
 from ._changes import ChangeDetection
 from ._delay import DelayForecast
-from ._explain import FLAG_TEMPLATES as FLAG_TEMPLATES
-from ._explain import STEP_TEMPLATES as STEP_TEMPLATES
-from ._explain import Explanation, explain
 from ._ingest import UploadBlocked, UploadReport, ingest_export, ingest_rows
 from ._ledger import ensure_schema
 from ._run import DatedRows, RunReport, capabilities, decide, replay, run, track_record
@@ -36,6 +33,7 @@ from ._types import Segment as Segment
 from ._types import Severity as Severity
 from ._types import Unmet as Unmet
 from ._types import Verdict as Verdict
+from ._views import explain_view
 
 __all__ = [
     "ANALYSES",
@@ -51,7 +49,6 @@ __all__ = [
     "DatedRows",
     "DelayForecast",
     "Estimate",
-    "Explanation",
     "Flag",
     "FollowUp",
     "IssueCode",
@@ -69,7 +66,7 @@ __all__ = [
     "changes",
     "decide",
     "ensure_schema",
-    "explain",
+    "explain_view",
     "follow_ups",
     "ingest_export",
     "ingest_rows",
