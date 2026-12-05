@@ -73,12 +73,34 @@ def test_a_new_upload_dated_inside_the_asked_window_changes_a_pinned_as_of_answe
     assert again.model_dump_json() == _fresh_run(filled, as_of=day(8))
 
 
-def test_each_as_of_is_its_own_answer(filled, computes):
+def test_each_as_of_is_its_own_answer_and_a_later_day_does_not_disturb_an_earlier_one(
+    filled, computes
+):
     early = engine.answer_run(filled, as_of=day(7))
     late = engine.answer_run(filled, as_of=day(9))
     assert early.as_of == day(7) and late.as_of == day(9)
+
     assert engine.answer_run(filled, as_of=day(9)) == _repeat(late)
+    assert engine.answer_run(filled, as_of=day(7)) == _repeat(early)
     assert computes == ["run", "run"]
+
+
+def test_logging_an_earlier_day_changes_the_answer_for_a_later_day(filled, computes):
+    engine.answer_run(filled, as_of=day(9))
+    engine.answer_run(filled, as_of=day(7))
+    again = engine.answer_run(filled, as_of=day(9))
+    assert again.model_dump_json() == _fresh_run(filled, as_of=day(9))
+    assert computes == ["run", "run", "run"]
+
+
+def test_asking_what_changed_leaves_the_run_answer_in_place(filled, computes):
+    first = engine.answer_run(filled, as_of=day(9))
+    engine.answer_changes(filled, as_of=day(9))
+
+    again = engine.answer_run(filled, as_of=day(9))
+
+    assert again == _repeat(first)
+    assert computes == ["run"]
 
 
 def test_show_is_part_of_the_question(filled):
@@ -175,12 +197,13 @@ def test_every_cached_answer_equals_a_fresh_compute_and_follows_the_data(filled,
     assert answer(filled).model_dump_json() == fresh(filled).model_dump_json()
 
 
-def test_the_cache_keeps_only_answers_that_still_match_the_ledger(filled):
-    engine.answer_run(filled, as_of=day(9))
+def test_a_recomputed_answer_replaces_the_stale_one_for_the_same_question(filled):
     engine.answer_capabilities(filled, as_of=day(9))
     ingest_day(filled, 10)
     engine.answer_capabilities(filled, as_of=day(9))
-    row = filled.execute("SELECT count(*) FROM engine.answers").fetchone()
+    row = filled.execute(
+        "SELECT count(*) FROM engine.answers WHERE command = 'capabilities'"
+    ).fetchone()
     assert row == (1,)
 
 

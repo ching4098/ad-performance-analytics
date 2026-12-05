@@ -42,18 +42,23 @@ class Revision:
     decisions: str
 
 
-def revision(con: duckdb.DuckDBPyConnection) -> Revision:
+def revision(con: duckdb.DuckDBPyConnection, q: Question) -> Revision:
+    only = "" if q.estimates is None else " AND list_contains(?, split_part(analysis, '@', 1))"
+    until = "" if q.as_of is None else " AND as_of <= ?"
+    args: list[object] = [] if q.estimates is None else [list(q.estimates)]
+    args += [] if q.as_of is None else [q.as_of]
     row = con.execute(
-        """
+        f"""
         SELECT (SELECT count(*) FROM raw.upload_delivery),
-               (SELECT count(*) FROM engine.estimates),
+               (SELECT count(*) FROM engine.estimates WHERE TRUE{only}{until}),
                (SELECT coalesce(string_agg(upload_id || ':' || rows, ',' ORDER BY upload_id), '')
                 FROM engine.uploads),
                (SELECT coalesce(string_agg(
                            recommendation_id || ':' || verdict || ':' || decided_at,
                            ',' ORDER BY recommendation_id), '')
                 FROM engine.decisions)
-        """
+        """,
+        args,
     ).fetchone()
     assert row is not None
     return Revision(_digest(*row[:3]), _digest(row[3]))
@@ -80,20 +85,19 @@ class Question:
     as_of: date | None = None
     params: str = ""
     analyses: tuple[str, ...] = ()
+    estimates: tuple[str, ...] | None = ()
     uses_decisions: bool = False
 
+    @property
+    def code(self) -> str:
+        return _digest(adperf.__version__, CONTRACT_VERSION, _source_fingerprint())
+
+    @property
+    def identity(self) -> str:
+        return _digest(self.command, str(self.as_of), self.params, self.analyses, self.code)
+
     def key(self, rev: Revision) -> str:
-        return _digest(
-            self.command,
-            str(self.as_of),
-            self.params,
-            self.analyses,
-            adperf.__version__,
-            CONTRACT_VERSION,
-            _source_fingerprint(),
-            rev.data,
-            rev.decisions if self.uses_decisions else "",
-        )
+        return _digest(self.identity, rev.data, rev.decisions if self.uses_decisions else "")
 
 
 def _answer(
@@ -106,26 +110,21 @@ def _answer(
 ) -> E:
     ensure_schema(con)
     row = con.execute(
-        "SELECT payload FROM engine.answers WHERE cache_key = ?", [q.key(revision(con))]
+        "SELECT payload FROM engine.answers WHERE cache_key = ?", [q.key(revision(con, q))]
     ).fetchone()
     if row is not None:
         return model.model_validate_json(row[0])
     env = compute()
-    rev = revision(con)
+    rev = revision(con, q)
+    key = q.key(rev)
     con.execute(
-        "DELETE FROM engine.answers WHERE revision <> ? OR (decisions <> '' AND decisions <> ?)",
-        [rev.data, rev.decisions],
+        "DELETE FROM engine.answers WHERE code <> ? OR (identity = ? AND cache_key <> ?)",
+        [q.code, q.identity, key],
     )
     con.execute(
-        "INSERT OR REPLACE INTO engine.answers (cache_key, command, revision, decisions, payload) "
+        "INSERT OR REPLACE INTO engine.answers (cache_key, command, identity, code, payload) "
         "VALUES (?, ?, ?, ?, ?)",
-        [
-            q.key(rev),
-            q.command,
-            rev.data,
-            rev.decisions if q.uses_decisions else "",
-            stored(env).model_dump_json(),
-        ],
+        [key, q.command, q.identity, q.code, stored(env).model_dump_json()],
     )
     return env
 
@@ -134,10 +133,14 @@ def _analyses() -> tuple[str, ...]:
     return tuple(str(a.key) for a in ANALYSES)
 
 
+def _analysis_names() -> tuple[str, ...]:
+    return tuple(dict.fromkeys(a.key.name for a in ANALYSES))
+
+
 def answer_run(
     con: duckdb.DuckDBPyConnection, *, as_of: date | None = None, show: int = 10
 ) -> Envelope[RunPayload]:
-    q = Question("run", as_of, f"show={show}", _analyses())
+    q = Question("run", as_of, f"show={show}", _analyses(), _analysis_names())
 
     def compute() -> Envelope[RunPayload]:
         return run_view(run(con, as_of=as_of), show=show)
@@ -159,7 +162,7 @@ def answer_track_record(
 ) -> Envelope[TrackRecordPayload]:
     return _answer(
         con,
-        Question("track-record", as_of),
+        Question("track-record", as_of, estimates=None),
         Envelope[TrackRecordPayload],
         lambda: track_record_view(con, as_of=as_of),
     )
@@ -181,7 +184,7 @@ def answer_brief(
 ) -> Envelope[BriefPayload]:
     return _answer(
         con,
-        Question("brief", as_of, f"limit={limit}", uses_decisions=True),
+        Question("brief", as_of, f"limit={limit}", estimates=None, uses_decisions=True),
         Envelope[BriefPayload],
         lambda: brief_view(brief(con, as_of=as_of, limit=limit)),
     )
@@ -192,7 +195,7 @@ def answer_changes(
 ) -> Envelope[ChangesPayload]:
     return _answer(
         con,
-        Question("changes", as_of, f"since={since}", (str(ChangeDetection().key),)),
+        Question("changes", as_of, f"since={since}", (str(ChangeDetection().key),), ("change",)),
         Envelope[ChangesPayload],
         lambda: changes_view(changes(con, as_of=as_of, since=since)),
     )
