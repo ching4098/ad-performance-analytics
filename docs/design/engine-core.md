@@ -12,7 +12,7 @@ Three facts about today's code make the shape non-obvious.
 - The staging view keeps only the latest load per key. The earlier value of a cell is lost. That earlier value is exactly what three features need. The delay curve is "conversions seen at age 1 day over conversions seen at age 7 days". A forecast's outcome is "the same cell, read a week later". Time travel is "the cell as it was on day D".
 - Nothing is derived from data. `Capability` is a hand-written label, there is no prediction storage, and the research code prints JSON.
 
-Constraints kept: one DuckDB file with a single writer, loads idempotent by Parquet checksum (`warehouse.load_parquet`), mapping through `mappings/*.yaml`, a typer CLI.
+Constraints kept: one DuckDB file with a single writer, loads idempotent by Parquet checksum (`loading.load_parquet`), mapping through `mappings/*.yaml`, a typer CLI.
 
 ## Usage (caller's view)
 
@@ -155,7 +155,7 @@ Principles applied. Foundational thinking: the ledgers were chosen by tracing fi
 
 ## Synthesis decision
 
-Four runners (Opus, Fable, Sonnet, Haiku) converged on one core: delivery facts stamped with when they were known and never overwritten, every output a pure function of what was known on one date, predictions inserted once by content hash, calibration derived from scores and never stored. The cross-judge (Fable, read-only) and the orchestrator independently picked **candidate 2 (Fable)** as the base. It is the only candidate that extends `raw.upload_delivery`, `warehouse.load_parquet` and the mapping YAMLs instead of building beside them. It stores the least state. Capabilities cannot drift, because a capability is the verdict of an analysis's own `requires`. `explain` reads one row. Its 7-day horizon with 8 restated days fits a 30-day replay and bounds storage.
+Four runners (Opus, Fable, Sonnet, Haiku) converged on one core: delivery facts stamped with when they were known and never overwritten, every output a pure function of what was known on one date, predictions inserted once by content hash, calibration derived from scores and never stored. The cross-judge (Fable, read-only) and the orchestrator independently picked **candidate 2 (Fable)** as the base. It is the only candidate that extends `raw.upload_delivery`, `loading.load_parquet` and the mapping YAMLs instead of building beside them. It stores the least state. Capabilities cannot drift, because a capability is the verdict of an analysis's own `requires`. `explain` reads one row. Its 7-day horizon with 8 restated days fits a 30-day replay and bounds storage.
 
 Amendments to the base, which the sketch files must be read with (they override the sketch where they conflict):
 

@@ -12,9 +12,10 @@ from adperf import engine
 from adperf.build import run_build
 from adperf.config import get_settings
 from adperf.http import HttpError
+from adperf.loading import LoadResult
 from adperf.mapping import PLATFORMS, MappingError, load_mapping
 from adperf.sources.base import Source, SourceError, all_sources, get_source
-from adperf.warehouse import LoadResult, connect
+from adperf.warehouse import connect
 
 app = typer.Typer(help="Local-first ad performance analytics.", no_args_is_help=True)
 sources_app = typer.Typer(help="Inspect registered data sources.", no_args_is_help=True)
