@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
+from statistics import NormalDist
 from typing import Protocol
 
 import numpy as np
@@ -11,7 +12,7 @@ import pandas as pd
 from ._ledger import MEASURES, Snapshot
 from ._types import AnalysisKey, Breakdown, EntityLevel, Finding
 
-Z80 = 1.2815515655446004
+Z80 = NormalDist().inv_cdf(0.9)
 
 
 @dataclass(frozen=True)
