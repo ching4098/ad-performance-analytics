@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Literal
 
 import numpy as np
 
-from . import _ledger, _say
+from . import _ledger
 from ._capability import Z80
 from ._changes import Call, ChangeDetection, _shrunk
 from ._ledger import ensure_schema
@@ -50,20 +50,10 @@ def call_of(finding: Finding) -> Call:
     return call  # type: ignore[return-value]
 
 
-def path(finding: Finding) -> tuple[str, ...]:
-    return tuple(
-        _say.STEP_TEMPLATES[s.code](s.values)
-        for s in finding.evidence.steps
-        if s.code in ("change.day", "change.segment")
-    )
-
-
 @dataclass(frozen=True)
 class Change:
     estimate: Estimate
     call: Literal["shift", "steady", "too_early"]
-    headline: str
-    path: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -77,39 +67,6 @@ class ChangeReport:
     drivers: tuple[tuple[str, float], ...]
     campaigns: tuple[Change, ...]
     unmet: tuple[Unmet, ...]
-
-    @property
-    def summary(self) -> tuple[str, ...]:
-        if not self.campaigns:
-            return ()
-        (a, b), (c, d) = self.window, self.before
-        change = _say.change_pct(self.total_before, self.total)
-        lines = [
-            f"as of {self.as_of}: {a:%d %b} to {b:%d %b} against {c:%d %b} to {d:%d %b}, "
-            "conversions by day 7 after delivery",
-            f"All campaigns: {self.total:,.0f} against {self.total_before:,.0f} ({change})"
-            + (
-                f", {self.still_to_arrive:,.0f} of them still to arrive."
-                if self.still_to_arrive >= 0.5
-                else "."
-            ),
-        ]
-        if self.drivers:
-            lines.append(
-                "  Most of the change came from "
-                + ", ".join(f"{name} ({part:+,.0f})" for name, part in self.drivers[:3])
-                + "."
-            )
-        else:
-            lines.append("  No campaign moved it beyond normal variation.")
-        count = {
-            k: sum(c.call == k for c in self.campaigns) for k in ("shift", "too_early", "steady")
-        }
-        lines.append(
-            f"  {count['shift']} real shift(s), {count['too_early']} too early to "
-            f"tell, {count['steady']} within normal variation."
-        )
-        return tuple(lines)
 
 
 def changes(
@@ -125,15 +82,7 @@ def changes(
     answers = [e for e in report.estimates if not e.is_prediction]
     rank = {"shift": 0, "too_early": 1, "steady": 2}
     items = sorted(
-        (
-            Change(
-                e,
-                call_of(e.finding),
-                _say.change_headline(e.finding).text,
-                path(e.finding),
-            )
-            for e in answers
-        ),
+        (Change(e, call_of(e.finding)) for e in answers),
         key=lambda c: (
             rank[c.call],
             -abs(moved(c.estimate.finding)),

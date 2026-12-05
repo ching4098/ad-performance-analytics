@@ -4,8 +4,10 @@ from datetime import date
 
 from adperf.contract.types import (
     AvailableGroup,
+    BriefPayload,
     Calibrated,
     CapabilitiesPayload,
+    ChangesPayload,
     ExplainPayload,
     ForecastClaim,
     RunPayload,
@@ -90,8 +92,35 @@ def _run(as_of: date, p: RunPayload, show: int) -> list[str]:
     return lines
 
 
+def _brief(as_of: date, p: BriefPayload) -> list[str]:
+    lines = [f"Brief for {as_of}"]
+    for i, pick in enumerate(p.items, 1):
+        lines.append(f"  {i}. {pick.say.text}")
+        lines.append(f"     {pick.effect.say.text} {pick.confidence.say.text}")
+        lines.append(f"     id {pick.recommendation_id}")
+    lines += [f"  {note.text}" for note in p.notes]
+    lines += [f"  {u.say.text}" for u in p.follow_ups]
+    return lines
+
+
+def _changes(p: ChangesPayload, show: int) -> list[str]:
+    if not p.campaigns:
+        return [p.summary[0].text, *(f"  {u.say.text}" for u in p.unmet)]
+    lines = [s.text if i < 2 else f"  {s.text}" for i, s in enumerate(p.summary)]
+    for change in p.campaigns[:show]:
+        lines.append(f"  {change.estimate_id[:8]}  {change.headline.text}")
+        lines += [f"            {step.text}" for step in change.path]
+    if len(p.campaigns) > show:
+        lines.append(f"  ... {len(p.campaigns) - show} more campaign(s)")
+    return lines
+
+
 def text_of(env: AnyEnvelope, *, show: int = 10) -> str:
     data = env.data
+    if isinstance(data, BriefPayload):
+        return "\n".join(_brief(env.as_of, data))
+    if isinstance(data, ChangesPayload):
+        return "\n".join(_changes(data, show))
     if isinstance(data, RunPayload):
         return "\n".join(_run(env.as_of, data, show))
     if isinstance(data, ExplainPayload):

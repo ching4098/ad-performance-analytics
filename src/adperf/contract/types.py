@@ -239,6 +239,7 @@ class FollowUp(Wire):
 class BriefPayload(Wire):
     items: list[Pick]
     held_back: int
+    notes: list[Say]
     follow_ups: list[FollowUp]
 
 

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
+from typing import TYPE_CHECKING
 
 from adperf.contract.types import (
     Calibrated,
@@ -15,6 +16,10 @@ from . import _delay
 from ._changes import LEVEL, ChangeDetection, _date
 from ._types import Estimate, Finding, Flag, Issue, Metric, Reason, Severity, Unmet
 from ._words import _money, _n, _pct, _value
+
+if TYPE_CHECKING:
+    from ._brief import Brief, FollowUp, Pick
+    from ._change_report import ChangeReport
 
 CHANGE_STEP_TEMPLATES = {
     "change.total": lambda v: (
@@ -440,3 +445,140 @@ def favour(first: Estimate, second: Estimate) -> Say:
             f"{_value(metric, first.value.point)} vs {_value(metric, second.value.point)})."
         ),
     )
+
+
+def gained(m: Metric) -> str:
+    return "conversions" if m is Metric.CPA else m.numerator
+
+
+def effect(p: Pick) -> Say:
+    den = p.other.finding.metric.denominator or "impressions"
+    volume = f"{_money(p.volume)} of spend" if p.metric is Metric.CPA else f"{_n(p.volume)} {den}"
+    lo, hi = p.effect_range
+    return Say(
+        code="brief.effect",
+        text=(
+            f"Next week {p.other.finding.subject.segment.label()} should get about {volume}; "
+            f"at {p.favoured.finding.subject.segment.label()}'s rate that would bring about "
+            f"{p.effect:,.0f} more {gained(p.metric)} (80% range {lo:,.0f} to {hi:,.0f})."
+        ),
+    )
+
+
+def confidence(p: Pick) -> Say:
+    if p.confidence > 0.95:
+        return Say(code="brief.confidence.over_95", text="Chance it holds: over 95%.")
+    return Say(code="brief.confidence.pct", text=f"Chance it holds: {p.confidence:.0%}.")
+
+
+def settled(est: Estimate, actual: float, metric: Metric) -> Say:
+    return Say(
+        code="brief.settled",
+        text=f"{est.finding.subject.segment.label()} came out at {_value(metric, actual)}.",
+    )
+
+
+def followup(u: FollowUp) -> Say:
+    p, m = u.pick, u.pick.metric
+    a, o = (e.finding.subject.segment.label() for e in (p.favoured, p.other))
+    t = p.favoured.finding.commitment.target  # type: ignore[union-attr]
+    gain = u.effect_actual or 0.0
+    who = p.favoured.finding.subject.entity.label()
+    verdict = (
+        f"It held: the move would have brought about {gain:,.0f} more {gained(m)}"
+        if gain > 0
+        else f"It did not hold: the move would have lost about {-gain:,.0f} {gained(m)}"
+    )
+    return Say(
+        code="brief.followup.held" if gain > 0 else "brief.followup.did_not_hold",
+        text=(
+            f'Follow-up on {p.recommendation.recommendation_id} (approved): for "{who}" '
+            f"from {t.date_from:%d %b} to {t.date_to:%d %b} it expected {a} at "
+            f"{_value(m, p.favoured.value.point)} and {o} at "
+            f"{_value(m, p.other.value.point)}. They came out at "
+            f"{_value(m, u.favoured_actual)} and {_value(m, u.other_actual)}. "  # type: ignore[arg-type]
+            f"{verdict}, against {p.effect:,.0f} more expected."
+        ),
+    )
+
+
+def brief_notes(b: Brief) -> list[Say]:
+    notes = []
+    if not b.items:
+        notes.append(Say(code="brief.idle", text="Nothing to decide today."))
+    if b.held_back:
+        notes.append(
+            Say(
+                code="brief.held_back",
+                text=f"{b.held_back} more recommendation(s) held back; `adperf run` lists all.",
+            )
+        )
+    if len(b.follow_ups) > b.limit:
+        held = sum((u.effect_actual or 0.0) > 0 for u in b.follow_ups)
+        notes.append(
+            Say(
+                code="brief.followups_trimmed",
+                text=(
+                    f"{len(b.follow_ups)} approved recommendation(s) were scored in the last "
+                    f"7 days and {held} held. Showing {b.limit}: any that did not hold first, "
+                    "then the latest."
+                ),
+            )
+        )
+    return notes
+
+
+def change_path(finding: Finding) -> list[Say]:
+    return [
+        Say(code=f"step.{s.code}", text=STEP_TEMPLATES[s.code](s.values))
+        for s in finding.evidence.steps
+        if s.code in ("change.day", "change.segment")
+    ]
+
+
+def change_summary(r: ChangeReport) -> list[Say]:
+    if not r.campaigns:
+        return [Say(code="change.summary.none", text="no change to report")]
+    (a, b), (c, d) = r.window, r.before
+    late = (
+        f", {r.still_to_arrive:,.0f} of them still to arrive." if r.still_to_arrive >= 0.5 else "."
+    )
+    lines = [
+        Say(
+            code="change.summary.window",
+            text=(
+                f"as of {r.as_of}: {a:%d %b} to {b:%d %b} against {c:%d %b} to {d:%d %b}, "
+                "conversions by day 7 after delivery"
+            ),
+        ),
+        Say(
+            code="change.summary.total",
+            text=(
+                f"All campaigns: {r.total:,.0f} against {r.total_before:,.0f} "
+                f"({change_pct(r.total_before, r.total)})" + late
+            ),
+        ),
+    ]
+    if r.drivers:
+        top = ", ".join(f"{name} ({part:+,.0f})" for name, part in r.drivers[:3])
+        lines.append(
+            Say(code="change.summary.drivers", text=f"Most of the change came from {top}.")
+        )
+    else:
+        lines.append(
+            Say(
+                code="change.summary.no_drivers",
+                text="No campaign moved it beyond normal variation.",
+            )
+        )
+    count = {k: sum(c.call == k for c in r.campaigns) for k in ("shift", "too_early", "steady")}
+    lines.append(
+        Say(
+            code="change.summary.counts",
+            text=(
+                f"{count['shift']} real shift(s), {count['too_early']} too early to "
+                f"tell, {count['steady']} within normal variation."
+            ),
+        )
+    )
+    return lines

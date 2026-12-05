@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from . import _say as say
 from ._analyses import ANALYSES
-from ._brief import Brief, FollowUp, Pick, brief, brief_lines, follow_ups
+from ._brief import Brief, FollowUp, Pick, brief, follow_ups
 from ._capability import Analysis as Analysis
 from ._capability import Capability
 from ._change_report import Change, ChangeReport, changes
@@ -33,7 +33,14 @@ from ._types import Segment as Segment
 from ._types import Severity as Severity
 from ._types import Unmet as Unmet
 from ._types import Verdict as Verdict
-from ._views import capabilities_view, explain_view, run_view, version_view
+from ._views import (
+    brief_view,
+    capabilities_view,
+    changes_view,
+    explain_view,
+    run_view,
+    version_view,
+)
 
 __all__ = [
     "ANALYSES",
@@ -61,9 +68,10 @@ __all__ = [
     "UploadBlocked",
     "UploadReport",
     "brief",
-    "brief_lines",
+    "brief_view",
     "capabilities_view",
     "changes",
+    "changes_view",
     "decide",
     "ensure_schema",
     "explain_view",

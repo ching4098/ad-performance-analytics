@@ -38,8 +38,9 @@ def test_a_shift_is_called_real_and_traced_to_its_segment_and_steady_ones_are_no
         for s in c1.estimate.finding.evidence.steps
         if s.code == "change.total"
     )
-    assert "A real shift" in c1.headline
-    assert any("came mostly from device mobile" in p for p in c1.path)
+    shown = {c.subject.key: c for c in engine.changes_view(report).data.campaigns}["c1"]
+    assert "A real shift" in shown.headline.text
+    assert any("came mostly from device mobile" in p.text for p in shown.path)
     assert report.drivers and report.drivers[0][0] == "C1"
     assert report.campaigns[0] is c1, "real shifts are listed first"
 
@@ -53,9 +54,9 @@ def test_a_young_week_is_read_once_late_conversions_arrive_not_as_a_drop(con):
         assert float(total["seen"]) < 0.85 * float(total["prev"]), (
             "the young week's seen-so-far count should still lack its late conversions"
         )
-        assert change.call == "steady", f"seen-so-far read as a drop: {change.headline}"
+        assert change.call == "steady", f"seen-so-far read as a drop: {change.estimate}"
     assert report.still_to_arrive > 0
-    assert "still to arrive" in report.summary[1]
+    assert "still to arrive" in engine.changes_view(report).data.summary[1].text
 
 
 def test_without_a_learned_delay_a_young_window_is_too_early(con):
@@ -63,7 +64,7 @@ def test_without_a_learned_delay_a_young_window_is_too_early(con):
     report = engine.changes(con, as_of=day(6), since=day(4))
     assert report.campaigns
     assert {c.call for c in report.campaigns} == {"too_early"}
-    assert "Too early to tell" in report.campaigns[0].headline
+    assert "Too early to tell" in engine.changes_view(report).data.campaigns[0].headline.text
 
 
 def test_a_call_is_logged_with_a_next_window_forecast_that_gets_scored(con):

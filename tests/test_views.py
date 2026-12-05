@@ -103,3 +103,21 @@ def test_run_text_and_json_agree_on_every_recommendation(settings):
     env = wire.Envelope[wire.RunPayload].model_validate_json(_cli("run", *day_arg, "--json"))
     for r in env.data.recommendations:
         assert f"  {r.recommendation_id}  {r.say.text}  [{r.verdict}]" in text
+
+
+def test_brief_and_changes_json_validate_and_match_their_text(settings):
+    _filled(settings, 28)
+    day_arg = ["--as-of", day(27).isoformat()]
+    _cli("run", *day_arg)
+    brief = wire.Envelope[wire.BriefPayload].model_validate_json(_cli("brief", *day_arg, "--json"))
+    text = _cli("brief", *day_arg)
+    for pick in brief.data.items:
+        assert pick.say.text in text and pick.effect.say.text in text
+    changes = wire.Envelope[wire.ChangesPayload].model_validate_json(
+        _cli("changes", *day_arg, "--json")
+    )
+    text = _cli("changes", *day_arg, "--show", "100")
+    assert changes.data.campaigns
+    for change in changes.data.campaigns:
+        assert f"  {change.estimate_id[:8]}  {change.headline.text}" in text
+    assert [s.text for s in changes.data.summary[:2]] == text.splitlines()[:2]

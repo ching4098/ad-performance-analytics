@@ -104,11 +104,19 @@
           },
           "title": "Items",
           "type": "array"
+        },
+        "notes": {
+          "items": {
+            "$ref": "#/$defs/Say"
+          },
+          "title": "Notes",
+          "type": "array"
         }
       },
       "required": [
         "items",
         "held_back",
+        "notes",
         "follow_ups"
       ],
       "title": "BriefPayload",

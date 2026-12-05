@@ -8,15 +8,26 @@ from adperf.contract.types import (
     CONTRACT_VERSION,
     AnalysisRef,
     AvailableGroup,
+    BriefPayload,
     CapabilitiesPayload,
     CapabilityRow,
+    Change,
+    ChangesPayload,
+    ChangeTotals,
+    Confidence,
+    Driver,
+    Effect,
     Envelope,
     Estimated,
     ExplainPayload,
     Flag,
+    FollowUp,
     ForecastClaim,
     Group,
     Issue,
+    Noise,
+    Pick,
+    PickSide,
     Range,
     RankedClaim,
     Rec,
@@ -24,18 +35,29 @@ from adperf.contract.types import (
     Say,
     ScopeRef,
     SegmentRef,
+    Settled,
+    ShiftChange,
+    SteadyChange,
     Subject,
     Supported,
+    TooEarlyChange,
     Unavailable,
     UnavailableGroup,
     VersionPayload,
+    Volume,
+    Window,
 )
 
 from . import _capability, _ledger, _say
+from . import _change_report as engine_change
 from ._analyses import ANALYSES
+from ._brief import Brief
+from ._brief import FollowUp as EngineFollowUp
+from ._brief import Pick as EnginePick
+from ._change_report import ChangeReport
 from ._ledger import ensure_schema
 from ._run import RunReport
-from ._types import AnalysisKey, Entity, Estimate, Interval, Recommendation, Segment, Unmet
+from ._types import AnalysisKey, Entity, Estimate, Interval, Metric, Recommendation, Segment, Unmet
 
 if TYPE_CHECKING:
     import duckdb
@@ -227,5 +249,121 @@ def version_view(as_of: date) -> Envelope[VersionPayload]:
             contract=CONTRACT_VERSION,
             engine=__version__,
             analyses=[analysis_ref(a.key) for a in ANALYSES],
+        ),
+    )
+
+
+def _side(est: Estimate) -> PickSide:
+    return PickSide(estimate_id=est.estimate_id, segment=segment_ref(est.finding.subject.segment))
+
+
+def _pick(p: EnginePick) -> Pick:
+    lo, hi = p.effect_range
+    spend = p.metric is Metric.CPA
+    return Pick(
+        recommendation_id=p.recommendation.recommendation_id,
+        verdict=p.recommendation.verdict,
+        say=Say(code="rec.favour", text=p.recommendation.action),
+        favoured=_side(p.favoured),
+        other=_side(p.other),
+        volume=Volume(
+            amount=p.volume,
+            unit="spend" if spend else (p.other.finding.metric.denominator or "impressions"),
+        ),
+        effect=Effect(
+            metric=_say.gained(p.metric),  # type: ignore[arg-type]
+            range=Range(point=p.effect, lo=lo, hi=hi, level=0.8),
+            say=_say.effect(p),
+        ),
+        confidence=Confidence(value=p.confidence, say=_say.confidence(p)),
+    )
+
+
+def _settled(p: EnginePick, est: Estimate, actual: float | None) -> Settled:
+    if actual is None:
+        raise ValueError(f"follow-up of {p.recommendation.recommendation_id} is not resolved")
+    return Settled(
+        state="settled",
+        estimate_id=est.estimate_id,
+        actual=actual,
+        resolved_on=p.resolves_on,
+        in_range=est.value.contains(actual),
+        say=_say.settled(est, actual, p.metric),
+    )
+
+
+def _follow_up(u: EngineFollowUp) -> FollowUp:
+    p = u.pick
+    return FollowUp(
+        recommendation_id=p.recommendation.recommendation_id,
+        say=_say.followup(u),
+        favoured=_settled(p, p.favoured, u.favoured_actual),
+        other=_settled(p, p.other, u.other_actual),
+        held=(u.effect_actual or 0.0) > 0,
+    )
+
+
+def brief_view(b: Brief) -> Envelope[BriefPayload]:
+    return Envelope[BriefPayload](
+        contract=CONTRACT_VERSION,
+        command="brief",
+        as_of=b.as_of,
+        data=BriefPayload(
+            items=[_pick(p) for p in b.items],
+            held_back=b.held_back,
+            notes=_say.brief_notes(b),
+            follow_ups=[_follow_up(u) for u in b.follow_ups[: b.limit]],
+        ),
+    )
+
+
+def _window(span: tuple[date, date]) -> Window:
+    return Window(start=span[0], end=span[1])
+
+
+def _change(c: engine_change.Change) -> Change:
+    est = c.estimate
+    f = est.finding
+    steps = {s.code: s.values for s in f.evidence.steps}
+    base = {
+        "estimate_id": est.estimate_id,
+        "subject": subject(f.subject.entity),
+        "totals": ChangeTotals(
+            cur=float(steps["change.total"]["cur"]),
+            prev=float(steps["change.total"]["prev"]),
+            seen=float(steps["change.total"]["seen"]),
+            range=range_of(est.value),
+        ),
+        "noise": Noise(
+            model=steps["change.noise"]["model"],  # type: ignore[arg-type]
+            relative_range=float(steps["change.noise"]["range"]),
+            z=float(steps["change.noise"]["z"]),
+        ),
+        "headline": _say.change_headline(f),
+        "path": _say.change_path(f),
+    }
+    if c.call == "shift":
+        return ShiftChange(call="shift", **base)  # type: ignore[arg-type]
+    if c.call == "steady":
+        return SteadyChange(call="steady", **base)  # type: ignore[arg-type]
+    check_on = date.fromisoformat(str(steps["change.call"]["check_on"]))
+    return TooEarlyChange(call="too_early", check_on=check_on, **base)  # type: ignore[arg-type]
+
+
+def changes_view(r: ChangeReport) -> Envelope[ChangesPayload]:
+    return Envelope[ChangesPayload](
+        contract=CONTRACT_VERSION,
+        command="changes",
+        as_of=r.as_of,
+        data=ChangesPayload(
+            window=_window(r.window),
+            before=_window(r.before),
+            total_before=r.total_before,
+            total=r.total,
+            still_to_arrive=r.still_to_arrive,
+            drivers=[Driver(name=n, part=p) for n, p in r.drivers],
+            summary=_say.change_summary(r),
+            campaigns=[_change(c) for c in r.campaigns],
+            unmet=[unavailable(u) for u in r.unmet],
         ),
     )

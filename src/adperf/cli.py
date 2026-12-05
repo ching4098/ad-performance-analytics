@@ -243,10 +243,12 @@ def track_record_cmd(as_of: datetime | None = AsOf) -> None:
 def brief_cmd(
     as_of: datetime | None = AsOf,
     limit: int = typer.Option(5, help="Recommendations to show; the rest are counted."),
+    as_json: bool = JsonOpt,
 ) -> None:
     """The day's recommendations, best first, and how approved ones turned out."""
     with _friendly_errors(), _warehouse() as con:
-        typer.echo("\n".join(engine.brief_lines(engine.brief(con, as_of=_day(as_of), limit=limit))))
+        env = engine.brief_view(engine.brief(con, as_of=_day(as_of), limit=limit))
+    _emit(env, as_json)
 
 
 @app.command("changes")
@@ -260,23 +262,12 @@ def changes_cmd(
     ),
     as_of: datetime | None = AsOf,
     show: int = typer.Option(10, help="Campaigns to print."),
+    as_json: bool = JsonOpt,
 ) -> None:
     """What changed against the period before, whether it is real, and where it came from."""
     with _friendly_errors(), _warehouse() as con:
         report = engine.changes(con, as_of=_day(as_of), since=_day(since))
-    if not report.campaigns:
-        typer.echo("no change to report")
-        for reason in report.unmet:
-            typer.echo(f"  {engine.say.unmet(reason)[0].text}")
-        return
-    for line in report.summary:
-        typer.echo(line)
-    for change in report.campaigns[:show]:
-        typer.echo(f"  {change.estimate.estimate_id[:8]}  {change.headline}")
-        for step in change.path:
-            typer.echo(f"            {step}")
-    if len(report.campaigns) > show:
-        typer.echo(f"  ... {len(report.campaigns) - show} more campaign(s)")
+    _emit(engine.changes_view(report), as_json, show=show)
 
 
 @recommend_app.command("approve")
