@@ -12,7 +12,7 @@ import duckdb
 
 from adperf.config import Settings, get_settings
 from adperf.http import PoliteClient
-from adperf.warehouse import LoadResult, load_parquet
+from adperf.loading import LoadResult, load_parquet
 
 
 class Capability(str, Enum):

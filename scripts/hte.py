@@ -158,7 +158,9 @@ def load_cells(
         group by all""").df()
 
 
-def fit_additive(cells: pd.DataFrame, iters: int = 30) -> tuple[float, pd.Series, pd.Series]:
+def fit_additive(
+    cells: pd.DataFrame, iters: int = 30, ridge: float = RIDGE
+) -> tuple[float, pd.Series, pd.Series]:
     n, mean = cells["n"].to_numpy(), (cells["sy"] / cells["n"]).to_numpy()
     mu = float((cells["sy"].sum()) / n.sum())
     ad_idx, ads = pd.factorize(cells["ad"])
@@ -166,9 +168,9 @@ def fit_additive(cells: pd.DataFrame, iters: int = 30) -> tuple[float, pd.Series
     a, s = np.zeros(len(ads)), np.zeros(len(segs))
     for _ in range(iters):
         r = n * (mean - mu - s[seg_idx])
-        a = np.bincount(ad_idx, r, len(ads)) / (np.bincount(ad_idx, n, len(ads)) + RIDGE)
+        a = np.bincount(ad_idx, r, len(ads)) / (np.bincount(ad_idx, n, len(ads)) + ridge)
         r = n * (mean - mu - a[ad_idx])
-        s = np.bincount(seg_idx, r, len(segs)) / (np.bincount(seg_idx, n, len(segs)) + RIDGE)
+        s = np.bincount(seg_idx, r, len(segs)) / (np.bincount(seg_idx, n, len(segs)) + ridge)
     return mu, pd.Series(a, index=ads), pd.Series(s, index=segs)
 
 

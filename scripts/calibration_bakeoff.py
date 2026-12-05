@@ -345,9 +345,13 @@ def replay(df: pd.DataFrame, name: str) -> pd.DataFrame:
     return df.merge(pd.concat(parts), on="estimate_id")
 
 
+def strata_before_totals_split(stratum: pd.Series) -> pd.Series:
+    return stratum.str.replace(",short_history", "", regex=False)
+
+
 def gate_rows(df: pd.DataFrame) -> np.ndarray:
     ok = np.zeros(len(df), dtype=bool)
-    base = df.stratum.str.replace(",short_history", "", regex=False)
+    base = strata_before_totals_split(df.stratum)
     for _, g in df.assign(stratum=base).groupby(["analysis", "stratum"]):
         for day, rows in g.groupby("as_of"):
             known = int(((g.as_of < day) & (g.resolved_on <= day)).sum())

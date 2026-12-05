@@ -93,11 +93,7 @@ def ratio_interaction(hb: pd.DataFrame, num: str, den: str, min_den: float) -> d
     lb = np.log(e[f"{num}_b"] / e[f"{den}_b"])
     w = e[f"{den}_a"]
     fit = pd.DataFrame({"ad": e["ad"], "seg": e["seg"], "n": w, "sy": w * la})
-    old, hte.RIDGE = hte.RIDGE, 1.0
-    try:
-        mu, a, s = hte.fit_additive(fit)
-    finally:
-        hte.RIDGE = old
+    mu, a, s = hte.fit_additive(fit, ridge=1.0)
     base = mu + a.reindex(e["ad"]).to_numpy() + s.reindex(e["seg"]).to_numpy()
     da, db = la.to_numpy() - base, lb.to_numpy() - base
     wb = e[f"{den}_b"].to_numpy()
