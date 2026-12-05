@@ -69,3 +69,18 @@ def test_an_actual_off_an_end_only_by_float_rounding_is_inside_the_range(interva
 def test_an_actual_clearly_outside_the_range_is_not_inside_it(interval):
     assert not replace(interval, point=0.2, lo=0.1, hi=0.3).contains(0.31)
     assert not replace(interval, point=0.2, lo=0.1, hi=0.3).contains(0.0999)
+
+
+def _week_spend(forecast: engine.Estimate) -> float:
+    [step] = [s for s in forecast.finding.evidence.steps if s.code == "ranking.forecast"]
+    return float(step.values["exposure"])
+
+
+def test_a_cost_forecast_reaches_at_most_one_real_conversions_cost(con):
+    forecasts = _cost_forecasts(con)
+    for forecast in forecasts:
+        assert forecast.value.hi <= _week_spend(forecast) * (1 + 1e-9)
+    assert any(math.isclose(f.value.hi, _week_spend(f), rel_tol=1e-9) for f in forecasts), (
+        "a week that may see no conversion is floored at one real conversion, so its cost "
+        "range reaches the whole week's spend"
+    )
