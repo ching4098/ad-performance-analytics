@@ -50,12 +50,6 @@ class NextStep(Wire):
     command: str
 
 
-class Why(Wire):
-    steps: list[Say]
-    caveats: list[Say]
-    record: list[Say]
-
-
 class AnalysisRef(Wire):
     name: str
     version: int

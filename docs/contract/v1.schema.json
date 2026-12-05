@@ -1807,7 +1807,7 @@
       "type": "object"
     }
   },
-  "$id": "https://adperf.dev/contract/v1",
+  "$id": "urn:adperf:contract:v1",
   "anyOf": [
     {
       "$ref": "#/$defs/Envelope_RunPayload_"
