@@ -188,7 +188,7 @@ Answers from your own exports:
 
 | Command | What it does |
 |---|---|
-| `adperf ingest upload <file> [--platform …] [--currency …] [--mapping my.yaml] [--known-at YYYY-MM-DD] [--dimension name=Header]` | Maps an export to the unified schema, checks it, and appends it to the ledger. `--platform` is `google_ads`, `meta`, `tiktok`, `amazon` or `generic`. `--known-at` is the day the export was taken, default today. `--dimension` names a segment column, for example `age="Age"`, and can repeat |
+| `adperf ingest upload <file> [--platform …] [--currency …] [--mapping my.yaml] [--known-at YYYY-MM-DD] [--dimension name=Header] [--yes] [--json]` | Shows how the export is read (column mapping, breakdown, quality issues), asks once, then appends it to the ledger. `--yes` skips the question; with no terminal and no `--yes` it only previews and exits 2. `--json` without `--yes` prints the preview only. `--platform` is `google_ads`, `meta`, `tiktok`, `amazon` or `generic`. `--known-at` is the day the export was taken, default today. `--dimension` names a segment column, for example `age="Age"`, and can repeat |
 | `adperf capabilities [--as-of DAY] [--json]` | What the uploaded data supports, and what to upload for the rest |
 | `adperf run [--as-of DAY] [--show N] [--json]` | Answers everything the data supports, logs each answer, and lists recommendations |
 | `adperf explain <estimate_id> [--json]` | Explains one logged answer in plain language |

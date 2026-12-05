@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import date, datetime
@@ -34,6 +35,7 @@ recommend_app = typer.Typer(help="Approve or reject recommendations.", no_args_i
 app.add_typer(recommend_app, name="recommend")
 
 OptionsArg = typer.Option(None, "--option", "-o", help="Source option as key=value (repeatable).")
+JsonOpt = typer.Option(False, "--json", help="Print the versioned JSON contract, not text.")
 
 
 @contextmanager
@@ -131,11 +133,12 @@ def ingest_upload(
     dimension: list[str] | None = typer.Option(
         None, "--dimension", help='Segment column as name=Header, e.g. age="Age" (repeatable).'
     ),
+    yes: bool = typer.Option(False, "--yes", help="Write without asking."),
+    as_json: bool = JsonOpt,
 ) -> None:
-    """Map an ad platform export, check it, and append it to the ledger."""
-    with _friendly_errors(), _warehouse() as con:
-        report = engine.ingest_export(
-            con,
+    """Show how an ad platform export is read, then (after you confirm) append it to the ledger."""
+    with _friendly_errors():
+        prepared = engine.prepare_upload(
             file,
             platform=platform,
             known_at=known_at.date() if known_at else date.today(),
@@ -143,14 +146,34 @@ def ingest_upload(
             mapping=load_mapping(platform, mapping) if mapping else None,
             dimensions=_parse_options(dimension),
         )
-    cut = report.breakdown.key or "total"
-    state = f"{report.rows} rows" if report.rows else "skipped (already loaded)"
-    typer.echo(f"upload {report.upload_id[:8]}  known {report.known_at}  breakdown: {cut}  {state}")
-    typer.echo("matched columns:")
-    for target, header in report.matched.items():
-        typer.echo(f"  {target:<17} <- {header}")
-    for issue in report.quality.issues:
-        typer.echo(f"  {issue.severity.value:<8} {issue.code.value}: {issue.detail}")
+        loaded = _is_loaded(prepared.upload_id)
+        preview = engine.upload_preview_view(prepared, already_loaded=loaded)
+        if as_json and (prepared.blocked or not yes):
+            _emit(preview, True)
+            raise typer.Exit(1 if prepared.blocked else 0)
+        if not as_json:
+            _emit(preview, False)
+        if prepared.blocked:
+            raise typer.Exit(1)
+        if not (yes or loaded):
+            if not _interactive():
+                typer.secho("not written: add --yes to write", err=True)
+                raise typer.Exit(2)
+            typer.confirm("Write them?", abort=True)
+        with _warehouse() as con:
+            report = engine.commit_upload(con, prepared)
+    _emit(engine.upload_committed_view(report), as_json)
+
+
+def _interactive() -> bool:
+    return sys.stdin.isatty()
+
+
+def _is_loaded(upload_id: str) -> bool:
+    if not get_settings().warehouse.exists():
+        return False
+    with _warehouse() as con:
+        return engine.is_loaded(con, upload_id)
 
 
 @contextmanager
@@ -167,9 +190,6 @@ def _day(value: datetime | None) -> date | None:
 
 
 AsOf = typer.Option(None, "--as-of", formats=["%Y-%m-%d"], help="Answer as of this day.")
-
-
-JsonOpt = typer.Option(False, "--json", help="Print the versioned JSON contract, not text.")
 
 
 def _emit(env: AnyEnvelope, as_json: bool, *, show: int = 10) -> None:

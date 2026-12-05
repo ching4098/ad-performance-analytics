@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import hashlib
-import shutil
 from dataclasses import dataclass, replace
 from datetime import date
 from pathlib import Path
@@ -30,12 +29,29 @@ class UploadReport:
 
 
 class UploadBlocked(ValueError):
-    def __init__(self, report: UploadReport, duplicates: pd.Series | None = None) -> None:
+    def __init__(self, report: UploadReport) -> None:
         super().__init__(
             "; ".join(i.detail for i in report.quality.issues if i.severity is Severity.BLOCK)
         )
         self.report = report
-        self.duplicates = duplicates
+
+
+@dataclass(frozen=True)
+class PreparedUpload:
+    upload_id: str
+    file_name: str
+    raw: bytes | None
+    platform: str
+    known_at: date
+    breakdown: Breakdown
+    rows: pd.DataFrame
+    matched: dict[str, str]
+    ignored_headers: tuple[str, ...]
+    quality: QualityReport
+
+    @property
+    def blocked(self) -> bool:
+        return self.quality.blocked
 
 
 _TEXT = ("account_id", "campaign_id", "campaign_name", "ad_id", "ad_name", "currency")
@@ -54,8 +70,7 @@ def _cell_duplicates(frame: pd.DataFrame) -> pd.Series:
     return key.duplicated(keep=False)
 
 
-def ingest_export(
-    con: duckdb.DuckDBPyConnection,
+def prepare_upload(
     file: Path,
     *,
     platform: str,
@@ -63,20 +78,13 @@ def ingest_export(
     currency: str | None = None,
     mapping: PlatformMapping | None = None,
     dimensions: dict[str, str] | None = None,
-) -> UploadReport:
-    from adperf.config import get_settings
+) -> PreparedUpload:
     from adperf.mapping import load_mapping, map_export
 
     mapping = mapping or load_mapping(platform)
     if dimensions:
         mapping = mapping.with_dimensions(dimensions)
     raw = file.read_bytes()
-    archive = get_settings().raw_dir / "upload_csv" / known_at.isoformat() / "originals"
-    archive.mkdir(parents=True, exist_ok=True)
-    original = archive / f"{hashlib.sha256(raw).hexdigest()[:12]}-{file.name}"
-    if not original.exists():
-        shutil.copyfile(file, original)
-
     mapped = map_export(raw, platform, currency=currency, mapping=mapping)
     if mapped.frame.empty:
         raise ValueError(f"{file.name}: no dated rows after mapping")
@@ -98,62 +106,51 @@ def ingest_export(
                 f"{mapped.dropped_rows} total or undated row(s) were dropped",
             )
         )
-    if not mapped.unmatched.empty:
-        names = list(mapped.unmatched.columns)
+    ignored = tuple(str(c) for c in mapped.unmatched.columns)
+    if ignored:
         issues.append(
             Issue(
                 IssueCode.UNKNOWN_HEADERS,
                 Severity.INFO,
-                len(names),
-                "ignored columns: " + ", ".join(f'"{n}"' for n in names),
+                len(ignored),
+                "ignored columns: " + ", ".join(f'"{n}"' for n in ignored),
             )
         )
-    breakdown = Breakdown(tuple(mapped.dimensions))  # type: ignore[arg-type]
-    try:
-        return ingest_rows(
-            con,
-            mapped.frame,
-            platform=mapping.platform,
-            breakdown=breakdown,
-            known_at=known_at,
-            source_file=file.name,
-            matched=mapped.matched,
-            parse_issues=QualityReport(tuple(issues)),
-        )
-    except UploadBlocked as blocked:
-        if blocked.duplicates is None or mapped.unmatched.empty:
-            raise
-        raise _name_the_split(blocked, mapped.unmatched) from None
-
-
-def _name_the_split(blocked: UploadBlocked, unmatched: pd.DataFrame) -> UploadBlocked:
-    if blocked.duplicates is None:
-        return blocked
-    dup = unmatched[blocked.duplicates.to_numpy()]
-    varying = [c for c in dup.columns if dup[c].nunique() > 1]
-    if not varying:
-        return blocked
-    header = varying[0]
-    name = header.strip().casefold().replace(" ", "_")
-    if name not in DIMENSIONS:
-        name = "x_" + name
-    issues = tuple(
-        replace(
-            i,
-            detail=i.detail.replace(
-                "The file is split by a column that was not mapped.",
-                f'The file is split by a column that was not mapped ("{header}"?). '
-                f'Map it with --dimension {name}="{header}" and upload again.',
-            ),
-        )
-        for i in blocked.report.quality.issues
+    return _normalise(
+        mapped.frame,
+        platform=mapping.platform,
+        breakdown=Breakdown(tuple(mapped.dimensions)),  # type: ignore[arg-type]
+        known_at=known_at,
+        source_file=file.name,
+        matched=mapped.matched,
+        parse_issues=QualityReport(tuple(issues)),
+        raw=raw,
+        ignored=mapped.unmatched,
     )
-    report = replace(blocked.report, quality=QualityReport(issues))
-    return UploadBlocked(report, blocked.duplicates)
 
 
-def ingest_rows(
-    con: duckdb.DuckDBPyConnection,
+def _split_issue(duplicates: pd.Series, unmatched: pd.DataFrame) -> Issue:
+    n = int(duplicates.sum())
+    head = (
+        f"{n} rows share a day and an ad with another row. "
+        "The file is split by a column that was not mapped"
+    )
+    dup = unmatched[duplicates.to_numpy()] if len(unmatched) == len(duplicates) else unmatched[:0]
+    varying = [c for c in dup.columns if dup[c].nunique() > 1]
+    if varying:
+        header = varying[0]
+        name = header.strip().casefold().replace(" ", "_")
+        if name not in DIMENSIONS:
+            name = "x_" + name
+        detail = (
+            f'{head} ("{header}"?). Map it with --dimension {name}="{header}" and upload again.'
+        )
+    else:
+        detail = f"{head}. Map it with --dimension name=Header and upload again."
+    return Issue(IssueCode.UNMAPPED_BREAKDOWN, Severity.BLOCK, n, detail)
+
+
+def _normalise(
     frame: pd.DataFrame,
     *,
     platform: str,
@@ -162,8 +159,9 @@ def ingest_rows(
     source_file: str,
     matched: dict[str, str] | None = None,
     parse_issues: QualityReport | None = None,
-) -> UploadReport:
-    ensure_schema(con)
+    raw: bytes | None = None,
+    ignored: pd.DataFrame | None = None,
+) -> PreparedUpload:
     missing = [d for d in breakdown.dims if d not in frame.columns]
     if missing or "date" not in frame.columns:
         raise ValueError(f"rows need a date column and the breakdown columns {missing}")
@@ -194,16 +192,7 @@ def ingest_rows(
     issues = list(parse_issues.issues if parse_issues else ())
     dup = _cell_duplicates(rows)
     if dup.any():
-        issues.append(
-            Issue(
-                IssueCode.UNMAPPED_BREAKDOWN,
-                Severity.BLOCK,
-                int(dup.sum()),
-                f"{int(dup.sum())} rows share a day and an ad with another row. The file is split "
-                "by a column that was not mapped. Map it with --dimension name=Header and "
-                "upload again.",
-            )
-        )
+        issues.append(_split_issue(dup, ignored if ignored is not None else pd.DataFrame()))
     bad = (rows["clicks"] > rows["impressions"]) | (rows[list(_ledger.MEASURES)] < 0).any(axis=1)
     if bad.any():
         issues.append(
@@ -225,25 +214,88 @@ def ingest_rows(
                 "rows are in several currencies: " + ", ".join(sorted(currencies)),
             )
         )
-    quality = QualityReport(tuple(issues))
-
     digest = hashlib.sha256()
     digest.update(pd.util.hash_pandas_object(rows, index=False).to_numpy().tobytes())
     digest.update(f"{platform}|{breakdown.key}|{known_at.isoformat()}".encode())
-    upload_id = digest.hexdigest()[:16]
-    report = UploadReport(upload_id, known_at, breakdown, 0, matched or {}, quality)
-    if quality.blocked:
-        raise UploadBlocked(report, dup)
-    rows["upload_id"] = upload_id
+    return PreparedUpload(
+        upload_id=digest.hexdigest()[:16],
+        file_name=source_file,
+        raw=raw,
+        platform=platform,
+        known_at=known_at,
+        breakdown=breakdown,
+        rows=rows,
+        matched=matched or {},
+        ignored_headers=tuple(str(c) for c in ignored.columns) if ignored is not None else (),
+        quality=QualityReport(tuple(issues)),
+    )
+
+
+def commit_upload(con: duckdb.DuckDBPyConnection, prepared: PreparedUpload) -> UploadReport:
+    from adperf.config import get_settings
+
+    ensure_schema(con)
+    report = UploadReport(
+        prepared.upload_id,
+        prepared.known_at,
+        prepared.breakdown,
+        0,
+        prepared.matched,
+        prepared.quality,
+    )
+    if prepared.blocked:
+        raise UploadBlocked(report)
+    if prepared.raw is not None:
+        archive = (
+            get_settings().raw_dir / "upload_csv" / prepared.known_at.isoformat() / "originals"
+        )
+        archive.mkdir(parents=True, exist_ok=True)
+        original = archive / f"{hashlib.sha256(prepared.raw).hexdigest()[:12]}-{prepared.file_name}"
+        if not original.exists():
+            original.write_bytes(prepared.raw)
     written = _ledger.append_upload(
         con,
-        frame=rows,
-        breakdown=breakdown,
-        known_at=known_at,
-        upload_id=upload_id,
-        platform=platform,
-        source_file=source_file,
-        matched=matched or {},
-        quality=quality,
+        frame=prepared.rows.assign(upload_id=prepared.upload_id),
+        breakdown=prepared.breakdown,
+        known_at=prepared.known_at,
+        upload_id=prepared.upload_id,
+        platform=prepared.platform,
+        source_file=prepared.file_name,
+        matched=prepared.matched,
+        quality=prepared.quality,
     )
     return replace(report, rows=written)
+
+
+def is_loaded(con: duckdb.DuckDBPyConnection, upload_id: str) -> bool:
+    table = con.execute(
+        "SELECT count(*) FROM information_schema.tables "
+        "WHERE table_schema = 'engine' AND table_name = 'uploads'"
+    ).fetchone()
+    if not table or not table[0]:
+        return False
+    row = con.execute("SELECT 1 FROM engine.uploads WHERE upload_id = ?", [upload_id]).fetchone()
+    return row is not None
+
+
+def ingest_rows(
+    con: duckdb.DuckDBPyConnection,
+    frame: pd.DataFrame,
+    *,
+    platform: str,
+    breakdown: Breakdown,
+    known_at: date,
+    source_file: str,
+    matched: dict[str, str] | None = None,
+    parse_issues: QualityReport | None = None,
+) -> UploadReport:
+    prepared = _normalise(
+        frame,
+        platform=platform,
+        breakdown=breakdown,
+        known_at=known_at,
+        source_file=source_file,
+        matched=matched,
+        parse_issues=parse_issues,
+    )
+    return commit_upload(con, prepared)

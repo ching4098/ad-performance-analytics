@@ -27,6 +27,7 @@ from adperf.contract.types import (
     Group,
     InRange,
     Issue,
+    MatchedField,
     MedianError,
     Noise,
     NothingScored,
@@ -52,6 +53,8 @@ from adperf.contract.types import (
     TrackRecordRow,
     Unavailable,
     UnavailableGroup,
+    UploadCommitted,
+    UploadPreview,
     VersionPayload,
     Volume,
     Window,
@@ -64,6 +67,7 @@ from ._brief import Brief
 from ._brief import FollowUp as EngineFollowUp
 from ._brief import Pick as EnginePick
 from ._change_report import ChangeReport
+from ._ingest import PreparedUpload, UploadReport
 from ._ledger import ensure_schema
 from ._run import RunReport, track_record
 from ._types import (
@@ -72,6 +76,7 @@ from ._types import (
     Estimate,
     Interval,
     Metric,
+    QualityReport,
     Recommendation,
     ScorecardRow,
     Segment,
@@ -163,6 +168,13 @@ def rec(r: Recommendation) -> Rec:
     )
 
 
+def issues(quality: QualityReport) -> list[Issue]:
+    return [
+        Issue(code=i.code.value, severity=i.severity.value, count=i.count, detail=i.detail)  # type: ignore[arg-type]
+        for i in quality.issues
+    ]
+
+
 def run_view(report: RunReport, *, show: int) -> Envelope[RunPayload]:
     totals = report.totals
     led = {e.estimate_id for e in totals}
@@ -213,10 +225,7 @@ def run_view(report: RunReport, *, show: int) -> Envelope[RunPayload]:
         command="run",
         as_of=report.as_of,
         data=RunPayload(
-            quality=[
-                Issue(code=i.code.value, severity=i.severity.value, count=i.count, detail=i.detail)  # type: ignore[arg-type]
-                for i in report.quality.issues
-            ],
+            quality=issues(report.quality),
             totals=[forecast_claim(e) for e in totals],
             groups=groups,
             recommendations=[rec(r) for r in report.recommendations],
@@ -427,5 +436,46 @@ def track_record_view(
         data=TrackRecordPayload(
             by_made_at=_table(track_record(con, as_of=day), False),
             by_size=_table(track_record(con, as_of=day, by="size"), True),
+        ),
+    )
+
+
+def upload_preview_view(
+    prepared: PreparedUpload, *, already_loaded: bool
+) -> Envelope[UploadPreview]:
+    return Envelope[UploadPreview](
+        contract=CONTRACT_VERSION,
+        command="upload.preview",
+        as_of=prepared.known_at,
+        data=UploadPreview(
+            upload_id=prepared.upload_id,
+            file=prepared.file_name,
+            platform=prepared.platform,
+            known_at=prepared.known_at,
+            breakdown=list(prepared.breakdown.dims),
+            rows=len(prepared.rows),
+            first_day=prepared.rows["date"].min(),
+            last_day=prepared.rows["date"].max(),
+            matched=[MatchedField(field=f, header=h) for f, h in prepared.matched.items()],
+            ignored_headers=list(prepared.ignored_headers),
+            quality=issues(prepared.quality),
+            blocked=prepared.blocked,
+            already_loaded=already_loaded,
+            say=_say.upload_preview(prepared, already_loaded),
+            next_steps=list(_say.upload_steps(prepared, already_loaded)),
+        ),
+    )
+
+
+def upload_committed_view(report: UploadReport) -> Envelope[UploadCommitted]:
+    return Envelope[UploadCommitted](
+        contract=CONTRACT_VERSION,
+        command="upload.commit",
+        as_of=report.known_at,
+        data=UploadCommitted(
+            upload_id=report.upload_id,
+            rows_written=report.rows,
+            already_loaded=report.rows == 0,
+            say=_say.upload_committed(report.rows),
         ),
     )

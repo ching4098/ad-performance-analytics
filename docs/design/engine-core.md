@@ -140,7 +140,7 @@ Current delivery, capabilities, outcomes, scores, calibration, the track record 
 
 | Module | Owns |
 |---|---|
-| `engine/__init__.py` | The public functions: `ingest_export`, `ingest_rows`, `capabilities`, `run`, `explain`, `track_record`, `decide`, `replay` |
+| `engine/__init__.py` | The public functions: `prepare_upload`, `commit_upload`, `ingest_rows`, `capabilities`, `run`, `explain`, `track_record`, `decide`, `replay` |
 | `engine/_types.py` | Vocabulary: `Breakdown`, `Segment`, `Metric`, `Finding`, `Commitment`, `Estimate`, `Score`, `QualityReport` |
 | `engine/_ledger.py` | All SQL and all engine tables. `DELIVERY_SCHEMA`, `Snapshot`, `scores` |
 | `engine/_analyses.py` | `DataProfile`, `Requirement`, `detect`, `ANALYSES`, the two analyses |
@@ -149,7 +149,7 @@ Current delivery, capabilities, outcomes, scores, calibration, the track record 
 
 **Interface depth.** The caller learns eight functions and one date parameter. Behind them sit bitemporal reads, cut selection, requirement evaluation, shrinkage, delay curves, id hashing, outcome matching, calibration and prose. Callers never coordinate stages. `run` does profile, detect, analyse, correct and log in one call, and needs no `adperf build` first. No DuckDB row or pandas frame crosses the public surface except the connection going in and the frame going into `ingest_rows`.
 
-**Red-flag screen.** Underscore modules are private, with a test that fails on `from adperf.engine._` anywhere outside the package (importable internals). `ingest_export` parses and then calls `ingest_rows`, so there is one way in (two ways to do one task). `DELIVERY_SCHEMA` renders the view, the macro and `UNIFIED_COLUMNS`, and `ANALYSES` is the single list (hand-synced lists). Only `_ledger` writes (split ownership).
+**Red-flag screen.** Underscore modules are private, with a test that fails on `from adperf.engine._` anywhere outside the package (importable internals). `prepare_upload` maps and checks, `commit_upload` writes the prepared object, and `ingest_rows` is normalise then commit, so there is one way in (two ways to do one task). `DELIVERY_SCHEMA` renders the view, the macro and `UNIFIED_COLUMNS`, and `ANALYSES` is the single list (hand-synced lists). Only `_ledger` writes (split ownership).
 
 Principles applied. Foundational thinking: the ledgers were chosen by tracing five access paths (as-of cells, value-by-age, outcome lookup, calibration group-by, explain by id) and none needs a second index. Make operations idempotent: content-hash ids, and a crash between the Parquet load and the `uploads` row is repaired by running again. Separate before serializing: there is no mutable calibration or score table for a run and a late upload to race on. Boundary discipline: files are parsed and checked in `ingest_*`, and analyses are pure functions of frames. Encode lessons in structure: `Commitment`, the `CHECK`s and the duplicate-cell block replace instructions.
 
@@ -203,8 +203,8 @@ Where the code differs from the sketch and the amendments, and why. None of thes
 - **`segmented()` requirement.** A ledger with only totals reports "upload an export broken down by a segment" for the ranking, instead of listing nothing.
 - **Recommendations are re-derived from logged answers.** `decide` reads the estimates logged for `as_of` and applies `_recommend` again; it does not rerun analyses. The id is `r-` plus a hash of the rule and both estimate keys.
 - **`snapshot_id`** hashes the distinct upload ids of observations known on `as_of`, so rows loaded before the engine (identified by their Parquet file name) count too.
-- **The unmapped-column hint** is computed in `ingest_export`, which has the unmatched columns: the first one whose values differ inside the colliding rows. A name outside `DIMENSIONS` is suggested with an `x_` prefix.
-- **Upload Parquet is transient.** `append_upload` writes it to a temporary directory, loads it with `load_parquet` and deletes it; the ledger holds the rows. `ingest_export` archives the original under `data/raw/upload_csv/<known_at>/originals/`, using the known date so the engine reads no clock.
+- **The unmapped-column hint** is computed in `prepare_upload`, which has the unmatched columns: the first one whose values differ inside the colliding rows. A name outside `DIMENSIONS` is suggested with an `x_` prefix.
+- **Upload Parquet is transient.** `append_upload` writes it to a temporary directory, loads it with `load_parquet` and deletes it; the ledger holds the rows. `commit_upload` archives the original under `data/raw/upload_csv/<known_at>/originals/`, using the known date so the engine reads no clock.
 - **Not done in this change.** Renaming `sources.base.Capability` to `Topic`. `check_snapshot` (cut mismatch, restated down, date gaps). An `adperf replay` CLI command; the Criteo replay is `scripts/replay_criteo.py`, per amendment 6.
 
 ### Second round (12 Nov 2026)
@@ -246,7 +246,7 @@ A behaviour-preserving reshape before the service and app are built on the engin
 | `engine/_capability.py` | `DataProfile`, `profile`, `Requirement` and its constructors, the `Analysis` protocol, `Capability`, `detect`, `Z80` |
 | `engine/_analyses.py` | `ANALYSES`, the one list |
 | `engine/_segments.py`, `_delay.py`, `_totals.py`, `_changes.py` | One analysis each, with its private maths. `_delay.py` also owns `horizon_name` and the delay curve |
-| `engine/_ingest.py` | `ingest_export`, `ingest_rows`, `UploadBlocked` |
+| `engine/_ingest.py` | `prepare_upload`, `commit_upload`, `ingest_rows`, `UploadBlocked` |
 | `engine/_run.py` | `run`, `capabilities`, `track_record`, `decide`, `replay`, `_recommend` |
 | `engine/_explain.py`, `_words.py` | `explain` and the step and flag templates; how numbers read |
 | `engine/_brief.py`, `_change_report.py` | `brief`, `follow_ups`, `brief_lines`; `changes` and the change sentences |

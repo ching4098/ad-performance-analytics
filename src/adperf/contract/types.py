@@ -5,7 +5,7 @@ from typing import Annotated, Final, Generic, Literal, TypeVar
 
 from pydantic import BaseModel, ConfigDict, Field
 
-CONTRACT_VERSION: Final = "1.2.0"
+CONTRACT_VERSION: Final = "1.3.0"
 
 Flag = Literal["thin", "immature", "uncalibrated", "no_own_curve", "no_season_precedent", "final"]
 Metric = Literal["conversions", "clicks", "ctr", "cvr", "cpa"]
@@ -389,6 +389,36 @@ class VersionPayload(Wire):
     analyses: list[AnalysisRef]
 
 
+class MatchedField(Wire):
+    field: str
+    header: str
+
+
+class UploadPreview(Wire):
+    upload_id: str
+    file: str
+    platform: str
+    known_at: date
+    breakdown: list[str]
+    rows: int
+    first_day: date
+    last_day: date
+    matched: list[MatchedField]
+    ignored_headers: list[str]
+    quality: list[Issue]
+    blocked: bool
+    already_loaded: bool
+    say: Say
+    next_steps: list[NextStep]
+
+
+class UploadCommitted(Wire):
+    upload_id: str
+    rows_written: int
+    already_loaded: bool
+    say: Say
+
+
 P = TypeVar("P", bound=Wire)
 
 
@@ -407,4 +437,6 @@ AnyEnvelope = (
     | Envelope[ExplainPayload]
     | Envelope[TrackRecordPayload]
     | Envelope[VersionPayload]
+    | Envelope[UploadPreview]
+    | Envelope[UploadCommitted]
 )
