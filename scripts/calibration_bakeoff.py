@@ -345,9 +345,13 @@ def replay(df: pd.DataFrame, name: str) -> pd.DataFrame:
     return df.merge(pd.concat(parts), on="estimate_id")
 
 
+def strata_before_totals_split(stratum: pd.Series) -> pd.Series:
+    return stratum.str.replace(",short_history", "", regex=False)
+
+
 def gate_rows(df: pd.DataFrame) -> np.ndarray:
     ok = np.zeros(len(df), dtype=bool)
-    base = df.stratum.str.replace(",short_history", "", regex=False)
+    base = strata_before_totals_split(df.stratum)
     for _, g in df.assign(stratum=base).groupby(["analysis", "stratum"]):
         for day, rows in g.groupby("as_of"):
             known = int(((g.as_of < day) & (g.resolved_on <= day)).sum())
@@ -355,9 +359,17 @@ def gate_rows(df: pd.DataFrame) -> np.ndarray:
     return ok
 
 
+def _within(x: pd.Series, lo: pd.Series, hi: pd.Series) -> pd.Series:
+    return (
+        ((lo <= x) & (x <= hi))
+        | np.isclose(x, lo, rtol=1e-9, atol=0.0)
+        | np.isclose(x, hi, rtol=1e-9, atol=0.0)
+    )
+
+
 def summarise(r: pd.DataFrame) -> dict:
-    cov = (r.c_lo <= r.actual) & (r.actual <= r.c_hi)
-    cov_raw = (r.raw_lo <= r.actual) & (r.actual <= r.raw_hi)
+    cov = _within(r.actual, r.c_lo, r.c_hi)
+    cov_raw = _within(r.actual, r.raw_lo, r.raw_hi)
     ape = (r.c_point - r.actual).abs() / np.maximum(r.actual, 1.0)
     ape_raw = (r.raw_point - r.actual).abs() / np.maximum(r.actual, 1.0)
     width = np.log((r.c_hi + 1e-9) / (r.c_lo + 1e-9).clip(lower=1e-9))

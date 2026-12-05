@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Literal
 
 import pandas as pd
 
-from adperf.warehouse import load_parquet
+from adperf.loading import load_parquet
 
 from ._types import (
     AnalysisKey,
@@ -248,7 +248,20 @@ def record_decision(
 def decisions(
     con: duckdb.DuckDBPyConnection,
 ) -> dict[str, Literal["approved", "rejected"]]:
-    return dict(con.execute("SELECT recommendation_id, verdict FROM engine.decisions").fetchall())
+    rows = con.execute("SELECT recommendation_id, verdict FROM engine.decisions").fetchall()
+    return {str(rid): _parse_verdict(str(rid), str(verdict)) for rid, verdict in rows}
+
+
+def _parse_verdict(recommendation_id: str, verdict: str) -> Literal["approved", "rejected"]:
+    match verdict:
+        case "approved":
+            return "approved"
+        case "rejected":
+            return "rejected"
+    raise ValueError(
+        f"engine.decisions has verdict {verdict!r} for {recommendation_id}; "
+        "expected 'approved' or 'rejected'"
+    )
 
 
 def upload_quality(con: duckdb.DuckDBPyConnection, upload_ids: tuple[str, ...]) -> QualityReport:

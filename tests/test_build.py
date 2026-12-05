@@ -152,3 +152,88 @@ def test_other_staging_views(settings, con, make_client, monkeypatch):
         con.execute("SELECT sum(purchase_revenue_usd) FROM staging.stg_ga4_events").fetchone()[0]
         == 42.0
     )
+
+
+LAMBDA_SCENE = (
+    'STRUCT("Colors" VARCHAR, "Description" VARCHAR, "Emotions" VARCHAR, "Number" VARCHAR, '
+    '"Photography Style" VARCHAR, "Tags" VARCHAR, "Text Shown" VARCHAR, "Tone" VARCHAR, '
+    '"Visual Complexity" VARCHAR)'
+)
+LAMBDA_AD_DETAILS = (
+    'STRUCT("Audio" VARCHAR, "Brand" VARCHAR, "Duration" VARCHAR, "Orientation" VARCHAR, '
+    f'"Pace" VARCHAR, "Scenes" {LAMBDA_SCENE}[], "Title" VARCHAR)'
+)
+
+
+def test_lambda_memorability_staging_over_fixture_rows(con):
+    con.execute(
+        "CREATE TABLE raw.lambda_memorability (video_id BIGINT, recall_score DOUBLE, "
+        f"youtube_id VARCHAR, ad_details {LAMBDA_AD_DETAILS}, _source_file VARCHAR, "
+        "_loaded_at TIMESTAMP)"
+    )
+    con.execute(
+        "INSERT INTO raw.lambda_memorability VALUES "
+        "(1437, 0.33, 'fjE8uCbWEhQ', {'Audio': '', 'Brand': 'Mondelez International', "
+        "'Duration': '54 second', 'Orientation': 'landscape', 'Pace': 'low', 'Scenes': ["
+        "{'Colors': 'Black,Gray', 'Description': 'shows a man on a dark background', "
+        "'Emotions': 'achievement', 'Number': '1', 'Photography Style': 'minimalist', "
+        "'Tags': 'dark, text', 'Text Shown': 'Bournvita', 'Tone': 'neutral', "
+        "'Visual Complexity': 'Low'}, "
+        "{'Colors': 'Black,Dark_Green', 'Description': 'shows an animated basketball video', "
+        "'Emotions': 'compete', 'Number': '2', 'Photography Style': 'sports', "
+        "'Tags': 'ball, basketball', 'Text Shown': '', 'Tone': 'neutral', "
+        "'Visual Complexity': ''}], 'Title': 'India - Bournvita - Basketball TV Commercial'}, "
+        "'lambda_memorability__default-train-0000.parquet', TIMESTAMP '2026-12-05 00:00:00'), "
+        "(37, 0.8, '3DK8I80Yhgs', {'Audio': 'Two full meals, $5.99 each.', "
+        "'Brand': 'Burger King', 'Duration': '15 second', 'Orientation': 'landscape', "
+        "'Pace': 'medium', 'Scenes': [{'Colors': 'Red,Gold', "
+        "'Description': 'shows a retro burger king poster', 'Emotions': 'delicious', "
+        "'Number': '1', 'Photography Style': '', 'Tags': 'logo, poster', "
+        "'Text Shown': 'KING', 'Tone': 'warm', 'Visual Complexity': 'Low'}], "
+        "'Title': 'Burger King Full Meals :15 TV Commercial'}, "
+        "'lambda_memorability__data-test-00000-of-00001.parquet', "
+        "TIMESTAMP '2026-12-05 00:00:00')"
+    )
+    assert _status(run_build(con))["staging/stg_lambda_memorability.sql"] == "ok"
+    columns = con.execute("DESCRIBE staging.stg_lambda_memorability").fetchall()
+    types = {name: col_type for name, col_type, *_ in columns}
+    assert list(types) == [
+        "video_id",
+        "youtube_id",
+        "recall_score",
+        "title",
+        "brand",
+        "duration_text",
+        "duration_s",
+        "orientation",
+        "pace",
+        "audio_text",
+        "scene_count",
+        "scenes",
+        "split",
+        "_source_file",
+    ]
+    assert types["video_id"] == "BIGINT"
+    assert types["recall_score"] == "DOUBLE"
+    assert types["duration_s"] == "INTEGER"
+    assert types["scenes"].startswith("STRUCT(scene_number INTEGER, description VARCHAR")
+    rows = con.execute(
+        "SELECT video_id, brand, duration_s, pace, audio_text, scene_count, split, "
+        "scenes[2].scene_number, scenes[2].text_shown, scenes[2].visual_complexity "
+        "FROM staging.stg_lambda_memorability ORDER BY video_id"
+    ).fetchall()
+    assert rows == [
+        (
+            37,
+            "Burger King",
+            15,
+            "medium",
+            "Two full meals, $5.99 each.",
+            1,
+            "test",
+            None,
+            None,
+            None,
+        ),
+        (1437, "Mondelez International", 54, "low", None, 2, "train", 2, None, None),
+    ]

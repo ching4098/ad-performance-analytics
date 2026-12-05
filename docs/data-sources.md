@@ -16,7 +16,7 @@ creative intelligence.
 | `sklift_uplift` | Lenta SMS campaign | ~690k customers | Released via scikit-uplift, terms unclear (verify) | C, S | `raw.uplift_lenta` | Uplift with demographics |
 | `sklift_uplift` | X5 RetailHero | 200k train clients; purchases ~45M rows (off by default) | Competition data (verify) | C, S | `raw.uplift_x5_train`, `raw.uplift_x5_clients` | Uplift with purchase history |
 | `kuairec` | KuaiRec (mirror valeriol29/KuaiRec) | big matrix ~12.5M views, small matrix ~4.7M (fully observed) | CC BY-SA 4.0 | A, S | `raw.kuairec` | Watch ratio and play duration per view |
-| `lambda_memorability` | LAMBDA (behavior-in-the-wild/LAMBDA) | ~2.2k ads, 1,749 participants, 276 brands; ~11 GB on HF | MIT | A, I | `raw.lambda_memorability` | Long-term ad recall vs creative features |
+| `lambda_memorability` | LAMBDA (behavior-in-the-wild/LAMBDA) | ~2.2k ads, 1,749 participants, 276 brands; about 2.5 MB of tables (the videos, ~11 GB, are not fetched) | CC BY-NC 4.0 (dataset card, checked 5 Dec 2026) | A, I | `raw.lambda_memorability` | Long-term ad recall vs creative features |
 | `criteo_attribution` | Criteo Attribution Modeling for Bidding | ~16M impressions over 30 days | CC BY-NC-SA 4.0 | C, D | `raw.criteo_attribution` | Multi-touch attribution, cost per impression |
 | `ga4_sample` | GA4 obfuscated sample e-commerce (BigQuery) | 92 days, 2020-11-01 to 2021-01-31 | Google public dataset terms (verify) | C, S | `raw.ga4_events` | Sessions, traffic source, purchases |
 | `ga360_sample` | GA360 obfuscated sample, Google Merchandise Store (BigQuery) | 366 days, 2016-08-01 to 2017-08-01; 903,653 sessions, 714,167 visitors, 12,115 transactions | Google public dataset terms (verify) | C, S | `raw.ga360_sessions` | Sessions with channel, traffic source, device, transactions and revenue; no cost |
@@ -98,8 +98,23 @@ These were comments in the source, staging SQL and mapping files. They live here
   zero stays 0. Each value is cast first, because a column empty throughout the file reads as
   text. `net_value` is merchandise value after discount (original price minus gross
   discount), before shipping, tax and returns, which the dataset does not carry.
-- **lambda_memorability**: staging is a passthrough (`SELECT * EXCLUDE (_loaded_at)`) until
-  its column layout is confirmed against the real dump.
+- **lambda_memorability**: column layout confirmed on 2026-12-05 from
+  `https://datasets-server.huggingface.co/info?dataset=behavior-in-the-wild/LAMBDA` and
+  `first-rows` (config `default`, splits `train` and `test`). One config, `default`, with
+  splits `train` (1,964 rows) and `test` (219 rows); the datasets-server Parquet export is
+  complete (`partial: false`, about 2.5 MB). The ~11 GB is `LAMBDAVideos.zip`, which the
+  loader skips. Raw columns: `video_id` int64, `recall_score` float64, `youtube_id` string,
+  `ad_details` struct of strings `Audio`, `Brand`, `Duration`, `Orientation`, `Pace`,
+  `Title` and `Scenes`, a list of structs of strings `Colors`, `Description`, `Emotions`,
+  `Number`, `Photography Style`, `Tags`, `Text Shown`, `Tone`, `Visual Complexity`.
+  `stg_lambda_memorability` keeps one row per ad: `video_id` BIGINT, `youtube_id`,
+  `recall_score` DOUBLE (0 to 1), `title`, `brand`, `duration_text` and `duration_s` INTEGER
+  (parsed from the `"<n> second"` form, the only form seen in the first rows), `orientation`,
+  `pace`, `audio_text`, `scene_count` INTEGER, `scenes` (list of structs with
+  `scene_number` INTEGER, `description`, `colors`, `emotions`, `photography_style`, `tags`,
+  `text_shown`, `tone`, `visual_complexity`), `split` (`train`/`test`, from the landed
+  file name) and `_source_file`. Empty strings become NULL. The dataset card declares
+  CC BY-NC 4.0, so LAMBDA is for non-commercial research only.
 - **ga4_sample / ga360_sample**: `gcloud auth login` alone does not create
   application-default credentials, and making them needs a browser; a borrowed gcloud token
   lasts about an hour.

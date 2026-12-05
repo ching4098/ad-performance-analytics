@@ -3,6 +3,7 @@ from __future__ import annotations
 import enum
 import hashlib
 import json
+import math
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Literal, NewType
@@ -139,6 +140,13 @@ class Interval:
     lo: float
     hi: float
     level: float = 0.8
+
+    def contains(self, x: float) -> bool:
+        return (
+            self.lo <= x <= self.hi
+            or math.isclose(x, self.lo, rel_tol=1e-9)
+            or math.isclose(x, self.hi, rel_tol=1e-9)
+        )
 
 
 class Verdict(enum.Enum):
@@ -298,11 +306,11 @@ class Score:
 
     @property
     def covered(self) -> bool:
-        return self.corrected.lo <= self.actual <= self.corrected.hi
+        return self.corrected.contains(self.actual)
 
     @property
     def covered_raw(self) -> bool:
-        return self.raw.lo <= self.actual <= self.raw.hi
+        return self.raw.contains(self.actual)
 
     def forecast(self, which: str) -> float:
         if which == "raw":

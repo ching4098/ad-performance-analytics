@@ -12,7 +12,7 @@ Three facts about today's code make the shape non-obvious.
 - The staging view keeps only the latest load per key. The earlier value of a cell is lost. That earlier value is exactly what three features need. The delay curve is "conversions seen at age 1 day over conversions seen at age 7 days". A forecast's outcome is "the same cell, read a week later". Time travel is "the cell as it was on day D".
 - Nothing is derived from data. `Capability` is a hand-written label, there is no prediction storage, and the research code prints JSON.
 
-Constraints kept: one DuckDB file with a single writer, loads idempotent by Parquet checksum (`warehouse.load_parquet`), mapping through `mappings/*.yaml`, a typer CLI.
+Constraints kept: one DuckDB file with a single writer, loads idempotent by Parquet checksum (`loading.load_parquet`), mapping through `mappings/*.yaml`, a typer CLI.
 
 ## Usage (caller's view)
 
@@ -155,7 +155,7 @@ Principles applied. Foundational thinking: the ledgers were chosen by tracing fi
 
 ## Synthesis decision
 
-Four runners (Opus, Fable, Sonnet, Haiku) converged on one core: delivery facts stamped with when they were known and never overwritten, every output a pure function of what was known on one date, predictions inserted once by content hash, calibration derived from scores and never stored. The cross-judge (Fable, read-only) and the orchestrator independently picked **candidate 2 (Fable)** as the base. It is the only candidate that extends `raw.upload_delivery`, `warehouse.load_parquet` and the mapping YAMLs instead of building beside them. It stores the least state. Capabilities cannot drift, because a capability is the verdict of an analysis's own `requires`. `explain` reads one row. Its 7-day horizon with 8 restated days fits a 30-day replay and bounds storage.
+Four runners (Opus, Fable, Sonnet, Haiku) converged on one core: delivery facts stamped with when they were known and never overwritten, every output a pure function of what was known on one date, predictions inserted once by content hash, calibration derived from scores and never stored. The cross-judge (Fable, read-only) and the orchestrator independently picked **candidate 2 (Fable)** as the base. It is the only candidate that extends `raw.upload_delivery`, `loading.load_parquet` and the mapping YAMLs instead of building beside them. It stores the least state. Capabilities cannot drift, because a capability is the verdict of an analysis's own `requires`. `explain` reads one row. Its 7-day horizon with 8 restated days fits a 30-day replay and bounds storage.
 
 Amendments to the base, which the sketch files must be read with (they override the sketch where they conflict):
 
@@ -295,6 +295,6 @@ Code carries no comments now (README, "No comments in code"). These facts were c
 - `Commitment.events` is None only on forecasts logged before sizes were recorded; the `events` column was added to existing ledgers with `ADD COLUMN IF NOT EXISTS`.
 - Delivery rows loaded before the engine existed have NULL breakdown, segment and `known_at`, and read as the total cut known on their load date.
 - `engine.score_memo` is a memo, not a fact: deleting it changes no answer. An outcome resolved on day R reads only uploads known by R, so a memo row is keyed by a digest of those uploads and the cut it was read from; a backdated upload or a new cut changes the key, and the old row is never matched again. A resolved outcome is a count's sum over days and cells, or a rate's ratio of sums.
-- Cost per conversion is ranked as conversions per unit of spend and shown inverted. Spend is counted in units that buy 1e-6 conversions at the cut's pooled rate, so the Beta is, to rounding, the Gamma. A week with no conversion is never scored for it.
+- Cost per conversion is ranked as conversions per unit of spend and shown inverted. Spend is counted in units that buy 1e-6 conversions at the cut's pooled rate, so the Beta is, to rounding, the Gamma. A week with no conversion is never scored for it, so a segment's cost forecast puts its conversion range at no fewer than one real conversion: its cost range reaches at most the whole week's spend. Until 5 Dec 2026 that floor was one conversion in the noise-adjusted count, which is `dispersion` real ones, and it cut the top of the cost range short on noisy, nearly empty segments. The Criteo replay (`--ranking metric=cpa`, 5,664 scored forecasts) is identical before and after the fix, because the floor never binds on a segment with the 40 conversions cost ranking needs.
 - Counts `dispersion` times noisier than binomial carry the information of that many times fewer independent trials, so the segment forecast divides the posterior's a and b, and the week's trials, by `dispersion`.
 - Change detection logs no next-window forecast when `lag_days > 0` (the next window is already partly known) or when a window holds a day the engine cannot forecast (it has no level).

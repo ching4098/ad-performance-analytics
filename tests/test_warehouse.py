@@ -4,7 +4,8 @@ import duckdb
 import pandas as pd
 import pytest
 
-from adperf.warehouse import SCHEMAS, load_parquet, table_exists
+from adperf.loading import load_parquet
+from adperf.warehouse import SCHEMAS, table_exists
 
 
 def test_init_creates_schemas_and_log(con):

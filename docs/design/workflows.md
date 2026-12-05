@@ -45,7 +45,7 @@ The user is anyone running ads who exports data: an in-house marketer, a small a
 
 **Shape A: the dashboard.** The person opens Overview and pulls: scans campaigns, opens segments, reads recommendations. This is what `interface.md` and the prototype implement today.
 
-**Shape B: the brief.** After each upload the engine writes a short, ranked brief. It holds at most five items, each one a decision or a change worth knowing about, ordered by expected effect and confidence. Everything else stays one click away in the Shape A screens.
+**Shape B: the brief.** After each upload the engine writes a short, ranked brief. It holds at most five items, each one a decision or a change worth knowing about, ordered by the low end of its effect range, then confidence. Everything else stays one click away in the Shape A screens.
 
 **Pick: Shape B on top of Shape A.** The deciding evidence is the 220 recommendations a day. A pull-only dashboard leaves the triage to the person, and the record shows they would face hundreds of mostly-thin items. The brief has one owner for "what deserves attention" (the engine, scored like any forecast). The screens stay the one way to look anything up. This adds one surface, the brief, and no second way to do an existing task.
 
@@ -64,7 +64,7 @@ The user is anyone running ads who exports data: an in-house marketer, a small a
 
 ### Workflow details
 
-1. **The brief ranks by expected effect times confidence.** An item's score is its expected change in conversions or cost (from the forecast) weighted by how far its range clears the alternative. Items too thin or too close never enter. The cap is five, and the brief says how many more were held back.
+1. **The brief ranks by the low end of the effect range, then confidence.** An item's score is the low end of the 80% range on its expected change in conversions or cost (from the forecast), clipped at zero. Ties go to the item whose gap over the alternative is more standard deviations wide. Items too thin or too close never enter. The cap is five, and the brief says how many more were held back.
 2. **Investigation is a path, not a screen.** Total, then the campaign that moved, then the day or segment that moved it. Each step shows "within normal variation" or "a real shift" from the same ranges the forecasts use. The inspector stays the "why" surface.
 3. **Follow-up closes the loop on decisions.** An approved recommendation becomes a prediction: "favouring Video B on mobile should raise click rate from 1.7% to about 2.1%". It is scored like any other, and its result appears in the brief and the track record. This is self-correction for advice, not just forecasts.
 4. **Annotations.** A person can mark a date ("budget doubled", "site outage"). Changes near an annotation are explained by it first, and the engine does not recommend against a change the person made on purpose.
@@ -74,7 +74,7 @@ The user is anyone running ads who exports data: an in-house marketer, a small a
 Each item can be settled by experiment on the replays, so each is a research task with a pass rule fixed before running.
 
 1. **Calibration by metric type and cell size.** A logit or rate-aware scale for rates, and strata by cell size. Pass: segment click-rate coverage and campaign-total coverage within 75 to 85% on Criteo and GA4, in every size band with enough forecasts.
-2. **Ranked brief and decision follow-up.** Rank recommendations by expected effect times confidence and cap them. Score approved recommendations in the replay by simulating the decision. Pass: precision of the top five per day well above the uncapped list, and a measured effect for followed advice.
+2. **Ranked brief and decision follow-up.** Rank recommendations by the low end of their effect range, then confidence, and cap them. Score approved recommendations in the replay by simulating the decision. Pass: precision of the top five per day well above the uncapped list, and a measured effect for followed advice.
 3. **Change detection for the weekly review.** Decompose a week-over-week change in a campaign's total into campaigns, days and segments, with a noise floor from the forecast ranges. Pass: on replays with injected shifts of known size, real shifts are flagged and unchanged weeks mostly are not, at a stated false-alarm rate.
 4. **A real export.** Needs one anonymised export from the product owner. No public dataset stands in for it.
 5. **Pacing to period end, reporting, annotations.** Build after 1 to 3, since they reuse those parts.

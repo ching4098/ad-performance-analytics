@@ -321,7 +321,8 @@ class SegmentRanking:
             effective = max(round(trials / dispersion), 1)
             if cost:
                 f_lo, f_hi = _gamma_poisson_interval(fa, fb, effective, self.interval_level)
-                f_lo, f_hi = max(f_lo, 1), max(f_hi, 1)
+                one_real_conversion = effective / trials
+                f_lo, f_hi = max(f_lo, one_real_conversion), max(f_hi, one_real_conversion)
             else:
                 f_lo, f_hi = _beta_binomial_interval(fa, fb, effective, self.interval_level)
             ends = sorted(shown(c / effective) for c in (f_lo, f_hi))
