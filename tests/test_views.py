@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 from typing import get_args, get_type_hints
 
+import pandas as pd
 import pytest
 from typer.testing import CliRunner
 
@@ -59,25 +60,35 @@ def test_explain_json_validates_and_its_headline_is_the_texts_first_line(setting
     assert env.data.estimate_id == est.estimate_id
 
 
-@pytest.fixture
-def two_reasons_each(monkeypatch):
-    from dataclasses import replace
-    from importlib import import_module
+def _unsegmented_without_conversions(settings) -> None:
+    from adperf.warehouse import connect
 
-    capability = import_module("adperf.engine._capability")
-    real = capability.detect
+    con = connect(settings=settings)
+    rows = [
+        {
+            "date": day(t),
+            "campaign_id": c,
+            "campaign_name": c.upper(),
+            "clicks": 100.0,
+            "impressions": 2000.0,
+            "spend": 10.0,
+        }
+        for c in ("a", "b")
+        for t in range(10)
+    ]
+    engine.ingest_rows(
+        con,
+        pd.DataFrame(rows),
+        platform="generic",
+        breakdown=engine.Breakdown(()),
+        known_at=day(9),
+        source_file="clicks_only.csv",
+    )
+    con.close()
 
-    def detect(prof, analyses):
-        extra = engine.Unmet(engine.Reason.NEEDS_SEGMENT)
-        return [replace(c, unmet=(*c.unmet, extra)) if c.unmet else c for c in real(prof, analyses)]
 
-    monkeypatch.setattr(capability, "detect", detect)
-
-
-def test_capabilities_json_has_one_row_per_analysis_and_scope_with_all_its_reasons(
-    settings, two_reasons_each
-):
-    _filled(settings)
+def test_capabilities_json_has_one_row_per_analysis_and_scope_with_all_its_reasons(settings):
+    _unsegmented_without_conversions(settings)
     env = wire.Envelope[wire.CapabilitiesPayload].model_validate_json(
         _cli("capabilities", "--json")
     )
@@ -96,8 +107,8 @@ def test_capabilities_json_has_one_row_per_analysis_and_scope_with_all_its_reaso
             assert f"     {reason.say.text}" in text
 
 
-def test_run_json_has_one_unavailable_group_per_analysis(settings, two_reasons_each):
-    _filled(settings, 12)
+def test_run_json_has_one_unavailable_group_per_analysis(settings):
+    _unsegmented_without_conversions(settings)
     env = wire.Envelope[wire.RunPayload].model_validate_json(_cli("run", "--json"))
     waiting = [g for g in env.data.groups if isinstance(g, wire.UnavailableGroup)]
     assert waiting and all(len(g.reasons) >= 2 for g in waiting)
