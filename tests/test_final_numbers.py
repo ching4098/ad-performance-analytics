@@ -4,6 +4,7 @@ import pandas as pd
 import pytest
 
 from adperf import engine
+from tests.conftest import explain_data, explain_text
 from tests.synthetic import day, day_exports, ingest_day
 
 DAYS = range(16)
@@ -23,7 +24,12 @@ def _upload_each_day_once(con, d: int) -> None:
 
 
 def _unmet(report: engine.RunReport, title_part: str) -> list[str]:
-    return [u for c in report.capabilities if title_part in c.analysis.title for u in c.unmet]
+    return [
+        engine.say.unmet(u)[0].text
+        for c in report.capabilities
+        if title_part in c.analysis.title
+        for u in c.unmet
+    ]
 
 
 def _delay_and_totals(report: engine.RunReport) -> list[engine.Estimate]:
@@ -55,7 +61,7 @@ def test_restated_days_that_did_not_change_are_answered_as_final_numbers(con):
         assert e.value.lo == e.value.point
         assert e.value.hi == pytest.approx(e.value.point)
         assert engine.Flag.IMMATURE not in e.finding.flags
-        text = engine.explain(con, e.estimate_id).text
+        text = explain_text(con, e.estimate_id)
         assert "final" in text
         assert "still missing late conversions" not in text
     conversions = [e for e in report.totals if e.finding.metric is engine.Metric.CONVERSIONS]
@@ -72,7 +78,7 @@ def test_restated_days_that_grew_are_not_called_final(con):
     assert answers
     for e in answers:
         assert engine.Flag.IMMATURE in e.finding.flags
-        assert "final" not in engine.explain(con, e.estimate_id).headline.split("(")[0]
+        assert "final" not in explain_data(con, e.estimate_id).headline.text.split("(")[0]
     assert any(e.value.lo < e.value.hi for e in answers)
 
 

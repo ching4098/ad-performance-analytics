@@ -12,7 +12,7 @@ from typer.testing import CliRunner
 from adperf import engine
 from adperf.cli import app
 from adperf.warehouse import connect
-from tests.conftest import FIXTURES
+from tests.conftest import FIXTURES, explain_text
 from tests.synthetic import CellScale, day, ingest_day, ingest_seasonal_history
 
 C1_MOBILE_FALLS_TO_60_PERCENT = CellScale("c1", "mobile", 21, 0.6)
@@ -38,8 +38,9 @@ def test_a_shift_is_called_real_and_traced_to_its_segment_and_steady_ones_are_no
         for s in c1.estimate.finding.evidence.steps
         if s.code == "change.total"
     )
-    assert "A real shift" in c1.headline
-    assert any("came mostly from device mobile" in p for p in c1.path)
+    shown = {c.subject.key: c for c in engine.changes_view(report).data.campaigns}["c1"]
+    assert "A real shift" in shown.headline.text
+    assert any("came mostly from device mobile" in p.text for p in shown.path)
     assert report.drivers and report.drivers[0][0] == "C1"
     assert report.campaigns[0] is c1, "real shifts are listed first"
 
@@ -53,9 +54,9 @@ def test_a_young_week_is_read_once_late_conversions_arrive_not_as_a_drop(con):
         assert float(total["seen"]) < 0.85 * float(total["prev"]), (
             "the young week's seen-so-far count should still lack its late conversions"
         )
-        assert change.call == "steady", f"seen-so-far read as a drop: {change.headline}"
+        assert change.call == "steady", f"seen-so-far read as a drop: {change.estimate}"
     assert report.still_to_arrive > 0
-    assert "still to arrive" in report.summary[1]
+    assert "still to arrive" in engine.changes_view(report).data.summary[1].text
 
 
 def test_without_a_learned_delay_a_young_window_is_too_early(con):
@@ -63,7 +64,7 @@ def test_without_a_learned_delay_a_young_window_is_too_early(con):
     report = engine.changes(con, as_of=day(6), since=day(4))
     assert report.campaigns
     assert {c.call for c in report.campaigns} == {"too_early"}
-    assert "Too early to tell" in report.campaigns[0].headline
+    assert "Too early to tell" in engine.changes_view(report).data.campaigns[0].headline.text
 
 
 def test_a_call_is_logged_with_a_next_window_forecast_that_gets_scored(con):
@@ -75,7 +76,7 @@ def test_a_call_is_logged_with_a_next_window_forecast_that_gets_scored(con):
     rows = [r for r in engine.track_record(con, as_of=day(34)) if r.analysis.name == "change"]
     assert rows and {r.stratum for r in rows} <= {"shift", "steady", "too_early"}
     assert all("before" in r.median_ape_baselines for r in rows)
-    text = engine.explain(con, again.campaigns[0].estimate.estimate_id).text
+    text = explain_text(con, again.campaigns[0].estimate.estimate_id)
     assert "Conversions by day 7 after delivery" in text and "normal variation" in text
 
 
@@ -211,7 +212,7 @@ def test_a_holiday_forecast_moves_as_the_same_weeks_moved_a_year_earlier(con):
         )
         assert e.finding.value.lo <= e.finding.value.point <= e.finding.value.hi
         assert engine.Flag.NO_SEASON_PRECEDENT not in e.finding.flags
-    text = engine.explain(con, next(iter(forecasts.values())).estimate_id).text
+    text = explain_text(con, next(iter(forecasts.values())).estimate_id)
     assert "a year earlier" in text
     assert "last year's move" in text
 
@@ -220,7 +221,7 @@ def test_a_holiday_week_without_a_year_of_history_keeps_its_level_and_says_so(co
     ingest_seasonal_history(con, first=date(2025, 9, 1), as_of=DEC_1, dip_from=None)
     forecasts = _season_forecasts(con, DEC_1)
     assert forecasts
-    text = engine.explain(con, next(iter(forecasts.values())).estimate_id).text
+    text = explain_text(con, next(iter(forecasts.values())).estimate_id)
     assert "no data for the same weeks a year earlier" in text
     for e in forecasts.values():
         assert e.finding.commitment is not None

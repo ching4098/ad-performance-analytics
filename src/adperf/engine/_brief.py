@@ -10,7 +10,6 @@ from ._capability import Z80
 from ._ledger import ensure_schema
 from ._run import _recommend
 from ._types import Estimate, Interval, Metric, Recommendation
-from ._words import _money, _n, _value
 
 if TYPE_CHECKING:
     import duckdb
@@ -192,59 +191,3 @@ def follow_ups(con: duckdb.DuckDBPyConnection, *, as_of: date) -> list[FollowUp]
         FollowUp(p, actual.get(p.favoured.estimate_id), actual.get(p.other.estimate_id))
         for p in picks
     ]
-
-
-def _gained(m: Metric) -> str:
-    return "conversions" if m is Metric.CPA else m.numerator
-
-
-def _effect_words(p: Pick) -> str:
-    den = p.other.finding.metric.denominator or "impressions"
-    num = _gained(p.metric)
-    volume = f"{_money(p.volume)} of spend" if p.metric is Metric.CPA else f"{_n(p.volume)} {den}"
-    lo, hi = p.effect_range
-    return (
-        f"Next week {p.other.finding.subject.segment.label()} should get about {volume}; "
-        f"at {p.favoured.finding.subject.segment.label()}'s rate that would bring about "
-        f"{p.effect:,.0f} more {num} (80% range {lo:,.0f} to {hi:,.0f})."
-    )
-
-
-def brief_lines(b: Brief) -> list[str]:
-    lines = [f"Brief for {b.as_of}"]
-    if not b.items:
-        lines.append("  Nothing to decide today.")
-    for i, p in enumerate(b.items, 1):
-        lines.append(f"  {i}. {p.recommendation.action}")
-        chance = "over 95%" if p.confidence > 0.95 else f"{p.confidence:.0%}"
-        lines.append(f"     {_effect_words(p)} Chance it holds: {chance}.")
-        lines.append(f"     id {p.recommendation.recommendation_id}")
-    if b.held_back:
-        lines.append(f"  {b.held_back} more recommendation(s) held back; `adperf run` lists all.")
-    if len(b.follow_ups) > b.limit:
-        held = sum((u.effect_actual or 0.0) > 0 for u in b.follow_ups)
-        lines.append(
-            f"  {len(b.follow_ups)} approved recommendation(s) were scored in the last "
-            f"7 days and {held} held. Showing {b.limit}: any that did not hold first, "
-            "then the latest."
-        )
-    for u in b.follow_ups[: b.limit]:
-        p, m = u.pick, u.pick.metric
-        a, o = (e.finding.subject.segment.label() for e in (p.favoured, p.other))
-        t = p.favoured.finding.commitment.target  # type: ignore[union-attr]
-        gain = u.effect_actual or 0.0
-        who = p.favoured.finding.subject.entity.label()
-        lines.append(
-            f'  Follow-up on {p.recommendation.recommendation_id} (approved): for "{who}" '
-            f"from {t.date_from:%d %b} to {t.date_to:%d %b} it expected {a} at "
-            f"{_value(m, p.favoured.value.point)} and {o} at "
-            f"{_value(m, p.other.value.point)}. They came out at "
-            f"{_value(m, u.favoured_actual)} and {_value(m, u.other_actual)}. "  # type: ignore[arg-type]
-            + (
-                f"It held: the move would have brought about {gain:,.0f} more {_gained(m)}"
-                if gain > 0
-                else f"It did not hold: the move would have lost about {-gain:,.0f} {_gained(m)}"
-            )
-            + f", against {p.effect:,.0f} more expected."
-        )
-    return lines

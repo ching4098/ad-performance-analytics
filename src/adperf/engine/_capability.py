@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from statistics import NormalDist
 from typing import Protocol
 
@@ -10,7 +10,7 @@ import numpy as np
 import pandas as pd
 
 from ._ledger import MEASURES, Snapshot
-from ._types import AnalysisKey, Breakdown, EntityLevel, Finding
+from ._types import AnalysisKey, Breakdown, EntityLevel, Finding, Reason, Unmet
 
 Z80 = NormalDist().inv_cdf(0.9)
 
@@ -90,83 +90,76 @@ class Scope:
 @dataclass(frozen=True)
 class Requirement:
     name: str
-    check: Callable[[DataProfile, Scope], str | None]
+    check: Callable[[DataProfile, Scope], Unmet | None]
 
 
-def _missing_cut(scope: Scope) -> str:
-    what = f"broken down by {scope.breakdown.key}" if scope.breakdown.dims else "with totals"
-    return f"No export {what} has been uploaded."
+def _missing_cut(scope: Scope) -> Unmet:
+    return Unmet(Reason.NO_CUT, {"breakdown": scope.breakdown.key})
 
 
 def has(*columns: str) -> Requirement:
-    def check(prof: DataProfile, scope: Scope) -> str | None:
+    def check(prof: DataProfile, scope: Scope) -> Unmet | None:
         cut = prof.cut(scope.breakdown)
         if cut is None:
             return _missing_cut(scope)
         missing = [c for c in columns if c not in cut.present]
-        return f"The export has no {', '.join(missing)} column." if missing else None
+        return Unmet(Reason.MISSING_COLUMN, {"columns": ", ".join(missing)}) if missing else None
 
     return Requirement(f"has({', '.join(columns)})", check)
 
 
 def segmented() -> Requirement:
-    def check(prof: DataProfile, scope: Scope) -> str | None:
-        if scope.breakdown.dims:
-            return None
-        return (
-            "Upload an export broken down by a segment (device, age, placement, ...); "
-            "map the column with --dimension name=Header if it is not recognised."
-        )
+    def check(prof: DataProfile, scope: Scope) -> Unmet | None:
+        return None if scope.breakdown.dims else Unmet(Reason.NEEDS_SEGMENT)
 
     return Requirement("segmented", check)
 
 
 def min_segments(n: int) -> Requirement:
-    def check(prof: DataProfile, scope: Scope) -> str | None:
+    def check(prof: DataProfile, scope: Scope) -> Unmet | None:
         cut = prof.cut(scope.breakdown)
         if cut is None:
             return _missing_cut(scope)
         if cut.segments >= n:
             return None
-        return f"Only {cut.segments} segment(s) in the export; at least {n} are needed."
+        return Unmet(Reason.TOO_FEW_SEGMENTS, {"have": cut.segments, "need": n})
 
     return Requirement(f"min_segments({n})", check)
 
 
 def min_events(column: str, n: float) -> Requirement:
-    def check(prof: DataProfile, scope: Scope) -> str | None:
+    def check(prof: DataProfile, scope: Scope) -> Unmet | None:
         cut = prof.cut(scope.breakdown)
         if cut is None:
             return _missing_cut(scope)
         have = cut.conversions if column == "conversions" else cut.clicks
         if have >= n:
             return None
-        return f"Only {have:,.0f} {column} so far; at least {n:,.0f} are needed."
+        return Unmet(Reason.TOO_FEW_EVENTS, {"column": column, "have": have, "need": n})
 
     return Requirement(f"min_events({column}, {n:g})", check)
 
 
 def restated_history(horizon_days: int, min_conversions: float) -> Requirement:
-    def check(prof: DataProfile, scope: Scope) -> str | None:
+    def check(prof: DataProfile, scope: Scope) -> Unmet | None:
         seen = max(
             (v for a, v in prof.restated_conversions_by_age.items() if a >= horizon_days),
             default=0.0,
         )
         if seen >= min_conversions:
             return None
-        if not prof.restated_conversions_by_age:
-            return (
-                "Every date has been uploaded once, so the engine cannot tell whether late "
-                "conversions are still arriving or the numbers are already final. Upload the "
-                f"same dates again {horizon_days} or more days after delivery, holding "
-                f"{min_conversions:,.0f}+ conversions in all: if they have not changed, the "
-                "engine reports the numbers as final; if they grew, it forecasts the late ones."
-            )
-        return (
-            f"Needs the same dates uploaded again {horizon_days} or more days after "
-            f"delivery, holding {min_conversions:,.0f}+ conversions in all; the engine "
-            "learns how late conversions arrive from what changed."
+        after = (prof.date_max + timedelta(days=horizon_days)).isoformat() if prof.date_max else ""
+        values: dict[str, float | int | str] = {
+            "horizon": horizon_days,
+            "min_conversions": min_conversions,
+            "after": after,
+        }
+        code = (
+            Reason.NEEDS_RESTATED_HISTORY
+            if prof.restated_conversions_by_age
+            else Reason.SINGLE_UPLOAD
         )
+        return Unmet(code, values)
 
     return Requirement(f"restated_history({horizon_days}, {min_conversions:g})", check)
 
@@ -190,7 +183,7 @@ class Analysis(Protocol):
 class Capability:
     analysis: Analysis
     scope: Scope
-    unmet: tuple[str, ...]
+    unmet: tuple[Unmet, ...]
 
     @property
     def supported(self) -> bool:

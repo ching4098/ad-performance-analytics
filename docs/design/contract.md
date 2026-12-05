@@ -29,6 +29,16 @@ python -m adperf.contract.schema
 
 `tests/test_contract.py` regenerates the schema in memory and compares it with the committed file, so a type change without a regenerated schema fails the tests.
 
-## Status
+## One row per analysis, every reason inside
 
-Unit 2 of the contract work. The engine does not build these types yet. The reason codes in `ReasonCode` are the two named in the design; typed unmet reasons in the engine add the rest.
+`Unavailable` holds `reasons`, a non-empty list of `Reason{code, say, next_steps}` (the type enforces `min_length=1`). A capability row or a run group with several unmet requirements is still one row or group; its reasons are listed inside. Clients never regroup by analysis. `ChangesPayload.unmet` is a plain `list[Reason]`, since the changes view is one analysis. The CLI text prints the head line once and each reason under it. Next steps carry runnable CLI lines, for example `adperf ingest upload FILE --known-at 2026-03-02`.
+
+## Who writes sentences
+
+`engine/_say.py` writes every sentence and its code (`headline.*`, `step.*`, `flag.*`, `unmet.*`, `rec.*`, `brief.*`, `change.*`, `record.*`). `engine/_views.py` turns engine results into payloads. `contract/render.py` draws a payload as text and adds only layout around payload fields: column padding, indentation, the `... N more` markers and the counts line of `run`. A sentence a reader cannot rebuild from payload fields travels as a `Say` (`BriefPayload.notes`, `ChangesPayload.summary`).
+
+## Versions
+
+- 1.2.0 replaces `Unavailable.reason`/`say`/`next_steps` with `reasons: list[Reason]`, makes `UnavailableGroup` carry the same `reasons`, turns `ChangesPayload.unmet` into `list[Reason]`, and adds `Subject.account_key`. By the rule above these are major changes (a retyped field and a new required one). The major stays 1 because no release has emitted 1.1.0: the contract has not left the branch that built it, so no reader exists to break. The first release fixes the shape, and any change after it follows the rule as written.
+- 1.1.0 adds the `final` flag, the full set of reason codes, `AvailableGroup.what` (forecasts or answers) and `BriefPayload.notes`.
+- 1.0.0 was the first merged shape and was never emitted by the engine.

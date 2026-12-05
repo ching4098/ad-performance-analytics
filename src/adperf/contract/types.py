@@ -5,11 +5,21 @@ from typing import Annotated, Final, Generic, Literal, TypeVar
 
 from pydantic import BaseModel, ConfigDict, Field
 
-CONTRACT_VERSION: Final = "1.0.0"
+CONTRACT_VERSION: Final = "1.2.0"
 
-Flag = Literal["thin", "immature", "uncalibrated", "no_own_curve", "no_season_precedent"]
+Flag = Literal["thin", "immature", "uncalibrated", "no_own_curve", "no_season_precedent", "final"]
 Metric = Literal["conversions", "clicks", "ctr", "cvr", "cpa"]
-ReasonCode = Literal["metric_substituted", "needs_restated_history"]
+ReasonCode = Literal[
+    "no_cut",
+    "missing_column",
+    "needs_segment",
+    "too_few_segments",
+    "too_few_events",
+    "too_few_days",
+    "single_upload",
+    "needs_restated_history",
+    "metric_substituted",
+]
 IssueCode = Literal[
     "unmapped_breakdown",
     "unparsed_numbers",
@@ -63,6 +73,7 @@ class SegmentRef(Wire):
 
 class Subject(Wire):
     platform: str
+    account_key: str
     level: Level
     key: str
     name: str
@@ -87,11 +98,18 @@ class Settled(Wire):
     say: Say
 
 
-class Unavailable(Wire):
-    state: Literal["unavailable"]
-    reason: ReasonCode
+class Reason(Wire):
+    code: ReasonCode
     say: Say
     next_steps: list[NextStep]
+
+
+Reasons = Annotated[list[Reason], Field(min_length=1)]
+
+
+class Unavailable(Wire):
+    state: Literal["unavailable"]
+    reasons: Reasons
 
 
 Number = Annotated[Estimated | Settled | Unavailable, Field(discriminator="state")]
@@ -136,6 +154,7 @@ class Rec(Wire):
 
 class AvailableGroup(Wire):
     kind: Literal["available"]
+    what: Literal["forecasts", "answers"]
     analysis: AnalysisRef
     title: str
     count: int
@@ -146,9 +165,7 @@ class UnavailableGroup(Wire):
     kind: Literal["unavailable"]
     analysis: AnalysisRef
     title: str
-    reason: ReasonCode
-    say: Say
-    next_steps: list[NextStep]
+    reasons: Reasons
 
 
 Group = Annotated[AvailableGroup | UnavailableGroup, Field(discriminator="kind")]
@@ -228,6 +245,7 @@ class FollowUp(Wire):
 class BriefPayload(Wire):
     items: list[Pick]
     held_back: int
+    notes: list[Say]
     follow_ups: list[FollowUp]
 
 
@@ -288,7 +306,7 @@ class ChangesPayload(Wire):
     drivers: list[Driver]
     summary: list[Say]
     campaigns: list[Change]
-    unmet: list[Unavailable]
+    unmet: list[Reason]
 
 
 class Calibration(Wire):

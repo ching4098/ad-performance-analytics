@@ -6,11 +6,21 @@ from pathlib import Path
 import httpx
 import pytest
 
+from adperf import engine
 from adperf.config import Settings, get_settings
+from adperf.contract.render import text_of
 from adperf.http import PoliteClient
 from adperf.warehouse import connect
 
 FIXTURES = Path(__file__).parent / "fixtures"
+
+
+def explain_data(con, estimate_id: str):
+    return engine.explain_view(con, estimate_id).data
+
+
+def explain_text(con, estimate_id: str) -> str:
+    return text_of(engine.explain_view(con, estimate_id))
 
 
 @pytest.fixture

@@ -11,6 +11,7 @@ from typer.testing import CliRunner
 from adperf import engine
 from adperf.cli import app
 from adperf.warehouse import connect
+from tests.conftest import explain_data
 from tests.synthetic import EPOCH
 
 DEVICE = engine.Breakdown(("device",))
@@ -73,9 +74,12 @@ def test_by_default_segments_are_ranked_by_click_rate_when_the_export_has_impres
         for c in report.capabilities
         if "conversion rate" in c.analysis.title and c.scope.breakdown == DEVICE
     )
-    assert skipped.unmet == (
-        "Segments are ranked by click rate instead: the export has impressions.",
-    )
+    assert [(u.code, u.values) for u in skipped.unmet] == [
+        (engine.Reason.METRIC_SUBSTITUTED, {"chosen": "ctr"})
+    ]
+    assert [engine.say.unmet(u)[0].text for u in skipped.unmet] == [
+        "Segments are ranked by click rate instead: the export has impressions."
+    ]
 
 
 def test_without_impressions_segments_are_ranked_by_conversion_rate(con):
@@ -110,7 +114,7 @@ def test_below_the_floor_a_cost_per_conversion_is_not_shown_or_forecast(con):
         and e.finding.subject.segment.key == "desktop"
         and e.finding.subject.entity.key == "small"
     ]
-    assert engine.explain(con, thin.estimate_id).headline == (
+    assert explain_data(con, thin.estimate_id).headline.text == (
         "For SMALL, device desktop: not enough data yet for a cost per conversion. "
         "14 conversions from 01 Jan to 28 Jan; it takes 40."
     )

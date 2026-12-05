@@ -18,6 +18,7 @@ from adperf.contract.types import (
     NextStep,
     Range,
     RankedClaim,
+    Reason,
     RunPayload,
     Say,
     SegmentRef,
@@ -25,7 +26,9 @@ from adperf.contract.types import (
     UnavailableGroup,
 )
 
-SUBJECT = Subject(platform="criteo", level="campaign", key="10341182", name="10341182")
+SUBJECT = Subject(
+    platform="criteo", account_key="", level="campaign", key="10341182", name="10341182"
+)
 TOTAL = SegmentRef(breakdown="", values=[])
 RANGE = Range(point=4302.38, lo=3910.06, hi=4734.05, level=0.8)
 RANKING = AnalysisRef(name="segment_ranking", version=4, params="metric=ctr,window=28")
@@ -69,6 +72,7 @@ def _envelope() -> Envelope[RunPayload]:
             groups=[
                 AvailableGroup(
                     kind="available",
+                    what="answers",
                     analysis=RANKING,
                     title="Best segment",
                     count=1,
@@ -78,12 +82,18 @@ def _envelope() -> Envelope[RunPayload]:
                     kind="unavailable",
                     analysis=DELAY,
                     title="Conversions by day 30",
-                    reason="needs_restated_history",
-                    say=Say(code="unmet.needs_restated_history", text="Needs the dates again."),
-                    next_steps=[
-                        NextStep(
-                            label="Upload the same dates again after 2026-03-02",
-                            command="adperf upload FILE --known-at 2026-03-02",
+                    reasons=[
+                        Reason(
+                            code="needs_restated_history",
+                            say=Say(
+                                code="unmet.needs_restated_history", text="Needs the dates again."
+                            ),
+                            next_steps=[
+                                NextStep(
+                                    label="Upload the same dates again after 2026-03-02",
+                                    command="adperf upload FILE --known-at 2026-03-02",
+                                )
+                            ],
                         )
                     ],
                 ),
