@@ -1,28 +1,28 @@
 # Graph Report - json-contract  (2026-12-06)
 
 ## Corpus Check
-- 169 files · ~173,470 words
+- 169 files · ~173,462 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 11 file(s) not represented in the graph (top: .csv 6, (none) 3, .example 1)
 
 ## Summary
-- 2037 nodes · 5479 edges · 116 communities (88 shown, 28 thin omitted)
-- Extraction: 89% EXTRACTED · 11% INFERRED · 0% AMBIGUOUS · INFERRED: 630 edges (avg confidence: 0.93)
+- 2037 nodes · 5477 edges · 120 communities (89 shown, 31 thin omitted)
+- Extraction: 88% EXTRACTED · 12% INFERRED · 0% AMBIGUOUS · INFERRED: 630 edges (avg confidence: 0.93)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `36a71b0e`
+- Built from commit: `42eaed3a`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
 ## Community Hubs (Navigation)
-- SourceError
+- base.py
 - test_sources.py
 - uplift_qini.py
 - cli.py
 - mapping.py
-- Structure (Nov 2026)
-- DataFrame
+- _files.py
+- SourceError
 - Build on authorized and first-party ad data
 - calibration_bakeoff.py
 - columns
@@ -86,22 +86,22 @@
 - adperf app prototype
 - numpy
 - staging.stg_ga360_sessions
-- FakeBigQuery
+- _ledger.py
 - updates
 - replay_conjura.py
 - _change_report.py
-- brief_eval.py
+- .__init__
 - Calibration by metric type and cell size (24 Nov 2026)
-- Results beside the earlier replays
+- hte.py
 - Does the engine hold up on a second dataset? GA4 replay (12 Nov 2026)
 - Architecture
 - first_pass.py
 - conftest.py
 - How much do creatives differ inside a randomised test? The Upworthy archive (5 Dec 2026)
-- The ranked brief and following up on decisions (24 Nov 2026)
+- Judging ads on cost: does the winner change, and is it stable?
 - pandas
 - connect
-- Engine replay: can it answer from export-shaped data and correct itself? (11 Nov 2026)
+- README.md
 - DatedRows
 - install_fake_sklift
 - How people use adperf: jobs, rituals and the research they still need
@@ -115,12 +115,15 @@
 - duckdb
 - teads.py
 - Change detection for the weekly review
-- Calibration's floor on later windows (25 Nov 2026)
+- SkliftUplift
 - Delay forecast: zero-so-far days and the horizon (12 Nov 2026)
-- .__init__
+- Ga360Sample
+- load_sessions
 - Campaign totals: lead with the delay-corrected total (23 Nov 2026)
+- _credentials
+- HfHubSource
 - Holiday weeks in the next-window forecast (5 Dec 2026)
-- README.md
+- Thin segments: can pooling or coarser ranking make more answers usable, honestly? (12 Nov 2026)
 - staging.stg_upworthy_packages
 - math
 - Metric
@@ -129,7 +132,7 @@
 
 ## God Nodes (most connected - your core abstractions)
 1. `SourceError` - 69 edges
-2. `Wire` - 49 edges
+2. `Wire` - 48 edges
 3. `get_source()` - 44 edges
 4. `Source` - 43 edges
 5. `day()` - 42 edges
@@ -152,13 +155,13 @@
   docs/findings/2026-11-delay-horizons.md → src/adperf/engine/_delay.py
 
 ## Import Cycles
-- 2-file cycle: `src/adperf/engine/__init__.py -> src/adperf/engine/_ingest.py -> src/adperf/engine/__init__.py`
-- 2-file cycle: `src/adperf/engine/__init__.py -> src/adperf/engine/_change_report.py -> src/adperf/engine/__init__.py`
 - 2-file cycle: `src/adperf/engine/__init__.py -> src/adperf/engine/_brief.py -> src/adperf/engine/__init__.py`
 - 2-file cycle: `src/adperf/engine/__init__.py -> src/adperf/engine/_explain.py -> src/adperf/engine/__init__.py`
+- 2-file cycle: `src/adperf/engine/__init__.py -> src/adperf/engine/_ingest.py -> src/adperf/engine/__init__.py`
+- 2-file cycle: `src/adperf/engine/__init__.py -> src/adperf/engine/_change_report.py -> src/adperf/engine/__init__.py`
 - 2-file cycle: `src/adperf/sources/__init__.py -> src/adperf/sources/base.py -> src/adperf/sources/__init__.py`
-- 3-file cycle: `src/adperf/engine/__init__.py -> src/adperf/engine/_change_report.py -> src/adperf/engine/_run.py -> src/adperf/engine/__init__.py`
 - 3-file cycle: `src/adperf/engine/__init__.py -> src/adperf/engine/_brief.py -> src/adperf/engine/_run.py -> src/adperf/engine/__init__.py`
+- 3-file cycle: `src/adperf/engine/__init__.py -> src/adperf/engine/_change_report.py -> src/adperf/engine/_run.py -> src/adperf/engine/__init__.py`
 - 3-file cycle: `src/adperf/engine/__init__.py -> src/adperf/engine/_explain.py -> src/adperf/engine/_change_report.py -> src/adperf/engine/__init__.py`
 - 3-file cycle: `src/adperf/sources/__init__.py -> src/adperf/sources/teads_watchtime.py -> src/adperf/sources/base.py -> src/adperf/sources/__init__.py`
 - 3-file cycle: `src/adperf/sources/__init__.py -> src/adperf/sources/ga360_sample.py -> src/adperf/sources/base.py -> src/adperf/sources/__init__.py`
@@ -173,19 +176,19 @@
 - 3-file cycle: `src/adperf/sources/__init__.py -> src/adperf/sources/meta_ad_library.py -> src/adperf/sources/base.py -> src/adperf/sources/__init__.py`
 - 3-file cycle: `src/adperf/sources/__init__.py -> src/adperf/sources/hf_reczoo.py -> src/adperf/sources/base.py -> src/adperf/sources/__init__.py`
 
-## Communities (116 total, 28 thin omitted)
+## Communities (120 total, 31 thin omitted)
 
-### Community 0 - "SourceError"
-Cohesion: 0.05
-Nodes (39): all_sources(), Capability, register(), Route, safe_part(), Source, SourceError, ConjuraMmm (+31 more)
+### Community 0 - "base.py"
+Cohesion: 0.28
+Nodes (13): all_sources(), Capability, register(), Route, Source, CriteoUplift, Ga4Sample, KuaiRec (+5 more)
 
 ### Community 1 - "test_sources.py"
-Cohesion: 0.14
-Nodes (20): criteo_tsv(), criteo_tsv_gz(), criteo_zip(), install_fake_bigquery(), kuairec_matrix(), parquet_bytes(), _hf_parquet_handler(), handler() (+12 more)
+Cohesion: 0.13
+Nodes (23): criteo_tsv(), criteo_tsv_gz(), criteo_zip(), install_fake_bigquery(), kuairec_matrix(), parquet_bytes(), _hf_parquet_handler(), handler() (+15 more)
 
 ### Community 2 - "uplift_qini.py"
-Cohesion: 0.14
-Nodes (19): _default_factory(), design_matrix(), evaluate_uplift(), _is_binary(), _l2_penalty_sparing_intercept(), load_uplift_frame(), Model, NumpyLogit (+11 more)
+Cohesion: 0.11
+Nodes (25): uplift(), _default_factory(), design_matrix(), evaluate_uplift(), _is_binary(), _l2_penalty_sparing_intercept(), load_uplift_frame(), Model (+17 more)
 
 ### Community 3 - "cli.py"
 Cohesion: 0.10
@@ -193,15 +196,15 @@ Nodes (26): analyze_ctr(), analyze_uplift(), brief_cmd(), build(), capabilities_
 
 ### Community 4 - "mapping.py"
 Cohesion: 0.07
-Nodes (36): _decode(), HeaderMatch, load_mapping(), map_export(), MappedExport, MappingError, match_header(), normalise_header() (+28 more)
+Nodes (37): _decode(), HeaderMatch, load_mapping(), map_export(), MappedExport, MappingError, match_header(), normalise_header() (+29 more)
 
-### Community 5 - "Structure (Nov 2026)"
-Cohesion: 0.23
-Nodes (10): Third and fourth rounds (23 to 24 Nov 2026), Reconciliation notes, _delay_history(), _delay_point(), _delay_share(), _DelayHistory, _matured(), _pooled_share() (+2 more)
+### Community 5 - "_files.py"
+Cohesion: 0.17
+Nodes (7): safe_part(), CriteoAttribution, csv_to_parquet(), extract_members(), gunzip(), hf_headers(), HfReczoo
 
-### Community 6 - "DataFrame"
-Cohesion: 0.42
-Nodes (7): Reconciliation notes, _chi2_median(), _day_dispersion(), _fit_excess(), _next_spread(), _pairs(), _week_drift()
+### Community 6 - "SourceError"
+Cohesion: 0.19
+Nodes (7): SourceError, ConjuraMmm, _lit(), md5_of(), packages_to_parquet(), _truthy(), Upworthy
 
 ### Community 7 - "Build on authorized and first-party ad data"
 Cohesion: 0.06
@@ -233,7 +236,7 @@ Nodes (26): columns, account_id, ad_id, ad_name, campaign_id, campaign_name, cli
 
 ### Community 14 - "test_http.py"
 Cohesion: 0.10
-Nodes (23): TokenBucket, _site(), test_cache_serves_repeat_gets(), test_crawl_delay_slows_host(), test_download_streams_to_file_and_skips_existing(), test_gives_up_after_max_retries(), test_missing_robots_allows_all(), test_other_4xx_raise_immediately() (+15 more)
+Nodes (23): TokenBucket, test_ctr_baseline_on_warehouse(), test_validates_dates(), _site(), test_cache_serves_repeat_gets(), test_crawl_delay_slows_host(), test_download_streams_to_file_and_skips_existing(), test_gives_up_after_max_retries() (+15 more)
 
 ### Community 15 - "Personal ad analytics runs on donated data"
 Cohesion: 0.10
@@ -245,19 +248,19 @@ Nodes (13): Answer, Criteo Attribution: display ads, observational, KuaiRec: sho
 
 ### Community 17 - "types.py"
 Cohesion: 0.06
-Nodes (67): No nulls, Package, Regenerate the schema, Status, The JSON contract, Version rule, generate(), main() (+59 more)
+Nodes (66): No nulls, Package, Regenerate the schema, Status, The JSON contract, Version rule, generate(), main() (+58 more)
 
 ### Community 18 - "Google Merchandise Store, GA4 sample (11 Nov 2026)"
 Cohesion: 0.22
 Nodes (8): Channels, Devices and countries, Google Merchandise Store, GA4 sample (11 Nov 2026), How long it takes to buy, Limits, Read this first, The funnel, What this means for the project
 
 ### Community 19 - "Roadmap"
-Cohesion: 0.10
-Nodes (18): Answer, Criteo, GA4, Limits, Product decisions left open, Results: forecasts per horizon, Results: run time, Two delay horizons by default, and scores that are not recomputed (24 Nov 2026) (+10 more)
+Cohesion: 0.11
+Nodes (17): Answer, Criteo, GA4, Limits, Product decisions left open, Results: forecasts per horizon, Two delay horizons by default, and scores that are not recomputed (24 Nov 2026), Decisions for the product owner (+9 more)
 
 ### Community 20 - "cost.py"
-Cohesion: 0.07
-Nodes (41): A cost ranking is as stable as a rate ranking, and shrinkage adds little (Q3), Answer, Cost varies by campaign, by context, and by campaign x context (Q1), Judging ads on cost: does the winner change, and is it stable?, Limits, Method, Not done, Results (+33 more)
+Cohesion: 0.17
+Nodes (21): campaign_eff(), campaign_spread(), cells(), criteria(), eligible(), halves(), load(), main() (+13 more)
 
 ### Community 21 - "run_changes"
 Cohesion: 0.23
@@ -284,24 +287,24 @@ Cohesion: 0.14
 Nodes (13): Answer, Change detection (Criteo, 7,308 scored forecasts), Error, Fixes compared, GA4, Honest ranges for segment click rate and change detection (24 Nov 2026), Limits, Method (+5 more)
 
 ### Community 46 - "diagnostics"
-Cohesion: 0.13
-Nodes (9): Method, Reconciliation notes, by_month(), calibration_path(), delay_profile(), load_sessions(), diagnostics(), load_events() (+1 more)
+Cohesion: 0.23
+Nodes (5): Method, Reconciliation notes, diagnostics(), load_events(), zero_so_far()
 
 ### Community 52 - "ctr_baseline.py"
-Cohesion: 0.31
-Nodes (8): CtrBaselineResult, fit_evaluate(), frame_tokens(), map_tokens(), run_on_frame(), run_on_warehouse(), _sklearn(), _test_mask()
+Cohesion: 0.24
+Nodes (10): CtrBaselineResult, fit_evaluate(), frame_tokens(), map_tokens(), run_on_frame(), run_on_warehouse(), _sklearn(), _test_mask() (+2 more)
 
 ### Community 53 - "get_source"
-Cohesion: 0.16
-Nodes (16): get_source(), test_ctr_baseline_on_warehouse(), test_lands_one_file_per_day_after_a_dry_run(), test_long_spans_split_into_runs_of_a_month(), test_refuses_a_query_whose_dry_run_is_over_the_cap(), test_reruns_query_only_days_not_landed_anywhere(), test_validates_dates(), test_meta_token_goes_in_header_not_url() (+8 more)
+Cohesion: 0.15
+Nodes (14): get_source(), test_lands_one_file_per_day_after_a_dry_run(), test_long_spans_split_into_runs_of_a_month(), test_refuses_a_query_whose_dry_run_is_over_the_cap(), test_reruns_query_only_days_not_landed_anywhere(), test_meta_token_goes_in_header_not_url(), test_teads_from_local_file(), test_criteo_uplift_fetch_and_load() (+6 more)
 
 ### Community 54 - "json"
 Cohesion: 0.17
 Nodes (12): cpa_spread(), criteo_cells(), evaluate(), floor(), floor_from(), ledger(), main(), outcomes() (+4 more)
 
 ### Community 55 - "_types.py"
-Cohesion: 0.12
-Nodes (32): The calibration defect (change-detection next-window ranges), Reconciliation notes, _upload_ids(), _call(), ChangeDetection, LastYear, _z(), DelayForecast (+24 more)
+Cohesion: 0.13
+Nodes (27): Reconciliation notes, Reconciliation notes, DataProfile, Scope, _upload_ids(), _call(), ChangeDetection, _in_season() (+19 more)
 
 ### Community 56 - "Research questions on the public data (10 Nov 2026)"
 Cohesion: 0.07
@@ -320,12 +323,12 @@ Cohesion: 0.32
 Nodes (9): estimates(), evaluate(), main(), _mid_pit(), outcomes(), picks(), recommendation_hits(), thin_by_window() (+1 more)
 
 ### Community 60 - "_capability.py"
-Cohesion: 0.11
-Nodes (18): Analysis, CutProfile, DataProfile, has(), check(), min_events(), check(), min_segments() (+10 more)
+Cohesion: 0.10
+Nodes (25): CutProfile, has(), check(), min_events(), check(), min_segments(), check(), _missing_cut() (+17 more)
 
 ### Community 61 - "Snapshot"
-Cohesion: 0.12
-Nodes (23): Holiday weeks in the next-window forecast (5 Dec 2026), Honest ranges (24 Nov 2026), Implementation reconciliation, Long real data and the calibration floor (25 Nov 2026), Next implementation step, Reconciliation notes, profile(), _by_day() (+15 more)
+Cohesion: 0.11
+Nodes (26): Holiday weeks in the next-window forecast (5 Dec 2026), Honest ranges (24 Nov 2026), Implementation reconciliation, Next implementation step, Second round (12 Nov 2026), Third and fourth rounds (23 to 24 Nov 2026), Reconciliation notes, Reconciliation notes (+18 more)
 
 ### Community 62 - "test_segment_ranking.py"
 Cohesion: 0.24
@@ -336,24 +339,24 @@ Cohesion: 0.07
 Nodes (27): name, runs-on, steps, strategy, timeout-minutes, concurrency, cancel-in-progress, group (+19 more)
 
 ### Community 64 - "PoliteClient"
-Cohesion: 0.11
-Nodes (7): Rules, HostRateLimiter, HttpError, PoliteClient, RobotsDisallowed, StopCrawling, _with_params()
+Cohesion: 0.07
+Nodes (12): Excluded sources, Japan, Rules, Scraping policy, CachedResponse, HostRateLimiter, HttpError, PoliteClient (+4 more)
 
 ### Community 65 - "_calibration.py"
-Cohesion: 0.18
-Nodes (15): Second round (12 Nov 2026), Run time and storage, calibrate(), Calibration, correct(), _floor(), _h(), _inv() (+7 more)
+Cohesion: 0.06
+Nodes (47): Long real data and the calibration floor (25 Nov 2026), Answer, Calibration's floor on later windows (25 Nov 2026), The cause, The fix, What is left, Why the whole-number rounding was not shipped, 30-day forecast (days with a conversion seen) (+39 more)
 
 ### Community 66 - "run_build"
-Cohesion: 0.22
-Nodes (13): _relations(), render(), run_build(), sql_files(), StepResult, _status(), test_build_skips_everything_on_empty_warehouse(), test_ctr_events_mart() (+5 more)
+Cohesion: 0.17
+Nodes (15): _relations(), render(), run_build(), sql_files(), StepResult, FakeBigQuery, ScalarQueryParameter, _status() (+7 more)
 
 ### Community 67 - "httpx"
-Cohesion: 0.17
-Nodes (10): test_ctr_baseline_on_fixture(), _handler(), test_fetch_refuses_a_file_that_does_not_match_figshare(), test_fetch_verifies_lands_parquet_and_stages(), test_version_must_be_a_number(), test_an_earlier_alias_wins_when_two_headers_map_to_one_column(), test_conjura_daily_keeps_the_territory_rollup_as_its_own_series(), test_criteo_uplift_exposure_is_neither_a_feature_nor_an_outcome() (+2 more)
+Cohesion: 0.23
+Nodes (7): _handler(), test_fetch_refuses_a_file_that_does_not_match_figshare(), test_fetch_verifies_lands_parquet_and_stages(), test_version_must_be_a_number(), test_conjura_daily_keeps_the_territory_rollup_as_its_own_series(), test_criteo_uplift_exposure_is_neither_a_feature_nor_an_outcome(), test_zip_members_cannot_escape_the_destination()
 
 ### Community 68 - "load_parquet"
 Cohesion: 0.10
-Nodes (20): Answer, Change detection, Five years of real brand data: the Conjura replay (25 Nov 2026), Forecasts and calibration (20-series replay), Method, Results beside the earlier replays, What it means for the product, What limits each number (+12 more)
+Nodes (20): Answer, Change detection, Five years of real brand data: the Conjura replay (25 Nov 2026), Forecasts and calibration (20-series replay), Method, Results beside the earlier replays, The calibration defect (change-detection next-window ranges), What it means for the product (+12 more)
 
 ### Community 69 - "test_brief.py"
 Cohesion: 0.22
@@ -365,19 +368,19 @@ Nodes (14): Campaign, CellScale, day_exports(), _final(), _seen(), slow_campaign
 
 ### Community 72 - "engine/__init__.py"
 Cohesion: 0.11
-Nodes (40): Shape, Structure (Nov 2026), Synthesis decision, Reconciliation notes, Capability, detect(), _cell_duplicates(), ingest_export() (+32 more)
+Nodes (30): Synthesis decision, Analysis, Capability, _cell_duplicates(), ingest_export(), ingest_rows(), _name_the_split(), UploadBlocked (+22 more)
 
 ### Community 73 - "adperf app prototype"
 Cohesion: 0.50
 Nodes (3): adperf app prototype, What it predates, What to try
 
 ### Community 74 - "numpy"
-Cohesion: 0.16
-Nodes (16): con(), delay(), groups(), quit_curve(), rows(), _spearman(), uplift(), _beta_binomial_interval() (+8 more)
+Cohesion: 0.19
+Nodes (15): Reconciliation notes, con(), delay(), groups(), quit_curve(), rows(), _spearman(), _chi2_median() (+7 more)
 
-### Community 76 - "FakeBigQuery"
-Cohesion: 0.22
-Nodes (4): FakeBigQuery, QueryJobConfig, ScalarQueryParameter, test_ga4_exports_one_file_per_day()
+### Community 76 - "_ledger.py"
+Cohesion: 0.20
+Nodes (13): Shape, Run time and storage, append_estimates(), _count(), decisions(), get_estimate(), _parse_verdict(), record_decision() (+5 more)
 
 ### Community 77 - "updates"
 Cohesion: 0.15
@@ -388,20 +391,16 @@ Cohesion: 0.27
 Nodes (16): add_ranking_and_totals(), day_totals(), fresh_warehouse(), replay_days(), scorecard_by_size(), scorecard_rows(), segment_ranking(), write_result() (+8 more)
 
 ### Community 79 - "_change_report.py"
-Cohesion: 0.23
-Nodes (11): Reconciliation notes (deviations from engine-core.md), call_of(), Change, change_pct(), ChangeReport, changes(), headline(), moved() (+3 more)
-
-### Community 80 - "brief_eval.py"
-Cohesion: 0.29
-Nodes (12): cap_curve(), collect(), confidence_calibration(), evaluate(), follow_up(), main(), order(), _rate() (+4 more)
+Cohesion: 0.21
+Nodes (12): Reconciliation notes (deviations from engine-core.md), call_of(), Change, change_pct(), ChangeReport, changes(), headline(), moved() (+4 more)
 
 ### Community 81 - "Calibration by metric type and cell size (24 Nov 2026)"
 Cohesion: 0.12
 Nodes (15): Answer, Calibration by metric type and cell size (24 Nov 2026), Count of failed checks, all designs, Criteo, campaign totals (6,741 conversions, 6,482 cost per conversion judged), Criteo, delay day forecasts (74,654 judged), Criteo, segment click-rate forecasts (11,949 judged), Criteria, fixed before the runs, Decisions for the product owner (+7 more)
 
-### Community 82 - "Results beside the earlier replays"
-Cohesion: 0.14
-Nodes (13): 30-day forecast (days with a conversion seen), 7-day forecast (days with a conversion seen), A year of real data: the GA360 replay (25 Nov 2026), Answer, Calibration, Change detection beside Criteo and GA4 (day model, shipped), Change-detection next-window ranges, Coverage and error by month (corrected) (+5 more)
+### Community 82 - "hte.py"
+Cohesion: 0.26
+Nodes (9): Axis, choose_tau2(), evaluate(), fit_additive(), load_cells(), main(), _predict(), Spec (+1 more)
 
 ### Community 83 - "Does the engine hold up on a second dataset? GA4 replay (12 Nov 2026)"
 Cohesion: 0.22
@@ -416,36 +415,36 @@ Cohesion: 0.57
 Nodes (6): con(), criteo(), kuairec(), lam(), rows(), taobao()
 
 ### Community 86 - "conftest.py"
-Cohesion: 0.26
-Nodes (6): con(), fake_time(), FakeTime, make_client(), factory(), settings()
+Cohesion: 0.15
+Nodes (7): Settings, con(), fake_time(), FakeTime, make_client(), factory(), settings()
 
 ### Community 87 - "How much do creatives differ inside a randomised test? The Upworthy archive (5 Dec 2026)"
 Cohesion: 0.18
 Nodes (10): Answer, How much do creatives differ inside a randomised test? The Upworthy archive (5 Dec 2026), Limits, Method, Pairs that differ in one field, Repeated creatives, Results, Spread by what the test varied (+2 more)
 
-### Community 88 - "The ranked brief and following up on decisions (24 Nov 2026)"
-Cohesion: 0.20
-Nodes (9): Answer, Criteo, days 0 to 23, 4,719 judged recommendations, GA4, days 0 to 77, 38 judged recommendations, Method note (27 Nov 2026), Product decisions left open, Results, The ranked brief and following up on decisions (24 Nov 2026), What it means for the workflows (+1 more)
+### Community 88 - "Judging ads on cost: does the winner change, and is it stable?"
+Cohesion: 0.17
+Nodes (11): A cost ranking is as stable as a rate ranking, and shrinkage adds little (Q3), Answer, Cost varies by campaign, by context, and by campaign x context (Q1), Judging ads on cost: does the winner change, and is it stable?, Limits, Method, Not done, Results (+3 more)
 
 ### Community 89 - "pandas"
 Cohesion: 0.42
 Nodes (7): band(), capture(), errors(), load(), main(), pct(), table()
 
 ### Community 90 - "connect"
-Cohesion: 0.11
-Nodes (8): main(), init(), get_settings(), Settings, connect(), init_warehouse(), test_schema_setup_can_run_again(), test_unknown_dimensions_are_refused_unless_file_local()
+Cohesion: 0.16
+Nodes (7): init(), get_settings(), connect(), init_warehouse(), table_exists(), test_schema_setup_can_run_again(), test_unknown_dimensions_are_refused_unless_file_local()
 
-### Community 91 - "Engine replay: can it answer from export-shaped data and correct itself? (11 Nov 2026)"
-Cohesion: 0.33
-Nodes (5): Answer, Engine replay: can it answer from export-shaped data and correct itself? (11 Nov 2026), Scorecard, What limits these numbers, What this means for the roadmap
+### Community 91 - "README.md"
+Cohesion: 0.17
+Nodes (8): Attribution, Column notes, Data sources, Answer, Engine replay: can it answer from export-shaped data and correct itself? (11 Nov 2026), Scorecard, What limits these numbers, What this means for the roadmap
 
 ### Community 92 - "DatedRows"
 Cohesion: 0.20
 Nodes (8): DatedRows, _c1_rows_as_campaign_solo(), _cell(), _one_cell(), test_a_cell_uploaded_three_times_reads_back_as_it_was_on_each_date(), test_a_device_file_and_a_total_file_are_never_summed(), test_rows_colliding_on_a_cell_are_refused_with_the_fix(), test_same_upload_twice_writes_once()
 
 ### Community 93 - "install_fake_sklift"
-Cohesion: 0.38
-Nodes (7): Download routes, install_fake_sklift(), fetch_hillstrom(), fetch_lenta(), fetch_x5(), test_uplift_mart(), test_sklift_fetch_and_load()
+Cohesion: 0.20
+Nodes (8): Download routes, QueryJobConfig, install_fake_sklift(), fetch_hillstrom(), fetch_lenta(), fetch_x5(), test_uplift_mart(), test_sklift_fetch_and_load()
 
 ### Community 94 - "How people use adperf: jobs, rituals and the research they still need"
 Cohesion: 0.14
@@ -472,7 +471,7 @@ Cohesion: 0.13
 Nodes (14): adperf interface: CLI and desktop app, Architecture, CLI, Decisions for the product owner, Desktop app, Engine work this needs, Flows, One question per screen (+6 more)
 
 ### Community 100 - "Segment ranking defaults: which metric, and how many conversions before a cost per conversion (23 Nov 2026)"
-Cohesion: 0.13
+Cohesion: 0.14
 Nodes (12): Answer, Built version, replayed, Criteo, 31 days, 675 campaigns x 7 context values, GA4, 92 days, 6 channels x 3 devices (conversion rate only), Limits, Method, Product decisions left open, Reconciliation notes (+4 more)
 
 ### Community 101 - "Public data to fill adperf's gaps (2026-11-24)"
@@ -480,24 +479,32 @@ Cohesion: 0.29
 Nodes (6): Assessment for the engine (orchestrator, 24 Nov 2026), Could not verify, Gap 1: a real, messy ad-platform export, Gap 2: longer real ad or marketing data, Gap 3: ad creative data while Meta access is pending, Public data to fill adperf's gaps (2026-11-24)
 
 ### Community 102 - "duckdb"
-Cohesion: 0.36
-Nodes (3): main(), load_cuts(), pick_series()
+Cohesion: 0.29
+Nodes (4): main(), main(), load_cuts(), pick_series()
 
 ### Community 103 - "teads.py"
-Cohesion: 0.54
+Cohesion: 0.44
 Nodes (6): con(), curve(), drivers(), model(), overview(), rows()
 
 ### Community 104 - "Change detection for the weekly review"
 Cohesion: 0.22
 Nodes (8): Answer, Change detection for the weekly review, Decisions for the product owner, Method, Pass rule, as fixed before the first run (commit 865d35b), Results, by maturity (Criteo, day model), What each number is limited by, What it means for the workflows
 
-### Community 105 - "Calibration's floor on later windows (25 Nov 2026)"
-Cohesion: 0.29
-Nodes (6): Answer, Calibration's floor on later windows (25 Nov 2026), The cause, The fix, What is left, Why the whole-number rounding was not shipped
+### Community 105 - "SkliftUplift"
+Cohesion: 0.38
+Nodes (3): _sklift_datasets(), SkliftUplift, _write()
 
 ### Community 106 - "Delay forecast: zero-so-far days and the horizon (12 Nov 2026)"
-Cohesion: 0.17
+Cohesion: 0.15
 Nodes (12): Answer, Days with at least one conversion seen, Days with nothing seen yet ("seen so far" = 0), Delay forecast: zero-so-far days and the horizon (12 Nov 2026), Explaining the numbers, Limits, Method, Method choice (+4 more)
+
+### Community 107 - "Ga360Sample"
+Cohesion: 0.33
+Nodes (5): _days(), Ga360Sample, _landed(), _runs(), _target()
+
+### Community 108 - "load_sessions"
+Cohesion: 0.29
+Nodes (4): by_month(), calibration_path(), delay_profile(), load_sessions()
 
 ### Community 109 - "Campaign totals: lead with the delay-corrected total (23 Nov 2026)"
 Cohesion: 0.18
@@ -507,17 +514,17 @@ Nodes (10): Answer, Campaign totals: lead with the delay-corrected total (23 Nov
 Cohesion: 0.29
 Nodes (6): Answer, Diagnosis, Holiday weeks in the next-window forecast (5 Dec 2026), Limits, Method, Results
 
-### Community 115 - "README.md"
-Cohesion: 0.11
-Nodes (13): Attribution, Column notes, Data sources, Answer, Built version, replayed, Limits, Method, Results (+5 more)
+### Community 115 - "Thin segments: can pooling or coarser ranking make more answers usable, honestly? (12 Nov 2026)"
+Cohesion: 0.25
+Nodes (7): Answer, Built version, replayed, Limits, Method, Results, Thin segments: can pooling or coarser ranking make more answers usable, honestly? (12 Nov 2026), What it means for the product
 
 ### Community 129 - "math"
 Cohesion: 0.23
 Nodes (20): bh(), boot(), chi2_sf(), creative(), stat(), design(), effect_sd(), load() (+12 more)
 
 ### Community 132 - "Metric"
-Cohesion: 0.11
-Nodes (30): Follow-up, Limits, Method, Reconciliation notes, Brief, brief(), brief_lines(), _decided_picks() (+22 more)
+Cohesion: 0.08
+Nodes (41): Structure (Nov 2026), Answer, Criteo, days 0 to 23, 4,719 judged recommendations, Follow-up, GA4, days 0 to 77, 38 judged recommendations, Limits, Method, Method note (27 Nov 2026) (+33 more)
 
 ### Community 133 - "ranges.py"
 Cohesion: 0.42
@@ -529,23 +536,23 @@ Nodes (4): bq(), FakeBigQuery, QueryJobConfig, ScalarQueryParameter
 
 ## Knowledge Gaps
 - **1 isolated node(s):** `adperf`
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 664 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **28 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 665 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **31 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `SourceError` connect `SourceError` to `test_sources.py`, `httpx`, `cli.py`, `test_http.py`, `ctr_baseline.py`, `get_source`?**
-  _High betweenness centrality (0.029) - this node is a cross-community bridge._
+- **Why does `adperf` connect `adperf` to `README.md`?**
+  _High betweenness centrality (0.033) - this node is a cross-community bridge._
 - **Are the 25 inferred relationships involving `SourceError` (e.g. with `_friendly_errors()` and `load()`) actually correct?**
   _`SourceError` has 25 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `adperf` to the rest of the system?**
   _1 weakly-connected nodes found - possible documentation gaps or missing edges._
-- **Should `SourceError` be split into smaller, more focused modules?**
-  _Cohesion score 0.05150662079032426 - nodes in this community are weakly interconnected._
-- **Why does `SegmentRanking` connect `_types.py` to `Segment ranking defaults: which metric, and how many conversions before a cost per conversion (23 Nov 2026)`, `Metric`, `engine/__init__.py`, `replay_conjura.py`, `README.md`, `test_engine.py`, `How much do creatives differ inside a randomised test? The Upworthy archive (5 Dec 2026)`, `_capability.py`, `Snapshot`?**
-  _High betweenness centrality (0.028) - this node is a cross-community bridge._
 - **Should `test_sources.py` be split into smaller, more focused modules?**
-  _Cohesion score 0.13756613756613756 - nodes in this community are weakly interconnected._
-- **Why does `track_record()` connect `engine/__init__.py` to `_calibration.py`, `Holiday weeks in the next-window forecast (5 Dec 2026)`, `Roadmap`, `Does the engine hold up on a second dataset? GA4 replay (12 Nov 2026)`, `test_engine.py`, `Snapshot`?**
-  _High betweenness centrality (0.026) - this node is a cross-community bridge._
+  _Cohesion score 0.1349206349206349 - nodes in this community are weakly interconnected._
+- **Why does `SegmentRanking` connect `_types.py` to `Segment ranking defaults: which metric, and how many conversions before a cost per conversion (23 Nov 2026)`, `Metric`, `engine/__init__.py`, `replay_conjura.py`, `Thin segments: can pooling or coarser ranking make more answers usable, honestly? (12 Nov 2026)`, `test_engine.py`, `How much do creatives differ inside a randomised test? The Upworthy archive (5 Dec 2026)`, `_capability.py`, `Snapshot`?**
+  _High betweenness centrality (0.032) - this node is a cross-community bridge._
+- **Should `uplift_qini.py` be split into smaller, more focused modules?**
+  _Cohesion score 0.1141025641025641 - nodes in this community are weakly interconnected._
+- **Why does `SourceError` connect `SourceError` to `base.py`, `test_sources.py`, `cli.py`, `httpx`, `_files.py`, `SkliftUplift`, `Ga360Sample`, `_credentials`, `HfHubSource`, `.__init__`, `test_http.py`, `ctr_baseline.py`, `get_source`?**
+  _High betweenness centrality (0.029) - this node is a cross-community bridge._
