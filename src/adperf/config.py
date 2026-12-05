@@ -18,6 +18,9 @@ class Settings(BaseSettings):
     data_dir: Path = Path("data")
     warehouse_path: Path | None = None
     ledger_path: Path | None = None
+    service_dir: Path | None = None
+    service_idle_seconds: float = Field(600.0, gt=0)
+    service_origins: list[str] = Field(default_factory=list)
     contact: str = "unset@example.invalid"
     user_agent: str | None = None
     rate_limit_per_sec: float = Field(1.0, gt=0)

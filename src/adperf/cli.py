@@ -44,6 +44,8 @@ secret_app = typer.Typer(
 app.add_typer(secret_app, name="secret")
 recommend_app = typer.Typer(help="Approve or reject recommendations.", no_args_is_help=True)
 app.add_typer(recommend_app, name="recommend")
+service_app = typer.Typer(help="The local service that owns the ledger.", no_args_is_help=True)
+app.add_typer(service_app, name="service")
 
 OptionsArg = typer.Option(None, "--option", "-o", help="Source option as key=value (repeatable).")
 JsonOpt = typer.Option(False, "--json", help="Print the versioned JSON contract, not text.")
@@ -306,6 +308,67 @@ def _decide(recommendation_id: str, verdict: str, note: str | None) -> None:
     with _friendly_errors(), _ledger() as con:
         rec = engine.decide(con, recommendation_id, verdict, note=note)  # type: ignore[arg-type]
     typer.echo(f"{rec.recommendation_id}  {rec.action}  [{rec.verdict}]")
+
+
+@app.command("serve")
+def serve_cmd() -> None:
+    """Run the local service: one process owns the ledger and answers over 127.0.0.1."""
+    import signal
+
+    from adperf.service import state
+    from adperf.service.app import Service
+
+    settings = get_settings()
+    try:
+        service = Service(settings)
+    except duckdb.IOException:
+        running = state.read_info(settings)
+        who = f"service pid {running.pid} on port {running.port}" if running else "another process"
+        typer.secho(f"error: the ledger {settings.ledger} is in use by {who}", fg="red", err=True)
+        raise typer.Exit(1) from None
+    signal.signal(signal.SIGTERM, lambda *_: service.stop_soon())
+    service.start()
+    typer.echo(f"serving on 127.0.0.1:{service.port}; details in {state.info_path(settings)}")
+    try:
+        service.wait()
+    except KeyboardInterrupt:
+        service.stop()
+
+
+@service_app.command("status")
+def service_status(as_json: bool = JsonOpt) -> None:
+    """Say whether the service is running, and which version."""
+    from adperf.service import client, state
+
+    info = state.read_info(get_settings())
+    if info is None:
+        typer.echo("no service is running")
+        raise typer.Exit(1)
+    env = client.hello(info)
+    if env is None:
+        typer.echo(f"service file found but pid {info.pid} is not answering; it is stale")
+        raise typer.Exit(1)
+    _emit(env, as_json)
+
+
+@service_app.command("stop")
+def service_stop() -> None:
+    """Stop the service after it finishes the writes it has queued."""
+    from adperf.service import client, state
+
+    settings = get_settings()
+    info = state.read_info(settings)
+    if info is None:
+        typer.echo("no service is running")
+        return
+    if client.hello(info) is None:
+        state.info_path(settings).unlink(missing_ok=True)
+        typer.echo("removed a stale service file; no service was running")
+        return
+    if not client.stop(settings, info):
+        typer.secho("error: the service did not stop in time", fg="red", err=True)
+        raise typer.Exit(1)
+    typer.echo("stopped")
 
 
 @app.command()

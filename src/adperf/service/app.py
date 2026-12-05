@@ -1,0 +1,138 @@
+from __future__ import annotations
+
+import logging
+import os
+import secrets
+import threading
+import time
+from collections import OrderedDict
+from collections.abc import Iterator
+from contextlib import contextmanager
+from typing import TYPE_CHECKING
+
+from adperf import __version__
+from adperf.config import Settings
+from adperf.contract.types import CONTRACT_VERSION
+from adperf.engine import PreparedUpload
+from adperf.ledger import connect_ledger
+
+from . import state
+from .events import EventLog
+from .jobs import Jobs
+from .server import ServiceHTTPServer
+
+if TYPE_CHECKING:
+    import duckdb
+
+log = logging.getLogger("adperf.service")
+
+PREPARED_KEPT = 4
+
+
+class Service:
+    def __init__(self, settings: Settings) -> None:
+        self.settings = settings
+        self.token = secrets.token_urlsafe(32)
+        self.service_id = secrets.token_hex(8)
+        self.ledger = connect_ledger(settings=settings)
+        self.events = EventLog()
+        self.jobs = Jobs(self.ledger, self.events)
+        try:
+            self._http = ServiceHTTPServer(self)
+        except BaseException:
+            self.jobs.stop()
+            self.ledger.close()
+            raise
+        self.port: int = self._http.server_address[1]
+        self.stopped = threading.Event()
+        self._cursors = threading.Lock()
+        self._prepared: OrderedDict[str, PreparedUpload] = OrderedDict()
+        self._busy = 0
+        self._last = time.monotonic()
+        self._stopping = False
+        self._guard = threading.Lock()
+        self._serving: threading.Thread | None = None
+
+    def start(self) -> None:
+        self._serving = threading.Thread(
+            target=self._http.serve_forever, kwargs={"poll_interval": 0.1}, name="adperf-http"
+        )
+        self._serving.start()
+        threading.Thread(target=self._watch_idle, name="adperf-idle", daemon=True).start()
+        state.write_info(
+            self.settings,
+            state.ServiceInfo(
+                pid=os.getpid(),
+                port=self.port,
+                token=self.token,
+                service_id=self.service_id,
+                engine=__version__,
+                contract=CONTRACT_VERSION,
+            ),
+        )
+
+    def wait(self) -> None:
+        while not self.stopped.wait(0.5):
+            pass
+
+    @contextmanager
+    def reader(self) -> Iterator[duckdb.DuckDBPyConnection]:
+        with self._cursors:
+            cursor = self.ledger.cursor()
+        try:
+            yield cursor
+        finally:
+            cursor.close()
+
+    def keep(self, prepared: PreparedUpload) -> None:
+        with self._guard:
+            self._prepared[prepared.upload_id] = prepared
+            self._prepared.move_to_end(prepared.upload_id)
+            while len(self._prepared) > PREPARED_KEPT:
+                self._prepared.popitem(last=False)
+
+    def prepared(self, upload_id: str) -> PreparedUpload | None:
+        with self._guard:
+            return self._prepared.get(upload_id)
+
+    def begin(self) -> None:
+        with self._guard:
+            self._busy += 1
+            self._last = time.monotonic()
+
+    def end(self) -> None:
+        with self._guard:
+            self._busy -= 1
+            self._last = time.monotonic()
+
+    def stop_soon(self) -> None:
+        threading.Thread(target=self.stop, name="adperf-stop").start()
+
+    def stop(self) -> None:
+        with self._guard:
+            if self._stopping:
+                return
+            self._stopping = True
+        state.remove_info(self.settings, self.service_id)
+        if self._serving is not None:
+            self._http.shutdown()
+            self._serving.join()
+        self.events.close()
+        self.jobs.stop()
+        self._http.server_close()
+        self.ledger.close()
+        self.stopped.set()
+
+    def _idle_for(self) -> float:
+        with self._guard:
+            if self._busy or self.jobs.busy():
+                return 0.0
+            return time.monotonic() - self._last
+
+    def _watch_idle(self) -> None:
+        limit = self.settings.service_idle_seconds
+        while not self.stopped.wait(min(1.0, limit / 4)):
+            if self._idle_for() >= limit:
+                log.info("idle for %.0f s; stopping", limit)
+                self.stop()
+                return
