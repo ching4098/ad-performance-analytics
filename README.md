@@ -75,13 +75,14 @@ adperf fetch kuairec                # 620 MB
 adperf fetch lambda_memorability    # 2.5 MB
 adperf fetch criteo_uplift          # 300 MB, CC BY-NC-SA 4.0
 adperf fetch open_bandit            # 1.2 GB download, 12 MB kept, CC BY 4.0
+adperf fetch upworthy               # 28 MB, exploratory + holdout headline tests, CC BY 4.0
 
 # 2. Uplift datasets. Run this one alone and skip X5, which needs more than 8 GB of RAM.
 adperf fetch sklift_uplift -o datasets=hillstrom,lenta
 
 # 3. Load into DuckDB. Sources load sequentially: DuckDB allows a single writer.
 adperf load sklift_uplift lambda_memorability criteo_attribution criteo_uplift open_bandit \
-            kuairec hf_reczoo
+            kuairec hf_reczoo upworthy
 
 # 4. Build staging views and marts
 adperf build
@@ -97,13 +98,15 @@ exports via `adperf ingest upload`). That is expected.
 
 Row counts you should see: Criteo 16,468,027; Avazu 40,428,967; TaobaoAd 25,029,426;
 KuaiRec interactions 17,207,376 (staging); Hillstrom 64,000; Lenta 687,029;
-LAMBDA 2,183; Criteo Uplift 13,979,592; Open Bandit 2,691,861.
+LAMBDA 2,183; Criteo Uplift 13,979,592; Open Bandit 2,691,861; Upworthy packages 45,266
+(22,666 exploratory, 22,600 holdout).
 
 Then reproduce the findings:
 
 ```bash
 python scripts/first_pass.py criteo     # also: kuairec, taobao, lambda
 python scripts/research.py delay        # also: quit, uplift, groups
+python scripts/upworthy_creative.py     # creative spread and winners in the Upworthy tests
 python scripts/delay_model.py
 adperf analyze uplift --dataset hillstrom --outcome visit
 adperf analyze ctr --dataset avazu_x1
@@ -305,6 +308,10 @@ Code is MIT (see [LICENSE](LICENSE)). Data keeps its own licence and is never co
 
 - Criteo Attribution: CC BY-NC-SA 4.0. Non-commercial, share-alike, attribution required.
 - KuaiRec: CC BY-SA 4.0.
+- Upworthy Research Archive (Cornell): CC BY 4.0. Cite Matias, Munger, Le Quere and
+  Ebersole (2021), Scientific Data, https://doi.org/10.1038/s41597-021-00934-7. The confirmatory set is
+  meant for researchers whose analysis plans were peer reviewed; `adperf fetch upworthy`
+  leaves it out unless you pass `-o sets=confirmatory -o confirmatory=true`.
 - LAMBDA: CC BY-NC 4.0 (non-commercial).
 - Avazu and Taobao Ad (via reczoo), Lenta and X5 RetailHero: competition or
   research releases whose terms restrict use to research. Check each before publishing

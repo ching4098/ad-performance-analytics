@@ -12,6 +12,7 @@ from adperf.sources import (
     sklift_uplift,
     teads_watchtime,
     upload_csv,
+    upworthy,
 )
 from adperf.sources.base import REGISTRY, Capability, Route, Source, get_source
 
@@ -34,4 +35,5 @@ __all__ = [
     "sklift_uplift",
     "teads_watchtime",
     "upload_csv",
+    "upworthy",
 ]
