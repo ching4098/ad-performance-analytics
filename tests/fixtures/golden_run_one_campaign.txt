@@ -1,6 +1,6 @@
 as of 2026-01-12, recent days per campaign once late conversions arrive:
   <id>  C1, 06 Jan to 12 Jan: about 633 conversions by day 7 (early forecast; 80% range 585 to 684). 474 so far.
-  <id>  C1, 06 Jan to 12 Jan: cost per conversion about 11.07 once late conversions arrive (80% range 10.24 to 11.96). 14.77 so far.
+  <id>  C1, 06 Jan to 12 Jan: cost per conversion about 11.07 once late conversions arrive (80% range 10.23 to 11.97). 14.77 so far.
 
 as of 2026-01-12   7 forecasts, 0 segment answers, 0 recommendation(s); 9 newly logged
   Which segment is best in each campaign, by click rate: not available yet

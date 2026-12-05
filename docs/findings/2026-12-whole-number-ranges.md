@@ -15,7 +15,7 @@ A scored count forecast now logs a raw range whose ends are whole numbers (lower
 
 Median width of the corrected range, in conversions: Criteo delay 1.56 to 2.00, GA4 delay 1.80 to 2.00, Criteo totals 7.87 to 8.00, GA4 totals 8.87 to 9.00. Raw widths grow by the snap (Criteo delay 1.65 to 2.00).
 
-Non-count analyses: segment ranking click rate (Criteo, 101,309 forecasts) and conversion rate (GA4, 1,147) have identical coverage and widths before and after (80.3% and 75.4%). Cost per conversion in the totals moved 75.2% to 74.9% (Criteo): it is built from the same day forecasts, whose corrected counts changed.
+Non-count analyses: segment ranking click rate (Criteo, 101,309 forecasts) and conversion rate (GA4, 1,147) have identical coverage and widths before and after (80.3% and 75.4%). Cost per conversion in the totals moved 75.2% to 74.9% (Criteo) on the first version of this fix, because it was built from the same day forecasts. After the combined head it is built from the whole-number total range, and reads 81.5% (11,061 scored): the ranges are one step wider, so it now covers a little more than nominal.
 
 ## What the numbers say
 
@@ -24,9 +24,27 @@ Non-count analyses: segment ranking click rate (Criteo, 101,309 forecasts) and c
 - The rounding-down-alone result (Criteo 82% to 96.5% by stratum) came from fitting continuous widths. Fitting on the cell edge brings the strata of width 4 and up to about 80% and no further, because a whole-number range cannot shrink below one step.
 - Ages 27 to 29 of the 30-day forecast with nothing seen (5.7% coverage in the GA360 replay) were not replayed here (the GA4 and Criteo runs use the 7-day horizon).
 
+## Change detection under whole numbers (6 Dec 2026, engine-fixes head)
+
+Replayed after the merge of the three engine fixes, both columns scored from the same ledger rows and read as whole counts (lower end floored, upper end ceiled, so the before column is the continuous range read the way a person reads it). Window 7, `noise=day`, lags 0, 3 and 7. Before is `change@3` at `87aa04e` (main), after is `change@4` at this head. Conjura: `scripts/replay_conjura.py changes --series 40 --seed 0 --lags 0,3,7`. GA4: `scripts/changes.py ga4 --step 1 --lags 0,3,7 --noises day`. Holiday weeks are the season labels of the holiday round (`2026-12-holiday-forecast.md`: Black Friday, Christmas and New Year weeks, the run-up and January).
+
+| Replay, group | n | Whole coverage before | Whole coverage after | Median width before | Median width after |
+|---|---|---|---|---|---|
+| Conjura, all | 5,325 | 81.0% | 80.4% | 249 | 245 |
+| Conjura, holiday weeks | 916 | 77.2% | 76.6% | 482 | 475.5 |
+| Conjura, other weeks | 4,409 | 81.8% | 81.2% | 218 | 215 |
+| GA4, all | 390 | 76.2% | 76.2% | 71 | 68 |
+| GA4, holiday weeks | 282 | 75.9% | 75.9% | 82.5 | 81 |
+| GA4, other weeks | 108 | 76.9% | 76.9% | 40.5 | 34.5 |
+
+Widths are in conversions. Raw (uncorrected) whole coverage is unchanged to the first digit: Conjura 81.7% to 81.7%, holiday 73.3% to 73.3%, GA4 85.9% to 85.9%.
+
+- **Coverage moved 0.5 to 0.6 points down on Conjura and not at all on GA4.** The ranges are tens to hundreds of conversions wide, so snapping to whole numbers alone changes a range by under 1%, and the raw coverage did not move. The movement comes from calibration: it now fits an outcome against the edge of its whole-number cell, which removes a little of the extra width that continuous fitting had learned (Conjura median width 249 to 245; GA4 71 to 68, and 40.5 to 34.5 on its 108 other-week rows, where a few wide ranges decide the median). The holiday shortfall that the holiday round measured (77.0%) is the same shortfall, not a new one.
+- **No change in kind.** The change forecast still sits below nominal 80% in holiday weeks, for the reason in `2026-12-holiday-forecast.md` (a campaign's first season has no precedent). Whole numbers neither help nor hurt it.
+- **Not judged.** GA360 change coverage (source data not on hand) and the Criteo change replay were not rerun.
+
 ## Not measured
 
-- Change detection (`change@4`) was not replayed. Its ranges take the same rule (one code path), and the unit tests check their ends, but the Conjura, GA360 and GA4 change coverage in `2026-11-calibration-floor.md` is not re-measured. Rerun `scripts/replay_conjura.py changes` and `scripts/changes.py` before quoting a change-range number after this round.
 - Conjura delay forecasts do not exist (every day is uploaded once).
 
 ## Versions and tests

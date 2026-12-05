@@ -1,6 +1,6 @@
 as of 2026-01-21, recent days per campaign once late conversions arrive:
   3d760854  Spring sale, 15 Jan to 21 Jan: about 270 conversions by day 7 (early forecast; 80% range 252 to 290). 173 so far.
-  6934c7cc  Spring sale, 15 Jan to 21 Jan: cost per conversion about 10.36 once late conversions arrive (80% range 9.67 to 11.11). 16.18 so far.
+  6934c7cc  Spring sale, 15 Jan to 21 Jan: cost per conversion about 10.36 once late conversions arrive (80% range 9.66 to 11.11). 16.18 so far.
 
 as of 2026-01-21   7 forecasts, 0 segment answers, 0 recommendation(s); 9 newly logged
   Which segment is best in each campaign, by click rate: not available yet
@@ -20,7 +20,7 @@ as of 2026-01-21   7 forecasts, 0 segment answers, 0 recommendation(s); 9 newly 
 
 as of 2026-02-04, recent days per campaign once late conversions arrive:
   195d063d  Spring sale, 29 Jan to 04 Feb: about 291 conversions by day 7 (early forecast; 80% range 271 to 312). 190 so far.
-  6d1ecf44  Spring sale, 29 Jan to 04 Feb: cost per conversion about 9.62 once late conversions arrive (80% range 9.00 to 10.30). 14.74 so far.
+  6d1ecf44  Spring sale, 29 Jan to 04 Feb: cost per conversion about 9.62 once late conversions arrive (80% range 8.97 to 10.33). 14.74 so far.
 
 as of 2026-02-04   37 forecasts, 0 segment answers, 0 recommendation(s); 39 newly logged
   Which segment is best in each campaign, by click rate: not available yet

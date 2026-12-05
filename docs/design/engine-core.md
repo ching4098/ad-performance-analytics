@@ -298,7 +298,7 @@ Evidence is in `docs/findings/2026-12-whole-number-ranges.md`. These supersede t
 - **A count range is a range of whole numbers.** `Interval.whole()` rounds the lower end down and the upper end up. The raw range of a scored count forecast is logged that way, `correct()` returns one, and calibration fits an outcome against the edge of its whole-number cell. An outcome equal to the count already seen is inside the range, and raw and corrected follow one rule. This resolves the "Open after this round" item in the 25 Nov calibration-floor note (corrected lower ends a fraction above a whole count).
 - **Scorecard coverage of counts is whole-number coverage.** Criteo delay forecasts read 94.2% as whole counts before and 90.5% after; GA4 96.7% to 90.4%. The scorecard no longer reports 81.2% and 80.3% for ranges that covered 94% to 97% when read as counts. Ranges one conversion wide cannot go below about 94% to 97%, so nominal 80% is reached only for wide ranges.
 - **Versions.** `delay_forecast@3`, `campaign_total@2`, `change@4`. Rate and cost-per-conversion ranges are untouched, except that a total's cost per conversion moves with the day forecasts it is built from (Criteo 75.2% to 74.9%).
-- **Open.** Change detection's coverage under the new rule was not replayed.
+- **Change detection was replayed afterwards** (see the reconciliation note below): coverage as whole counts moves 0.5 to 0.6 points down on Conjura and not at all on GA4.
 
 ## Open questions and risks
 
@@ -332,3 +332,15 @@ Evidence is in `docs/findings/2026-12-ranking-noise.md`. This supersedes the "do
 
 - **`segment_ranking@5`.** The window's own interval counts a cell's noise beyond binomial exactly as the next-week range does: both read the posterior with its counts divided by `dispersion` (`_discounted`). The point is unchanged, so ranks and pairs are unchanged. On Criteo, 7,803 leader calls fall to 7,083 (10.2% fewer, none new); the calls that remain hold in the next real week on 86.3% of cases against 85.4% before, and the removed ones on 76.9%.
 - **Open.** GA4 has too few calls (46) to test this. The window range has no step saying it was widened for noise.
+
+### The three engine fixes together (6 Dec 2026)
+
+Evidence is in `docs/findings/2026-12-whole-number-ranges.md`, `2026-12-final-numbers.md` and `2026-12-ranking-noise.md`. Where the three notes above overlap, this note is the rule.
+
+- **One owner for each range.** A count range is made whole in one place, `Interval.whole()`, at the estimate boundary and at the output of `correct()`. A campaign total builds its cost-per-conversion range from the whole-number count range, not from the continuous one, so spend divided by the count range's high end is exactly the cost range's low end. Segment cost ranges come from rates, not counts, and are not whole.
+- **A final number is exempt.** A range with low = point = high (`Flag.FINAL`) is a known count, not a forecast. `correct()` returns it unchanged, so calibration neither shifts the point nor leaves the 1e-7 residue the final-numbers round reported, and `whole()` never turns that residue into a full step. Final calls stay in their own `,final` strata.
+- **Ranking is separate.** `segment_ranking@5` forecasts rates and its window interval is a rate range: it is untouched by the whole-number rule and by the final-number rule.
+- **Versions.** `delay_forecast@3`, `campaign_total@2`, `change@4`, `segment_ranking@5`. One bump per analysis relative to main (`change` was 3). The three branches each bumped from the same base, so no number is skipped.
+- **Numbers on the combined head, replayed once.** Criteo 30 days: delay forecasts cover 90.5% (whole counts, 93,349), campaign totals 82.1% (11,445), cost per conversion in the totals 81.5% (11,061; 74.9% before the totals' cost range was built from whole counts), segment ranking click rate 80.3%, leader calls 7,083. GA4 91 days: delay 90.4%, totals 79.5%. Conjura change detection, whole coverage 80.4% overall and 76.6% in holiday weeks, against 81.0% and 77.2% on main.
+- **Open.** The cost-per-conversion total now covers a little above nominal on Criteo because its range inherits the one-step snap of the count range. A calibration fitted on the cost range itself has not been tried.
+
