@@ -54,22 +54,26 @@ class Service:
         self._serving: threading.Thread | None = None
 
     def start(self) -> None:
-        self._serving = threading.Thread(
-            target=self._http.serve_forever, kwargs={"poll_interval": 0.1}, name="adperf-http"
-        )
-        self._serving.start()
-        threading.Thread(target=self._watch_idle, name="adperf-idle", daemon=True).start()
-        state.write_info(
-            self.settings,
-            state.ServiceInfo(
-                pid=os.getpid(),
-                port=self.port,
-                token=self.token,
-                service_id=self.service_id,
-                engine=__version__,
-                contract=CONTRACT_VERSION,
-            ),
-        )
+        try:
+            self._serving = threading.Thread(
+                target=self._http.serve_forever, kwargs={"poll_interval": 0.1}, name="adperf-http"
+            )
+            self._serving.start()
+            threading.Thread(target=self._watch_idle, name="adperf-idle", daemon=True).start()
+            state.write_info(
+                self.settings,
+                state.ServiceInfo(
+                    pid=os.getpid(),
+                    port=self.port,
+                    token=self.token,
+                    service_id=self.service_id,
+                    engine=__version__,
+                    contract=CONTRACT_VERSION,
+                ),
+            )
+        except BaseException:
+            self.stop()
+            raise
 
     def wait(self) -> None:
         while not self.stopped.wait(0.5):
@@ -95,15 +99,17 @@ class Service:
         with self._guard:
             return self._prepared.get(upload_id)
 
-    def begin(self) -> None:
+    @contextmanager
+    def working(self) -> Iterator[None]:
         with self._guard:
             self._busy += 1
             self._last = time.monotonic()
-
-    def end(self) -> None:
-        with self._guard:
-            self._busy -= 1
-            self._last = time.monotonic()
+        try:
+            yield
+        finally:
+            with self._guard:
+                self._busy -= 1
+                self._last = time.monotonic()
 
     def stop_soon(self) -> None:
         threading.Thread(target=self.stop, name="adperf-stop").start()
@@ -113,21 +119,25 @@ class Service:
             if self._stopping:
                 return
             self._stopping = True
-        state.remove_info(self.settings, self.service_id)
-        if self._serving is not None:
-            self._http.shutdown()
-            self._serving.join()
-        self.events.close()
-        self.jobs.stop()
-        self._http.server_close()
-        self.ledger.close()
-        self.stopped.set()
+        try:
+            if self._serving is not None:
+                self._http.shutdown()
+                self._serving.join()
+            self.events.close()
+            self.jobs.stop()
+            self._http.server_close()
+            self.ledger.close()
+        finally:
+            try:
+                state.remove_info(self.settings, self.service_id)
+            finally:
+                self.stopped.set()
 
     def _idle_for(self) -> float:
         with self._guard:
             if self._busy or self.jobs.busy():
                 return 0.0
-            return time.monotonic() - self._last
+            return time.monotonic() - max(self._last, self.jobs.last_finished)
 
     def _watch_idle(self) -> None:
         limit = self.settings.service_idle_seconds

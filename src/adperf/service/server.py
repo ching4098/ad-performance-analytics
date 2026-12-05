@@ -32,6 +32,7 @@ class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     timeout = HEADER_TIMEOUT
     server: ServiceHTTPServer
+    _body_read = False
 
     def log_message(self, format: str, *args: object) -> None:
         return
@@ -59,16 +60,19 @@ class Handler(BaseHTTPRequestHandler):
 
     def _serve(self, method: str) -> None:
         svc = self.server.service
-        svc.begin()
+        self._body_read = False
         try:
-            self._dispatch(svc, method)
+            denied = self._gate(svc)
+            if denied is not None:
+                self.close_connection = True
+                return self._send(denied, b"")
+            with svc.working():
+                self._dispatch(svc, method)
         except (ConnectionError, TimeoutError):
             self.close_connection = True
         except Exception:
             log.exception("request failed")
             self._refuse(Refusal(500, "error", "The service could not answer that."), "error")
-        finally:
-            svc.end()
 
     def _gate(self, svc: Service) -> int | None:
         if self.headers.get("Host") != f"127.0.0.1:{svc.port}":
@@ -83,10 +87,6 @@ class Handler(BaseHTTPRequestHandler):
         return None
 
     def _dispatch(self, svc: Service, method: str) -> None:
-        denied = self._gate(svc)
-        if denied is not None:
-            self.close_connection = True
-            return self._send(denied, b"")
         path, query = routes.split(self.path)
         command = path.split("/")[0] or "error"
         match = routes.resolve(method, path)
@@ -115,7 +115,7 @@ class Handler(BaseHTTPRequestHandler):
                 )
         else:
             length = 0
-        request = Request(query, arg, content_type, lambda: self.rfile.read(length))
+        request = Request(query, arg, content_type, lambda: self._read(length))
         try:
             reply = route.handler(svc, request)
         except Refusal as refusal:
@@ -123,8 +123,6 @@ class Handler(BaseHTTPRequestHandler):
         self._reply(reply)
 
     def _refuse(self, refusal: Refusal, command: str) -> None:
-        if refusal.status >= 400 and refusal.status in (411, 413, 415):
-            self.close_connection = True
         self._reply(
             Reply(
                 refusal.status,
@@ -142,8 +140,22 @@ class Handler(BaseHTTPRequestHandler):
         if reply.after is not None:
             reply.after()
 
+    def _read(self, length: int) -> bytes:
+        self._body_read = True
+        return self.rfile.read(length)
+
+    def _body_unread(self) -> bool:
+        if self._body_read:
+            return False
+        if "Transfer-Encoding" in self.headers:
+            return True
+        declared = self.headers.get("Content-Length", "0").strip()
+        return not declared.isdigit() or int(declared) > 0
+
     def _send(self, status: int, body: bytes) -> None:
         self.send_response(status)
+        if self._body_unread():
+            self.send_header("Connection", "close")
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")

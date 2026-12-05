@@ -178,8 +178,12 @@ def ensure_delivery_table(con: duckdb.DuckDBPyConnection) -> None:
         con.execute(f"ALTER TABLE raw.upload_delivery ADD COLUMN IF NOT EXISTS {col} {col_type}")
 
 
+_ALTERS = ("ALTER TABLE engine.estimates ADD COLUMN IF NOT EXISTS events DOUBLE",)
+
+
 def _schema_stamp() -> str:
-    digest = hashlib.sha256((_RAW_DDL + _DDL + "|".join(_NEW_COLUMNS)).encode()).hexdigest()
+    text = _RAW_DDL + _DDL + "|".join(_NEW_COLUMNS) + "|".join(_ALTERS)
+    digest = hashlib.sha256(text.encode()).hexdigest()
     return f"adperf-schema:{digest[:16]}"
 
 
@@ -197,7 +201,8 @@ def ensure_schema(con: duckdb.DuckDBPyConnection) -> None:
         return
     ensure_delivery_table(con)
     con.execute(_DDL)
-    con.execute("ALTER TABLE engine.estimates ADD COLUMN IF NOT EXISTS events DOUBLE")
+    for statement in _ALTERS:
+        con.execute(statement)
     con.execute(f"COMMENT ON TABLE engine.answers IS '{stamp}'")
 
 

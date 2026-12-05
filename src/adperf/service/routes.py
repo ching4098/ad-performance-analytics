@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -17,6 +18,7 @@ from adperf.contract.types import (
     Computing,
     Envelope,
     EventsPayload,
+    Failed,
     HelloPayload,
     Job,
     JobsPayload,
@@ -83,9 +85,12 @@ class Request:
     def seconds(self, name: str) -> float:
         raw = self.one(name)
         try:
-            return 0.0 if raw is None else float(raw)
+            value = 0.0 if raw is None else float(raw)
         except ValueError:
-            raise Refusal(400, "bad_number", f"{name} must be a number of seconds") from None
+            value = math.nan
+        if not math.isfinite(value) or value < 0:
+            raise Refusal(400, "bad_number", f"{name} must be a number of seconds, 0 or more")
+        return value
 
     def json(self, model: type[M]) -> M:
         try:
@@ -141,6 +146,17 @@ def _answer(svc: Service, command: str, plan: engine.Plan[E]) -> Reply:
         hit = engine.peek(cur, plan)
     if hit is not None and hit.fresh:
         return Reply(200, hit.env)
+    failure = svc.jobs.failure(plan.question.identity)
+    if failure is not None:
+        return Reply(
+            500,
+            Envelope[Failed](
+                contract=CONTRACT_VERSION,
+                command=command,
+                as_of=hit.env.as_of if hit else plan.question.as_of or date.today(),
+                data=Failed(state="failed", job=failure, say=failure.say),
+            ),
+        )
     record = svc.jobs.submit(
         "recompute",
         lambda con: Done(engine.answer(con, plan)),
@@ -262,7 +278,10 @@ def decision(svc: Service, req: Request) -> Reply:
     record = svc.jobs.submit("decide", work, reason="decision")
     record.finished.wait(DECISION_WAIT)
     if record.state == "failed":
-        raise Refusal(404, "no_such_recommendation", record.wire().say.text)
+        text = record.wire().say.text
+        if isinstance(record.error, ValueError):
+            raise Refusal(404, "no_such_recommendation", text)
+        raise Refusal(500, "decision_failed", text)
     if record.state == "done":
         return Reply(200, record.value)
     return Reply(202, _job_envelope(record.wire()))
@@ -321,7 +340,14 @@ def preview(svc: Service, req: Request) -> Reply:
     name = Path(req.one("name") or "upload.csv").name
     with tempfile.TemporaryDirectory() as tmp:
         file = Path(tmp) / name
-        file.write_bytes(req.body())
+        try:
+            handle = file.open("xb")
+        except (OSError, ValueError):
+            raise Refusal(
+                400, "bad_name", f"{name!r} is not a file name this system accepts"
+            ) from None
+        with handle:
+            handle.write(req.body())
         return _prepared(svc, file, request)
 
 

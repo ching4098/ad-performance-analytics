@@ -1,16 +1,16 @@
 # The local service
 
-`adperf serve` runs one process that owns the product ledger (`data/ledger.duckdb`) and answers over loopback HTTP. A desktop app gets answers in milliseconds, and exactly one process writes the ledger. The CLI is not a client of it yet; that is the next step.
+`adperf serve` runs one process that owns the product ledger (`data/ledger.duckdb`) and answers over loopback HTTP. A desktop app gets answers in milliseconds, and exactly one process writes the ledger. The CLI is not a client of it yet; that is the next step. Until then a product command (`recommend approve`, `ingest upload`, and the rest) that finds the ledger held by the service prints one line naming `adperf service stop`.
 
 ## Run it
 
 ```
 adperf serve                 # runs until stopped, Ctrl-C, or 10 minutes with nothing to do
 adperf service status        # exit 0 and the version when it answers, 1 otherwise (--json for the envelope)
-adperf service stop          # finishes queued writes, then exits; "no service is running" is also exit 0
+adperf service stop          # finishes queued writes, closes the ledger, then exits; "no service is running" is also exit 0
 ```
 
-`serve` opens the ledger, binds `127.0.0.1` on a port the OS picks, starts answering, and writes `service.json` last. A second `adperf serve` on the same ledger exits 1 with the pid and port of the first. DuckDB's own file lock is the guard: while the service holds the file no other process can open it, not even read-only. The research commands (`load`, `build`, `query`) use `warehouse.duckdb`, a different file, so they keep working.
+`serve` opens the ledger, binds `127.0.0.1` on a port the OS picks, starts answering, and writes `service.json` last. Start-up is all or nothing: if anything fails after the ledger opens (an unwritable state directory, an ACL that cannot be restricted, `icacls` missing), the service stops its threads, releases the ledger, prints one `error:` line and exits 1. It never keeps running without a `service.json` that names its token. A second `adperf serve` on the same ledger exits 1 with the pid and port of the first. DuckDB's own file lock is the guard: while the service holds the file no other process can open it, not even read-only. The research commands (`load`, `build`, `query`) use `warehouse.duckdb`, a different file, so they keep working.
 
 Settings (environment `ADPERF_*` or `.env`):
 
@@ -20,7 +20,9 @@ Settings (environment `ADPERF_*` or `.env`):
 | `service_origins` | `[]` | `Origin` values allowed through (for a WebView, for example `tauri://localhost`) |
 | `service_dir` | per user, see below | Where `service.json` lives |
 
-`service.json` is in a per-user state directory, never in `data_dir` (which may sit in a repository or a shared folder): `%LOCALAPPDATA%\adperf\<8 hex of sha1(ledger path)>\` on Windows, `~/Library/Application Support/adperf/<same>/` on macOS, `$XDG_STATE_HOME/adperf/<same>/` elsewhere. It holds `{pid, port, token, service_id, engine, contract}`. It is replaced atomically, removed on clean exit only if it still names this service, and left behind by a crash. A stale file is harmless: its port refuses connections or answers 401 to a token that is no longer valid, and `adperf service stop` removes it.
+`service.json` is in a per-user state directory, never in `data_dir` (which may sit in a repository or a shared folder): `%LOCALAPPDATA%\adperf\<8 hex of sha1(ledger path)>\` on Windows, `~/Library/Application Support/adperf/<same>/` on macOS, `$XDG_STATE_HOME/adperf/<same>/` elsewhere. It holds `{pid, port, token, service_id, engine, contract}`. It is replaced atomically, removed on clean exit only if it still names this service, and left behind by a crash. A stale file is harmless, and `adperf service stop` removes it. `status` and `stop` call a file stale only when its recorded pid is gone, its port refuses the connection, or something that is not this service answers there (not HTTP, not a `hello`, or a non-200). A service that is alive but slow to answer is reported as busy, and its file is kept.
+
+`stop` is the last step of a drain, in this order: stop accepting requests, finish the queued and running jobs, close the ledger, remove `service.json`, exit. `service stop` returns when the file is gone, so the ledger is free by then and an immediate `adperf serve` starts.
 
 ## Auth model
 
@@ -30,7 +32,7 @@ Every request needs all three of these, checked in this order.
 2. No `Origin` header, or one in `service_origins`, else 403. Browsers send `Origin` on cross-origin requests; the CLI and native clients send none.
 3. `Authorization: Bearer <token>`, compared with `hmac.compare_digest`, else 401 with an empty body. The token is `secrets.token_urlsafe(32)`, new on every start. It is never read from the query string (URLs leak into logs and history).
 
-No CORS header is ever sent, and `OPTIONS` answers 405, so a page cannot read a response or pass a preflight. Responses carry `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`. `POST` bodies must be `application/json` (an upload may also be `application/octet-stream`), which a plain HTML form cannot send. Body limits: 1 MB, 256 MB for `uploads/preview`. The header read timeout is 10 seconds.
+No CORS header is ever sent, and `OPTIONS` answers 405, so a page cannot read a response or pass a preflight. Responses carry `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`. `POST` bodies must be `application/json` (an upload may also be `application/octet-stream`), which a plain HTML form cannot send. Body limits: 1 MB, 256 MB for `uploads/preview`. The header read timeout is 10 seconds. A response sent while the request body is unread (a refusal before the body is read) closes the connection, so the unread bytes are never taken for the next request.
 
 `service.json` is user-only. On POSIX the directory is 0700 and the file 0600, verified after creation. On Windows the directory's inherited ACL is removed and only the current user is granted, then verified by reading the ACL back; the service refuses to start if the check fails.
 
@@ -45,12 +47,13 @@ When a read misses the cache it never blocks for the seconds a recompute takes:
 | 200 | the route's payload | Fresh answer for the ledger as it is now |
 | 202 | `stale` (`StaleAnswer{job, answer}`) | The last answer for this question, from an older ledger, and the recompute job that will replace it |
 | 202 | `computing` (`Computing{job}`) | No answer exists yet; wait for the job |
+| 500 | `failed` (`Failed{job, say}`) | The recompute for this question failed on this ledger. The service remembers the failure per question and ledger revision and returns it on every read instead of queuing the same job again. A write that changes the ledger (an upload, a decision) moves the revision, and the next read tries again |
 
-Both 202 bodies name a `Job`. Watch `events` for its `JobChanged` and read again. `LedgerChanged` says a newer answer exists.
+Both 202 bodies name a `Job`; the 500 names the failed one. Watch `events` for its `JobChanged` and read again. `LedgerChanged` says a newer answer exists.
 
 ## Routes
 
-Every response is an `Envelope` of the contract (`1.4.0`). Errors are `Envelope[Say]` with a code `service.<name>`, except auth failures, which have no body.
+Every response is an `Envelope` of the contract (`1.5.0`). Errors are `Envelope[Say]` with a code `service.<name>`, except auth failures, which have no body.
 
 | Route | Verb | Answer |
 |---|---|---|
@@ -65,7 +68,7 @@ Every response is an `Envelope` of the contract (`1.4.0`). Errors are `Envelope[
 | `uploads/preview` | POST | `UploadPreview`, nothing written. Body: JSON `{path, platform?, known_at?, currency?, dimensions?}` for a local file, or the file's bytes as `application/octet-stream` with `?name=&platform=&known_at=&currency=&dimension=name=Header` |
 | `uploads/commit` | POST `{upload_id}` | 202 and a `Job`. It writes the object the preview built, kept in memory (the last four). An unknown or blocked upload is 409 |
 | `jobs`, `jobs/{id}` | GET | `JobsPayload`, `Job` |
-| `events?after=N&wait=25` | GET | `EventsPayload{cursor, events}`. Holds up to `wait` seconds (cap 30) until something newer than `after` exists. A `cursor` lower than the `after` you sent means the service restarted |
+| `events?after=N&wait=25` | GET | `EventsPayload{cursor, events}`. Holds up to `wait` seconds (a finite number, 0 or more, else 400; cap 30) until something newer than `after` exists. A `cursor` lower than the `after` you sent means the service restarted |
 | `shutdown` | POST `{}` | 202; the service drains its queue and exits |
 
 `as_of` is `YYYY-MM-DD`. Each distinct `as_of` is its own cached question and costs a recompute the first time.
@@ -87,7 +90,8 @@ Not defended:
 
 - Malware or another process running as the same user. It can read `service.json` and the ledger file directly.
 - A local file path in `uploads/preview` reads any file the user can read. That is deliberate: the caller already has the token and the same account.
-- Anyone who can read the process's memory or the allowed `Origin` application. An origin put in `service_origins` is trusted as much as the token holder.
+- Anyone who can read the process's memory or the allowed `Origin` application. An origin put in `service_origins` is trusted as much as the token holder. The setting only helps a client that sends an `Origin` header without CORS, such as a native shell. A browser or WebView page on another origin cannot use it: it must send the `Authorization` header, which needs a CORS preflight, and `OPTIONS` answers 405.
+- A local process that opens many connections. The server runs one thread per connection and does not cap them, and the token check happens after the thread exists. Another local user can exhaust threads or memory without the token.
 - Traffic is plain HTTP on loopback. It does not leave the machine, but it is not encrypted.
 - macOS and Linux behaviour is specified (0600, 0700, the lock) but was only run on Windows.
 

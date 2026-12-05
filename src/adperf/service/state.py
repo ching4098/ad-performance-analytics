@@ -13,6 +13,9 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 from adperf.config import Settings
 
 FILE = "service.json"
+PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+ERROR_ACCESS_DENIED = 5
+STILL_ACTIVE = 259
 
 
 class StateError(RuntimeError):
@@ -97,6 +100,27 @@ def write_info(settings: Settings, info: ServiceInfo) -> Path:
         target.unlink(missing_ok=True)
         raise StateError(f"{target} is open to other users and could not be restricted")
     return target
+
+
+def pid_alive(pid: int) -> bool:
+    if sys.platform == "win32":
+        import ctypes
+
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        handle = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+        if not handle:
+            return ctypes.get_last_error() == ERROR_ACCESS_DENIED
+        code = ctypes.c_ulong()
+        known = kernel32.GetExitCodeProcess(handle, ctypes.byref(code))
+        kernel32.CloseHandle(handle)
+        return not known or code.value == STILL_ACTIVE
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
 
 
 def read_info(settings: Settings) -> ServiceInfo | None:

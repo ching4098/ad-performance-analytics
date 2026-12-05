@@ -2,30 +2,51 @@ from __future__ import annotations
 
 import http.client
 import time
+from dataclasses import dataclass
+from typing import Literal
+
+from pydantic import ValidationError
 
 from adperf.config import Settings
 from adperf.contract.types import Envelope, HelloPayload
 
 from . import state
 
+CONNECT_WAIT = 10.0
 
-def _call(
-    info: state.ServiceInfo, method: str, path: str, timeout: float
-) -> http.client.HTTPResponse | None:
-    conn = http.client.HTTPConnection("127.0.0.1", info.port, timeout=timeout)
+Verdict = Literal["up", "busy", "stale", "foreign"]
+
+
+@dataclass(frozen=True)
+class Probe:
+    verdict: Verdict
+    hello: Envelope[HelloPayload] | None = None
+
+
+def probe(info: state.ServiceInfo, timeout: float = 2.0) -> Probe:
+    if not state.pid_alive(info.pid):
+        return Probe("stale")
+    conn = http.client.HTTPConnection("127.0.0.1", info.port, timeout=CONNECT_WAIT)
     try:
-        conn.request(method, path, headers={"Authorization": f"Bearer {info.token}"})
-        return conn.getresponse()
+        conn.connect()
+        conn.sock.settimeout(timeout)
+        conn.request("GET", "/hello", headers={"Authorization": f"Bearer {info.token}"})
+        response = conn.getresponse()
+        body = response.read()
+    except ConnectionRefusedError:
+        return Probe("stale")
     except OSError:
+        return Probe("busy")
+    except http.client.HTTPException:
+        return Probe("foreign")
+    finally:
         conn.close()
-        return None
-
-
-def hello(info: state.ServiceInfo, timeout: float = 2.0) -> Envelope[HelloPayload] | None:
-    response = _call(info, "GET", "/hello", timeout)
-    if response is None or response.status != 200:
-        return None
-    return Envelope[HelloPayload].model_validate_json(response.read())
+    if response.status != 200:
+        return Probe("foreign")
+    try:
+        return Probe("up", Envelope[HelloPayload].model_validate_json(body))
+    except ValidationError:
+        return Probe("foreign")
 
 
 def stop(settings: Settings, info: state.ServiceInfo, wait: float = 30.0) -> bool:
@@ -33,11 +54,14 @@ def stop(settings: Settings, info: state.ServiceInfo, wait: float = 30.0) -> boo
     headers = {"Authorization": f"Bearer {info.token}", "Content-Type": "application/json"}
     try:
         conn.request("POST", "/shutdown", body=b"{}", headers=headers)
-        conn.getresponse().read()
-    except OSError:
+        response = conn.getresponse()
+        response.read()
+    except (OSError, http.client.HTTPException):
         return False
     finally:
         conn.close()
+    if response.status != 202:
+        return False
     deadline = time.monotonic() + wait
     while time.monotonic() < deadline:
         if state.read_info(settings) is None:

@@ -830,15 +830,16 @@ def test_a_foreign_server_on_the_port_is_reported_stale_without_a_traceback(
 def test_unauthenticated_traffic_does_not_keep_the_service_awake(served):
     svc = served(service_idle_seconds=1.0)
     c = Client(svc)
-    deadline = time.monotonic() + 8
-    while not svc.stopped.is_set() and time.monotonic() < deadline:
+    started = time.monotonic()
+    while not svc.stopped.is_set() and time.monotonic() - started < 8:
         try:
             c.call("GET", "/hello", token="wrong", timeout=5)
         except OSError:
             break
         time.sleep(0.1)
 
-    assert svc.stopped.is_set()
+    assert svc.stopped.wait(10)
+    assert time.monotonic() - started < 8
 
 
 def test_the_idle_clock_restarts_when_a_job_finishes(served):

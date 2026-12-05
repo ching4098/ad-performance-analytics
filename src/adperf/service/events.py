@@ -31,7 +31,7 @@ class EventLog:
             self._cond.notify_all()
 
     def since(self, after: int, wait: float) -> EventsPayload:
-        deadline = min(max(wait, 0.0), LONGEST_WAIT)
+        deadline = min(wait, LONGEST_WAIT) if wait > 0 else 0.0
         with self._cond:
             self._cond.wait_for(lambda: self._last > after or self._closed, timeout=deadline)
             return EventsPayload(

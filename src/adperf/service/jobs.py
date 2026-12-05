@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 import queue
 import threading
+import time
 from collections import OrderedDict
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -49,6 +50,7 @@ class JobRecord:
     state: JobState = "queued"
     detail: Say | None = None
     value: Any = None
+    error: Exception | None = None
     finished: threading.Event = field(default_factory=threading.Event)
 
     def wire(self) -> Job:
@@ -69,6 +71,8 @@ class Jobs:
         self._lock = threading.Lock()
         self._next = 0
         self._revision = 0
+        self._failures: OrderedDict[str, tuple[int, Job]] = OrderedDict()
+        self.last_finished = time.monotonic()
         self._stopped = False
         self._thread = threading.Thread(target=self._loop, name="adperf-writer")
         self._thread.start()
@@ -76,6 +80,11 @@ class Jobs:
     @property
     def revision(self) -> int:
         return self._revision
+
+    def failure(self, key: str) -> Job | None:
+        with self._lock:
+            found = self._failures.get(key)
+        return found[1] if found is not None and found[0] == self._revision else None
 
     def busy(self) -> bool:
         with self._lock:
@@ -95,8 +104,10 @@ class Jobs:
             record = JobRecord(f"j{self._next}", kind, work, reason, key)
             self._records[record.id] = record
             while len(self._records) > KEPT:
-                oldest = next(iter(self._records))
-                if self._records[oldest].state in ("queued", "running"):
+                oldest = next(
+                    (i for i, r in self._records.items() if r.state in ("done", "failed")), None
+                )
+                if oldest is None:
                     break
                 del self._records[oldest]
             self._queue.put(record)
@@ -122,6 +133,20 @@ class Jobs:
         job = record.wire()
         self._events.publish(lambda n: JobChanged(kind="job_changed", id=n, job=job))
 
+    def _settle(self, record: JobRecord, state: JobState) -> None:
+        self.last_finished = time.monotonic()
+        record.state = state
+        if record.key is None or record.kind != "recompute":
+            return
+        with self._lock:
+            if state == "failed":
+                self._failures[record.key] = (self._revision, record.wire())
+                self._failures.move_to_end(record.key)
+                while len(self._failures) > KEPT:
+                    self._failures.popitem(last=False)
+            else:
+                self._failures.pop(record.key, None)
+
     def _loop(self) -> None:
         while (record := self._queue.get()) is not None:
             self._run(record)
@@ -133,11 +158,12 @@ class Jobs:
         try:
             done = record.work(self._cursor)
             record.value, record.detail, changed = done.value, done.say, done.changed
-            record.state = "done"
+            self._settle(record, "done")
         except Exception as exc:
             log.exception("job %s failed", record.id)
+            record.error = exc
             record.detail = say.failed(str(exc) or type(exc).__name__)
-            record.state = "failed"
+            self._settle(record, "failed")
         if changed:
             self._revision += 1
         self._announce(record)

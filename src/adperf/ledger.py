@@ -23,6 +23,13 @@ class LedgerError(ValueError):
     pass
 
 
+class LedgerInUse(LedgerError):
+    pass
+
+
+LOCK_TEXT = ("already open in", "being used by another process", "Could not set lock")
+
+
 def connect_ledger(
     path: Path | None = None,
     *,
@@ -37,8 +44,17 @@ def connect_ledger(
             if moved and announce:
                 announce(f"ledger: moved your uploads and answers to {path.resolve()}")
     path.parent.mkdir(parents=True, exist_ok=True)
-    con = duckdb.connect(str(path))
-    ensure_schema(con)
+    try:
+        con = duckdb.connect(str(path))
+    except duckdb.IOException as exc:
+        if any(text in str(exc) for text in LOCK_TEXT):
+            raise LedgerInUse(f"the ledger {path} is in use by another process") from exc
+        raise
+    try:
+        ensure_schema(con)
+    except BaseException:
+        con.close()
+        raise
     return con
 
 
