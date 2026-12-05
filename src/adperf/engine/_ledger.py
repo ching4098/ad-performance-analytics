@@ -148,6 +148,15 @@ CREATE TABLE IF NOT EXISTS engine.score_memo (
     PRIMARY KEY (estimate_id, inputs, cut)
 );
 
+CREATE TABLE IF NOT EXISTS engine.answers (
+    cache_key   VARCHAR PRIMARY KEY,
+    command     VARCHAR NOT NULL,
+    revision    VARCHAR NOT NULL,
+    decisions   VARCHAR NOT NULL,
+    payload     VARCHAR NOT NULL,
+    stored_at   TIMESTAMP NOT NULL DEFAULT current_timestamp
+);
+
 CREATE TABLE IF NOT EXISTS engine.decisions (
     recommendation_id VARCHAR PRIMARY KEY,
     verdict     VARCHAR NOT NULL CHECK (verdict IN ('approved', 'rejected')),

@@ -2,6 +2,13 @@ from __future__ import annotations
 
 from . import _say as say
 from ._analyses import ANALYSES
+from ._answers import (
+    answer_brief,
+    answer_capabilities,
+    answer_changes,
+    answer_run,
+    answer_track_record,
+)
 from ._brief import Brief, FollowUp, Pick, brief, follow_ups
 from ._capability import Analysis as Analysis
 from ._capability import Capability
@@ -80,6 +87,11 @@ __all__ = [
     "SegmentRanking",
     "UploadBlocked",
     "UploadReport",
+    "answer_brief",
+    "answer_capabilities",
+    "answer_changes",
+    "answer_run",
+    "answer_track_record",
     "brief",
     "brief_view",
     "capabilities_view",
