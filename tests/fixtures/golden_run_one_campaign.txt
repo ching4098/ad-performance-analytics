@@ -11,12 +11,12 @@ as of 2026-01-12   7 forecasts, 0 segment answers, 0 recommendation(s); 9 newly 
     Only 1 segment(s) in the export; at least 2 are needed.
     Segments are ranked by click rate instead: the export has impressions.
   Conversions by day 7 after delivery (early forecast): 7 forecast(s)
-    01c9cf40  C1, 12 Jan: about 87 conversions by day 7 (early forecast; 80% range 69 to 109). 33 so far.
-    259bd01a  C1, 11 Jan: about 94 conversions by day 7 (early forecast; 80% range 76 to 116). 58 so far.
-    931fa1e5  C1, 10 Jan: about 88 conversions by day 7 (early forecast; 80% range 72 to 108). 63 so far.
-    5fc5467c  C1, 09 Jan: about 93 conversions by day 7 (early forecast; 80% range 76 to 114). 75 so far.
-    7035548c  C1, 08 Jan: about 93 conversions by day 7 (early forecast; 80% range 80 to 113). 80 so far.
-    b83e8787  C1, 07 Jan: about 82 conversions by day 7 (early forecast; 80% range 74 to 100). 74 so far.
-    a262df31  C1, 06 Jan: about 96 conversions by day 7 (early forecast; 80% range 91 to 116). 91 so far.
+    91972933  C1, 12 Jan: about 87 conversions by day 7 (early forecast; 80% range 69 to 109). 33 so far.
+    dbfebf26  C1, 11 Jan: about 94 conversions by day 7 (early forecast; 80% range 76 to 116). 58 so far.
+    fa96c877  C1, 10 Jan: about 88 conversions by day 7 (early forecast; 80% range 72 to 108). 63 so far.
+    48bd66cc  C1, 09 Jan: about 93 conversions by day 7 (early forecast; 80% range 76 to 114). 75 so far.
+    838fc35b  C1, 08 Jan: about 93 conversions by day 7 (early forecast; 80% range 80 to 113). 80 so far.
+    c43664e7  C1, 07 Jan: about 82 conversions by day 7 (early forecast; 80% range 74 to 100). 74 so far.
+    ca118db5  C1, 06 Jan: about 96 conversions by day 7 (early forecast; 80% range 91 to 116). 91 so far.
   Conversions by day 30 after delivery (30-day forecast): not available yet
     Needs the same dates uploaded again 30 or more days after delivery, holding 200+ conversions in all; the engine learns how late conversions arrive from what changed.

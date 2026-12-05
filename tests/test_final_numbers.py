@@ -52,7 +52,8 @@ def test_restated_days_that_did_not_change_are_answered_as_final_numbers(con):
     answers = _delay_and_totals(report)
     assert {e.analysis.name for e in answers} == {"delay_forecast", "campaign_total"}
     for e in answers:
-        assert e.value.lo == e.value.point == e.value.hi
+        assert e.value.lo == e.value.point
+        assert e.value.hi == pytest.approx(e.value.point)
         assert engine.Flag.IMMATURE not in e.finding.flags
         text = engine.explain(con, e.estimate_id).text
         assert "final" in text

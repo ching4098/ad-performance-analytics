@@ -154,6 +154,14 @@ def restated_history(horizon_days: int, min_conversions: float) -> Requirement:
         )
         if seen >= min_conversions:
             return None
+        if not prof.restated_conversions_by_age:
+            return (
+                "Every date has been uploaded once, so the engine cannot tell whether late "
+                "conversions are still arriving or the numbers are already final. Upload the "
+                f"same dates again {horizon_days} or more days after delivery, holding "
+                f"{min_conversions:,.0f}+ conversions in all: if they have not changed, the "
+                "engine reports the numbers as final; if they grew, it forecasts the late ones."
+            )
         return (
             f"Needs the same dates uploaded again {horizon_days} or more days after "
             f"delivery, holding {min_conversions:,.0f}+ conversions in all; the engine "
