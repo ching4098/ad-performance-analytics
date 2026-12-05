@@ -33,7 +33,7 @@ from ._types import Segment as Segment
 from ._types import Severity as Severity
 from ._types import Unmet as Unmet
 from ._types import Verdict as Verdict
-from ._views import capabilities_view, explain_view, version_view
+from ._views import capabilities_view, explain_view, run_view, version_view
 
 __all__ = [
     "ANALYSES",
@@ -72,6 +72,7 @@ __all__ = [
     "ingest_rows",
     "replay",
     "run",
+    "run_view",
     "say",
     "track_record",
     "version_view",

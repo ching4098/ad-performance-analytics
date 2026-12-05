@@ -172,8 +172,8 @@ AsOf = typer.Option(None, "--as-of", formats=["%Y-%m-%d"], help="Answer as of th
 JsonOpt = typer.Option(False, "--json", help="Print the versioned JSON contract, not text.")
 
 
-def _emit(env: AnyEnvelope, as_json: bool) -> None:
-    typer.echo(env.model_dump_json() if as_json else text_of(env))
+def _emit(env: AnyEnvelope, as_json: bool, *, show: int = 10) -> None:
+    typer.echo(env.model_dump_json() if as_json else text_of(env, show=show))
 
 
 @app.command("capabilities")
@@ -194,54 +194,12 @@ def version_cmd(as_json: bool = JsonOpt) -> None:
 def run_cmd(
     as_of: datetime | None = AsOf,
     show: int = typer.Option(10, help="Forecasts to print."),
+    as_json: bool = JsonOpt,
 ) -> None:
     """Answer everything the data supports, log it, and list recommendations."""
     with _friendly_errors(), _warehouse() as con:
-        report = engine.run(con, as_of=_day(as_of))
-        totals = report.totals
-        if totals:
-            typer.echo(
-                f"as of {report.as_of}, recent days per campaign once late conversions arrive:"
-            )
-            campaigns = list(dict.fromkeys(e.finding.subject.entity for e in totals))
-            for est in totals:
-                if est.finding.subject.entity in campaigns[:show]:
-                    headline = engine.say.headline(est).text
-                    typer.echo(f"  {est.estimate_id[:8]}  {headline}")
-            if len(campaigns) > show:
-                typer.echo(f"  ... {len(campaigns) - show} more campaign(s)")
-            typer.echo("")
-        led = {e.estimate_id for e in totals}
-        forecasts = [e for e in report.estimates if e.is_prediction and e.estimate_id not in led]
-        answers = sum(not e.is_prediction for e in report.estimates)
-        typer.echo(
-            f"as of {report.as_of}   {len(forecasts)} forecasts, {answers} segment "
-            f"answers, {len(report.recommendations)} recommendation(s); "
-            f"{report.newly_logged} newly logged"
-        )
-        for issue in report.quality.issues:
-            typer.echo(f"  {issue.severity.value}: {issue.detail}")
-        printed_with_totals = {e.analysis for e in totals}
-        for analysis in dict.fromkeys(c.analysis for c in report.capabilities):
-            if analysis.key in printed_with_totals:
-                continue
-            own = [e for e in forecasts if e.analysis == analysis.key]
-            if not own:
-                unmet = dict.fromkeys(
-                    u for c in report.capabilities if c.analysis == analysis for u in c.unmet
-                )
-                typer.echo(f"  {analysis.title}: not available yet")
-                for reason in unmet:
-                    typer.echo(f"    {engine.say.unmet(reason)[0].text}")
-                continue
-            typer.echo(f"  {analysis.title}: {len(own)} forecast(s)")
-            for est in own[:show]:
-                headline = engine.say.headline(est).text
-                typer.echo(f"    {est.estimate_id[:8]}  {headline}")
-            if len(own) > show:
-                typer.echo(f"    ... {len(own) - show} more")
-    for rec in report.recommendations:
-        typer.echo(f"  {rec.recommendation_id}  {rec.action}  [{rec.verdict}]")
+        env = engine.run_view(engine.run(con, as_of=_day(as_of)), show=show)
+    _emit(env, as_json, show=show)
 
 
 @app.command("explain")

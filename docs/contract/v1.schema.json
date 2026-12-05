@@ -63,10 +63,19 @@
         "title": {
           "title": "Title",
           "type": "string"
+        },
+        "what": {
+          "enum": [
+            "forecasts",
+            "answers"
+          ],
+          "title": "What",
+          "type": "string"
         }
       },
       "required": [
         "kind",
+        "what",
         "analysis",
         "title",
         "count",

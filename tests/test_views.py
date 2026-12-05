@@ -79,3 +79,27 @@ def test_version_json_names_the_contract_and_every_analysis(settings):
     assert env.data.contract == wire.CONTRACT_VERSION
     assert [a.name for a in env.data.analyses] == [a.key.name for a in engine.ANALYSES]
     assert json.loads(_cli("version", "--json"))["data"]["engine"] == env.data.engine
+
+
+def test_run_json_carries_every_total_and_the_first_show_of_each_group(settings):
+    from adperf.warehouse import connect
+
+    _filled(settings, 12)
+    out = _cli("run", "--as-of", day(11).isoformat(), "--show", "3", "--json")
+    env = wire.Envelope[wire.RunPayload].model_validate_json(out)
+    con = connect(settings=settings)
+    report = engine.run(con, as_of=day(11))
+    con.close()
+    assert [c.number.estimate_id for c in env.data.totals] == [e.estimate_id for e in report.totals]
+    forecasts = [g for g in env.data.groups if isinstance(g, wire.AvailableGroup)]
+    assert forecasts and all(len(g.claims) <= 3 <= g.count for g in forecasts)
+    assert len(env.data.recommendations) == len(report.recommendations)
+
+
+def test_run_text_and_json_agree_on_every_recommendation(settings):
+    _filled(settings, 12)
+    day_arg = ["--as-of", day(11).isoformat()]
+    text = _cli("run", *day_arg)
+    env = wire.Envelope[wire.RunPayload].model_validate_json(_cli("run", *day_arg, "--json"))
+    for r in env.data.recommendations:
+        assert f"  {r.recommendation_id}  {r.say.text}  [{r.verdict}]" in text

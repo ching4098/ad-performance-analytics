@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Literal
 
 import pandas as pd
 
-from . import _calibration, _capability, _ledger
+from . import _calibration, _capability, _ledger, _say
 from ._analyses import ANALYSES
 from ._capability import Analysis, Capability
 from ._ingest import ingest_rows
@@ -30,7 +30,6 @@ from ._types import (
     Verdict,
     _digest,
 )
-from ._words import _value
 
 if TYPE_CHECKING:
     import duckdb
@@ -151,12 +150,7 @@ def _recommend(estimates: list[Estimate]) -> list[Recommendation]:
         better = Verdict.LOWER if metric.lower_is_better else Verdict.HIGHER
         if Verdict.compare(first.value, second.value) is not better:
             continue
-        who = first.finding.subject.entity.label()
-        a, b = (e.finding.subject.segment.label() for e in pair)
-        action = (
-            f'For "{who}", favour {a} over {b} ({metric.words} '
-            f"{_value(metric, first.value.point)} vs {_value(metric, second.value.point)})."
-        )
+        action = _say.favour(first, second).text
         rid = "r-" + _digest("favour_rank1", first.estimate_key, second.estimate_key)[:10]
         out.append(Recommendation(rid, action, (first.estimate_id, second.estimate_id)))
     return out

@@ -7,23 +7,35 @@ from adperf import __version__
 from adperf.contract.types import (
     CONTRACT_VERSION,
     AnalysisRef,
+    AvailableGroup,
     CapabilitiesPayload,
     CapabilityRow,
     Envelope,
+    Estimated,
     ExplainPayload,
+    Flag,
+    ForecastClaim,
+    Group,
+    Issue,
     Range,
+    RankedClaim,
+    Rec,
+    RunPayload,
+    Say,
     ScopeRef,
     SegmentRef,
     Subject,
     Supported,
     Unavailable,
+    UnavailableGroup,
     VersionPayload,
 )
 
 from . import _capability, _ledger, _say
 from ._analyses import ANALYSES
 from ._ledger import ensure_schema
-from ._types import AnalysisKey, Entity, Interval, Segment, Unmet
+from ._run import RunReport
+from ._types import AnalysisKey, Entity, Estimate, Interval, Recommendation, Segment, Unmet
 
 if TYPE_CHECKING:
     import duckdb
@@ -50,6 +62,124 @@ def range_of(v: Interval) -> Range:
 def unavailable(u: Unmet) -> Unavailable:
     say, steps = _say.unmet(u)
     return Unavailable(state="unavailable", reason=u.code.value, say=say, next_steps=list(steps))
+
+
+def _flags(est: Estimate) -> list[Flag]:
+    return [f.value for f in sorted(est.finding.flags, key=lambda x: x.value)]  # type: ignore[misc]
+
+
+def forecast_claim(est: Estimate) -> ForecastClaim:
+    f, c = est.finding, est.finding.commitment
+    if c is None:
+        raise ValueError(f"estimate {est.estimate_id} makes no forecast")
+    return ForecastClaim(
+        kind="forecast",
+        subject=subject(f.subject.entity),
+        metric=f.metric.name.lower(),  # type: ignore[arg-type]
+        segment=segment_ref(f.subject.segment),
+        number=Estimated(
+            state="estimated",
+            estimate_id=est.estimate_id,
+            value=range_of(est.value),
+            so_far=c.baselines["naive"],
+            resolves_on=c.target.resolves_on,
+            flags=_flags(est),
+            say=_say.headline(est),
+        ),
+    )
+
+
+def ranked_claim(est: Estimate) -> RankedClaim:
+    f = est.finding
+    if f.rank is None:
+        raise ValueError(f"estimate {est.estimate_id} has no rank")
+    return RankedClaim(
+        kind="ranked",
+        subject=subject(f.subject.entity),
+        metric=f.metric.name.lower(),  # type: ignore[arg-type]
+        segment=segment_ref(f.subject.segment),
+        estimate_id=est.estimate_id,
+        rank=f.rank,
+        value=range_of(est.value),
+        flags=_flags(est),
+        say=_say.headline(est),
+    )
+
+
+def rec(r: Recommendation) -> Rec:
+    return Rec(
+        recommendation_id=r.recommendation_id,
+        verdict=r.verdict,
+        say=Say(code="rec.favour", text=r.action),
+        basis=list(r.basis),
+    )
+
+
+def run_view(report: RunReport, *, show: int) -> Envelope[RunPayload]:
+    totals = report.totals
+    led = {e.estimate_id for e in totals}
+    total_analyses = {e.analysis for e in totals}
+    groups: list[Group] = []
+    for analysis in dict.fromkeys(c.analysis for c in report.capabilities):
+        if analysis.key in total_analyses:
+            continue
+        mine = [e for e in report.estimates if e.analysis == analysis.key]
+        forecasts = [e for e in mine if e.is_prediction and e.estimate_id not in led]
+        answers = [e for e in mine if not e.is_prediction]
+        ref, title = analysis_ref(analysis.key), analysis.title
+        if forecasts:
+            groups.append(
+                AvailableGroup(
+                    kind="available",
+                    what="forecasts",
+                    analysis=ref,
+                    title=title,
+                    count=len(forecasts),
+                    claims=[forecast_claim(e) for e in forecasts[:show]],
+                )
+            )
+        if answers:
+            groups.append(
+                AvailableGroup(
+                    kind="available",
+                    what="answers",
+                    analysis=ref,
+                    title=title,
+                    count=len(answers),
+                    claims=[ranked_claim(e) for e in answers[:show]],
+                )
+            )
+        if not forecasts:
+            unmet = dict.fromkeys(
+                u for c in report.capabilities if c.analysis == analysis for u in c.unmet
+            )
+            for u in unmet:
+                bad = unavailable(u)
+                groups.append(
+                    UnavailableGroup(
+                        kind="unavailable",
+                        analysis=ref,
+                        title=title,
+                        reason=bad.reason,
+                        say=bad.say,
+                        next_steps=bad.next_steps,
+                    )
+                )
+    return Envelope[RunPayload](
+        contract=CONTRACT_VERSION,
+        command="run",
+        as_of=report.as_of,
+        data=RunPayload(
+            quality=[
+                Issue(code=i.code.value, severity=i.severity.value, count=i.count, detail=i.detail)  # type: ignore[arg-type]
+                for i in report.quality.issues
+            ],
+            totals=[forecast_claim(e) for e in totals],
+            groups=groups,
+            recommendations=[rec(r) for r in report.recommendations],
+            newly_logged=report.newly_logged,
+        ),
+    )
 
 
 def explain_view(con: duckdb.DuckDBPyConnection, estimate_id: str) -> Envelope[ExplainPayload]:

@@ -427,3 +427,16 @@ def _again(v: dict[str, float | int | str]) -> tuple[NextStep, ...]:
     if not after:
         return (_upload("Upload the same dates again"),)
     return (_upload(f"Upload the same dates again on or after {after}", f"--known-at {after}"),)
+
+
+def favour(first: Estimate, second: Estimate) -> Say:
+    metric = first.finding.metric
+    who = first.finding.subject.entity.label()
+    a, b = (e.finding.subject.segment.label() for e in (first, second))
+    return Say(
+        code="rec.favour",
+        text=(
+            f'For "{who}", favour {a} over {b} ({metric.words} '
+            f"{_value(metric, first.value.point)} vs {_value(metric, second.value.point)})."
+        ),
+    )

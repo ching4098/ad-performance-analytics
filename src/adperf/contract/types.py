@@ -146,6 +146,7 @@ class Rec(Wire):
 
 class AvailableGroup(Wire):
     kind: Literal["available"]
+    what: Literal["forecasts", "answers"]
     analysis: AnalysisRef
     title: str
     count: int

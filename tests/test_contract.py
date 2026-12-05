@@ -69,6 +69,7 @@ def _envelope() -> Envelope[RunPayload]:
             groups=[
                 AvailableGroup(
                     kind="available",
+                    what="answers",
                     analysis=RANKING,
                     title="Best segment",
                     count=1,
