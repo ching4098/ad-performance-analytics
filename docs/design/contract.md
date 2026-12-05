@@ -39,5 +39,6 @@ python -m adperf.contract.schema
 
 ## Versions
 
+- 1.2.0 replaces `Unavailable.reason`/`say`/`next_steps` with `reasons: list[Reason]`, makes `UnavailableGroup` carry the same `reasons`, turns `ChangesPayload.unmet` into `list[Reason]`, and adds `Subject.account_key`. By the rule above these are major changes (a retyped field and a new required one). The major stays 1 because no release has emitted 1.1.0: the contract has not left the branch that built it, so no reader exists to break. The first release fixes the shape, and any change after it follows the rule as written.
 - 1.1.0 adds the `final` flag, the full set of reason codes, `AvailableGroup.what` (forecasts or answers) and `BriefPayload.notes`.
 - 1.0.0 was the first merged shape and was never emitted by the engine.
