@@ -582,6 +582,64 @@
       "title": "Envelope[TrackRecordPayload]",
       "type": "object"
     },
+    "Envelope_UploadCommitted_": {
+      "additionalProperties": false,
+      "properties": {
+        "as_of": {
+          "format": "date",
+          "title": "As Of",
+          "type": "string"
+        },
+        "command": {
+          "title": "Command",
+          "type": "string"
+        },
+        "contract": {
+          "title": "Contract",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/UploadCommitted"
+        }
+      },
+      "required": [
+        "contract",
+        "command",
+        "as_of",
+        "data"
+      ],
+      "title": "Envelope[UploadCommitted]",
+      "type": "object"
+    },
+    "Envelope_UploadPreview_": {
+      "additionalProperties": false,
+      "properties": {
+        "as_of": {
+          "format": "date",
+          "title": "As Of",
+          "type": "string"
+        },
+        "command": {
+          "title": "Command",
+          "type": "string"
+        },
+        "contract": {
+          "title": "Contract",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/UploadPreview"
+        }
+      },
+      "required": [
+        "contract",
+        "command",
+        "as_of",
+        "data"
+      ],
+      "title": "Envelope[UploadPreview]",
+      "type": "object"
+    },
     "Envelope_VersionPayload_": {
       "additionalProperties": false,
       "properties": {
@@ -908,6 +966,25 @@
         "detail"
       ],
       "title": "Issue",
+      "type": "object"
+    },
+    "MatchedField": {
+      "additionalProperties": false,
+      "properties": {
+        "field": {
+          "title": "Field",
+          "type": "string"
+        },
+        "header": {
+          "title": "Header",
+          "type": "string"
+        }
+      },
+      "required": [
+        "field",
+        "header"
+      ],
+      "title": "MatchedField",
       "type": "object"
     },
     "MedianError": {
@@ -1776,6 +1853,135 @@
       "title": "UnavailableGroup",
       "type": "object"
     },
+    "UploadCommitted": {
+      "additionalProperties": false,
+      "properties": {
+        "already_loaded": {
+          "title": "Already Loaded",
+          "type": "boolean"
+        },
+        "rows_written": {
+          "title": "Rows Written",
+          "type": "integer"
+        },
+        "say": {
+          "$ref": "#/$defs/Say"
+        },
+        "upload_id": {
+          "title": "Upload Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "upload_id",
+        "rows_written",
+        "already_loaded",
+        "say"
+      ],
+      "title": "UploadCommitted",
+      "type": "object"
+    },
+    "UploadPreview": {
+      "additionalProperties": false,
+      "properties": {
+        "already_loaded": {
+          "title": "Already Loaded",
+          "type": "boolean"
+        },
+        "blocked": {
+          "title": "Blocked",
+          "type": "boolean"
+        },
+        "breakdown": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Breakdown",
+          "type": "array"
+        },
+        "file": {
+          "title": "File",
+          "type": "string"
+        },
+        "first_day": {
+          "format": "date",
+          "title": "First Day",
+          "type": "string"
+        },
+        "ignored_headers": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Ignored Headers",
+          "type": "array"
+        },
+        "known_at": {
+          "format": "date",
+          "title": "Known At",
+          "type": "string"
+        },
+        "last_day": {
+          "format": "date",
+          "title": "Last Day",
+          "type": "string"
+        },
+        "matched": {
+          "items": {
+            "$ref": "#/$defs/MatchedField"
+          },
+          "title": "Matched",
+          "type": "array"
+        },
+        "next_steps": {
+          "items": {
+            "$ref": "#/$defs/NextStep"
+          },
+          "title": "Next Steps",
+          "type": "array"
+        },
+        "platform": {
+          "title": "Platform",
+          "type": "string"
+        },
+        "quality": {
+          "items": {
+            "$ref": "#/$defs/Issue"
+          },
+          "title": "Quality",
+          "type": "array"
+        },
+        "rows": {
+          "title": "Rows",
+          "type": "integer"
+        },
+        "say": {
+          "$ref": "#/$defs/Say"
+        },
+        "upload_id": {
+          "title": "Upload Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "upload_id",
+        "file",
+        "platform",
+        "known_at",
+        "breakdown",
+        "rows",
+        "first_day",
+        "last_day",
+        "matched",
+        "ignored_headers",
+        "quality",
+        "blocked",
+        "already_loaded",
+        "say",
+        "next_steps"
+      ],
+      "title": "UploadPreview",
+      "type": "object"
+    },
     "VersionPayload": {
       "additionalProperties": false,
       "properties": {
@@ -1866,6 +2072,12 @@
     },
     {
       "$ref": "#/$defs/Envelope_VersionPayload_"
+    },
+    {
+      "$ref": "#/$defs/Envelope_UploadPreview_"
+    },
+    {
+      "$ref": "#/$defs/Envelope_UploadCommitted_"
     }
   ],
   "title": "adperf contract"

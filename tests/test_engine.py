@@ -91,20 +91,22 @@ def test_rows_colliding_on_a_cell_are_refused_with_the_fix(con, tmp_path):
         "2026-03-01,Spring,retarget,800,60,90,9\n",
         encoding="utf-8",
     )
-    with pytest.raises(engine.UploadBlocked) as blocked:
-        engine.ingest_export(con, export, platform="meta", known_at=date(2026, 3, 2))
-    message = str(blocked.value.report.quality.issues[-1].detail)
+    prepared = engine.prepare_upload(export, platform="meta", known_at=date(2026, 3, 2))
+    assert prepared.blocked
+    message = str(prepared.quality.issues[-1].detail)
     assert "2 rows share a day and an ad" in message
     assert '--dimension x_audience="Audience"' in message
+    with pytest.raises(engine.UploadBlocked):
+        engine.commit_upload(con, prepared)
     assert con.execute("SELECT count(*) FROM raw.upload_delivery").fetchone()[0] == 0
 
-    report = engine.ingest_export(
-        con,
+    fixed = engine.prepare_upload(
         export,
         platform="meta",
         known_at=date(2026, 3, 2),
         dimensions={"x_audience": "Audience"},
     )
+    report = engine.commit_upload(con, fixed)
     assert report.rows == 2 and report.breakdown.key == "x_audience"
     assert _cell(con, date(2026, 3, 2), "x_audience") == [("lookalike", 5.0), ("retarget", 9.0)]
 

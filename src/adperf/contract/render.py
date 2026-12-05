@@ -17,6 +17,8 @@ from adperf.contract.types import (
     TrackRecordRow,
     Unavailable,
     UnavailableGroup,
+    UploadCommitted,
+    UploadPreview,
     VersionPayload,
 )
 
@@ -156,6 +158,19 @@ def _track_record(p: TrackRecordPayload) -> list[str]:
     return lines
 
 
+def _upload_preview(p: UploadPreview) -> list[str]:
+    cut = "+".join(p.breakdown) or "total"
+    lines = [
+        f"upload {p.upload_id[:8]}  known {p.known_at}  breakdown: {cut}",
+        p.say.text,
+        "matched columns:",
+    ]
+    lines += [f"  {m.field:<17} <- {m.header}" for m in p.matched]
+    lines += [f"  {i.severity:<8} {i.code}: {i.detail}" for i in p.quality]
+    lines += [f"  {s.label}: {s.command}" for s in p.next_steps]
+    return lines
+
+
 def text_of(env: AnyEnvelope, *, show: int = 10) -> str:
     data = env.data
     if isinstance(data, TrackRecordPayload):
@@ -172,4 +187,8 @@ def text_of(env: AnyEnvelope, *, show: int = 10) -> str:
         return "\n".join(_capabilities(data))
     if isinstance(data, VersionPayload):
         return "\n".join(_version(data))
+    if isinstance(data, UploadPreview):
+        return "\n".join(_upload_preview(data))
+    if isinstance(data, UploadCommitted):
+        return f"upload {data.upload_id[:8]}  {data.say.text}"
     raise TypeError(f"no text layout for {type(data).__name__}")

@@ -33,6 +33,7 @@ from ._words import _money, _n, _pct, _value
 if TYPE_CHECKING:
     from ._brief import Brief, FollowUp, Pick
     from ._change_report import ChangeReport
+    from ._ingest import PreparedUpload
 
 CHANGE_STEP_TEMPLATES = {
     "change.total": lambda v: (
@@ -655,3 +656,31 @@ def coverage(row: ScorecardRow, by_size: bool) -> Say:
 
 
 NOTHING_SCORED = Say(code="record.none", text="no forecast has been scored yet")
+
+
+def upload_preview(p: PreparedUpload, already_loaded: bool) -> Say:
+    first, last = p.rows["date"].min(), p.rows["date"].max()
+    if p.blocked:
+        return Say(code="upload.blocked", text="Nothing is written. The file has a problem to fix.")
+    if already_loaded:
+        return Say(
+            code="upload.already", text="This file is already loaded. Nothing would be written."
+        )
+    return Say(
+        code="upload.preview",
+        text=f"{len(p.rows):,} rows from {first} to {last} would be written.",
+    )
+
+
+def upload_steps(p: PreparedUpload, already_loaded: bool) -> tuple[NextStep, ...]:
+    if p.blocked or already_loaded:
+        return ()
+    flags = ["--platform", p.platform, "--known-at", p.known_at.isoformat()]
+    flags += [f'--dimension {d}="{p.matched[d]}"' for d in p.breakdown.dims if d in p.matched]
+    return (_upload("Write these rows", *flags, "--yes"),)
+
+
+def upload_committed(written: int) -> Say:
+    if written == 0:
+        return Say(code="upload.skipped", text="skipped (already loaded)")
+    return Say(code="upload.committed", text=f"Wrote {written:,} rows.")

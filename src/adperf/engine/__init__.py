@@ -8,7 +8,15 @@ from ._capability import Capability
 from ._change_report import Change, ChangeReport, changes
 from ._changes import ChangeDetection
 from ._delay import DelayForecast
-from ._ingest import UploadBlocked, UploadReport, ingest_export, ingest_rows
+from ._ingest import (
+    PreparedUpload,
+    UploadBlocked,
+    UploadReport,
+    commit_upload,
+    ingest_rows,
+    is_loaded,
+    prepare_upload,
+)
 from ._ledger import ensure_schema
 from ._run import DatedRows, RunReport, decide, replay, run, track_record
 from ._segments import SegmentRanking
@@ -41,6 +49,8 @@ from ._views import (
     explain_view,
     run_view,
     track_record_view,
+    upload_committed_view,
+    upload_preview_view,
     version_view,
 )
 
@@ -63,6 +73,7 @@ __all__ = [
     "IssueCode",
     "Metric",
     "Pick",
+    "PreparedUpload",
     "Recommendation",
     "RunReport",
     "ScorecardRow",
@@ -74,17 +85,21 @@ __all__ = [
     "capabilities_view",
     "changes",
     "changes_view",
+    "commit_upload",
     "decide",
     "ensure_schema",
     "explain_view",
     "follow_ups",
-    "ingest_export",
     "ingest_rows",
+    "is_loaded",
+    "prepare_upload",
     "replay",
     "run",
     "run_view",
     "say",
     "track_record",
     "track_record_view",
+    "upload_committed_view",
+    "upload_preview_view",
     "version_view",
 ]

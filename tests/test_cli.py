@@ -24,10 +24,10 @@ def test_end_to_end_upload_build_query(settings):
     out = _run("sources", "list")
     assert "upload_csv" in out and "CC BY-NC-SA 4.0" in out
 
-    out = _run("ingest", "upload", str(FIXTURES / "meta_export.csv"), "--platform", "meta")
+    out = _run("ingest", "upload", str(FIXTURES / "meta_export.csv"), "--platform", "meta", "--yes")
     assert "spend             <- Amount spent (JPY)" in out
     assert "2 rows" in out
-    out = _run("ingest", "upload", str(FIXTURES / "meta_export.csv"), "--platform", "meta")
+    out = _run("ingest", "upload", str(FIXTURES / "meta_export.csv"), "--platform", "meta", "--yes")
     assert "skipped (already loaded)" in out
 
     out = _run("build")
@@ -79,7 +79,7 @@ def test_engine_commands(settings, tmp_path):
         for s in day_exports(d):
             path = tmp_path / s.source_file
             s.frame.rename(columns={"device": "Screen"}).to_csv(path, index=False)
-            args = ["ingest", "upload", str(path), "--known-at", day(d).isoformat()]
+            args = ["ingest", "upload", str(path), "--known-at", day(d).isoformat(), "--yes"]
             if s.breakdown.dims:
                 args += ["--dimension", "device=Screen"]
             out = _run(*args)
