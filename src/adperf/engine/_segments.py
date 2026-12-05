@@ -145,6 +145,7 @@ def _gamma_poisson_interval(a: float, b: float, exposure: float, level: float) -
 
 
 CPA_MIN_CONVERSIONS = 40.0
+_FEWEST_CONVERSIONS_IN_A_SCORED_WEEK = 1
 RATE_MIN_EVENTS = 30.0
 _MEDIAN_CHI2_1 = NormalDist().inv_cdf(0.75) ** 2
 _COST_UNIT_RATE = 1e-6
@@ -321,7 +322,10 @@ class SegmentRanking:
             effective = max(round(trials / dispersion), 1)
             if cost:
                 f_lo, f_hi = _gamma_poisson_interval(fa, fb, effective, self.interval_level)
-                f_lo, f_hi = max(f_lo, 1), max(f_hi, 1)
+                f_lo, f_hi = (
+                    max(f_lo, _FEWEST_CONVERSIONS_IN_A_SCORED_WEEK),
+                    max(f_hi, _FEWEST_CONVERSIONS_IN_A_SCORED_WEEK),
+                )
             else:
                 f_lo, f_hi = _beta_binomial_interval(fa, fb, effective, self.interval_level)
             ends = sorted(shown(c / effective) for c in (f_lo, f_hi))

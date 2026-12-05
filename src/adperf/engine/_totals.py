@@ -185,8 +185,8 @@ class CampaignTotal:
                     metric=Metric.CPA,
                     value=Interval(
                         spend / total,
-                        spend / hi * (1 - 1e-9),
-                        spend / lo * (1 + 1e-9),
+                        spend / hi,
+                        spend / lo,
                         self.delay.interval_level,
                     ),
                     evidence=replace(evidence, steps=(*steps, cost)),
