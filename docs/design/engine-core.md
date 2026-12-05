@@ -283,6 +283,15 @@ Evidence is in `docs/findings/2026-12-holiday-forecast.md`. These supersede the 
 - **The season dates are a calendar constant** (`SEASON_FROM`, `SEASON_TO` in `_changes.py`), chosen on Conjura's 2020 and 2021 seasons. A data-only gate (apply last year's move when the whole book moved) did worse on the held-out seasons. The constant fits retail calendars where Black Friday and Christmas fall in that span; a business with another peak (Lunar New Year, Diwali, a fiscal year end) gets no seasonal move from it.
 - **Open after this round.** A campaign's first December is unchanged: GA4's Christmas-week forecast is still 3.25 times the actual, and GA360 was not rerun (its source data was not on hand). Conjura's holiday coverage is 77.0%, 81.4% where a prior year exists. The range does not yet count how much the seasonal move varies between years.
 
+### Count ranges read as whole counts (6 Dec 2026)
+
+Evidence is in `docs/findings/2026-12-whole-number-ranges.md`. These supersede the notes above where they conflict.
+
+- **A count range is a range of whole numbers.** `Interval.whole()` rounds the lower end down and the upper end up. The raw range of a scored count forecast is logged that way, `correct()` returns one, and calibration fits an outcome against the edge of its whole-number cell. An outcome equal to the count already seen is inside the range, and raw and corrected follow one rule. This resolves the "Open after this round" item in the 25 Nov calibration-floor note (corrected lower ends a fraction above a whole count).
+- **Scorecard coverage of counts is whole-number coverage.** Criteo delay forecasts read 94.2% as whole counts before and 90.5% after; GA4 96.7% to 90.4%. The scorecard no longer reports 81.2% and 80.3% for ranges that covered 94% to 97% when read as counts. Ranges one conversion wide cannot go below about 94% to 97%, so nominal 80% is reached only for wide ranges.
+- **Versions.** `delay_forecast@3`, `campaign_total@2`, `change@4`. Rate and cost-per-conversion ranges are untouched, except that a total's cost per conversion moves with the day forecasts it is built from (Criteo 75.2% to 74.9%).
+- **Open.** Change detection's coverage under the new rule was not replayed.
+
 ## Open questions and risks
 
 - Should the default horizon be 7 days? The findings say a quarter of Criteo conversions arrive after a week. A 7-day horizon forecasts "conversions by day 7", not the true final count. Should the insight say "by day 7" or should the horizon be 14 or 30 with a shorter replay?

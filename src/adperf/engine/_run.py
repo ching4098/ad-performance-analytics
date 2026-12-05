@@ -120,11 +120,14 @@ def run(
 def _finalise(
     finding: Finding, analysis: Analysis, snap: _ledger.Snapshot, cal: _calibration.Calibration
 ) -> Estimate:
-    if finding.commitment is None:
+    commitment = finding.commitment
+    if commitment is None:
         return Estimate(
             analysis.key, snap.as_of, snap.snapshot_id, finding, finding.value, IDENTITY
         )
-    used = cal.for_(analysis.key, finding.commitment.stratum, finding.commitment.events)
+    if finding.metric.is_count:
+        finding = replace(finding, value=finding.value.whole())
+    used = cal.for_(analysis.key, commitment.stratum, commitment.events)
     if used.n_scored == 0:
         finding = replace(finding, flags=finding.flags | {Flag.UNCALIBRATED})
     return Estimate(

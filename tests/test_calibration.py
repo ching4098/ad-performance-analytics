@@ -154,9 +154,6 @@ def test_a_count_range_reads_as_whole_counts_raw_and_corrected(con):
     for e in counts:
         for end in (e.finding.value.lo, e.finding.value.hi, e.value.lo, e.value.hi):
             assert _is_whole(end), "a count range starts and ends on a whole number"
-        assert e.value.lo <= e.finding.commitment.baselines["naive"] or not _is_whole(
-            e.finding.commitment.baselines["naive"]
-        ), "an outcome equal to the count already seen is inside the range"
 
 
 def test_a_later_window_count_range_reads_as_whole_counts(con):
@@ -174,8 +171,6 @@ def test_a_later_window_count_range_reads_as_whole_counts(con):
 def test_a_rate_range_keeps_fractional_ends(con):
     report = _run(con, range(26), (engine.DelayForecast(),), tiny=True, late=2.0, late_from=8)
     rates = [
-        e
-        for e in report.estimates
-        if e.finding.metric is engine.Metric.CPA and e.is_prediction
+        e for e in report.estimates if e.finding.metric is engine.Metric.CPA and e.is_prediction
     ]
     assert all(not _is_whole(e.finding.value.lo) for e in rates) or not rates

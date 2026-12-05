@@ -78,7 +78,7 @@ class CampaignTotal:
     @property
     def key(self) -> AnalysisKey:
         alone = ",together=independent" if self.together == "independent" else ""
-        return AnalysisKey("campaign_total", 1, f"horizon={self.delay.horizon_days}{alone}")
+        return AnalysisKey("campaign_total", 2, f"horizon={self.delay.horizon_days}{alone}")
 
     @property
     def requires(self) -> tuple[Requirement, ...]:
