@@ -1,0 +1,1835 @@
+{
+  "$defs": {
+    "AnalysisRef": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "params": {
+          "title": "Params",
+          "type": "string"
+        },
+        "version": {
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "name",
+        "version",
+        "params"
+      ],
+      "title": "AnalysisRef",
+      "type": "object"
+    },
+    "AvailableGroup": {
+      "additionalProperties": false,
+      "properties": {
+        "analysis": {
+          "$ref": "#/$defs/AnalysisRef"
+        },
+        "claims": {
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "forecast": "#/$defs/ForecastClaim",
+                "ranked": "#/$defs/RankedClaim"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/ForecastClaim"
+              },
+              {
+                "$ref": "#/$defs/RankedClaim"
+              }
+            ]
+          },
+          "title": "Claims",
+          "type": "array"
+        },
+        "count": {
+          "title": "Count",
+          "type": "integer"
+        },
+        "kind": {
+          "const": "available",
+          "title": "Kind",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "analysis",
+        "title",
+        "count",
+        "claims"
+      ],
+      "title": "AvailableGroup",
+      "type": "object"
+    },
+    "BriefPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "follow_ups": {
+          "items": {
+            "$ref": "#/$defs/FollowUp"
+          },
+          "title": "Follow Ups",
+          "type": "array"
+        },
+        "held_back": {
+          "title": "Held Back",
+          "type": "integer"
+        },
+        "items": {
+          "items": {
+            "$ref": "#/$defs/Pick"
+          },
+          "title": "Items",
+          "type": "array"
+        }
+      },
+      "required": [
+        "items",
+        "held_back",
+        "follow_ups"
+      ],
+      "title": "BriefPayload",
+      "type": "object"
+    },
+    "Calibrated": {
+      "additionalProperties": false,
+      "properties": {
+        "calibration": {
+          "$ref": "#/$defs/Calibration"
+        },
+        "say": {
+          "$ref": "#/$defs/Say"
+        },
+        "state": {
+          "const": "calibrated",
+          "title": "State",
+          "type": "string"
+        }
+      },
+      "required": [
+        "state",
+        "say",
+        "calibration"
+      ],
+      "title": "Calibrated",
+      "type": "object"
+    },
+    "Calibration": {
+      "additionalProperties": false,
+      "properties": {
+        "bias": {
+          "title": "Bias",
+          "type": "number"
+        },
+        "coverage_before": {
+          "title": "Coverage Before",
+          "type": "number"
+        },
+        "n_scored": {
+          "title": "N Scored",
+          "type": "integer"
+        },
+        "widen": {
+          "title": "Widen",
+          "type": "number"
+        }
+      },
+      "required": [
+        "n_scored",
+        "coverage_before",
+        "bias",
+        "widen"
+      ],
+      "title": "Calibration",
+      "type": "object"
+    },
+    "CapabilitiesPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "capabilities": {
+          "items": {
+            "$ref": "#/$defs/CapabilityRow"
+          },
+          "title": "Capabilities",
+          "type": "array"
+        }
+      },
+      "required": [
+        "capabilities"
+      ],
+      "title": "CapabilitiesPayload",
+      "type": "object"
+    },
+    "CapabilityRow": {
+      "additionalProperties": false,
+      "properties": {
+        "analysis": {
+          "$ref": "#/$defs/AnalysisRef"
+        },
+        "availability": {
+          "discriminator": {
+            "mapping": {
+              "supported": "#/$defs/Supported",
+              "unavailable": "#/$defs/Unavailable"
+            },
+            "propertyName": "state"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Supported"
+            },
+            {
+              "$ref": "#/$defs/Unavailable"
+            }
+          ],
+          "title": "Availability"
+        },
+        "scope": {
+          "$ref": "#/$defs/ScopeRef"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "analysis",
+        "title",
+        "scope",
+        "availability"
+      ],
+      "title": "CapabilityRow",
+      "type": "object"
+    },
+    "ChangeTotals": {
+      "additionalProperties": false,
+      "properties": {
+        "cur": {
+          "title": "Cur",
+          "type": "number"
+        },
+        "prev": {
+          "title": "Prev",
+          "type": "number"
+        },
+        "range": {
+          "$ref": "#/$defs/Range"
+        },
+        "seen": {
+          "title": "Seen",
+          "type": "number"
+        }
+      },
+      "required": [
+        "cur",
+        "prev",
+        "seen",
+        "range"
+      ],
+      "title": "ChangeTotals",
+      "type": "object"
+    },
+    "ChangesPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "before": {
+          "$ref": "#/$defs/Window"
+        },
+        "campaigns": {
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "shift": "#/$defs/ShiftChange",
+                "steady": "#/$defs/SteadyChange",
+                "too_early": "#/$defs/TooEarlyChange"
+              },
+              "propertyName": "call"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/ShiftChange"
+              },
+              {
+                "$ref": "#/$defs/SteadyChange"
+              },
+              {
+                "$ref": "#/$defs/TooEarlyChange"
+              }
+            ]
+          },
+          "title": "Campaigns",
+          "type": "array"
+        },
+        "drivers": {
+          "items": {
+            "$ref": "#/$defs/Driver"
+          },
+          "title": "Drivers",
+          "type": "array"
+        },
+        "still_to_arrive": {
+          "title": "Still To Arrive",
+          "type": "number"
+        },
+        "summary": {
+          "items": {
+            "$ref": "#/$defs/Say"
+          },
+          "title": "Summary",
+          "type": "array"
+        },
+        "total": {
+          "title": "Total",
+          "type": "number"
+        },
+        "total_before": {
+          "title": "Total Before",
+          "type": "number"
+        },
+        "unmet": {
+          "items": {
+            "$ref": "#/$defs/Unavailable"
+          },
+          "title": "Unmet",
+          "type": "array"
+        },
+        "window": {
+          "$ref": "#/$defs/Window"
+        }
+      },
+      "required": [
+        "window",
+        "before",
+        "total_before",
+        "total",
+        "still_to_arrive",
+        "drivers",
+        "summary",
+        "campaigns",
+        "unmet"
+      ],
+      "title": "ChangesPayload",
+      "type": "object"
+    },
+    "Confidence": {
+      "additionalProperties": false,
+      "properties": {
+        "say": {
+          "$ref": "#/$defs/Say"
+        },
+        "value": {
+          "title": "Value",
+          "type": "number"
+        }
+      },
+      "required": [
+        "value",
+        "say"
+      ],
+      "title": "Confidence",
+      "type": "object"
+    },
+    "Driver": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "part": {
+          "title": "Part",
+          "type": "number"
+        }
+      },
+      "required": [
+        "name",
+        "part"
+      ],
+      "title": "Driver",
+      "type": "object"
+    },
+    "Effect": {
+      "additionalProperties": false,
+      "properties": {
+        "metric": {
+          "enum": [
+            "conversions",
+            "clicks",
+            "ctr",
+            "cvr",
+            "cpa"
+          ],
+          "title": "Metric",
+          "type": "string"
+        },
+        "range": {
+          "$ref": "#/$defs/Range"
+        },
+        "say": {
+          "$ref": "#/$defs/Say"
+        }
+      },
+      "required": [
+        "metric",
+        "range",
+        "say"
+      ],
+      "title": "Effect",
+      "type": "object"
+    },
+    "Envelope_BriefPayload_": {
+      "additionalProperties": false,
+      "properties": {
+        "as_of": {
+          "format": "date",
+          "title": "As Of",
+          "type": "string"
+        },
+        "command": {
+          "title": "Command",
+          "type": "string"
+        },
+        "contract": {
+          "title": "Contract",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/BriefPayload"
+        }
+      },
+      "required": [
+        "contract",
+        "command",
+        "as_of",
+        "data"
+      ],
+      "title": "Envelope[BriefPayload]",
+      "type": "object"
+    },
+    "Envelope_CapabilitiesPayload_": {
+      "additionalProperties": false,
+      "properties": {
+        "as_of": {
+          "format": "date",
+          "title": "As Of",
+          "type": "string"
+        },
+        "command": {
+          "title": "Command",
+          "type": "string"
+        },
+        "contract": {
+          "title": "Contract",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/CapabilitiesPayload"
+        }
+      },
+      "required": [
+        "contract",
+        "command",
+        "as_of",
+        "data"
+      ],
+      "title": "Envelope[CapabilitiesPayload]",
+      "type": "object"
+    },
+    "Envelope_ChangesPayload_": {
+      "additionalProperties": false,
+      "properties": {
+        "as_of": {
+          "format": "date",
+          "title": "As Of",
+          "type": "string"
+        },
+        "command": {
+          "title": "Command",
+          "type": "string"
+        },
+        "contract": {
+          "title": "Contract",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/ChangesPayload"
+        }
+      },
+      "required": [
+        "contract",
+        "command",
+        "as_of",
+        "data"
+      ],
+      "title": "Envelope[ChangesPayload]",
+      "type": "object"
+    },
+    "Envelope_ExplainPayload_": {
+      "additionalProperties": false,
+      "properties": {
+        "as_of": {
+          "format": "date",
+          "title": "As Of",
+          "type": "string"
+        },
+        "command": {
+          "title": "Command",
+          "type": "string"
+        },
+        "contract": {
+          "title": "Contract",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/ExplainPayload"
+        }
+      },
+      "required": [
+        "contract",
+        "command",
+        "as_of",
+        "data"
+      ],
+      "title": "Envelope[ExplainPayload]",
+      "type": "object"
+    },
+    "Envelope_RunPayload_": {
+      "additionalProperties": false,
+      "properties": {
+        "as_of": {
+          "format": "date",
+          "title": "As Of",
+          "type": "string"
+        },
+        "command": {
+          "title": "Command",
+          "type": "string"
+        },
+        "contract": {
+          "title": "Contract",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/RunPayload"
+        }
+      },
+      "required": [
+        "contract",
+        "command",
+        "as_of",
+        "data"
+      ],
+      "title": "Envelope[RunPayload]",
+      "type": "object"
+    },
+    "Envelope_TrackRecordPayload_": {
+      "additionalProperties": false,
+      "properties": {
+        "as_of": {
+          "format": "date",
+          "title": "As Of",
+          "type": "string"
+        },
+        "command": {
+          "title": "Command",
+          "type": "string"
+        },
+        "contract": {
+          "title": "Contract",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/TrackRecordPayload"
+        }
+      },
+      "required": [
+        "contract",
+        "command",
+        "as_of",
+        "data"
+      ],
+      "title": "Envelope[TrackRecordPayload]",
+      "type": "object"
+    },
+    "Envelope_VersionPayload_": {
+      "additionalProperties": false,
+      "properties": {
+        "as_of": {
+          "format": "date",
+          "title": "As Of",
+          "type": "string"
+        },
+        "command": {
+          "title": "Command",
+          "type": "string"
+        },
+        "contract": {
+          "title": "Contract",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/VersionPayload"
+        }
+      },
+      "required": [
+        "contract",
+        "command",
+        "as_of",
+        "data"
+      ],
+      "title": "Envelope[VersionPayload]",
+      "type": "object"
+    },
+    "Estimated": {
+      "additionalProperties": false,
+      "properties": {
+        "estimate_id": {
+          "title": "Estimate Id",
+          "type": "string"
+        },
+        "flags": {
+          "items": {
+            "enum": [
+              "thin",
+              "immature",
+              "uncalibrated",
+              "no_own_curve",
+              "no_season_precedent"
+            ],
+            "type": "string"
+          },
+          "title": "Flags",
+          "type": "array"
+        },
+        "resolves_on": {
+          "format": "date",
+          "title": "Resolves On",
+          "type": "string"
+        },
+        "say": {
+          "$ref": "#/$defs/Say"
+        },
+        "so_far": {
+          "title": "So Far",
+          "type": "number"
+        },
+        "state": {
+          "const": "estimated",
+          "title": "State",
+          "type": "string"
+        },
+        "value": {
+          "$ref": "#/$defs/Range"
+        }
+      },
+      "required": [
+        "state",
+        "estimate_id",
+        "value",
+        "so_far",
+        "resolves_on",
+        "flags",
+        "say"
+      ],
+      "title": "Estimated",
+      "type": "object"
+    },
+    "ExplainPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "because": {
+          "items": {
+            "$ref": "#/$defs/Say"
+          },
+          "title": "Because",
+          "type": "array"
+        },
+        "caveats": {
+          "items": {
+            "$ref": "#/$defs/Say"
+          },
+          "title": "Caveats",
+          "type": "array"
+        },
+        "estimate_id": {
+          "title": "Estimate Id",
+          "type": "string"
+        },
+        "headline": {
+          "$ref": "#/$defs/Say"
+        },
+        "track_record": {
+          "discriminator": {
+            "mapping": {
+              "calibrated": "#/$defs/Calibrated",
+              "none": "#/$defs/NoRecord"
+            },
+            "propertyName": "state"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/NoRecord"
+            },
+            {
+              "$ref": "#/$defs/Calibrated"
+            }
+          ],
+          "title": "Track Record"
+        },
+        "uploads": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Uploads",
+          "type": "array"
+        }
+      },
+      "required": [
+        "estimate_id",
+        "headline",
+        "because",
+        "caveats",
+        "track_record",
+        "uploads"
+      ],
+      "title": "ExplainPayload",
+      "type": "object"
+    },
+    "FollowUp": {
+      "additionalProperties": false,
+      "properties": {
+        "favoured": {
+          "$ref": "#/$defs/Settled"
+        },
+        "held": {
+          "title": "Held",
+          "type": "boolean"
+        },
+        "other": {
+          "$ref": "#/$defs/Settled"
+        },
+        "recommendation_id": {
+          "title": "Recommendation Id",
+          "type": "string"
+        },
+        "say": {
+          "$ref": "#/$defs/Say"
+        }
+      },
+      "required": [
+        "recommendation_id",
+        "say",
+        "favoured",
+        "other",
+        "held"
+      ],
+      "title": "FollowUp",
+      "type": "object"
+    },
+    "ForecastClaim": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "forecast",
+          "title": "Kind",
+          "type": "string"
+        },
+        "metric": {
+          "enum": [
+            "conversions",
+            "clicks",
+            "ctr",
+            "cvr",
+            "cpa"
+          ],
+          "title": "Metric",
+          "type": "string"
+        },
+        "number": {
+          "discriminator": {
+            "mapping": {
+              "estimated": "#/$defs/Estimated",
+              "settled": "#/$defs/Settled",
+              "unavailable": "#/$defs/Unavailable"
+            },
+            "propertyName": "state"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Estimated"
+            },
+            {
+              "$ref": "#/$defs/Settled"
+            },
+            {
+              "$ref": "#/$defs/Unavailable"
+            }
+          ],
+          "title": "Number"
+        },
+        "segment": {
+          "$ref": "#/$defs/SegmentRef"
+        },
+        "subject": {
+          "$ref": "#/$defs/Subject"
+        }
+      },
+      "required": [
+        "kind",
+        "subject",
+        "metric",
+        "segment",
+        "number"
+      ],
+      "title": "ForecastClaim",
+      "type": "object"
+    },
+    "Honesty": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "enum": [
+            "about_right",
+            "too_wide",
+            "too_narrow",
+            "too_few_to_judge"
+          ],
+          "title": "Code",
+          "type": "string"
+        },
+        "say": {
+          "$ref": "#/$defs/Say"
+        }
+      },
+      "required": [
+        "code",
+        "say"
+      ],
+      "title": "Honesty",
+      "type": "object"
+    },
+    "InRange": {
+      "additionalProperties": false,
+      "properties": {
+        "corrected": {
+          "title": "Corrected",
+          "type": "number"
+        },
+        "raw": {
+          "title": "Raw",
+          "type": "number"
+        },
+        "target": {
+          "title": "Target",
+          "type": "number"
+        }
+      },
+      "required": [
+        "target",
+        "corrected",
+        "raw"
+      ],
+      "title": "InRange",
+      "type": "object"
+    },
+    "Issue": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "enum": [
+            "unmapped_breakdown",
+            "unparsed_numbers",
+            "unknown_headers",
+            "dropped_rows",
+            "impossible_counts",
+            "date_gaps",
+            "mixed_currency",
+            "cut_mismatch",
+            "restated_down",
+            "backfill_drift"
+          ],
+          "title": "Code",
+          "type": "string"
+        },
+        "count": {
+          "title": "Count",
+          "type": "integer"
+        },
+        "detail": {
+          "title": "Detail",
+          "type": "string"
+        },
+        "severity": {
+          "enum": [
+            "block",
+            "warn",
+            "info"
+          ],
+          "title": "Severity",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "severity",
+        "count",
+        "detail"
+      ],
+      "title": "Issue",
+      "type": "object"
+    },
+    "MedianError": {
+      "additionalProperties": false,
+      "properties": {
+        "baselines": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "title": "Baselines",
+          "type": "object"
+        },
+        "corrected": {
+          "title": "Corrected",
+          "type": "number"
+        },
+        "raw": {
+          "title": "Raw",
+          "type": "number"
+        }
+      },
+      "required": [
+        "corrected",
+        "raw",
+        "baselines"
+      ],
+      "title": "MedianError",
+      "type": "object"
+    },
+    "NextStep": {
+      "additionalProperties": false,
+      "properties": {
+        "command": {
+          "title": "Command",
+          "type": "string"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        }
+      },
+      "required": [
+        "label",
+        "command"
+      ],
+      "title": "NextStep",
+      "type": "object"
+    },
+    "NoRecord": {
+      "additionalProperties": false,
+      "properties": {
+        "state": {
+          "const": "none",
+          "title": "State",
+          "type": "string"
+        }
+      },
+      "required": [
+        "state"
+      ],
+      "title": "NoRecord",
+      "type": "object"
+    },
+    "Noise": {
+      "additionalProperties": false,
+      "properties": {
+        "model": {
+          "enum": [
+            "week",
+            "day"
+          ],
+          "title": "Model",
+          "type": "string"
+        },
+        "relative_range": {
+          "title": "Relative Range",
+          "type": "number"
+        },
+        "z": {
+          "title": "Z",
+          "type": "number"
+        }
+      },
+      "required": [
+        "model",
+        "relative_range",
+        "z"
+      ],
+      "title": "Noise",
+      "type": "object"
+    },
+    "NothingScored": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "nothing_scored",
+          "title": "Kind",
+          "type": "string"
+        },
+        "say": {
+          "$ref": "#/$defs/Say"
+        }
+      },
+      "required": [
+        "kind",
+        "say"
+      ],
+      "title": "NothingScored",
+      "type": "object"
+    },
+    "Pick": {
+      "additionalProperties": false,
+      "properties": {
+        "confidence": {
+          "$ref": "#/$defs/Confidence"
+        },
+        "effect": {
+          "$ref": "#/$defs/Effect"
+        },
+        "favoured": {
+          "$ref": "#/$defs/PickSide"
+        },
+        "other": {
+          "$ref": "#/$defs/PickSide"
+        },
+        "recommendation_id": {
+          "title": "Recommendation Id",
+          "type": "string"
+        },
+        "say": {
+          "$ref": "#/$defs/Say"
+        },
+        "verdict": {
+          "enum": [
+            "pending",
+            "approved",
+            "rejected"
+          ],
+          "title": "Verdict",
+          "type": "string"
+        },
+        "volume": {
+          "$ref": "#/$defs/Volume"
+        }
+      },
+      "required": [
+        "recommendation_id",
+        "verdict",
+        "say",
+        "favoured",
+        "other",
+        "volume",
+        "effect",
+        "confidence"
+      ],
+      "title": "Pick",
+      "type": "object"
+    },
+    "PickSide": {
+      "additionalProperties": false,
+      "properties": {
+        "estimate_id": {
+          "title": "Estimate Id",
+          "type": "string"
+        },
+        "segment": {
+          "$ref": "#/$defs/SegmentRef"
+        }
+      },
+      "required": [
+        "estimate_id",
+        "segment"
+      ],
+      "title": "PickSide",
+      "type": "object"
+    },
+    "Range": {
+      "additionalProperties": false,
+      "properties": {
+        "hi": {
+          "title": "Hi",
+          "type": "number"
+        },
+        "level": {
+          "title": "Level",
+          "type": "number"
+        },
+        "lo": {
+          "title": "Lo",
+          "type": "number"
+        },
+        "point": {
+          "title": "Point",
+          "type": "number"
+        }
+      },
+      "required": [
+        "point",
+        "lo",
+        "hi",
+        "level"
+      ],
+      "title": "Range",
+      "type": "object"
+    },
+    "RankedClaim": {
+      "additionalProperties": false,
+      "properties": {
+        "estimate_id": {
+          "title": "Estimate Id",
+          "type": "string"
+        },
+        "flags": {
+          "items": {
+            "enum": [
+              "thin",
+              "immature",
+              "uncalibrated",
+              "no_own_curve",
+              "no_season_precedent"
+            ],
+            "type": "string"
+          },
+          "title": "Flags",
+          "type": "array"
+        },
+        "kind": {
+          "const": "ranked",
+          "title": "Kind",
+          "type": "string"
+        },
+        "metric": {
+          "enum": [
+            "conversions",
+            "clicks",
+            "ctr",
+            "cvr",
+            "cpa"
+          ],
+          "title": "Metric",
+          "type": "string"
+        },
+        "rank": {
+          "title": "Rank",
+          "type": "integer"
+        },
+        "say": {
+          "$ref": "#/$defs/Say"
+        },
+        "segment": {
+          "$ref": "#/$defs/SegmentRef"
+        },
+        "subject": {
+          "$ref": "#/$defs/Subject"
+        },
+        "value": {
+          "$ref": "#/$defs/Range"
+        }
+      },
+      "required": [
+        "kind",
+        "subject",
+        "metric",
+        "segment",
+        "estimate_id",
+        "rank",
+        "value",
+        "flags",
+        "say"
+      ],
+      "title": "RankedClaim",
+      "type": "object"
+    },
+    "Rec": {
+      "additionalProperties": false,
+      "properties": {
+        "basis": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Basis",
+          "type": "array"
+        },
+        "recommendation_id": {
+          "title": "Recommendation Id",
+          "type": "string"
+        },
+        "say": {
+          "$ref": "#/$defs/Say"
+        },
+        "verdict": {
+          "enum": [
+            "pending",
+            "approved",
+            "rejected"
+          ],
+          "title": "Verdict",
+          "type": "string"
+        }
+      },
+      "required": [
+        "recommendation_id",
+        "verdict",
+        "say",
+        "basis"
+      ],
+      "title": "Rec",
+      "type": "object"
+    },
+    "RunPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "groups": {
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "available": "#/$defs/AvailableGroup",
+                "unavailable": "#/$defs/UnavailableGroup"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/AvailableGroup"
+              },
+              {
+                "$ref": "#/$defs/UnavailableGroup"
+              }
+            ]
+          },
+          "title": "Groups",
+          "type": "array"
+        },
+        "newly_logged": {
+          "title": "Newly Logged",
+          "type": "integer"
+        },
+        "quality": {
+          "items": {
+            "$ref": "#/$defs/Issue"
+          },
+          "title": "Quality",
+          "type": "array"
+        },
+        "recommendations": {
+          "items": {
+            "$ref": "#/$defs/Rec"
+          },
+          "title": "Recommendations",
+          "type": "array"
+        },
+        "totals": {
+          "items": {
+            "$ref": "#/$defs/ForecastClaim"
+          },
+          "title": "Totals",
+          "type": "array"
+        }
+      },
+      "required": [
+        "quality",
+        "totals",
+        "groups",
+        "recommendations",
+        "newly_logged"
+      ],
+      "title": "RunPayload",
+      "type": "object"
+    },
+    "Say": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "title": "Code",
+          "type": "string"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "text"
+      ],
+      "title": "Say",
+      "type": "object"
+    },
+    "ScopeRef": {
+      "additionalProperties": false,
+      "properties": {
+        "breakdown": {
+          "title": "Breakdown",
+          "type": "string"
+        },
+        "level": {
+          "enum": [
+            "campaign",
+            "ad"
+          ],
+          "title": "Level",
+          "type": "string"
+        }
+      },
+      "required": [
+        "level",
+        "breakdown"
+      ],
+      "title": "ScopeRef",
+      "type": "object"
+    },
+    "Scored": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "scored",
+          "title": "Kind",
+          "type": "string"
+        },
+        "rows": {
+          "items": {
+            "$ref": "#/$defs/TrackRecordRow"
+          },
+          "title": "Rows",
+          "type": "array"
+        }
+      },
+      "required": [
+        "kind",
+        "rows"
+      ],
+      "title": "Scored",
+      "type": "object"
+    },
+    "SegmentRef": {
+      "additionalProperties": false,
+      "properties": {
+        "breakdown": {
+          "title": "Breakdown",
+          "type": "string"
+        },
+        "values": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Values",
+          "type": "array"
+        }
+      },
+      "required": [
+        "breakdown",
+        "values"
+      ],
+      "title": "SegmentRef",
+      "type": "object"
+    },
+    "Settled": {
+      "additionalProperties": false,
+      "properties": {
+        "actual": {
+          "title": "Actual",
+          "type": "number"
+        },
+        "estimate_id": {
+          "title": "Estimate Id",
+          "type": "string"
+        },
+        "in_range": {
+          "title": "In Range",
+          "type": "boolean"
+        },
+        "resolved_on": {
+          "format": "date",
+          "title": "Resolved On",
+          "type": "string"
+        },
+        "say": {
+          "$ref": "#/$defs/Say"
+        },
+        "state": {
+          "const": "settled",
+          "title": "State",
+          "type": "string"
+        }
+      },
+      "required": [
+        "state",
+        "estimate_id",
+        "actual",
+        "resolved_on",
+        "in_range",
+        "say"
+      ],
+      "title": "Settled",
+      "type": "object"
+    },
+    "ShiftChange": {
+      "additionalProperties": false,
+      "properties": {
+        "call": {
+          "const": "shift",
+          "title": "Call",
+          "type": "string"
+        },
+        "estimate_id": {
+          "title": "Estimate Id",
+          "type": "string"
+        },
+        "headline": {
+          "$ref": "#/$defs/Say"
+        },
+        "noise": {
+          "$ref": "#/$defs/Noise"
+        },
+        "path": {
+          "items": {
+            "$ref": "#/$defs/Say"
+          },
+          "title": "Path",
+          "type": "array"
+        },
+        "subject": {
+          "$ref": "#/$defs/Subject"
+        },
+        "totals": {
+          "$ref": "#/$defs/ChangeTotals"
+        }
+      },
+      "required": [
+        "estimate_id",
+        "subject",
+        "totals",
+        "noise",
+        "headline",
+        "path",
+        "call"
+      ],
+      "title": "ShiftChange",
+      "type": "object"
+    },
+    "SteadyChange": {
+      "additionalProperties": false,
+      "properties": {
+        "call": {
+          "const": "steady",
+          "title": "Call",
+          "type": "string"
+        },
+        "estimate_id": {
+          "title": "Estimate Id",
+          "type": "string"
+        },
+        "headline": {
+          "$ref": "#/$defs/Say"
+        },
+        "noise": {
+          "$ref": "#/$defs/Noise"
+        },
+        "path": {
+          "items": {
+            "$ref": "#/$defs/Say"
+          },
+          "title": "Path",
+          "type": "array"
+        },
+        "subject": {
+          "$ref": "#/$defs/Subject"
+        },
+        "totals": {
+          "$ref": "#/$defs/ChangeTotals"
+        }
+      },
+      "required": [
+        "estimate_id",
+        "subject",
+        "totals",
+        "noise",
+        "headline",
+        "path",
+        "call"
+      ],
+      "title": "SteadyChange",
+      "type": "object"
+    },
+    "Subject": {
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "title": "Key",
+          "type": "string"
+        },
+        "level": {
+          "enum": [
+            "campaign",
+            "ad"
+          ],
+          "title": "Level",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "platform": {
+          "title": "Platform",
+          "type": "string"
+        }
+      },
+      "required": [
+        "platform",
+        "level",
+        "key",
+        "name"
+      ],
+      "title": "Subject",
+      "type": "object"
+    },
+    "Supported": {
+      "additionalProperties": false,
+      "properties": {
+        "state": {
+          "const": "supported",
+          "title": "State",
+          "type": "string"
+        }
+      },
+      "required": [
+        "state"
+      ],
+      "title": "Supported",
+      "type": "object"
+    },
+    "TooEarlyChange": {
+      "additionalProperties": false,
+      "properties": {
+        "call": {
+          "const": "too_early",
+          "title": "Call",
+          "type": "string"
+        },
+        "check_on": {
+          "format": "date",
+          "title": "Check On",
+          "type": "string"
+        },
+        "estimate_id": {
+          "title": "Estimate Id",
+          "type": "string"
+        },
+        "headline": {
+          "$ref": "#/$defs/Say"
+        },
+        "noise": {
+          "$ref": "#/$defs/Noise"
+        },
+        "path": {
+          "items": {
+            "$ref": "#/$defs/Say"
+          },
+          "title": "Path",
+          "type": "array"
+        },
+        "subject": {
+          "$ref": "#/$defs/Subject"
+        },
+        "totals": {
+          "$ref": "#/$defs/ChangeTotals"
+        }
+      },
+      "required": [
+        "estimate_id",
+        "subject",
+        "totals",
+        "noise",
+        "headline",
+        "path",
+        "call",
+        "check_on"
+      ],
+      "title": "TooEarlyChange",
+      "type": "object"
+    },
+    "TrackRecordPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "by_made_at": {
+          "discriminator": {
+            "mapping": {
+              "nothing_scored": "#/$defs/NothingScored",
+              "scored": "#/$defs/Scored"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Scored"
+            },
+            {
+              "$ref": "#/$defs/NothingScored"
+            }
+          ],
+          "title": "By Made At"
+        },
+        "by_size": {
+          "discriminator": {
+            "mapping": {
+              "nothing_scored": "#/$defs/NothingScored",
+              "scored": "#/$defs/Scored"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Scored"
+            },
+            {
+              "$ref": "#/$defs/NothingScored"
+            }
+          ],
+          "title": "By Size"
+        }
+      },
+      "required": [
+        "by_made_at",
+        "by_size"
+      ],
+      "title": "TrackRecordPayload",
+      "type": "object"
+    },
+    "TrackRecordRow": {
+      "additionalProperties": false,
+      "properties": {
+        "analysis": {
+          "$ref": "#/$defs/AnalysisRef"
+        },
+        "in_range": {
+          "$ref": "#/$defs/InRange"
+        },
+        "label": {
+          "$ref": "#/$defs/Honesty"
+        },
+        "median_error": {
+          "$ref": "#/$defs/MedianError"
+        },
+        "n": {
+          "title": "N",
+          "type": "integer"
+        },
+        "say": {
+          "$ref": "#/$defs/Say"
+        },
+        "stratum": {
+          "title": "Stratum",
+          "type": "string"
+        }
+      },
+      "required": [
+        "analysis",
+        "stratum",
+        "n",
+        "in_range",
+        "median_error",
+        "label",
+        "say"
+      ],
+      "title": "TrackRecordRow",
+      "type": "object"
+    },
+    "Unavailable": {
+      "additionalProperties": false,
+      "properties": {
+        "next_steps": {
+          "items": {
+            "$ref": "#/$defs/NextStep"
+          },
+          "title": "Next Steps",
+          "type": "array"
+        },
+        "reason": {
+          "enum": [
+            "metric_substituted",
+            "needs_restated_history"
+          ],
+          "title": "Reason",
+          "type": "string"
+        },
+        "say": {
+          "$ref": "#/$defs/Say"
+        },
+        "state": {
+          "const": "unavailable",
+          "title": "State",
+          "type": "string"
+        }
+      },
+      "required": [
+        "state",
+        "reason",
+        "say",
+        "next_steps"
+      ],
+      "title": "Unavailable",
+      "type": "object"
+    },
+    "UnavailableGroup": {
+      "additionalProperties": false,
+      "properties": {
+        "analysis": {
+          "$ref": "#/$defs/AnalysisRef"
+        },
+        "kind": {
+          "const": "unavailable",
+          "title": "Kind",
+          "type": "string"
+        },
+        "next_steps": {
+          "items": {
+            "$ref": "#/$defs/NextStep"
+          },
+          "title": "Next Steps",
+          "type": "array"
+        },
+        "reason": {
+          "enum": [
+            "metric_substituted",
+            "needs_restated_history"
+          ],
+          "title": "Reason",
+          "type": "string"
+        },
+        "say": {
+          "$ref": "#/$defs/Say"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "analysis",
+        "title",
+        "reason",
+        "say",
+        "next_steps"
+      ],
+      "title": "UnavailableGroup",
+      "type": "object"
+    },
+    "VersionPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "analyses": {
+          "items": {
+            "$ref": "#/$defs/AnalysisRef"
+          },
+          "title": "Analyses",
+          "type": "array"
+        },
+        "contract": {
+          "title": "Contract",
+          "type": "string"
+        },
+        "engine": {
+          "title": "Engine",
+          "type": "string"
+        }
+      },
+      "required": [
+        "contract",
+        "engine",
+        "analyses"
+      ],
+      "title": "VersionPayload",
+      "type": "object"
+    },
+    "Volume": {
+      "additionalProperties": false,
+      "properties": {
+        "amount": {
+          "title": "Amount",
+          "type": "number"
+        },
+        "unit": {
+          "title": "Unit",
+          "type": "string"
+        }
+      },
+      "required": [
+        "amount",
+        "unit"
+      ],
+      "title": "Volume",
+      "type": "object"
+    },
+    "Window": {
+      "additionalProperties": false,
+      "properties": {
+        "end": {
+          "format": "date",
+          "title": "End",
+          "type": "string"
+        },
+        "start": {
+          "format": "date",
+          "title": "Start",
+          "type": "string"
+        }
+      },
+      "required": [
+        "start",
+        "end"
+      ],
+      "title": "Window",
+      "type": "object"
+    }
+  },
+  "$id": "urn:adperf:contract:v1",
+  "anyOf": [
+    {
+      "$ref": "#/$defs/Envelope_RunPayload_"
+    },
+    {
+      "$ref": "#/$defs/Envelope_CapabilitiesPayload_"
+    },
+    {
+      "$ref": "#/$defs/Envelope_BriefPayload_"
+    },
+    {
+      "$ref": "#/$defs/Envelope_ChangesPayload_"
+    },
+    {
+      "$ref": "#/$defs/Envelope_ExplainPayload_"
+    },
+    {
+      "$ref": "#/$defs/Envelope_TrackRecordPayload_"
+    },
+    {
+      "$ref": "#/$defs/Envelope_VersionPayload_"
+    }
+  ],
+  "title": "adperf contract"
+}

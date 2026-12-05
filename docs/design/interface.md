@@ -80,6 +80,17 @@ Every command takes `--json`, `--as-of DAY` (time travel) and `--data-dir`. Long
 4. **Approve.** Approve or reject in the row or the inspector, with an optional note in a popover. The row moves to Decided. The decision can be changed later.
 5. **Track record.** One row per kind of forecast, with an honesty label: about right, too wide, or too few to judge. A forecast not yet scored says when it will be.
 
+### Track-record honesty label
+
+Each track-record row carries a label with a code, so a client never decides it. The rule uses a 95% Wilson interval on the share of forecasts that landed in range, over the `n` forecasts scored.
+
+1. The interval is wider than 20 percentage points: `too_few_to_judge`.
+2. Otherwise, the interval contains the target (0.8 for an 80% range): `about_right`.
+3. Otherwise, the whole interval is above the target: `too_wide`. The ranges catch more than they claim.
+4. Otherwise, the whole interval is below the target: `too_narrow`. The ranges miss more than they claim.
+
+Why Wilson and no fixed threshold. A cut-off on `n` or on the gap from 0.8 would be a number picked by hand, and nothing in the repository fixes it. The interval ties the label to what the sample can show. When coverage is near the target, the interval is 20 points wide at about 60 scored forecasts (computed: 21.8 points at 50, 19.9 at 60), so fewer than that never earn a verdict. Coverage nearer 0.5 needs more forecasts. The interval also stays inside 0 to 1, where a normal approximation would stray outside it. The code that computes the label arrives with the track-record view. This section is the rule it follows.
+
 ### Visual system
 
 - **Liquid Glass on the navigation layer only**: sidebar, toolbar, sheet chrome, and one floating "recommendation waiting" control. Tables, range bars, charts and explanations sit on the plain window background, because small numbers need contrast that glass cannot guarantee. On macOS 26 the standard components supply the glass. The app paints none by hand except the one floating control.

@@ -256,7 +256,7 @@ class DelayForecast:
         )
         return Finding(
             subject=Subject(
-                Entity(r.platform, r.account_key, "campaign", r.entity_key, r.entity_name or ""),
+                Entity(r.platform, r.account_key, "campaign", r.entity_key, r.entity_name),
                 Segment(TOTAL),
             ),
             metric=Metric.CONVERSIONS,

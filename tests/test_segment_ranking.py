@@ -31,12 +31,12 @@ CELLS = {
 LAST = EPOCH + timedelta(days=27)
 
 
-def _upload(con, *, impressions: bool = True) -> None:
+def _upload(con, *, impressions: bool = True, names: bool = True) -> None:
     rows = [
         {
             "date": EPOCH + timedelta(days=t),
             "campaign_id": c,
-            "campaign_name": c.upper(),
+            **({"campaign_name": c.upper()} if names else {}),
             "device": dev,
             "clicks": clicks,
             "spend": spend,
@@ -213,3 +213,12 @@ def test_a_click_rate_forecast_is_scored_once_its_week_is_over(con):
         report = engine.run(con, as_of=LAST, analyses=(engine.SegmentRanking(metric),))
         targets = {e.finding.commitment.target for e in report.estimates if e.is_prediction}
         assert {t.resolves_on for t in targets} == {LAST + timedelta(days=wait)}, metric
+
+
+def test_ranked_campaigns_without_names_are_labelled_by_their_key(con):
+    _upload(con, names=False)
+    report = engine.run(con, as_of=LAST)
+    ranked = _ranked(report)
+    assert ranked
+    assert {e.finding.subject.entity.label() for e in ranked.values()} == {"big", "small"}
+    assert not any("nan" in r.action for r in report.recommendations)
