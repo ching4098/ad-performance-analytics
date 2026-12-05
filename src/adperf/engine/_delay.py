@@ -26,6 +26,7 @@ from ._types import (
 
 EARLY_HORIZON_DAYS = 7
 FINAL_HORIZON_DAYS = 30
+MIN_FINAL_CONVERSIONS = 200.0
 
 
 def horizon_name(days: int) -> str:
@@ -60,6 +61,18 @@ def _pooled_share(known: pd.DataFrame, final: pd.Series, h: int) -> np.ndarray:
         ok = known[a].notna()
         share[a] = known[a][ok].sum() / max(final[ok].sum(), 1e-9)
     return share
+
+
+def _final_platforms(raw: pd.DataFrame, h: int) -> dict[str, float]:
+    wide, final = _matured(raw, h)
+    first = wide.bfill(axis=1).iloc[:, 0]
+    compared = final.notna() & (wide.notna().sum(axis=1) >= 2)
+    cells = pd.DataFrame({"first": first, "moved": (final - first).abs()})[compared]
+    by_platform = cells.groupby(level="platform").sum()
+    unchanged = (by_platform["moved"] <= 1e-9 * by_platform["first"]) & (
+        by_platform["first"] >= MIN_FINAL_CONVERSIONS
+    )
+    return {str(p): float(c) for p, c in by_platform["first"][unchanged].items()}
 
 
 def _delay_history(raw: pd.DataFrame, h: int, shrink: float) -> _DelayHistory:
@@ -152,7 +165,7 @@ class DelayForecast:
 
     @property
     def key(self) -> AnalysisKey:
-        return AnalysisKey("delay_forecast", 2, f"horizon={self.horizon_days}")
+        return AnalysisKey("delay_forecast", 3, f"horizon={self.horizon_days}")
 
     @property
     def requires(self) -> tuple[Requirement, ...]:
@@ -163,7 +176,9 @@ class DelayForecast:
 
     def run(self, snap: Snapshot, scope: Scope) -> list[Finding]:
         h = self.horizon_days
-        hist = _delay_history(snap.restatements("campaign", max_age_days=2 * h), h, self.shrink)
+        raw = snap.restatements("campaign", max_age_days=2 * h)
+        hist = _delay_history(raw, h, self.shrink)
+        final = _final_platforms(raw, h)
         start = snap.as_of - timedelta(days=h - 1)
         now = snap.totals("campaign", date_from=start, date_to=snap.as_of)
         now = now[(now["conversions"].fillna(0) >= 1) | (now["clicks"].fillna(0) > 0)]
@@ -184,6 +199,9 @@ class DelayForecast:
             share = _delay_share(hist, keys, a)
             rate = hist.rate.reindex(keys).fillna(hist.pooled_rate).to_numpy(dtype=float)
             for i, r in enumerate(cells.itertuples()):
+                if r.platform in final:
+                    findings.append(self._final_finding(r, a, float(seen[i]), final[r.platform]))
+                    continue
                 findings.append(
                     self._finding(
                         r,
@@ -199,6 +217,30 @@ class DelayForecast:
                     )
                 )
         return findings
+
+    def _final_finding(self, r, a: int, seen: float, compared: float) -> Finding:
+        h = self.horizon_days
+        t = r.date.date()
+        steps = (
+            Step("delay.seen", {"seen": seen, "age": a}),
+            Step("delay.final", {"compared": compared, "age": h}),
+        )
+        return Finding(
+            subject=Subject(
+                Entity(r.platform, r.account_key, "campaign", r.entity_key, r.entity_name or ""),
+                Segment(TOTAL),
+            ),
+            metric=Metric.CONVERSIONS,
+            value=Interval(seen, seen, seen, self.interval_level),
+            evidence=Evidence(1, seen, t, t, tuple(r.upload_ids), steps),
+            flags=frozenset({Flag.FINAL}),
+            commitment=Commitment(
+                Target(t, t, t + timedelta(days=h)),
+                {"naive": seen, "pooled_curve": seen, "own_curve": seen},
+                f"age={a}d,final",
+                seen,
+            ),
+        )
 
     def _finding(
         self,

@@ -78,7 +78,7 @@ class CampaignTotal:
     @property
     def key(self) -> AnalysisKey:
         alone = ",together=independent" if self.together == "independent" else ""
-        return AnalysisKey("campaign_total", 1, f"horizon={self.delay.horizon_days}{alone}")
+        return AnalysisKey("campaign_total", 2, f"horizon={self.delay.horizon_days}{alone}")
 
     @property
     def requires(self) -> tuple[Requirement, ...]:
@@ -94,7 +94,7 @@ class CampaignTotal:
         h = self.delay.horizon_days
         rho, forward = (
             (0.0, True)
-            if self.together == "independent"
+            if self.together == "independent" or all(Flag.FINAL in f.flags for f in days)
             else _window_correlation(
                 snap.restatements("campaign", max_age_days=2 * h), h, self.delay.shrink
             )
@@ -132,19 +132,30 @@ class CampaignTotal:
             )
 
         seen = base("naive")
-        lo, hi = _log_interval(
-            total,
-            seen,
-            (1 - rho) * float((day_spread**2).sum()) + rho * float(day_spread.sum()) ** 2,
+        final = all(Flag.FINAL in f.flags for f in days)
+        lo, hi = (
+            (total, total)
+            if final
+            else _log_interval(
+                total,
+                seen,
+                (1 - rho) * float((day_spread**2).sum()) + rho * float(day_spread.sum()) ** 2,
+            )
         )
         alone_lo, alone_hi = _log_interval(total, seen, float((day_spread**2).sum()))
         t0 = min(f.evidence.date_from for f in days)
         t1 = max(f.evidence.date_to for f in days)
         target = Target(t0, t1, t1 + timedelta(days=h))
-        flags = {Flag.IMMATURE} | ({Flag.NO_OWN_CURVE} & set().union(*(f.flags for f in days)))
+        flags = {Flag.FINAL} if final else {Flag.IMMATURE}
+        flags |= {Flag.NO_OWN_CURVE} & set().union(*(f.flags for f in days))
+        regime = ",final" if final else regime
         steps = (
-            Step("total.days", {"days": len(days), "seen": seen, "point": total, "horizon": h}),
-            Step("total.together", {"rho": rho, "alone_lo": alone_lo, "alone_hi": alone_hi}),
+            (Step("total.final", {"days": len(days), "seen": seen}),)
+            if final
+            else (
+                Step("total.days", {"days": len(days), "seen": seen, "point": total, "horizon": h}),
+                Step("total.together", {"rho": rho, "alone_lo": alone_lo, "alone_hi": alone_hi}),
+            )
         )
         evidence = Evidence(
             len(days),
@@ -155,11 +166,12 @@ class CampaignTotal:
             steps,
         )
         subject = Subject(entity, Segment(TOTAL))
+        counts = Interval(total, lo, hi, self.delay.interval_level).whole()
         out = [
             Finding(
                 subject=subject,
                 metric=Metric.CONVERSIONS,
-                value=Interval(total, lo, hi, self.delay.interval_level),
+                value=counts,
                 evidence=evidence,
                 flags=frozenset(flags),
                 commitment=Commitment(
@@ -175,9 +187,13 @@ class CampaignTotal:
             )
         ]
         if spend > 0 and seen >= 1:
-            cost = Step(
-                "total.cost",
-                {"spend": spend, "cpa_now": spend / seen, "cpa_forecast": spend / total},
+            cost = (
+                Step("total.final_cost", {"spend": spend, "cpa": spend / seen})
+                if final
+                else Step(
+                    "total.cost",
+                    {"spend": spend, "cpa_now": spend / seen, "cpa_forecast": spend / total},
+                )
             )
             out.append(
                 Finding(
@@ -185,8 +201,8 @@ class CampaignTotal:
                     metric=Metric.CPA,
                     value=Interval(
                         spend / total,
-                        spend / hi,
-                        spend / lo,
+                        spend / counts.hi,
+                        spend / counts.lo,
                         self.delay.interval_level,
                     ),
                     evidence=replace(evidence, steps=(*steps, cost)),

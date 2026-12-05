@@ -133,3 +133,67 @@ def test_a_count_keeps_its_floor_when_its_target_is_already_partly_seen(con):
         assert e.value.lo >= e.finding.commitment.baselines["naive"], (
             "a corrected delay-forecast range never goes below what was already seen"
         )
+
+
+def _calibrated_predictions(report):
+    return [
+        e
+        for e in report.estimates
+        if e.is_prediction and (e.calibration.bias, e.calibration.widen) != (1.0, 1.0)
+    ]
+
+
+def _is_whole(x: float) -> bool:
+    return math.isclose(x, round(x), abs_tol=1e-9)
+
+
+def test_a_count_range_reads_as_whole_counts_raw_and_corrected(con):
+    report = _run(con, range(26), (engine.DelayForecast(),), tiny=True, late=2.0, late_from=8)
+    counts = _calibrated_predictions(report)
+    assert counts, "calibration acted on some count forecasts"
+    for e in counts:
+        for end in (e.finding.value.lo, e.finding.value.hi, e.value.lo, e.value.hi):
+            assert _is_whole(end), "a count range starts and ends on a whole number"
+
+
+def test_a_later_window_count_range_reads_as_whole_counts(con):
+    nexts = []
+    for d in range(70):
+        ingest_day(con, d, late=CONVERSIONS_ARRIVE_COMPLETE)
+        report = engine.run(con, as_of=day(d), analyses=(engine.ChangeDetection(),))
+        nexts += _calibrated_predictions(report)
+    assert nexts
+    for e in nexts:
+        assert _is_whole(e.value.lo) and _is_whole(e.value.hi)
+        assert _is_whole(e.finding.value.lo) and _is_whole(e.finding.value.hi)
+
+
+def _tiny_export_where_even_days_arrive_complete(d: int) -> pd.DataFrame:
+    frame = _tiny_campaign_export(d)
+    for i, t in enumerate(range(max(0, d - 7), d + 1)):
+        if t % 2 == 0:
+            frame.loc[i, "conversions"] = float(2 + t % 3)
+    return frame
+
+
+def test_an_outcome_equal_to_the_count_already_seen_is_never_just_outside_the_corrected_range(con):
+    corrected = []
+    for d in range(30):
+        ingest_day(con, d, late=2.0, late_from=0)
+        engine.ingest_rows(
+            con,
+            _tiny_export_where_even_days_arrive_complete(d),
+            platform="generic",
+            breakdown=engine.TOTAL,
+            known_at=day(d),
+            source_file=f"tiny_{d}.csv",
+        )
+        report = engine.run(con, as_of=day(d), analyses=(engine.DelayForecast(),))
+        corrected += _calibrated_predictions(report)
+    assert len(corrected) >= 100, "calibration acted on many forecasts"
+    for e in corrected:
+        seen = e.finding.commitment.baselines["naive"]
+        assert not seen < e.value.lo < seen + 1, (
+            "a day that gains nothing ends at the count already seen, so a range cannot start "
+            "between that count and the next whole one"
+        )

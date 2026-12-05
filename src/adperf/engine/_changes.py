@@ -258,7 +258,7 @@ class ChangeDetection:
         lag = f",lag={self.lag_days}" if self.lag_days else ""
         return AnalysisKey(
             "change",
-            3,
+            4,
             f"window={self.window_days}{lag},noise={self.noise},horizon={self.delay.horizon_days}",
         )
 

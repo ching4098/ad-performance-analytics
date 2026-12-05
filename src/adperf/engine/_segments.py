@@ -110,6 +110,10 @@ def _relative_drift(cells: pd.DataFrame, forecast_days: int, dispersion: float) 
     return max(excess, 0.0)
 
 
+def _discounted(a: pd.Series, b: pd.Series, dispersion: float) -> tuple[pd.Series, pd.Series]:
+    return a / dispersion, b / dispersion
+
+
 def _with_drift(a: float, b: float, drift: float) -> tuple[float, float]:
     p = a / (a + b)
     var = p * (1 - p) / (a + b + 1) + drift * p**2
@@ -171,7 +175,7 @@ class SegmentRanking:
     @property
     def key(self) -> AnalysisKey:
         return AnalysisKey(
-            "segment_ranking", 4, f"metric={self.metric.name.lower()},window={self.window_days}"
+            "segment_ranking", 5, f"metric={self.metric.name.lower()},window={self.window_days}"
         )
 
     @property
@@ -229,11 +233,12 @@ class SegmentRanking:
         a = expected * k + g["n"]
         b = (1 - expected) * k + g["d"] - g["n"]
         point = a / (a + b)
-        sd = np.sqrt(1 / a + 1 / b)
+        a_eff, b_eff = _discounted(a, b, dispersion)
+        sd = np.sqrt(1 / a_eff + 1 / b_eff)
         logit = np.log(a / b)
         lo = 1 / (1 + np.exp(-(logit - Z80 * sd)))
         hi = 1 / (1 + np.exp(-(logit + Z80 * sd)))
-        g = g.assign(expected=expected, a=a, b=b, point=point, lo=lo, hi=hi)
+        g = g.assign(expected=expected, a_eff=a_eff, b_eff=b_eff, point=point, lo=lo, hi=hi)
         g["rank"] = g.groupby(keys[:3])["point"].rank(ascending=False, method="first").astype(int)
         by_segment = g.groupby("segment")
         seg_rate = by_segment["n"].transform("sum") / by_segment["x"].transform("sum")
@@ -317,7 +322,7 @@ class SegmentRanking:
             cost_not_shown = cost and thin
             if trials < 1 or cost_not_shown:
                 continue
-            fa, fb = _with_drift(r.a / dispersion, r.b / dispersion, drift)
+            fa, fb = _with_drift(r.a_eff, r.b_eff, drift)
             effective = max(round(trials / dispersion), 1)
             if cost:
                 f_lo, f_hi = _gamma_poisson_interval(fa, fb, effective, self.interval_level)

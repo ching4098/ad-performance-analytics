@@ -118,6 +118,10 @@ class Metric(enum.Enum):
         return self.value[1]
 
     @property
+    def is_count(self) -> bool:
+        return self.denominator is None
+
+    @property
     def lower_is_better(self) -> bool:
         return self is Metric.CPA
 
@@ -140,6 +144,11 @@ class Interval:
     lo: float
     hi: float
     level: float = 0.8
+
+    def whole(self) -> Interval:
+        lo = float(math.floor(self.lo + 1e-9))
+        hi = float(math.ceil(self.hi - 1e-9))
+        return Interval(self.point, min(lo, self.point), max(hi, self.point), self.level)
 
     def contains(self, x: float) -> bool:
         return (
@@ -169,6 +178,7 @@ class Flag(enum.Enum):
     UNCALIBRATED = "uncalibrated"
     NO_OWN_CURVE = "no_own_curve"
     NO_SEASON_PRECEDENT = "no_season_precedent"
+    FINAL = "final"
 
 
 @dataclass(frozen=True)
