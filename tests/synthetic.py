@@ -128,3 +128,48 @@ def ingest_day(con, d: int, **kw) -> None:
 
 def day(d: int) -> date:
     return EPOCH + timedelta(days=d)
+
+
+SEASON_DAILY_UPLOADS = 28
+
+
+def ingest_seasonal_history(
+    con, *, first: date, as_of: date, dip_from: date | None, dip_days: int = 7
+) -> None:
+    def conversions(t: date) -> float:
+        base = 100.0 + 10.0 * ((t.toordinal() * 3) % 5 - 2)
+        dipped = dip_from is not None and dip_from <= t < dip_from + timedelta(days=dip_days)
+        return round(base * 0.4) if dipped else base
+
+    def frame(date_from: date, date_to: date) -> pd.DataFrame:
+        return pd.DataFrame(
+            [
+                {
+                    "date": date_from + timedelta(days=i),
+                    "campaign_id": c,
+                    "campaign_name": c.upper(),
+                    "clicks": 2000.0,
+                    "spend": 500.0,
+                    "conversions": conversions(date_from + timedelta(days=i)),
+                }
+                for i in range((date_to - date_from).days + 1)
+                for c in ("s1", "s2")
+            ]
+        )
+
+    daily_from = as_of - timedelta(days=SEASON_DAILY_UPLOADS - 1)
+    bulk_to = daily_from - timedelta(days=1)
+    uploads = [(bulk_to, frame(first, bulk_to))]
+    uploads += [
+        (d, frame(max(first, d - timedelta(days=DAYS_RESTATED)), d))
+        for d in (daily_from + timedelta(days=i) for i in range(SEASON_DAILY_UPLOADS))
+    ]
+    for known, rows in uploads:
+        engine.ingest_rows(
+            con,
+            rows,
+            platform="generic",
+            breakdown=engine.TOTAL,
+            known_at=known,
+            source_file=f"season_{known}.csv",
+        )

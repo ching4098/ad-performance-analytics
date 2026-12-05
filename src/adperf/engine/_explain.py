@@ -121,6 +121,10 @@ FLAG_TEMPLATES = {
     Flag.IMMATURE: "Recent days are still missing late conversions.",
     Flag.UNCALIBRATED: "No earlier forecast of this kind has been scored yet.",
     Flag.NO_OWN_CURVE: "This campaign has no matured history; the pooled delay curve was used.",
+    Flag.NO_SEASON_PRECEDENT: (
+        "These weeks fall in the holiday season and this campaign has no data for the same "
+        "weeks a year earlier, so the forecast cannot know the season's turns."
+    ),
 }
 
 
