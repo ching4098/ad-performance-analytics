@@ -3,7 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 import tempfile
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from itertools import groupby
 from operator import itemgetter
@@ -146,6 +146,15 @@ CREATE TABLE IF NOT EXISTS engine.score_memo (
     resolved_on  DATE    NOT NULL,
     actual       DOUBLE,
     PRIMARY KEY (estimate_id, inputs, cut)
+);
+
+CREATE TABLE IF NOT EXISTS engine.answers (
+    cache_key   VARCHAR PRIMARY KEY,
+    command     VARCHAR NOT NULL,
+    identity    VARCHAR NOT NULL,
+    code        VARCHAR NOT NULL,
+    payload     VARCHAR NOT NULL,
+    stored_at   TIMESTAMP NOT NULL DEFAULT current_timestamp
 );
 
 CREATE TABLE IF NOT EXISTS engine.decisions (
@@ -312,6 +321,9 @@ class Snapshot:
     as_of: date
     snapshot_id: str
     _con: duckdb.DuckDBPyConnection
+    _history: dict[tuple[EntityLevel, int], pd.DataFrame] = field(
+        default_factory=dict, compare=False, repr=False
+    )
 
     def _d(self) -> str:
         return f"DATE '{self.as_of.isoformat()}'"
@@ -397,6 +409,12 @@ class Snapshot:
         ).df()
 
     def restatements(self, level: EntityLevel, *, max_age_days: int) -> pd.DataFrame:
+        key = (level, max_age_days)
+        if key not in self._history:
+            self._history[key] = self._read_restatements(level, max_age_days)
+        return self._history[key].copy()
+
+    def _read_restatements(self, level: EntityLevel, max_age_days: int) -> pd.DataFrame:
         ent = _entity_col(level)
         cell = "platform, account_key, campaign_key, ad_key, segment, date"
         return self._con.execute(

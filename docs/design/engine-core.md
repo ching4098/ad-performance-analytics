@@ -354,3 +354,14 @@ The `engine.*` tables and `raw.upload_delivery` moved out of `warehouse.duckdb` 
 - **Migration.** `connect_ledger()` with no explicit path, no ledger file and a warehouse file copies the six tables over `ATTACH ... (READ_ONLY)` into `ledger.duckdb.partial` and renames it. The warehouse's copy stays. The upload store's rows are copied whole, including any rows that `load upload_csv` put in the warehouse's own table, so `engine.observations` is the same on both sides of the move.
 - **Replay scripts.** `scripts/replay_common.py` and `scripts/changes.py` build their scratch files with `connect_ledger(path)`, since a replay file holds only a ledger.
 - **Checked on real data.** A copy of `data/replay.duckdb` (1,028,506 upload rows, 212,427 estimates) as an old-style warehouse. After the move, `brief`, `capabilities`, `changes`, `track-record`, `run`, `explain`, `ingest upload` (twice) and the `--json` forms printed byte-identical stdout to the pre-split code on the same data. The warehouse file was not modified.
+
+### The answer cache (6 Dec 2026)
+
+`engine.answer_run`, `answer_track_record`, `answer_capabilities`, `answer_brief` and `answer_changes` return the contract envelope for a question, from `engine.answers` in the ledger when nothing they read has changed, and compute and store it otherwise. The CLI calls them. `engine.run`, `brief`, `changes` and the `*_view` builders are unchanged and always compute.
+
+- **Revision from rows.** Upload rows and upload list, logged estimates (scoped to the analyses and the `as_of` the answer reads), and decisions. Nothing is bumped by hand, so a new writer cannot forget it.
+- **Key.** Also the command, `as_of`, parameters, analysis keys, engine and contract versions and a hash of the engine and contract sources. A version bump, or a code change, is a miss.
+- **`run` and verdicts.** `run` logs estimates, so its answer is stored under the revision read after the compute with `newly_logged` zero. Verdicts are read from the decisions at every call, so a decision does not recompute it. `brief` is keyed on the decisions.
+- **Same history, once.** A `Snapshot` keeps each `restatements` result it has read for the rest of the run, which halves those four queries.
+- Numbers, limits and what is not claimed: `docs/findings/2026-12-answer-cache.md`.
+

@@ -221,7 +221,7 @@ def _emit(env: AnyEnvelope, as_json: bool, *, show: int = 10) -> None:
 def capabilities_cmd(as_of: datetime | None = AsOf, as_json: bool = JsonOpt) -> None:
     """What the uploaded data supports, and what to upload for the rest."""
     with _friendly_errors(), _ledger() as con:
-        env = engine.capabilities_view(con, as_of=_day(as_of))
+        env = engine.answer_capabilities(con, as_of=_day(as_of))
     _emit(env, as_json)
 
 
@@ -239,7 +239,7 @@ def run_cmd(
 ) -> None:
     """Answer everything the data supports, log it, and list recommendations."""
     with _friendly_errors(), _ledger() as con:
-        env = engine.run_view(engine.run(con, as_of=_day(as_of)), show=show)
+        env = engine.answer_run(con, as_of=_day(as_of), show=show)
     _emit(env, as_json, show=show)
 
 
@@ -255,7 +255,7 @@ def explain_cmd(estimate_id: str, as_json: bool = JsonOpt) -> None:
 def track_record_cmd(as_of: datetime | None = AsOf, as_json: bool = JsonOpt) -> None:
     """How earlier forecasts did once their outcome was known."""
     with _friendly_errors(), _ledger() as con:
-        env = engine.track_record_view(con, as_of=_day(as_of))
+        env = engine.answer_track_record(con, as_of=_day(as_of))
     _emit(env, as_json)
 
 
@@ -267,7 +267,7 @@ def brief_cmd(
 ) -> None:
     """The day's recommendations, best first, and how approved ones turned out."""
     with _friendly_errors(), _ledger() as con:
-        env = engine.brief_view(engine.brief(con, as_of=_day(as_of), limit=limit))
+        env = engine.answer_brief(con, as_of=_day(as_of), limit=limit)
     _emit(env, as_json)
 
 
@@ -286,8 +286,8 @@ def changes_cmd(
 ) -> None:
     """What changed against the period before, whether it is real, and where it came from."""
     with _friendly_errors(), _ledger() as con:
-        report = engine.changes(con, as_of=_day(as_of), since=_day(since))
-    _emit(engine.changes_view(report), as_json, show=show)
+        env = engine.answer_changes(con, as_of=_day(as_of), since=_day(since))
+    _emit(env, as_json, show=show)
 
 
 @recommend_app.command("approve")
