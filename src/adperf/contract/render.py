@@ -15,6 +15,7 @@ from adperf.contract.types import (
     Supported,
     TrackRecordPayload,
     TrackRecordRow,
+    Unavailable,
     UnavailableGroup,
     VersionPayload,
 )
@@ -40,7 +41,7 @@ def _capabilities(p: CapabilitiesPayload) -> list[str]:
             lines.append(f"{yes:<4} {row.title:<58} by {where} ({row.scope.level}s)")
             last = (row.analysis, row.scope)
         if not isinstance(row.availability, Supported):
-            lines.append(f"{'':<5}{row.availability.say.text}")
+            lines += [f"{'':<5}{r.say.text}" for r in row.availability.reasons]
     return lines
 
 
@@ -53,7 +54,7 @@ def _version(p: VersionPayload) -> list[str]:
 
 def _headline_line(claim: ForecastClaim) -> str:
     number = claim.number
-    if not hasattr(number, "estimate_id"):
+    if isinstance(number, Unavailable):
         raise TypeError("a forecast claim is always a number with an id")
     return f"{number.estimate_id[:8]}  {number.say.text}"
 
@@ -77,13 +78,10 @@ def _run(as_of: date, p: RunPayload, show: int) -> list[str]:
         f"answers, {len(p.recommendations)} recommendation(s); {p.newly_logged} newly logged"
     )
     lines += [f"  {i.severity}: {i.detail}" for i in p.quality]
-    waiting = None
     for g in p.groups:
         if isinstance(g, UnavailableGroup):
-            if (g.analysis, g.title) != waiting:
-                lines.append(f"  {g.title}: not available yet")
-                waiting = (g.analysis, g.title)
-            lines.append(f"    {g.say.text}")
+            lines.append(f"  {g.title}: not available yet")
+            lines += [f"    {r.say.text}" for r in g.reasons]
         elif g.what == "forecasts":
             lines.append(f"  {g.title}: {g.count} forecast(s)")
             for claim in g.claims:

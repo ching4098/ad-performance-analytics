@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Iterable
 from datetime import date
 from typing import TYPE_CHECKING
 
@@ -33,6 +34,7 @@ from adperf.contract.types import (
     PickSide,
     Range,
     RankedClaim,
+    Reason,
     Rec,
     RunPayload,
     Say,
@@ -98,9 +100,12 @@ def range_of(v: Interval) -> Range:
     return Range(point=v.point, lo=v.lo, hi=v.hi, level=v.level)
 
 
-def unavailable(u: Unmet) -> Unavailable:
-    say, steps = _say.unmet(u)
-    return Unavailable(state="unavailable", reason=u.code.value, say=say, next_steps=list(steps))
+def reasons(unmet: Iterable[Unmet]) -> list[Reason]:
+    out = []
+    for u in dict.fromkeys(unmet):
+        say, steps = _say.unmet(u)
+        out.append(Reason(code=u.code.value, say=say, next_steps=list(steps)))
+    return out
 
 
 def _flags(est: Estimate) -> list[Flag]:
@@ -189,19 +194,14 @@ def run_view(report: RunReport, *, show: int) -> Envelope[RunPayload]:
                 )
             )
         if not forecasts:
-            unmet = dict.fromkeys(
-                u for c in report.capabilities if c.analysis == analysis for u in c.unmet
-            )
-            for u in unmet:
-                bad = unavailable(u)
+            unmet = [u for c in report.capabilities if c.analysis == analysis for u in c.unmet]
+            if unmet:
                 groups.append(
                     UnavailableGroup(
                         kind="unavailable",
                         analysis=ref,
                         title=title,
-                        reason=bad.reason,
-                        say=bad.say,
-                        next_steps=bad.next_steps,
+                        reasons=reasons(unmet),
                     )
                 )
     return Envelope[RunPayload](
@@ -242,13 +242,16 @@ def capabilities_view(
     for cap in _capability.detect(_capability.profile(snap), ANALYSES):
         ref = analysis_ref(cap.analysis.key)
         scope = ScopeRef(level=cap.scope.level, breakdown=cap.scope.breakdown.key)
-        states: list[Supported | Unavailable] = (
-            [Supported(state="supported")] if cap.supported else [unavailable(u) for u in cap.unmet]
+        availability = (
+            Supported(state="supported")
+            if cap.supported
+            else Unavailable(state="unavailable", reasons=reasons(cap.unmet))
         )
-        rows += [
-            CapabilityRow(analysis=ref, title=cap.analysis.title, scope=scope, availability=a)
-            for a in states
-        ]
+        rows.append(
+            CapabilityRow(
+                analysis=ref, title=cap.analysis.title, scope=scope, availability=availability
+            )
+        )
     return Envelope[CapabilitiesPayload](
         contract=CONTRACT_VERSION,
         command="capabilities",
@@ -381,7 +384,7 @@ def changes_view(r: ChangeReport) -> Envelope[ChangesPayload]:
             drivers=[Driver(name=n, part=p) for n, p in r.drivers],
             summary=_say.change_summary(r),
             campaigns=[_change(c) for c in r.campaigns],
-            unmet=[unavailable(u) for u in r.unmet],
+            unmet=reasons(r.unmet),
         ),
     )
 

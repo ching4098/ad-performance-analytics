@@ -97,11 +97,18 @@ class Settled(Wire):
     say: Say
 
 
-class Unavailable(Wire):
-    state: Literal["unavailable"]
-    reason: ReasonCode
+class Reason(Wire):
+    code: ReasonCode
     say: Say
     next_steps: list[NextStep]
+
+
+Reasons = Annotated[list[Reason], Field(min_length=1)]
+
+
+class Unavailable(Wire):
+    state: Literal["unavailable"]
+    reasons: Reasons
 
 
 Number = Annotated[Estimated | Settled | Unavailable, Field(discriminator="state")]
@@ -157,9 +164,7 @@ class UnavailableGroup(Wire):
     kind: Literal["unavailable"]
     analysis: AnalysisRef
     title: str
-    reason: ReasonCode
-    say: Say
-    next_steps: list[NextStep]
+    reasons: Reasons
 
 
 Group = Annotated[AvailableGroup | UnavailableGroup, Field(discriminator="kind")]
@@ -300,7 +305,7 @@ class ChangesPayload(Wire):
     drivers: list[Driver]
     summary: list[Say]
     campaigns: list[Change]
-    unmet: list[Unavailable]
+    unmet: list[Reason]
 
 
 class Calibration(Wire):

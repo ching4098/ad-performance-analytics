@@ -59,17 +59,59 @@ def test_explain_json_validates_and_its_headline_is_the_texts_first_line(setting
     assert env.data.estimate_id == est.estimate_id
 
 
-def test_capabilities_json_has_a_row_per_unmet_reason_and_the_text_prints_each_once(settings):
+@pytest.fixture
+def two_reasons_each(monkeypatch):
+    from dataclasses import replace
+    from importlib import import_module
+
+    capability = import_module("adperf.engine._capability")
+    real = capability.detect
+
+    def detect(prof, analyses):
+        extra = engine.Unmet(engine.Reason.NEEDS_SEGMENT)
+        return [replace(c, unmet=(*c.unmet, extra)) if c.unmet else c for c in real(prof, analyses)]
+
+    monkeypatch.setattr(capability, "detect", detect)
+
+
+def test_capabilities_json_has_one_row_per_analysis_and_scope_with_all_its_reasons(
+    settings, two_reasons_each
+):
     _filled(settings)
-    out = _cli("capabilities", "--json")
-    env = wire.Envelope[wire.CapabilitiesPayload].model_validate_json(out)
-    waiting = [r for r in env.data.capabilities if isinstance(r.availability, wire.Unavailable)]
-    assert waiting
-    text = _cli("capabilities")
-    for row in waiting:
-        assert row.availability.say.text in text
-    heads = {(r.title, r.scope.breakdown) for r in env.data.capabilities}
-    assert len(text.splitlines()) == len(heads) + len(waiting)
+    env = wire.Envelope[wire.CapabilitiesPayload].model_validate_json(
+        _cli("capabilities", "--json")
+    )
+    scopes = [(r.analysis, r.scope) for r in env.data.capabilities]
+    assert len(scopes) == len(set(scopes))
+    waiting = [
+        r.availability
+        for r in env.data.capabilities
+        if isinstance(r.availability, wire.Unavailable)
+    ]
+    assert waiting and all(len(a.reasons) >= 2 for a in waiting)
+    text = _cli("capabilities").splitlines()
+    assert len(text) == len(env.data.capabilities) + sum(len(a.reasons) for a in waiting)
+    for a in waiting:
+        for reason in a.reasons:
+            assert f"     {reason.say.text}" in text
+
+
+def test_run_json_has_one_unavailable_group_per_analysis(settings, two_reasons_each):
+    _filled(settings, 12)
+    env = wire.Envelope[wire.RunPayload].model_validate_json(_cli("run", "--json"))
+    waiting = [g for g in env.data.groups if isinstance(g, wire.UnavailableGroup)]
+    assert waiting and all(len(g.reasons) >= 2 for g in waiting)
+    assert len({(g.analysis, g.title) for g in waiting}) == len(waiting)
+    text = _cli("run").splitlines()
+    for g in waiting:
+        assert text.count(f"  {g.title}: not available yet") == 1
+        for reason in g.reasons:
+            assert f"    {reason.say.text}" in text
+
+
+def test_an_unavailable_number_must_carry_a_reason():
+    with pytest.raises(ValueError):
+        wire.Unavailable(state="unavailable", reasons=[])
 
 
 def test_version_json_names_the_contract_and_every_analysis(settings):

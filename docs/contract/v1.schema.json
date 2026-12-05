@@ -319,7 +319,7 @@
         },
         "unmet": {
           "items": {
-            "$ref": "#/$defs/Unavailable"
+            "$ref": "#/$defs/Reason"
           },
           "title": "Unmet",
           "type": "array"
@@ -1182,6 +1182,43 @@
       "title": "RankedClaim",
       "type": "object"
     },
+    "Reason": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "enum": [
+            "no_cut",
+            "missing_column",
+            "needs_segment",
+            "too_few_segments",
+            "too_few_events",
+            "too_few_days",
+            "single_upload",
+            "needs_restated_history",
+            "metric_substituted"
+          ],
+          "title": "Code",
+          "type": "string"
+        },
+        "next_steps": {
+          "items": {
+            "$ref": "#/$defs/NextStep"
+          },
+          "title": "Next Steps",
+          "type": "array"
+        },
+        "say": {
+          "$ref": "#/$defs/Say"
+        }
+      },
+      "required": [
+        "code",
+        "say",
+        "next_steps"
+      ],
+      "title": "Reason",
+      "type": "object"
+    },
     "Rec": {
       "additionalProperties": false,
       "properties": {
@@ -1680,30 +1717,13 @@
     "Unavailable": {
       "additionalProperties": false,
       "properties": {
-        "next_steps": {
+        "reasons": {
           "items": {
-            "$ref": "#/$defs/NextStep"
+            "$ref": "#/$defs/Reason"
           },
-          "title": "Next Steps",
+          "minItems": 1,
+          "title": "Reasons",
           "type": "array"
-        },
-        "reason": {
-          "enum": [
-            "no_cut",
-            "missing_column",
-            "needs_segment",
-            "too_few_segments",
-            "too_few_events",
-            "too_few_days",
-            "single_upload",
-            "needs_restated_history",
-            "metric_substituted"
-          ],
-          "title": "Reason",
-          "type": "string"
-        },
-        "say": {
-          "$ref": "#/$defs/Say"
         },
         "state": {
           "const": "unavailable",
@@ -1713,9 +1733,7 @@
       },
       "required": [
         "state",
-        "reason",
-        "say",
-        "next_steps"
+        "reasons"
       ],
       "title": "Unavailable",
       "type": "object"
@@ -1731,30 +1749,13 @@
           "title": "Kind",
           "type": "string"
         },
-        "next_steps": {
+        "reasons": {
           "items": {
-            "$ref": "#/$defs/NextStep"
+            "$ref": "#/$defs/Reason"
           },
-          "title": "Next Steps",
+          "minItems": 1,
+          "title": "Reasons",
           "type": "array"
-        },
-        "reason": {
-          "enum": [
-            "no_cut",
-            "missing_column",
-            "needs_segment",
-            "too_few_segments",
-            "too_few_events",
-            "too_few_days",
-            "single_upload",
-            "needs_restated_history",
-            "metric_substituted"
-          ],
-          "title": "Reason",
-          "type": "string"
-        },
-        "say": {
-          "$ref": "#/$defs/Say"
         },
         "title": {
           "title": "Title",
@@ -1765,9 +1766,7 @@
         "kind",
         "analysis",
         "title",
-        "reason",
-        "say",
-        "next_steps"
+        "reasons"
       ],
       "title": "UnavailableGroup",
       "type": "object"

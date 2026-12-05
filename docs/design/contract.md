@@ -29,9 +29,9 @@ python -m adperf.contract.schema
 
 `tests/test_contract.py` regenerates the schema in memory and compares it with the committed file, so a type change without a regenerated schema fails the tests.
 
-## One reason per Unavailable
+## One row per analysis, every reason inside
 
-`Unavailable` holds one reason code. A capability or a run group with several unmet requirements becomes several rows or groups with the same analysis and scope, one per reason. The CLI text prints the head line once and each reason under it. Next steps carry runnable CLI lines, for example `adperf ingest upload FILE --known-at 2026-03-02`.
+`Unavailable` holds `reasons`, a non-empty list of `Reason{code, say, next_steps}` (the type enforces `min_length=1`). A capability row or a run group with several unmet requirements is still one row or group; its reasons are listed inside. Clients never regroup by analysis. `ChangesPayload.unmet` is a plain `list[Reason]`, since the changes view is one analysis. The CLI text prints the head line once and each reason under it. Next steps carry runnable CLI lines, for example `adperf ingest upload FILE --known-at 2026-03-02`.
 
 ## Who writes sentences
 
