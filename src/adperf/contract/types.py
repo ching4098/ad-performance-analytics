@@ -73,6 +73,7 @@ class SegmentRef(Wire):
 
 class Subject(Wire):
     platform: str
+    account_key: str
     level: Level
     key: str
     name: str

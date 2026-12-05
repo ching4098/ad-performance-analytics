@@ -26,7 +26,9 @@ from adperf.contract.types import (
     UnavailableGroup,
 )
 
-SUBJECT = Subject(platform="criteo", level="campaign", key="10341182", name="10341182")
+SUBJECT = Subject(
+    platform="criteo", account_key="", level="campaign", key="10341182", name="10341182"
+)
 TOTAL = SegmentRef(breakdown="", values=[])
 RANGE = Range(point=4302.38, lo=3910.06, hi=4734.05, level=0.8)
 RANKING = AnalysisRef(name="segment_ranking", version=4, params="metric=ctr,window=28")

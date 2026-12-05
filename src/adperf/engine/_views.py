@@ -88,7 +88,11 @@ def analysis_ref(key: AnalysisKey) -> AnalysisRef:
 
 def subject(entity: Entity) -> Subject:
     return Subject(
-        platform=entity.platform, level=entity.level, key=entity.key, name=entity.label()
+        platform=entity.platform,
+        account_key=entity.account_key,
+        level=entity.level,
+        key=entity.key,
+        name=entity.label(),
     )
 
 

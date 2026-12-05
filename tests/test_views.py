@@ -136,6 +136,35 @@ def test_run_json_carries_every_total_and_the_first_show_of_each_group(settings)
     assert len(env.data.recommendations) == len(report.recommendations)
 
 
+def test_two_accounts_sharing_a_campaign_key_are_separate_in_json_and_in_the_texts_grouping(
+    settings,
+):
+    from adperf.warehouse import connect
+    from tests.synthetic import day_exports
+
+    con = connect(settings=settings)
+    for d in range(12):
+        for account in ("acct-a", "acct-b"):
+            for s in day_exports(d):
+                engine.ingest_rows(
+                    con,
+                    s.frame.assign(account_id=account),
+                    platform=s.platform,
+                    breakdown=s.breakdown,
+                    known_at=s.known_at,
+                    source_file=f"{account}_{s.source_file}",
+                )
+    con.close()
+    day_arg = ["--as-of", day(11).isoformat()]
+    env = wire.Envelope[wire.RunPayload].model_validate_json(_cli("run", *day_arg, "--json"))
+    subjects = {(c.subject.account_key, c.subject.key) for c in env.data.totals}
+    assert {a for a, _ in subjects} == {"acct-a", "acct-b"}
+    assert len(subjects) == 8
+    text = _cli("run", *day_arg, "--show", "4")
+    assert "... 4 more campaign(s)" in text
+    assert len([c for c in env.data.totals if c.subject.key == "c1"]) >= 2
+
+
 def test_run_text_and_json_agree_on_every_recommendation(settings):
     _filled(settings, 12)
     day_arg = ["--as-of", day(11).isoformat()]

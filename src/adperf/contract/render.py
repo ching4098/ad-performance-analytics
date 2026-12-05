@@ -63,9 +63,13 @@ def _run(as_of: date, p: RunPayload, show: int) -> list[str]:
     lines: list[str] = []
     if p.totals:
         lines.append(f"as of {as_of}, recent days per campaign once late conversions arrive:")
-        campaigns = list(dict.fromkeys((c.subject.platform, c.subject.key) for c in p.totals))
+        campaigns = list(
+            dict.fromkeys(
+                (c.subject.platform, c.subject.account_key, c.subject.key) for c in p.totals
+            )
+        )
         for c in p.totals:
-            if (c.subject.platform, c.subject.key) in campaigns[:show]:
+            if (c.subject.platform, c.subject.account_key, c.subject.key) in campaigns[:show]:
                 lines.append(f"  {_headline_line(c)}")
         if len(campaigns) > show:
             lines.append(f"  ... {len(campaigns) - show} more campaign(s)")
