@@ -189,15 +189,22 @@ Answers from your own exports:
 | Command | What it does |
 |---|---|
 | `adperf ingest upload <file> [--platform …] [--currency …] [--mapping my.yaml] [--known-at YYYY-MM-DD] [--dimension name=Header]` | Maps an export to the unified schema, checks it, and appends it to the ledger. `--platform` is `google_ads`, `meta`, `tiktok`, `amazon` or `generic`. `--known-at` is the day the export was taken, default today. `--dimension` names a segment column, for example `age="Age"`, and can repeat |
-| `adperf capabilities [--as-of DAY]` | What the uploaded data supports, and what to upload for the rest |
-| `adperf run [--as-of DAY] [--show N]` | Answers everything the data supports, logs each answer, and lists recommendations |
-| `adperf explain <estimate_id>` | Explains one logged answer in plain language |
-| `adperf brief [--as-of DAY] [--limit N]` | The day's recommendations, best first, and how approved ones turned out. `--limit` defaults to 5, and the rest are counted |
+| `adperf capabilities [--as-of DAY] [--json]` | What the uploaded data supports, and what to upload for the rest |
+| `adperf run [--as-of DAY] [--show N] [--json]` | Answers everything the data supports, logs each answer, and lists recommendations |
+| `adperf explain <estimate_id> [--json]` | Explains one logged answer in plain language |
+| `adperf brief [--as-of DAY] [--limit N] [--json]` | The day's recommendations, best first, and how approved ones turned out. `--limit` defaults to 5, and the rest are counted |
 | `adperf recommend approve <id> [--note …]`, `adperf recommend reject <id> [--note …]` | Records a decision on a recommendation from the latest run |
-| `adperf changes [--since DAY] [--as-of DAY] [--show N]` | What changed against the period before, whether it is real, and where it came from. Default period: the last 7 days |
-| `adperf track-record [--as-of DAY]` | How earlier forecasts did once their outcome was known |
+| `adperf changes [--since DAY] [--as-of DAY] [--show N] [--json]` | What changed against the period before, whether it is real, and where it came from. Default period: the last 7 days |
+| `adperf track-record [--as-of DAY] [--json]` | How earlier forecasts did once their outcome was known, with a label for whether the ranges hold their promise |
+| `adperf version [--json]` | The engine version, the contract version and the analyses the engine runs |
 
 `--as-of DAY` answers as the engine would have on that day, using only uploads known by then.
+
+`--json` prints the versioned contract instead of text: one envelope `{contract, command, as_of, data}`
+with no nulls, checked against [docs/contract/v1.schema.json](docs/contract/v1.schema.json). The text
+output is drawn from the same payload, so the two never disagree. `run --json` carries every campaign
+total and the first `--show` claims of each group; the group `count` is the full size. See
+[docs/design/contract.md](docs/design/contract.md).
 
 Warehouse and public data:
 
@@ -265,7 +272,7 @@ numbers.
 The engine design is in [docs/design/engine-core.md](docs/design/engine-core.md). How a
 person is meant to use it is in [docs/design/workflows.md](docs/design/workflows.md) and
 [docs/design/interface.md](docs/design/interface.md). The interface contract (a local
-service and `--json` output) is designed but not built.
+service) is designed but not built; `--json` output is built.
 
 ## Data routes
 

@@ -29,6 +29,15 @@ python -m adperf.contract.schema
 
 `tests/test_contract.py` regenerates the schema in memory and compares it with the committed file, so a type change without a regenerated schema fails the tests.
 
-## Status
+## One reason per Unavailable
 
-Unit 2 of the contract work. The engine does not build these types yet. The reason codes in `ReasonCode` are the two named in the design; typed unmet reasons in the engine add the rest.
+`Unavailable` holds one reason code. A capability or a run group with several unmet requirements becomes several rows or groups with the same analysis and scope, one per reason. The CLI text prints the head line once and each reason under it. Next steps carry runnable CLI lines, for example `adperf ingest upload FILE --known-at 2026-03-02`.
+
+## Who writes sentences
+
+`engine/_say.py` writes every sentence and its code (`headline.*`, `step.*`, `flag.*`, `unmet.*`, `rec.*`, `brief.*`, `change.*`, `record.*`). `engine/_views.py` turns engine results into payloads. `contract/render.py` draws a payload as text and adds only layout around payload fields: column padding, indentation, the `... N more` markers and the counts line of `run`. A sentence a reader cannot rebuild from payload fields travels as a `Say` (`BriefPayload.notes`, `ChangesPayload.summary`).
+
+## Versions
+
+- 1.1.0 adds the `final` flag, the full set of reason codes, `AvailableGroup.what` (forecasts or answers) and `BriefPayload.notes`.
+- 1.0.0 was the first merged shape and was never emitted by the engine.

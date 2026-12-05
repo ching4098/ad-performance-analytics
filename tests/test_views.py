@@ -9,8 +9,6 @@ from typer.testing import CliRunner
 from adperf import engine
 from adperf.cli import app
 from adperf.contract import types as wire
-from adperf.engine import _changes
-from adperf.engine._types import EntityLevel
 from tests.synthetic import day, ingest_day
 
 PARITY = [
@@ -19,8 +17,8 @@ PARITY = [
     (wire.ReasonCode, {r.value for r in engine.Reason}),
     (wire.IssueCode, {c.value for c in engine.IssueCode}),
     (wire.Severity, {s.value for s in engine.Severity}),
-    (wire.Level, set(get_args(EntityLevel))),
-    (wire.Call, set(get_args(_changes.Call))),
+    (wire.Level, set(get_args(engine.EntityLevel))),
+    (wire.Call, set(get_args(get_type_hints(engine.Change)["call"]))),
     (wire.Verdict, set(get_args(get_type_hints(engine.Recommendation)["verdict"]))),
 ]
 
@@ -161,3 +159,22 @@ def test_track_record_json_labels_every_row_and_its_text_is_the_table(settings):
     text = _cli("track-record")
     assert text.splitlines()[0].startswith("analysis")
     assert len(text.splitlines()) >= len(rows) + 1
+
+
+def test_the_engine_commands_format_no_numbers_themselves():
+    import ast
+    from pathlib import Path
+
+    engine_commands = {
+        "capabilities_cmd",
+        "run_cmd",
+        "explain_cmd",
+        "track_record_cmd",
+        "brief_cmd",
+        "changes_cmd",
+        "version_cmd",
+    }
+    tree = ast.parse((Path(engine.__file__).parents[1] / "cli.py").read_text(encoding="utf-8"))
+    for fn in tree.body:
+        if isinstance(fn, ast.FunctionDef) and fn.name in engine_commands:
+            assert not [n for n in ast.walk(fn) if isinstance(n, ast.JoinedStr)], fn.name

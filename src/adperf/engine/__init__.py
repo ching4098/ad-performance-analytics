@@ -25,6 +25,7 @@ from ._types import (
     ScorecardRow,
 )
 from ._types import IDENTITY as IDENTITY
+from ._types import EntityLevel as EntityLevel
 from ._types import Finding as Finding
 from ._types import Issue as Issue
 from ._types import QualityReport as QualityReport
