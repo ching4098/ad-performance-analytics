@@ -90,3 +90,15 @@ def test_a_forecast_for_final_numbers_is_scored_as_exactly_right(con, restated):
     assert bool(rows) is restated
     for r in rows:
         assert r.actual_sum == pytest.approx(r.forecast_sum["raw"])
+
+
+def test_a_final_number_stays_exact_after_calibration_acts(con):
+    for d in range(40):
+        ingest_day(con, d, late=0.0)
+        report = engine.run(con, as_of=day(d))
+    final = [e for e in _delay_and_totals(report) if engine.Flag.FINAL in e.finding.flags]
+    assert final
+    assert any(e.calibration.n_scored >= 20 for e in final), "calibration has scored final calls"
+    for e in final:
+        for v in (e.finding.value, e.value):
+            assert v.lo == v.point == v.hi

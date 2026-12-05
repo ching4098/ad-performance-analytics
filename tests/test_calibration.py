@@ -168,9 +168,32 @@ def test_a_later_window_count_range_reads_as_whole_counts(con):
         assert _is_whole(e.finding.value.lo) and _is_whole(e.finding.value.hi)
 
 
-def test_a_rate_range_keeps_fractional_ends(con):
-    report = _run(con, range(26), (engine.DelayForecast(),), tiny=True, late=2.0, late_from=8)
-    rates = [
-        e for e in report.estimates if e.finding.metric is engine.Metric.CPA and e.is_prediction
-    ]
-    assert all(not _is_whole(e.finding.value.lo) for e in rates) or not rates
+def _tiny_export_where_even_days_arrive_complete(d: int) -> pd.DataFrame:
+    frame = _tiny_campaign_export(d)
+    for i, t in enumerate(range(max(0, d - 7), d + 1)):
+        if t % 2 == 0:
+            frame.loc[i, "conversions"] = float(2 + t % 3)
+    return frame
+
+
+def test_an_outcome_equal_to_the_count_already_seen_is_never_just_outside_the_corrected_range(con):
+    corrected = []
+    for d in range(30):
+        ingest_day(con, d, late=2.0, late_from=0)
+        engine.ingest_rows(
+            con,
+            _tiny_export_where_even_days_arrive_complete(d),
+            platform="generic",
+            breakdown=engine.TOTAL,
+            known_at=day(d),
+            source_file=f"tiny_{d}.csv",
+        )
+        report = engine.run(con, as_of=day(d), analyses=(engine.DelayForecast(),))
+        corrected += _calibrated_predictions(report)
+    assert len(corrected) >= 100, "calibration acted on many forecasts"
+    for e in corrected:
+        seen = e.finding.commitment.baselines["naive"]
+        assert not seen < e.value.lo < seen + 1, (
+            "a day that gains nothing ends at the count already seen, so a range cannot start "
+            "between that count and the next whole one"
+        )

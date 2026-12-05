@@ -134,7 +134,7 @@ def _floor(finding: Finding) -> float:
 
 def correct(finding: Finding, used: CalibrationUsed) -> Interval:
     raw = finding.value.whole() if finding.metric.is_count else finding.value
-    if used.bias == 1.0 and used.widen == 1.0:
+    if raw.lo == raw.point == raw.hi or (used.bias == 1.0 and used.widen == 1.0):
         return raw
     c = finding.commitment
     kind, k = _scale(finding.metric, c.events if c else None, raw.point)

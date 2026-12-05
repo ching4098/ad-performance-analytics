@@ -485,7 +485,7 @@ def test_a_campaign_total_sums_its_days_and_widens_for_days_that_miss_together(c
     cpa = totals[("c1", engine.Metric.CPA)]
     spend = 7 * 2 * CAMPAIGNS["c1"].clicks_per_device_per_day * 0.5
     assert cpa.value.point == pytest.approx(spend / c1.value.point)
-    assert cpa.value.lo == pytest.approx(spend / c1.value.hi, rel=0.05)
+    assert cpa.value.lo == pytest.approx(spend / c1.value.hi)
     assert cpa.commitment.baselines["naive"] == pytest.approx(
         spend / c1.commitment.baselines["naive"]
     )

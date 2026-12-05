@@ -166,11 +166,12 @@ class CampaignTotal:
             steps,
         )
         subject = Subject(entity, Segment(TOTAL))
+        counts = Interval(total, lo, hi, self.delay.interval_level).whole()
         out = [
             Finding(
                 subject=subject,
                 metric=Metric.CONVERSIONS,
-                value=Interval(total, lo, hi, self.delay.interval_level),
+                value=counts,
                 evidence=evidence,
                 flags=frozenset(flags),
                 commitment=Commitment(
@@ -200,8 +201,8 @@ class CampaignTotal:
                     metric=Metric.CPA,
                     value=Interval(
                         spend / total,
-                        spend / hi,
-                        spend / lo,
+                        spend / counts.hi,
+                        spend / counts.lo,
                         self.delay.interval_level,
                     ),
                     evidence=replace(evidence, steps=(*steps, cost)),
