@@ -36,21 +36,21 @@ def _cli(*args: str) -> str:
 
 
 def _filled(settings, days: int = 10) -> None:
-    from adperf.warehouse import connect
+    from adperf.ledger import connect_ledger
 
-    con = connect(settings=settings)
+    ledger = connect_ledger(settings=settings)
     for d in range(days):
-        ingest_day(con, d)
-    con.close()
+        ingest_day(ledger, d)
+    ledger.close()
 
 
 def test_explain_json_validates_and_its_headline_is_the_texts_first_line(settings):
-    from adperf.warehouse import connect
+    from adperf.ledger import connect_ledger
 
     _filled(settings)
-    con = connect(settings=settings)
-    est = engine.run(con, as_of=day(9)).totals[0]
-    con.close()
+    ledger = connect_ledger(settings=settings)
+    est = engine.run(ledger, as_of=day(9)).totals[0]
+    ledger.close()
     text = _cli("explain", est.estimate_id)
     env = wire.Envelope[wire.ExplainPayload].model_validate_json(
         _cli("explain", est.estimate_id, "--json")
@@ -61,9 +61,9 @@ def test_explain_json_validates_and_its_headline_is_the_texts_first_line(setting
 
 
 def _unsegmented_without_conversions(settings) -> None:
-    from adperf.warehouse import connect
+    from adperf.ledger import connect_ledger
 
-    con = connect(settings=settings)
+    ledger = connect_ledger(settings=settings)
     rows = [
         {
             "date": day(t),
@@ -77,14 +77,14 @@ def _unsegmented_without_conversions(settings) -> None:
         for t in range(10)
     ]
     engine.ingest_rows(
-        con,
+        ledger,
         pd.DataFrame(rows),
         platform="generic",
         breakdown=engine.Breakdown(()),
         known_at=day(9),
         source_file="clicks_only.csv",
     )
-    con.close()
+    ledger.close()
 
 
 def test_capabilities_json_has_one_row_per_analysis_and_scope_with_all_its_reasons(settings):
@@ -133,14 +133,14 @@ def test_version_json_names_the_contract_and_every_analysis(settings):
 
 
 def test_run_json_carries_every_total_and_the_first_show_of_each_group(settings):
-    from adperf.warehouse import connect
+    from adperf.ledger import connect_ledger
 
     _filled(settings, 12)
     out = _cli("run", "--as-of", day(11).isoformat(), "--show", "3", "--json")
     env = wire.Envelope[wire.RunPayload].model_validate_json(out)
-    con = connect(settings=settings)
-    report = engine.run(con, as_of=day(11))
-    con.close()
+    ledger = connect_ledger(settings=settings)
+    report = engine.run(ledger, as_of=day(11))
+    ledger.close()
     assert [c.number.estimate_id for c in env.data.totals] == [e.estimate_id for e in report.totals]
     forecasts = [g for g in env.data.groups if isinstance(g, wire.AvailableGroup)]
     assert forecasts and all(len(g.claims) <= 3 <= g.count for g in forecasts)
@@ -150,22 +150,22 @@ def test_run_json_carries_every_total_and_the_first_show_of_each_group(settings)
 def test_two_accounts_sharing_a_campaign_key_are_separate_in_json_and_in_the_texts_grouping(
     settings,
 ):
-    from adperf.warehouse import connect
+    from adperf.ledger import connect_ledger
     from tests.synthetic import day_exports
 
-    con = connect(settings=settings)
+    ledger = connect_ledger(settings=settings)
     for d in range(12):
         for account in ("acct-a", "acct-b"):
             for s in day_exports(d):
                 engine.ingest_rows(
-                    con,
+                    ledger,
                     s.frame.assign(account_id=account),
                     platform=s.platform,
                     breakdown=s.breakdown,
                     known_at=s.known_at,
                     source_file=f"{account}_{s.source_file}",
                 )
-    con.close()
+    ledger.close()
     day_arg = ["--as-of", day(11).isoformat()]
     env = wire.Envelope[wire.RunPayload].model_validate_json(_cli("run", *day_arg, "--json"))
     subjects = {(c.subject.account_key, c.subject.key) for c in env.data.totals}
@@ -227,13 +227,13 @@ def test_a_ledger_with_no_scored_forecast_has_nothing_scored_in_both_tables(sett
 
 
 def test_track_record_json_labels_every_row_and_its_text_is_the_table(settings):
-    from adperf.warehouse import connect
+    from adperf.ledger import connect_ledger
 
-    con = connect(settings=settings)
+    ledger = connect_ledger(settings=settings)
     for d in range(30):
-        ingest_day(con, d)
-        engine.run(con, as_of=day(d))
-    con.close()
+        ingest_day(ledger, d)
+        engine.run(ledger, as_of=day(d))
+    ledger.close()
     env = wire.Envelope[wire.TrackRecordPayload].model_validate_json(_cli("track-record", "--json"))
     assert isinstance(env.data.by_made_at, wire.Scored)
     rows = env.data.by_made_at.rows
@@ -263,22 +263,22 @@ def test_the_engine_commands_format_no_numbers_themselves():
 
 
 def test_track_record_text_names_the_honesty_label_beside_each_row(settings):
-    from adperf.warehouse import connect
+    from adperf.ledger import connect_ledger
     from tests.synthetic import day, day_exports
 
-    con = connect(settings=settings)
+    ledger = connect_ledger(settings=settings)
     for d in range(17):
         for s in day_exports(d, late=2.0, late_from=8):
             engine.ingest_rows(
-                con,
+                ledger,
                 s.frame,
                 platform=s.platform,
                 breakdown=s.breakdown,
                 known_at=s.known_at,
                 source_file=s.source_file,
             )
-        engine.run(con, as_of=day(d), analyses=(engine.DelayForecast(), engine.CampaignTotal()))
-    con.close()
+        engine.run(ledger, as_of=day(d), analyses=(engine.DelayForecast(), engine.CampaignTotal()))
+    ledger.close()
     env = wire.Envelope[wire.TrackRecordPayload].model_validate_json(_cli("track-record", "--json"))
     assert isinstance(env.data.by_made_at, wire.Scored)
     lines = _cli("track-record").splitlines()

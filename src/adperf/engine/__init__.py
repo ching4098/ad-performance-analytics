@@ -17,7 +17,7 @@ from ._ingest import (
     is_loaded,
     prepare_upload,
 )
-from ._ledger import ensure_schema
+from ._ledger import ensure_delivery_table, ensure_schema
 from ._run import DatedRows, RunReport, decide, replay, run, track_record
 from ._segments import SegmentRanking
 from ._totals import CampaignTotal
@@ -87,6 +87,7 @@ __all__ = [
     "changes_view",
     "commit_upload",
     "decide",
+    "ensure_delivery_table",
     "ensure_schema",
     "explain_view",
     "follow_ups",

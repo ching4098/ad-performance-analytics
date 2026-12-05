@@ -7,7 +7,7 @@ from typer.testing import CliRunner
 
 from adperf import engine
 from adperf.cli import app
-from adperf.warehouse import connect
+from adperf.ledger import connect_ledger
 from tests.conftest import FIXTURES
 from tests.synthetic import CAMPAIGNS, IMPRESSIONS_PER_CLICK, day, day_exports
 
@@ -25,13 +25,13 @@ CLICK_RATE_GAP_MOBILE_OVER_DESKTOP = (
 C4_WEEKLY_GAIN = C4_WEEKLY_DESKTOP_IMPRESSIONS * CLICK_RATE_GAP_MOBILE_OVER_DESKTOP
 
 
-def _ingest(con, days: range) -> None:
+def _ingest(ledger, days: range) -> None:
     for d in days:
         for s in day_exports(d):
             frame = s.frame.copy()
             frame.loc[frame["campaign_id"] == "c4", MEASURES] *= C4_VOLUME_MULTIPLIER
             engine.ingest_rows(
-                con,
+                ledger,
                 frame,
                 platform=s.platform,
                 breakdown=s.breakdown,
@@ -44,45 +44,45 @@ def _campaign(p: engine.Pick) -> str:
     return p.favoured.finding.subject.entity.key
 
 
-def test_brief_puts_the_largest_sure_gain_first_and_counts_the_rest(con):
-    _ingest(con, range(9))
-    report = engine.run(con, as_of=day(8))
+def test_brief_puts_the_largest_sure_gain_first_and_counts_the_rest(ledger):
+    _ingest(ledger, range(9))
+    report = engine.run(ledger, as_of=day(8))
     assert len(report.recommendations) == 4
 
-    b = engine.brief(con, as_of=day(8), limit=2)
+    b = engine.brief(ledger, as_of=day(8), limit=2)
 
     assert [_campaign(p) for p in b.items] == ["c4", "c1"]
     assert b.held_back == 2
     assert all(p.favoured.finding.subject.segment.values == ("mobile",) for p in b.items)
     assert abs(b.items[0].effect / C4_WEEKLY_GAIN - 1) < 0.1
-    assert engine.brief(con, as_of=day(8)).held_back == 0
+    assert engine.brief(ledger, as_of=day(8)).held_back == 0
 
 
-def test_approved_advice_leaves_the_brief_and_is_scored_once_its_week_is_known(con):
-    _ingest(con, range(23))
-    engine.run(con, as_of=day(8))
-    top = engine.brief(con, as_of=day(8), limit=1).items[0]
-    engine.decide(con, top.recommendation.recommendation_id, "approved", as_of=day(8))
+def test_approved_advice_leaves_the_brief_and_is_scored_once_its_week_is_known(ledger):
+    _ingest(ledger, range(23))
+    engine.run(ledger, as_of=day(8))
+    top = engine.brief(ledger, as_of=day(8), limit=1).items[0]
+    engine.decide(ledger, top.recommendation.recommendation_id, "approved", as_of=day(8))
 
-    engine.run(con, as_of=day(9))
-    assert "c4" not in {_campaign(p) for p in engine.brief(con, as_of=day(9)).items}
-    (pending,) = engine.follow_ups(con, as_of=day(9))
+    engine.run(ledger, as_of=day(9))
+    assert "c4" not in {_campaign(p) for p in engine.brief(ledger, as_of=day(9)).items}
+    (pending,) = engine.follow_ups(ledger, as_of=day(9))
     assert not pending.resolved
 
     approved_week_is_known = day(15)
-    engine.run(con, as_of=approved_week_is_known)
-    (up,) = engine.brief(con, as_of=approved_week_is_known).follow_ups
+    engine.run(ledger, as_of=approved_week_is_known)
+    (up,) = engine.brief(ledger, as_of=approved_week_is_known).follow_ups
     assert up.pick.recommendation == top.recommendation
     assert abs(up.effect_actual / C4_WEEKLY_GAIN - 1) < 0.02
 
 
-def test_rejected_advice_is_not_shown_again(con):
-    _ingest(con, range(10))
-    engine.run(con, as_of=day(8))
-    top = engine.brief(con, as_of=day(8), limit=1).items[0]
-    engine.decide(con, top.recommendation.recommendation_id, "rejected", as_of=day(8))
-    engine.run(con, as_of=day(9))
-    b = engine.brief(con, as_of=day(9))
+def test_rejected_advice_is_not_shown_again(ledger):
+    _ingest(ledger, range(10))
+    engine.run(ledger, as_of=day(8))
+    top = engine.brief(ledger, as_of=day(8), limit=1).items[0]
+    engine.decide(ledger, top.recommendation.recommendation_id, "rejected", as_of=day(8))
+    engine.run(ledger, as_of=day(9))
+    b = engine.brief(ledger, as_of=day(9))
     assert "c4" not in {_campaign(p) for p in b.items}
     assert not b.follow_ups
 
@@ -104,10 +104,10 @@ def _with_next_week_forecasts_and_volume(
     )
 
 
-def test_when_no_gain_is_sure_the_surest_pick_comes_first_not_the_smallest(con):
-    _ingest(con, range(9))
-    engine.run(con, as_of=day(8))
-    real = engine.brief(con, as_of=day(8)).items[0]
+def test_when_no_gain_is_sure_the_surest_pick_comes_first_not_the_smallest(ledger):
+    _ingest(ledger, range(9))
+    engine.run(ledger, as_of=day(8))
+    real = engine.brief(ledger, as_of=day(8)).items[0]
     likely = _with_next_week_forecasts_and_volume(
         real, (0.030, 0.026, 0.034), (0.026, 0.022, 0.030), volume=100_000
     )
@@ -125,10 +125,10 @@ GOLDEN = FIXTURES / "golden_brief.txt"
 
 
 def test_brief_cli_golden(settings):
-    con = connect(settings=settings)
+    ledger = connect_ledger(settings=settings)
     day_the_approved_week_is_scored = 15
-    _ingest(con, range(day_the_approved_week_is_scored + 1))
-    con.close()
+    _ingest(ledger, range(day_the_approved_week_is_scored + 1))
+    ledger.close()
     runner = CliRunner()
 
     def cli(*args: str) -> str:

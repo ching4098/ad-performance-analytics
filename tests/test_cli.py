@@ -29,7 +29,10 @@ def test_end_to_end_upload_build_query(settings):
     assert "2 rows" in out
     out = _run("ingest", "upload", str(FIXTURES / "meta_export.csv"), "--platform", "meta", "--yes")
     assert "skipped (already loaded)" in out
+    assert settings.ledger.exists()
 
+    _run("fetch", "upload_csv", "-o", f"file={FIXTURES / 'meta_export.csv'}", "-o", "platform=meta")
+    assert "2 rows" in _run("load", "upload_csv")
     out = _run("build")
     assert "ok       marts/fct_ad_delivery_daily.sql" in out
 
@@ -116,22 +119,22 @@ def test_run_leads_with_each_campaigns_total(settings):
     import re
 
     from adperf import engine
-    from adperf.warehouse import connect
+    from adperf.ledger import connect_ledger
     from tests.synthetic import day_exports
 
-    con = connect(settings=settings)
+    ledger = connect_ledger(settings=settings)
     for d in range(12):
         for s in day_exports(d):
             if not s.breakdown.dims:
                 engine.ingest_rows(
-                    con,
+                    ledger,
                     s.frame[s.frame["campaign_id"] == "c1"],
                     platform=s.platform,
                     breakdown=s.breakdown,
                     known_at=s.known_at,
                     source_file=s.source_file,
                 )
-    con.close()
+    ledger.close()
     out = _run("run")
     ids = re.findall(r"^  ([0-9a-f]{8})  ", out, flags=re.M)
     text = re.sub(r"^  [0-9a-f]{8}  ", "  <id>  ", out, flags=re.M)
@@ -145,22 +148,22 @@ def test_run_leads_with_each_campaigns_total(settings):
 
 def test_track_record_reports_by_stratum_and_by_size(settings):
     from adperf import engine
-    from adperf.warehouse import connect
+    from adperf.ledger import connect_ledger
     from tests.synthetic import day, day_exports
 
-    con = connect(settings=settings)
+    ledger = connect_ledger(settings=settings)
     for d in range(17):
         for s in day_exports(d, late=2.0, late_from=8):
             engine.ingest_rows(
-                con,
+                ledger,
                 s.frame,
                 platform=s.platform,
                 breakdown=s.breakdown,
                 known_at=s.known_at,
                 source_file=s.source_file,
             )
-        engine.run(con, as_of=day(d), analyses=(engine.DelayForecast(), engine.CampaignTotal()))
-    con.close()
+        engine.run(ledger, as_of=day(d), analyses=(engine.DelayForecast(), engine.CampaignTotal()))
+    ledger.close()
     text = _run("track-record")
     golden = FIXTURES / "golden_track_record.txt"
     if os.environ.get("ADPERF_REGOLD"):
@@ -173,21 +176,21 @@ GOLDEN = FIXTURES / "two_horizons.txt"
 
 def test_run_and_explain_tell_the_early_forecast_from_the_30_day_one(settings):
     from adperf import engine
-    from adperf.warehouse import connect
+    from adperf.ledger import connect_ledger
     from tests.synthetic import day, slow_campaign_export
 
-    con = connect(settings=settings)
+    ledger = connect_ledger(settings=settings)
     for d in range(35):
         s = slow_campaign_export(d)
         engine.ingest_rows(
-            con,
+            ledger,
             s.frame,
             platform=s.platform,
             breakdown=s.breakdown,
             known_at=s.known_at,
             source_file=s.source_file,
         )
-    con.close()
+    ledger.close()
     early_only = _run("run", "--as-of", day(20).isoformat(), "--show", "2")
     both = _run("run", "--show", "2")
     ids = [line.split()[0] for line in both.splitlines() if "forecast;" in line]

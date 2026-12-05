@@ -110,7 +110,7 @@ def test_ctr_baseline_on_fixture():
     assert 0 < r.logloss < 1
 
 
-def test_ctr_baseline_on_warehouse(settings, con, make_client):
+def test_ctr_baseline_on_warehouse(settings, warehouse, make_client):
     pytest.importorskip("sklearn")
     import httpx
 
@@ -122,7 +122,7 @@ def test_ctr_baseline_on_warehouse(settings, con, make_client):
     src = get_source(
         "hf_reczoo", datasets="avazu_x1", settings=settings, client=make_client(handler)
     )
-    src.load(con, src.fetch(settings.landing_dir(src.name)))
-    run_build(con)
-    r = run_on_warehouse(con, "avazu_x1", n_features=2**12)
+    src.load(warehouse, src.fetch(settings.landing_dir(src.name)))
+    run_build(warehouse)
+    r = run_on_warehouse(warehouse, "avazu_x1", n_features=2**12)
     assert r.n_test == 80 and r.auc > 0.6

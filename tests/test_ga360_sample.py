@@ -69,7 +69,7 @@ def bq(monkeypatch: pytest.MonkeyPatch) -> FakeBigQuery:
     return FakeBigQuery()
 
 
-def test_lands_one_file_per_day_after_a_dry_run(settings, bq, con):
+def test_lands_one_file_per_day_after_a_dry_run(settings, bq, warehouse):
     src = get_source(
         "ga360_sample", start="2016-12-30", end="2017-01-02", settings=settings, bq_client=bq
     )
@@ -81,9 +81,9 @@ def test_lands_one_file_per_day_after_a_dry_run(settings, bq, con):
         ("20161230", "20170102", True, None),
         ("20161230", "20170102", False, 1024**3),
     ]
-    src.load(con, files)
-    run_build(con)
-    rows = con.execute(
+    src.load(warehouse, files)
+    run_build(warehouse)
+    rows = warehouse.execute(
         "SELECT count(*), sum(transactions), sum(revenue_usd), min(session_date) "
         "FROM staging.stg_ga360_sessions"
     ).fetchone()

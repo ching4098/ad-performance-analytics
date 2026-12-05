@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from adperf import engine
-from adperf.warehouse import connect
+from adperf.ledger import connect_ledger
 
 ROOT = Path(__file__).resolve().parents[1]
 ENGINE = ROOT / "src" / "adperf" / "engine"
@@ -49,11 +49,11 @@ def test_hour_is_a_dimension():
 
 
 def test_schema_setup_can_run_again(settings):
-    con = connect(settings=settings)
-    engine.ensure_schema(con)
-    engine.ensure_schema(con)
-    tables = con.execute(
+    ledger = connect_ledger(settings=settings)
+    engine.ensure_schema(ledger)
+    engine.ensure_schema(ledger)
+    tables = ledger.execute(
         "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'engine'"
     ).fetchone()
     assert tables is not None and tables[0] > 0
-    con.close()
+    ledger.close()

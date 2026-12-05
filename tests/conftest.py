@@ -10,6 +10,7 @@ from adperf import engine
 from adperf.config import Settings, get_settings
 from adperf.contract.render import text_of
 from adperf.http import PoliteClient
+from adperf.ledger import connect_ledger
 from adperf.warehouse import connect
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -34,8 +35,15 @@ def settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Settings:
 
 
 @pytest.fixture
-def con(settings: Settings):
+def warehouse(settings: Settings):
     c = connect(settings=settings)
+    yield c
+    c.close()
+
+
+@pytest.fixture
+def ledger(settings: Settings):
+    c = connect_ledger(settings=settings)
     yield c
     c.close()
 

@@ -17,6 +17,7 @@ class Settings(BaseSettings):
 
     data_dir: Path = Path("data")
     warehouse_path: Path | None = None
+    ledger_path: Path | None = None
     contact: str = "unset@example.invalid"
     user_agent: str | None = None
     rate_limit_per_sec: float = Field(1.0, gt=0)
@@ -33,6 +34,8 @@ class Settings(BaseSettings):
     def _derive(self) -> Settings:
         if self.warehouse_path is None:
             self.warehouse_path = self.data_dir / "warehouse.duckdb"
+        if self.ledger_path is None:
+            self.ledger_path = self.data_dir / "ledger.duckdb"
         if not self.user_agent:
             self.user_agent = (
                 f"adperf/{__version__} (personal non-commercial research; contact: {self.contact})"
@@ -51,6 +54,11 @@ class Settings(BaseSettings):
     def warehouse(self) -> Path:
         assert self.warehouse_path is not None
         return self.warehouse_path
+
+    @property
+    def ledger(self) -> Path:
+        assert self.ledger_path is not None
+        return self.ledger_path
 
     def landing_dir(self, source: str, day: date | None = None) -> Path:
         return self.raw_dir / source / (day or date.today()).isoformat()

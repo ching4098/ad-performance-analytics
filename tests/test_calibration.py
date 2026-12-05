@@ -13,20 +13,20 @@ SIZES = ("<1", "1-5", "5-25", "25-100", "100-1000", "1000+")
 CONVERSIONS_ARRIVE_COMPLETE = 0.0
 
 
-def _run(con, days, analyses, *, tiny: bool = False, **kw) -> engine.RunReport:
+def _run(ledger, days, analyses, *, tiny: bool = False, **kw) -> engine.RunReport:
     report = None
     for d in days:
-        ingest_day(con, d, **kw)
+        ingest_day(ledger, d, **kw)
         if tiny:
             engine.ingest_rows(
-                con,
+                ledger,
                 _tiny_campaign_export(d, **kw),
                 platform="generic",
                 breakdown=engine.TOTAL,
                 known_at=day(d),
                 source_file=f"tiny_{d}.csv",
             )
-        report = engine.run(con, as_of=day(d), analyses=analyses)
+        report = engine.run(ledger, as_of=day(d), analyses=analyses)
     assert report is not None
     return report
 
@@ -50,8 +50,8 @@ def _tiny_campaign_export(d: int, *, late: float = 1.0, late_from: int = 0) -> p
     return pd.DataFrame(rows)
 
 
-def test_a_rate_keeps_its_point_and_its_range_moves_on_the_click_count(con):
-    report = _run(con, range(22), (engine.SegmentRanking(engine.Metric.CTR),))
+def test_a_rate_keeps_its_point_and_its_range_moves_on_the_click_count(ledger):
+    report = _run(ledger, range(22), (engine.SegmentRanking(engine.Metric.CTR),))
     corrected = [e for e in report.estimates if e.is_prediction and e.calibration.n_scored >= 20]
     assert corrected and any(e.calibration.widen != 1.0 for e in corrected)
     for e in corrected:
@@ -67,8 +67,8 @@ def test_a_rate_keeps_its_point_and_its_range_moves_on_the_click_count(con):
         assert up(new.hi) == pytest.approx(e.calibration.widen * up(raw.hi), rel=1e-6)
 
 
-def test_forecasts_of_different_sizes_in_one_stratum_get_their_own_range(con):
-    report = _run(con, range(26), (engine.DelayForecast(),), tiny=True, late=2.0, late_from=8)
+def test_forecasts_of_different_sizes_in_one_stratum_get_their_own_range(ledger):
+    report = _run(ledger, range(26), (engine.DelayForecast(),), tiny=True, late=2.0, late_from=8)
     stratum = {}
     for e in report.estimates:
         if e.finding.commitment.stratum == "age=1d":
@@ -80,36 +80,36 @@ def test_forecasts_of_different_sizes_in_one_stratum_get_their_own_range(con):
         "each size band's own record sets its range"
     )
 
-    by_size = engine.track_record(con, as_of=day(25), by="size")
+    by_size = engine.track_record(ledger, as_of=day(25), by="size")
     bands = {r.stratum for r in by_size}
     assert bands <= set(SIZES) and len(bands) >= 2
-    assert sum(r.n for r in by_size) == sum(r.n for r in engine.track_record(con, as_of=day(25)))
+    assert sum(r.n for r in by_size) == sum(r.n for r in engine.track_record(ledger, as_of=day(25)))
 
 
-def test_totals_made_on_a_short_history_are_calibrated_apart(con):
-    _run(con, range(20), (engine.CampaignTotal(),))
+def test_totals_made_on_a_short_history_are_calibrated_apart(ledger):
+    _run(ledger, range(20), (engine.CampaignTotal(),))
     strata = {
         e.finding.commitment.stratum
-        for e in engine.run(con, as_of=day(19), analyses=(engine.CampaignTotal(),)).estimates
+        for e in engine.run(ledger, as_of=day(19), analyses=(engine.CampaignTotal(),)).estimates
     }
     assert strata == {"conversions,short_history", "cost_per_conversion,short_history"}, (
         "totals made on under 14 matured days are calibrated in their own stratum"
     )
-    ingest_day(con, 20)
+    ingest_day(ledger, 20)
     strata = {
         e.finding.commitment.stratum
-        for e in engine.run(con, as_of=day(20), analyses=(engine.CampaignTotal(),)).estimates
+        for e in engine.run(ledger, as_of=day(20), analyses=(engine.CampaignTotal(),)).estimates
     }
     assert strata == {"conversions", "cost_per_conversion"}, (
         "from 14 matured days on, totals are calibrated in the main strata"
     )
 
 
-def test_a_forecast_of_a_later_window_is_not_floored_at_this_windows_count(con):
+def test_a_forecast_of_a_later_window_is_not_floored_at_this_windows_count(ledger):
     nexts = []
     for d in range(70):
-        ingest_day(con, d, late=CONVERSIONS_ARRIVE_COMPLETE)
-        report = engine.run(con, as_of=day(d), analyses=(engine.ChangeDetection(),))
+        ingest_day(ledger, d, late=CONVERSIONS_ARRIVE_COMPLETE)
+        report = engine.run(ledger, as_of=day(d), analyses=(engine.ChangeDetection(),))
         nexts += [
             e
             for e in report.estimates
@@ -121,8 +121,8 @@ def test_a_forecast_of_a_later_window_is_not_floored_at_this_windows_count(con):
     )
 
 
-def test_a_count_keeps_its_floor_when_its_target_is_already_partly_seen(con):
-    report = _run(con, range(26), (engine.DelayForecast(),), tiny=True, late=2.0, late_from=8)
+def test_a_count_keeps_its_floor_when_its_target_is_already_partly_seen(ledger):
+    report = _run(ledger, range(26), (engine.DelayForecast(),), tiny=True, late=2.0, late_from=8)
     corrected = [
         e
         for e in report.estimates
@@ -147,8 +147,8 @@ def _is_whole(x: float) -> bool:
     return math.isclose(x, round(x), abs_tol=1e-9)
 
 
-def test_a_count_range_reads_as_whole_counts_raw_and_corrected(con):
-    report = _run(con, range(26), (engine.DelayForecast(),), tiny=True, late=2.0, late_from=8)
+def test_a_count_range_reads_as_whole_counts_raw_and_corrected(ledger):
+    report = _run(ledger, range(26), (engine.DelayForecast(),), tiny=True, late=2.0, late_from=8)
     counts = _calibrated_predictions(report)
     assert counts, "calibration acted on some count forecasts"
     for e in counts:
@@ -156,11 +156,11 @@ def test_a_count_range_reads_as_whole_counts_raw_and_corrected(con):
             assert _is_whole(end), "a count range starts and ends on a whole number"
 
 
-def test_a_later_window_count_range_reads_as_whole_counts(con):
+def test_a_later_window_count_range_reads_as_whole_counts(ledger):
     nexts = []
     for d in range(70):
-        ingest_day(con, d, late=CONVERSIONS_ARRIVE_COMPLETE)
-        report = engine.run(con, as_of=day(d), analyses=(engine.ChangeDetection(),))
+        ingest_day(ledger, d, late=CONVERSIONS_ARRIVE_COMPLETE)
+        report = engine.run(ledger, as_of=day(d), analyses=(engine.ChangeDetection(),))
         nexts += _calibrated_predictions(report)
     assert nexts
     for e in nexts:
@@ -176,19 +176,21 @@ def _tiny_export_where_even_days_arrive_complete(d: int) -> pd.DataFrame:
     return frame
 
 
-def test_an_outcome_equal_to_the_count_already_seen_is_never_just_outside_the_corrected_range(con):
+def test_an_outcome_equal_to_the_count_already_seen_is_never_just_outside_the_corrected_range(
+    ledger,
+):
     corrected = []
     for d in range(30):
-        ingest_day(con, d, late=2.0, late_from=0)
+        ingest_day(ledger, d, late=2.0, late_from=0)
         engine.ingest_rows(
-            con,
+            ledger,
             _tiny_export_where_even_days_arrive_complete(d),
             platform="generic",
             breakdown=engine.TOTAL,
             known_at=day(d),
             source_file=f"tiny_{d}.csv",
         )
-        report = engine.run(con, as_of=day(d), analyses=(engine.DelayForecast(),))
+        report = engine.run(ledger, as_of=day(d), analyses=(engine.DelayForecast(),))
         corrected += _calibrated_predictions(report)
     assert len(corrected) >= 100, "calibration acted on many forecasts"
     for e in corrected:

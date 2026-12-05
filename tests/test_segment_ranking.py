@@ -10,7 +10,7 @@ from typer.testing import CliRunner
 
 from adperf import engine
 from adperf.cli import app
-from adperf.warehouse import connect
+from adperf.ledger import connect_ledger
 from tests.conftest import explain_data
 from tests.synthetic import EPOCH
 
@@ -32,7 +32,7 @@ CELLS = {
 LAST = EPOCH + timedelta(days=27)
 
 
-def _upload(con, *, impressions: bool = True, names: bool = True) -> None:
+def _upload(ledger, *, impressions: bool = True, names: bool = True) -> None:
     rows = [
         {
             "date": EPOCH + timedelta(days=t),
@@ -48,7 +48,7 @@ def _upload(con, *, impressions: bool = True, names: bool = True) -> None:
         for t in range(28)
     ]
     engine.ingest_rows(
-        con,
+        ledger,
         pd.DataFrame(rows),
         platform="generic",
         breakdown=DEVICE,
@@ -65,9 +65,9 @@ def _ranked(report: engine.RunReport) -> dict[tuple[str, str], engine.Estimate]:
     }
 
 
-def test_by_default_segments_are_ranked_by_click_rate_when_the_export_has_impressions(con):
-    _upload(con)
-    report = engine.run(con, as_of=LAST)
+def test_by_default_segments_are_ranked_by_click_rate_when_the_export_has_impressions(ledger):
+    _upload(ledger)
+    report = engine.run(ledger, as_of=LAST)
     assert {e.finding.metric for e in _ranked(report).values()} == {engine.Metric.CTR}
     skipped = next(
         c
@@ -82,15 +82,15 @@ def test_by_default_segments_are_ranked_by_click_rate_when_the_export_has_impres
     ]
 
 
-def test_without_impressions_segments_are_ranked_by_conversion_rate(con):
-    _upload(con, impressions=False)
-    report = engine.run(con, as_of=LAST)
+def test_without_impressions_segments_are_ranked_by_conversion_rate(ledger):
+    _upload(ledger, impressions=False)
+    report = engine.run(ledger, as_of=LAST)
     assert {e.finding.metric for e in _ranked(report).values()} == {engine.Metric.CVR}
 
 
-def test_cost_ranking_compares_segments_within_one_campaign(con):
-    _upload(con)
-    report = engine.run(con, as_of=LAST, analyses=(engine.SegmentRanking(engine.Metric.CPA),))
+def test_cost_ranking_compares_segments_within_one_campaign(ledger):
+    _upload(ledger)
+    report = engine.run(ledger, as_of=LAST, analyses=(engine.SegmentRanking(engine.Metric.CPA),))
     ranked = _ranked(report)
     assert ranked[("big", "mobile")].finding.rank == 1, "3.33 per conversion against 5"
     assert ranked[("small", "mobile")].finding.rank == 1, "ranked inside its own campaign"
@@ -102,9 +102,9 @@ def test_cost_ranking_compares_segments_within_one_campaign(con):
     )
 
 
-def test_below_the_floor_a_cost_per_conversion_is_not_shown_or_forecast(con):
-    _upload(con)
-    report = engine.run(con, as_of=LAST, analyses=(engine.SegmentRanking(engine.Metric.CPA),))
+def test_below_the_floor_a_cost_per_conversion_is_not_shown_or_forecast(ledger):
+    _upload(ledger)
+    report = engine.run(ledger, as_of=LAST, analyses=(engine.SegmentRanking(engine.Metric.CPA),))
     thin = _ranked(report)[("small", "desktop")]
     assert engine.Flag.THIN in thin.finding.flags
     assert not [
@@ -114,7 +114,7 @@ def test_below_the_floor_a_cost_per_conversion_is_not_shown_or_forecast(con):
         and e.finding.subject.segment.key == "desktop"
         and e.finding.subject.entity.key == "small"
     ]
-    assert explain_data(con, thin.estimate_id).headline.text == (
+    assert explain_data(ledger, thin.estimate_id).headline.text == (
         "For SMALL, device desktop: not enough data yet for a cost per conversion. "
         "14 conversions from 01 Jan to 28 Jan; it takes 40."
     )
@@ -131,12 +131,12 @@ impressions).
 
 
 def test_explain_text_of_a_default_ranking_answer(settings):
-    con = connect(settings=settings)
+    ledger = connect_ledger(settings=settings)
     try:
-        _upload(con)
-        answer = _ranked(engine.run(con, as_of=LAST))[("big", "mobile")]
+        _upload(ledger)
+        answer = _ranked(engine.run(ledger, as_of=LAST))[("big", "mobile")]
     finally:
-        con.close()
+        ledger.close()
     result = CliRunner().invoke(app, ["explain", answer.estimate_id])
     assert result.exit_code == 0, result.output
     assert result.output == GOLDEN
@@ -147,7 +147,7 @@ def test_explain_text_of_a_default_ranking_answer(settings):
 IMPRESSIONS_PER_CELL_DAY = 100_000
 
 
-def _exact_click_rate_upload(con, click_rate_on_day: Callable[[int], float]) -> None:
+def _exact_click_rate_upload(ledger, click_rate_on_day: Callable[[int], float]) -> None:
     rows = [
         {
             "date": EPOCH + timedelta(days=t),
@@ -164,7 +164,7 @@ def _exact_click_rate_upload(con, click_rate_on_day: Callable[[int], float]) -> 
         for t in range(28)
     ]
     engine.ingest_rows(
-        con,
+        ledger,
         pd.DataFrame(rows),
         platform="generic",
         breakdown=DEVICE,
@@ -173,28 +173,28 @@ def _exact_click_rate_upload(con, click_rate_on_day: Callable[[int], float]) -> 
     )
 
 
-def _ctr_forecasts(con) -> list[engine.Estimate]:
-    report = engine.run(con, as_of=LAST, analyses=(engine.SegmentRanking(engine.Metric.CTR),))
+def _ctr_forecasts(ledger) -> list[engine.Estimate]:
+    report = engine.run(ledger, as_of=LAST, analyses=(engine.SegmentRanking(engine.Metric.CTR),))
     return [e for e in report.estimates if e.is_prediction]
 
 
-def test_a_rate_that_moved_in_the_last_week_is_inside_next_weeks_range(con):
-    _exact_click_rate_upload(con, lambda t: 0.13 if t >= 21 else 0.10)
-    forecasts = _ctr_forecasts(con)
+def test_a_rate_that_moved_in_the_last_week_is_inside_next_weeks_range(ledger):
+    _exact_click_rate_upload(ledger, lambda t: 0.13 if t >= 21 else 0.10)
+    forecasts = _ctr_forecasts(ledger)
     assert len(forecasts) == 4
     for e in forecasts:
         assert e.finding.value.point < 0.115, "three weeks at 10% hold the point near 10%"
         assert e.finding.value.hi >= 0.13, "next week's range must reach the last week's 13%"
 
 
-def test_counts_noisier_than_binomial_get_a_wider_range(con, tmp_path):
+def test_counts_noisier_than_binomial_get_a_wider_range(ledger, tmp_path):
     def alternating_8_and_12_percent_with_no_drift(t: int) -> float:
         first_and_last_day = (0, 27)
         return 0.10 if t in first_and_last_day else (0.12 if t % 2 else 0.08)
 
-    _exact_click_rate_upload(con, lambda t: 0.10)
-    smooth = _ctr_forecasts(con)[0].finding.value
-    other = connect(tmp_path / "noisy.duckdb")
+    _exact_click_rate_upload(ledger, lambda t: 0.10)
+    smooth = _ctr_forecasts(ledger)[0].finding.value
+    other = connect_ledger(tmp_path / "noisy.duckdb")
     try:
         _exact_click_rate_upload(other, alternating_8_and_12_percent_with_no_drift)
         noisy = _ctr_forecasts(other)[0].finding.value
@@ -206,19 +206,19 @@ def test_counts_noisier_than_binomial_get_a_wider_range(con, tmp_path):
     )
 
 
-def _window_range(con) -> engine.Interval:
-    report = engine.run(con, as_of=LAST, analyses=(engine.SegmentRanking(engine.Metric.CTR),))
+def _window_range(ledger) -> engine.Interval:
+    report = engine.run(ledger, as_of=LAST, analyses=(engine.SegmentRanking(engine.Metric.CTR),))
     return next(e for e in _ranked(report).values()).value
 
 
-def test_counts_noisier_than_binomial_get_a_wider_window_range_too(con, tmp_path):
+def test_counts_noisier_than_binomial_get_a_wider_window_range_too(ledger, tmp_path):
     def alternating_8_and_12_percent_with_no_drift(t: int) -> float:
         first_and_last_day = (0, 27)
         return 0.10 if t in first_and_last_day else (0.12 if t % 2 else 0.08)
 
-    _exact_click_rate_upload(con, lambda t: 0.10)
-    smooth = _window_range(con)
-    other = connect(tmp_path / "noisy.duckdb")
+    _exact_click_rate_upload(ledger, lambda t: 0.10)
+    smooth = _window_range(ledger)
+    other = connect_ledger(tmp_path / "noisy.duckdb")
     try:
         _exact_click_rate_upload(other, alternating_8_and_12_percent_with_no_drift)
         noisy = _window_range(other)
@@ -230,22 +230,22 @@ def test_counts_noisier_than_binomial_get_a_wider_window_range_too(con, tmp_path
     )
 
 
-def test_a_click_rate_forecast_is_scored_once_its_week_is_over(con):
-    _upload(con)
+def test_a_click_rate_forecast_is_scored_once_its_week_is_over(ledger):
+    _upload(ledger)
     clicks_do_not_arrive_late = 7
     conversions_arrive_late = 14
     for metric, wait in (
         (engine.Metric.CTR, clicks_do_not_arrive_late),
         (engine.Metric.CVR, conversions_arrive_late),
     ):
-        report = engine.run(con, as_of=LAST, analyses=(engine.SegmentRanking(metric),))
+        report = engine.run(ledger, as_of=LAST, analyses=(engine.SegmentRanking(metric),))
         targets = {e.finding.commitment.target for e in report.estimates if e.is_prediction}
         assert {t.resolves_on for t in targets} == {LAST + timedelta(days=wait)}, metric
 
 
-def test_ranked_campaigns_without_names_are_labelled_by_their_key(con):
-    _upload(con, names=False)
-    report = engine.run(con, as_of=LAST)
+def test_ranked_campaigns_without_names_are_labelled_by_their_key(ledger):
+    _upload(ledger, names=False)
+    report = engine.run(ledger, as_of=LAST)
     ranked = _ranked(report)
     assert ranked
     assert {e.finding.subject.entity.label() for e in ranked.values()} == {"big", "small"}
