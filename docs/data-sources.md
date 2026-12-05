@@ -98,8 +98,23 @@ These were comments in the source, staging SQL and mapping files. They live here
   zero stays 0. Each value is cast first, because a column empty throughout the file reads as
   text. `net_value` is merchandise value after discount (original price minus gross
   discount), before shipping, tax and returns, which the dataset does not carry.
-- **lambda_memorability**: staging is a passthrough (`SELECT * EXCLUDE (_loaded_at)`) until
-  its column layout is confirmed against the real dump.
+- **lambda_memorability**: column layout confirmed on 2026-12-05 from
+  `https://datasets-server.huggingface.co/info?dataset=behavior-in-the-wild/LAMBDA` and
+  `first-rows` (config `default`, splits `train` and `test`). One config, `default`, with
+  splits `train` (1,964 rows) and `test` (219 rows); the datasets-server Parquet export is
+  complete (`partial: false`, about 2.5 MB). The ~11 GB is `LAMBDAVideos.zip`, which the
+  loader skips. Raw columns: `video_id` int64, `recall_score` float64, `youtube_id` string,
+  `ad_details` struct of strings `Audio`, `Brand`, `Duration`, `Orientation`, `Pace`,
+  `Title` and `Scenes`, a list of structs of strings `Colors`, `Description`, `Emotions`,
+  `Number`, `Photography Style`, `Tags`, `Text Shown`, `Tone`, `Visual Complexity`.
+  `stg_lambda_memorability` keeps one row per ad: `video_id` BIGINT, `youtube_id`,
+  `recall_score` DOUBLE (0 to 1), `title`, `brand`, `duration_text` and `duration_s` INTEGER
+  (parsed from the `"<n> second"` form, the only form seen in the first rows), `orientation`,
+  `pace`, `audio_text`, `scene_count` INTEGER, `scenes` (list of structs with
+  `scene_number` INTEGER, `description`, `colors`, `emotions`, `photography_style`, `tags`,
+  `text_shown`, `tone`, `visual_complexity`), `split` (`train`/`test`, from the landed
+  file name) and `_source_file`. Empty strings become NULL. The dataset README declares
+  CC BY-NC 4.0, not the MIT in the table above (verify).
 - **ga4_sample / ga360_sample**: `gcloud auth login` alone does not create
   application-default credentials, and making them needs a browser; a borrowed gcloud token
   lasts about an hour.
