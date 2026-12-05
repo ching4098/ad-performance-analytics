@@ -608,7 +608,8 @@
               "immature",
               "uncalibrated",
               "no_own_curve",
-              "no_season_precedent"
+              "no_season_precedent",
+              "final"
             ],
             "type": "string"
           },
@@ -1109,7 +1110,8 @@
               "immature",
               "uncalibrated",
               "no_own_curve",
-              "no_season_precedent"
+              "no_season_precedent",
+              "final"
             ],
             "type": "string"
           },
@@ -1670,8 +1672,15 @@
         },
         "reason": {
           "enum": [
-            "metric_substituted",
-            "needs_restated_history"
+            "no_cut",
+            "missing_column",
+            "needs_segment",
+            "too_few_segments",
+            "too_few_events",
+            "too_few_days",
+            "single_upload",
+            "needs_restated_history",
+            "metric_substituted"
           ],
           "title": "Reason",
           "type": "string"
@@ -1714,8 +1723,15 @@
         },
         "reason": {
           "enum": [
-            "metric_substituted",
-            "needs_restated_history"
+            "no_cut",
+            "missing_column",
+            "needs_segment",
+            "too_few_segments",
+            "too_few_events",
+            "too_few_days",
+            "single_upload",
+            "needs_restated_history",
+            "metric_substituted"
           ],
           "title": "Reason",
           "type": "string"

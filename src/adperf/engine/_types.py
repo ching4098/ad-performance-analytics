@@ -187,6 +187,24 @@ class Step:
     values: dict[str, float | int | str]
 
 
+class Reason(enum.Enum):
+    NO_CUT = "no_cut"
+    MISSING_COLUMN = "missing_column"
+    NEEDS_SEGMENT = "needs_segment"
+    TOO_FEW_SEGMENTS = "too_few_segments"
+    TOO_FEW_EVENTS = "too_few_events"
+    TOO_FEW_DAYS = "too_few_days"
+    SINGLE_UPLOAD = "single_upload"
+    NEEDS_RESTATED_HISTORY = "needs_restated_history"
+    METRIC_SUBSTITUTED = "metric_substituted"
+
+
+@dataclass(frozen=True)
+class Unmet:
+    code: Reason
+    values: dict[str, float | int | str] = field(default_factory=dict, hash=False)
+
+
 @dataclass(frozen=True)
 class Evidence:
     rows: int

@@ -179,7 +179,7 @@ def capabilities_cmd(as_of: datetime | None = AsOf) -> None:
             f"by {where} ({cap.scope.level}s)"
         )
         for reason in cap.unmet:
-            typer.echo(f"{'':<5}{reason}")
+            typer.echo(f"{'':<5}{engine.say.unmet(reason)[0].text}")
 
 
 @app.command("run")
@@ -224,7 +224,7 @@ def run_cmd(
                 )
                 typer.echo(f"  {analysis.title}: not available yet")
                 for reason in unmet:
-                    typer.echo(f"    {reason}")
+                    typer.echo(f"    {engine.say.unmet(reason)[0].text}")
                 continue
             typer.echo(f"  {analysis.title}: {len(own)} forecast(s)")
             for est in own[:show]:
@@ -300,7 +300,7 @@ def changes_cmd(
     if not report.campaigns:
         typer.echo("no change to report")
         for reason in report.unmet:
-            typer.echo(f"  {reason}")
+            typer.echo(f"  {engine.say.unmet(reason)[0].text}")
         return
     for line in report.summary:
         typer.echo(line)

@@ -11,7 +11,7 @@ from ._capability import Z80
 from ._changes import LEVEL, Call, ChangeDetection, _date, _shrunk
 from ._ledger import ensure_schema
 from ._run import run
-from ._types import Entity, Estimate, Finding
+from ._types import Entity, Estimate, Finding, Unmet
 
 if TYPE_CHECKING:
     import duckdb
@@ -178,7 +178,7 @@ class ChangeReport:
     still_to_arrive: float
     drivers: tuple[tuple[str, float], ...]
     campaigns: tuple[Change, ...]
-    unmet: tuple[str, ...]
+    unmet: tuple[Unmet, ...]
 
     @property
     def summary(self) -> tuple[str, ...]:

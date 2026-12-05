@@ -23,7 +23,12 @@ def _upload_each_day_once(con, d: int) -> None:
 
 
 def _unmet(report: engine.RunReport, title_part: str) -> list[str]:
-    return [u for c in report.capabilities if title_part in c.analysis.title for u in c.unmet]
+    return [
+        engine.say.unmet(u)[0].text
+        for c in report.capabilities
+        if title_part in c.analysis.title
+        for u in c.unmet
+    ]
 
 
 def _delay_and_totals(report: engine.RunReport) -> list[engine.Estimate]:

@@ -25,10 +25,12 @@ from ._types import (
     Flag,
     Interval,
     Metric,
+    Reason,
     Segment,
     Step,
     Subject,
     Target,
+    Unmet,
 )
 
 Call = Literal["shift", "steady", "too_early"]
@@ -41,11 +43,9 @@ MIN_LAST_YEAR_COUNT = 20.0
 
 
 def spans(days: int) -> Requirement:
-    def check(prof: DataProfile, scope: Scope) -> str | None:
+    def check(prof: DataProfile, scope: Scope) -> Unmet | None:
         have = (prof.as_of - prof.date_min).days + 1 if prof.date_min else 0
-        if have >= days:
-            return None
-        return f"Needs {days} days of data to compare two windows; the uploads cover {have}."
+        return None if have >= days else Unmet(Reason.TOO_FEW_DAYS, {"have": have, "need": days})
 
     return Requirement(f"spans({days})", check)
 

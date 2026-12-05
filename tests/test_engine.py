@@ -426,7 +426,8 @@ def test_an_early_and_a_30_day_forecast_run_by_default(con):
             early = engine.run(con, as_of=day(d))
     assert set(_by_horizon(early)) == {7}
     waiting = [u for c in early.capabilities for u in c.unmet if "30" in c.analysis.title]
-    assert waiting == [
+    assert [u.code for u in waiting] == [engine.Reason.NEEDS_RESTATED_HISTORY]
+    assert [engine.say.unmet(u)[0].text for u in waiting] == [
         "Needs the same dates uploaded again 30 or more days after delivery, "
         "holding 200+ conversions in all; the engine learns how late "
         "conversions arrive from what changed."

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from . import _say as say
 from ._analyses import ANALYSES
 from ._brief import Brief, FollowUp, Pick, brief, brief_lines, follow_ups
 from ._capability import Analysis as Analysis
@@ -30,8 +31,10 @@ from ._types import IDENTITY as IDENTITY
 from ._types import Finding as Finding
 from ._types import Issue as Issue
 from ._types import QualityReport as QualityReport
+from ._types import Reason as Reason
 from ._types import Segment as Segment
 from ._types import Severity as Severity
+from ._types import Unmet as Unmet
 from ._types import Verdict as Verdict
 
 __all__ = [
@@ -72,5 +75,6 @@ __all__ = [
     "ingest_rows",
     "replay",
     "run",
+    "say",
     "track_record",
 ]

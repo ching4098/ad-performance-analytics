@@ -32,10 +32,12 @@ from ._types import (
     Flag,
     Interval,
     Metric,
+    Reason,
     Segment,
     Step,
     Subject,
     Target,
+    Unmet,
 )
 
 
@@ -376,13 +378,12 @@ def ranking_metric(cut: CutProfile) -> Metric:
 
 
 def ranked_by_default(metric: Metric) -> Requirement:
-    def check(prof: DataProfile, scope: Scope) -> str | None:
+    def check(prof: DataProfile, scope: Scope) -> Unmet | None:
         cut = prof.cut(scope.breakdown)
         chosen = ranking_metric(cut) if cut else metric
         if chosen is metric:
             return None
-        has = "has" if chosen is Metric.CTR else "has no"
-        return f"Segments are ranked by {chosen.words} instead: the export {has} impressions."
+        return Unmet(Reason.METRIC_SUBSTITUTED, {"chosen": chosen.name.lower()})
 
     return Requirement(f"ranked_by_default({metric.name.lower()})", check)
 

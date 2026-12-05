@@ -73,9 +73,12 @@ def test_by_default_segments_are_ranked_by_click_rate_when_the_export_has_impres
         for c in report.capabilities
         if "conversion rate" in c.analysis.title and c.scope.breakdown == DEVICE
     )
-    assert skipped.unmet == (
-        "Segments are ranked by click rate instead: the export has impressions.",
-    )
+    assert [(u.code, u.values) for u in skipped.unmet] == [
+        (engine.Reason.METRIC_SUBSTITUTED, {"chosen": "ctr"})
+    ]
+    assert [engine.say.unmet(u)[0].text for u in skipped.unmet] == [
+        "Segments are ranked by click rate instead: the export has impressions."
+    ]
 
 
 def test_without_impressions_segments_are_ranked_by_conversion_rate(con):

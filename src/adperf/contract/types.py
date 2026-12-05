@@ -5,11 +5,21 @@ from typing import Annotated, Final, Generic, Literal, TypeVar
 
 from pydantic import BaseModel, ConfigDict, Field
 
-CONTRACT_VERSION: Final = "1.0.0"
+CONTRACT_VERSION: Final = "1.1.0"
 
-Flag = Literal["thin", "immature", "uncalibrated", "no_own_curve", "no_season_precedent"]
+Flag = Literal["thin", "immature", "uncalibrated", "no_own_curve", "no_season_precedent", "final"]
 Metric = Literal["conversions", "clicks", "ctr", "cvr", "cpa"]
-ReasonCode = Literal["metric_substituted", "needs_restated_history"]
+ReasonCode = Literal[
+    "no_cut",
+    "missing_column",
+    "needs_segment",
+    "too_few_segments",
+    "too_few_events",
+    "too_few_days",
+    "single_upload",
+    "needs_restated_history",
+    "metric_substituted",
+]
 IssueCode = Literal[
     "unmapped_breakdown",
     "unparsed_numbers",
