@@ -45,7 +45,7 @@ The user is anyone running ads who exports data: an in-house marketer, a small a
 
 **Shape A: the dashboard.** The person opens Overview and pulls: scans campaigns, opens segments, reads recommendations. This is what `interface.md` and the prototype implement today.
 
-**Shape B: the brief.** After each upload the engine writes a short, ranked brief. It holds at most five items, each one a decision or a change worth knowing about, ordered by expected effect and confidence. Everything else stays one click away in the Shape A screens.
+**Shape B: the brief.** After each upload the engine writes a short, ranked brief. It holds at most five items, each one a decision or a change worth knowing about, ordered by the low end of its effect range, then confidence. Everything else stays one click away in the Shape A screens.
 
 **Pick: Shape B on top of Shape A.** The deciding evidence is the 220 recommendations a day. A pull-only dashboard leaves the triage to the person, and the record shows they would face hundreds of mostly-thin items. The brief has one owner for "what deserves attention" (the engine, scored like any forecast). The screens stay the one way to look anything up. This adds one surface, the brief, and no second way to do an existing task.
 
