@@ -308,3 +308,10 @@ Code carries no comments now (README, "No comments in code"). These facts were c
 - Cost per conversion is ranked as conversions per unit of spend and shown inverted. Spend is counted in units that buy 1e-6 conversions at the cut's pooled rate, so the Beta is, to rounding, the Gamma. A week with no conversion is never scored for it, so a segment's cost forecast puts its conversion range at no fewer than one real conversion: its cost range reaches at most the whole week's spend. Until 5 Dec 2026 that floor was one conversion in the noise-adjusted count, which is `dispersion` real ones, and it cut the top of the cost range short on noisy, nearly empty segments. The Criteo replay (`--ranking metric=cpa`, 5,664 scored forecasts) is identical before and after the fix, because the floor never binds on a segment with the 40 conversions cost ranking needs.
 - Counts `dispersion` times noisier than binomial carry the information of that many times fewer independent trials, so the segment forecast divides the posterior's a and b, and the week's trials, by `dispersion`.
 - Change detection logs no next-window forecast when `lag_days > 0` (the next window is already partly known) or when a window holds a day the engine cannot forecast (it has no level).
+
+### Ranking noise (6 Dec 2026)
+
+Evidence is in `docs/findings/2026-12-ranking-noise.md`. This supersedes the "does not carry the noise factor yet" line above.
+
+- **`segment_ranking@5`.** The window's own interval counts a cell's noise beyond binomial exactly as the next-week range does: both read the posterior with its counts divided by `dispersion` (`_discounted`). The point is unchanged, so ranks and pairs are unchanged. On Criteo, 7,803 leader calls fall to 7,083 (10.2% fewer, none new); the calls that remain hold in the next real week on 86.3% of cases against 85.4% before, and the removed ones on 76.9%.
+- **Open.** GA4 has too few calls (46) to test this. The window range has no step saying it was widened for noise.
