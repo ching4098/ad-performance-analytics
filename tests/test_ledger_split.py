@@ -181,3 +181,22 @@ def test_a_busy_warehouse_stops_the_move_and_creates_no_ledger(legacy):
         result = runner.invoke(app, ["brief"])
     assert result.exit_code == 1 and "open in another process" in result.output
     assert not settings.ledger.exists()
+
+
+def test_a_new_column_migration_runs_on_a_ledger_the_old_stamp_covered(ledger, monkeypatch):
+    from adperf.engine import _ledger
+
+    columns = "SELECT column_name FROM duckdb_columns() WHERE table_name = 'estimates'"
+    assert ("added_later",) not in ledger.execute(columns).fetchall()
+    monkeypatch.setattr(
+        _ledger,
+        "_ALTERS",
+        (
+            *_ledger._ALTERS,
+            "ALTER TABLE engine.estimates ADD COLUMN IF NOT EXISTS added_later DOUBLE",
+        ),
+    )
+
+    engine.ensure_schema(ledger)
+
+    assert ("added_later",) in ledger.execute(columns).fetchall()

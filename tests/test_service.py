@@ -3,6 +3,7 @@ from __future__ import annotations
 import http.client
 import json
 import os
+import socket
 import subprocess
 import sys
 import threading
@@ -11,18 +12,23 @@ from pathlib import Path
 
 import pytest
 from pydantic import TypeAdapter
+from typer.testing import CliRunner
 
 from adperf import engine
+from adperf.cli import app
+from adperf.config import get_settings
 from adperf.contract.types import (
     AnyEnvelope,
     Computing,
     EventsPayload,
+    Failed,
     HelloPayload,
     Job,
     JobsPayload,
     Say,
     StaleAnswer,
 )
+from adperf.service import client as service_client
 from adperf.service import state
 from adperf.service.app import Service
 from adperf.service.jobs import Done
@@ -47,6 +53,7 @@ class Client:
         headers: dict[str, str] | None = None,
         token: str | None = "",
         content_type: str | None = None,
+        timeout: float = 60,
     ) -> tuple[int, dict[str, str], bytes]:
         sent = dict(headers or {})
         if token == "":
@@ -55,7 +62,7 @@ class Client:
             sent["Authorization"] = f"Bearer {token}"
         if body is not None:
             sent["Content-Type"] = content_type or "application/json"
-        conn = http.client.HTTPConnection("127.0.0.1", self.svc.port, timeout=60)
+        conn = http.client.HTTPConnection("127.0.0.1", self.svc.port, timeout=timeout)
         try:
             conn.request(method, path, body=body, headers=sent)
             response = conn.getresponse()
@@ -546,3 +553,365 @@ def test_a_second_serve_refuses_a_stale_file_is_replaced_and_stop_cleans_up(sett
             third.kill()
     finally:
         first.kill()
+
+
+def _service_env(settings, state_dir: Path) -> dict[str, str]:
+    return {
+        "ADPERF_DATA_DIR": str(settings.data_dir),
+        "ADPERF_SERVICE_DIR": str(state_dir),
+        "ADPERF_CONTACT": "test@example.com",
+    }
+
+
+def _stop_and_reap(env: dict[str, str], proc: subprocess.Popen) -> None:
+    try:
+        _adperf(env, "service", "stop")
+        proc.wait(30)
+    finally:
+        proc.kill()
+
+
+def test_a_start_that_fails_after_the_ledger_opens_exits_one_and_frees_the_ledger(
+    settings, tmp_path
+):
+    blocker = tmp_path / "afile"
+    blocker.write_text("x")
+    broken = _service_env(settings, blocker / "sub")
+    proc = _serve(broken)
+    try:
+        _, err = proc.communicate(timeout=60)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        raise AssertionError("serve kept running after it failed to start") from None
+    assert proc.returncode == 1
+    assert len([line for line in err.splitlines() if line.strip()]) == 1
+    assert "Traceback" not in err
+
+    working = _service_env(settings, tmp_path / "state")
+    second = _serve(working)
+    try:
+        _wait_for_info(settings.model_copy(update={"service_dir": tmp_path / "state"}), second)
+    finally:
+        _stop_and_reap(working, second)
+
+
+def test_stop_returns_only_after_the_running_job_drained_and_the_service_closed(served):
+    svc = served()
+    started, release = threading.Event(), threading.Event()
+
+    def slow(con):
+        started.set()
+        release.wait(60)
+        return Done(None, changed=False)
+
+    record = svc.jobs.submit("recompute", slow, reason="recompute")
+    assert started.wait(10)
+    threading.Timer(0.5, release.set).start()
+    info = state.read_info(svc.settings)
+    assert info is not None
+
+    assert service_client.stop(svc.settings, info, wait=30)
+
+    assert record.state == "done"
+    assert svc.stopped.is_set()
+    assert state.read_info(svc.settings) is None
+
+
+def test_serve_can_start_again_the_moment_stop_returns_even_with_a_job_running(settings, tmp_path):
+    ledger = engine_ledger(settings)
+    for d in range(9):
+        ingest_day(ledger, d)
+    ledger.close()
+    env = _service_env(settings, tmp_path / "state")
+    config = settings.model_copy(update={"service_dir": tmp_path / "state"})
+    first = _serve(env)
+    second = None
+    try:
+        info = _wait_for_info(config, first)
+        conn = http.client.HTTPConnection("127.0.0.1", info.port, timeout=60)
+        conn.request(
+            "GET",
+            f"/track-record?as_of={AS_OF}",
+            headers={"Authorization": f"Bearer {info.token}"},
+        )
+        assert conn.getresponse().status == 202
+        conn.close()
+
+        assert _adperf(env, "service", "stop").returncode == 0
+        second = _serve(env)
+        _wait_for_info(config, second, other_pid=info.pid)
+    finally:
+        first.kill()
+        if second is not None:
+            _stop_and_reap(env, second)
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "content_type"),
+    [
+        ("POST", "/uploads/preview?known_at=bad", "application/octet-stream"),
+        ("POST", "/run", "application/json"),
+        ("POST", "/nowhere", "application/json"),
+        ("POST", "/decision", "text/plain"),
+        ("GET", "/hello", "application/json"),
+    ],
+)
+def test_a_response_that_left_the_request_body_unread_does_not_corrupt_the_next_request(
+    served, method, path, content_type
+):
+    svc = served()
+    auth = {"Authorization": f"Bearer {svc.token}"}
+    conn = http.client.HTTPConnection("127.0.0.1", svc.port, timeout=10)
+    try:
+        conn.request(
+            method,
+            path,
+            body=b"GET /nowhere HTTP/1.1\r\n\r\n",
+            headers={**auth, "Content-Type": content_type},
+        )
+        first = conn.getresponse()
+        first.read()
+        conn.request("GET", "/hello", headers=auth)
+        second = conn.getresponse()
+        second.read()
+        assert second.status == 200
+    finally:
+        conn.close()
+
+
+@pytest.mark.parametrize("wait", ["nan", "inf", "-inf", "-1", "1e400", "abc"])
+def test_a_wait_that_is_not_a_finite_non_negative_number_is_a_bad_request(served, wait):
+    svc = served()
+
+    status, _, _ = Client(svc).call("GET", f"/events?after=0&wait={wait}", timeout=5)
+
+    assert status == 400
+
+
+def test_a_failing_recompute_is_reported_not_retried_until_the_ledger_changes(served, monkeypatch):
+    svc = served()
+    c = Client(svc)
+    calls: list[str] = []
+
+    def failing(con, plan):
+        calls.append(plan.question.identity)
+        raise RuntimeError("the model broke")
+
+    monkeypatch.setattr(engine, "answer", failing)
+    status, env = c.get(f"/track-record?as_of={AS_OF}")
+    assert status == 202
+    assert c.until_job_done(env.data.job.id).state == "failed"
+
+    for _ in range(3):
+        status, env = c.get(f"/track-record?as_of={AS_OF}")
+        assert status == 500
+        assert isinstance(env.data, Failed)
+        assert env.data.job.state == "failed"
+        assert "the model broke" in env.data.say.text
+    assert len(calls) == 1
+    assert c.get(f"/run?as_of={AS_OF}")[0] == 200
+
+    assert svc.jobs.submit("commit_upload", lambda con: Done(None), reason="upload").finished.wait(
+        10
+    )
+    status, env = c.get(f"/track-record?as_of={AS_OF}")
+    assert status == 202
+    assert c.until_job_done(env.data.job.id).state == "failed"
+    assert len(calls) == 2
+
+
+@pytest.fixture
+def cli_state(settings, tmp_path, monkeypatch):
+    monkeypatch.setenv("ADPERF_SERVICE_DIR", str(tmp_path / "state"))
+    get_settings.cache_clear()
+    return get_settings()
+
+
+def _record(config, *, pid: int, port: int) -> None:
+    state.write_info(
+        config,
+        state.ServiceInfo(
+            pid=pid, port=port, token="t", service_id="s", engine="0", contract="1.4.0"
+        ),
+    )
+
+
+def _dead_pid() -> int:
+    proc = subprocess.Popen([sys.executable, "-c", "pass"])
+    proc.wait()
+    return proc.pid
+
+
+@pytest.fixture
+def silent_port():
+    sock = socket.socket()
+    sock.bind(("127.0.0.1", 0))
+    sock.listen(8)
+    yield sock.getsockname()[1]
+    sock.close()
+
+
+@pytest.fixture(
+    params=[b"not http at all\r\n\r\n", b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}"]
+)
+def foreign_port(request):
+    sock = socket.socket()
+    sock.bind(("127.0.0.1", 0))
+    sock.listen(8)
+
+    def serve() -> None:
+        while True:
+            try:
+                peer, _ = sock.accept()
+            except OSError:
+                return
+            peer.recv(4096)
+            peer.sendall(request.param)
+            peer.close()
+
+    threading.Thread(target=serve, daemon=True).start()
+    yield sock.getsockname()[1]
+    sock.close()
+
+
+def test_a_service_that_is_slow_to_answer_is_busy_and_its_file_is_kept(cli_state, silent_port):
+    _record(cli_state, pid=os.getpid(), port=silent_port)
+
+    status = CliRunner().invoke(app, ["service", "status"])
+    stop = CliRunner().invoke(app, ["service", "stop"])
+
+    assert status.exit_code == 1 and "busy" in status.stdout and "stale" not in status.stdout
+    assert stop.exit_code == 1
+    assert state.read_info(cli_state) is not None
+
+
+def test_a_file_whose_process_is_gone_is_stale_even_if_something_holds_the_port(
+    cli_state, silent_port
+):
+    _record(cli_state, pid=_dead_pid(), port=silent_port)
+
+    status = CliRunner().invoke(app, ["service", "status"])
+    stop = CliRunner().invoke(app, ["service", "stop"])
+
+    assert status.exit_code == 1 and "stale" in status.stdout
+    assert stop.exit_code == 0 and "stale" in stop.stdout
+    assert state.read_info(cli_state) is None
+
+
+def test_a_refused_port_is_stale(cli_state):
+    probe = socket.socket()
+    probe.bind(("127.0.0.1", 0))
+    port = probe.getsockname()[1]
+    probe.close()
+    _record(cli_state, pid=os.getpid(), port=port)
+
+    status = CliRunner().invoke(app, ["service", "status"])
+    stop = CliRunner().invoke(app, ["service", "stop"])
+
+    assert status.exit_code == 1 and "stale" in status.stdout
+    assert stop.exit_code == 0 and "stale" in stop.stdout
+    assert state.read_info(cli_state) is None
+
+
+def test_a_foreign_server_on_the_port_is_reported_stale_without_a_traceback(
+    cli_state, foreign_port
+):
+    _record(cli_state, pid=os.getpid(), port=foreign_port)
+
+    status = CliRunner().invoke(app, ["service", "status"])
+    stop = CliRunner().invoke(app, ["service", "stop"])
+
+    assert status.exit_code == 1 and "stale" in status.stdout
+    assert status.exception is None or isinstance(status.exception, SystemExit)
+    assert stop.exit_code == 0 and "stale" in stop.stdout
+    assert state.read_info(cli_state) is None
+
+
+def test_unauthenticated_traffic_does_not_keep_the_service_awake(served):
+    svc = served(service_idle_seconds=1.0)
+    c = Client(svc)
+    deadline = time.monotonic() + 8
+    while not svc.stopped.is_set() and time.monotonic() < deadline:
+        try:
+            c.call("GET", "/hello", token="wrong", timeout=5)
+        except OSError:
+            break
+        time.sleep(0.1)
+
+    assert svc.stopped.is_set()
+
+
+def test_the_idle_clock_restarts_when_a_job_finishes(served):
+    svc = served(service_idle_seconds=1.2)
+    release = threading.Event()
+
+    def hold(con):
+        release.wait(60)
+        return Done(None, changed=False)
+
+    svc.jobs.submit("recompute", hold, reason="recompute")
+    time.sleep(2.0)
+    assert not svc.stopped.is_set()
+
+    release.set()
+
+    assert not svc.stopped.wait(0.6)
+    assert svc.stopped.wait(20)
+
+
+_BAD_NAMES = ["bad%00name.csv", "..", "."] + (["a%3Cb.csv"] if sys.platform == "win32" else [])
+
+
+@pytest.mark.parametrize("name", _BAD_NAMES)
+def test_an_upload_name_the_os_rejects_is_a_bad_request(served, name):
+    svc = served()
+
+    status, _, _ = Client(svc).call(
+        "POST",
+        f"/uploads/preview?name={name}&platform=meta",
+        body=META.read_bytes(),
+        content_type="application/octet-stream",
+    )
+
+    assert status == 400
+
+
+def test_a_decision_that_fails_for_another_reason_is_a_500_with_the_reason(served, monkeypatch):
+    svc = served()
+
+    def broken(*args, **kwargs):
+        raise RuntimeError("disk full")
+
+    monkeypatch.setattr(engine, "decide", broken)
+    status, env = Client(svc).post("/decision", {"id": "abcd", "verdict": "approved"})
+
+    assert status == 500
+    assert isinstance(env.data, Say) and "disk full" in env.data.text
+
+
+def test_serve_shows_a_ledger_error_that_is_not_a_lock_as_it_is(settings, tmp_path):
+    settings.ledger.mkdir(parents=True)
+
+    result = _adperf(_service_env(settings, tmp_path / "state"), "serve")
+
+    assert result.returncode == 1
+    assert "in use" not in result.stderr
+    assert "Traceback" not in result.stderr
+
+
+def test_product_commands_name_the_stop_command_when_the_service_holds_the_ledger(
+    settings, tmp_path
+):
+    env = _service_env(settings, tmp_path / "state")
+    config = settings.model_copy(update={"service_dir": tmp_path / "state"})
+    proc = _serve(env)
+    try:
+        _wait_for_info(config, proc)
+        result = _adperf(env, "recommend", "approve", "abcd")
+    finally:
+        _stop_and_reap(env, proc)
+
+    assert result.returncode == 1
+    assert "adperf service stop" in result.stderr
+    assert "Traceback" not in result.stderr
+    assert len([line for line in result.stderr.splitlines() if line.strip()]) == 1
