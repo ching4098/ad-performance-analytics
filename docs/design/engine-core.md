@@ -283,6 +283,15 @@ Evidence is in `docs/findings/2026-12-holiday-forecast.md`. These supersede the 
 - **The season dates are a calendar constant** (`SEASON_FROM`, `SEASON_TO` in `_changes.py`), chosen on Conjura's 2020 and 2021 seasons. A data-only gate (apply last year's move when the whole book moved) did worse on the held-out seasons. The constant fits retail calendars where Black Friday and Christmas fall in that span; a business with another peak (Lunar New Year, Diwali, a fiscal year end) gets no seasonal move from it.
 - **Open after this round.** A campaign's first December is unchanged: GA4's Christmas-week forecast is still 3.25 times the actual, and GA360 was not rerun (its source data was not on hand). Conjura's holiday coverage is 77.0%, 81.4% where a prior year exists. The range does not yet count how much the seasonal move varies between years.
 
+### Final numbers (6 Dec 2026)
+
+Evidence is in `docs/findings/2026-12-final-numbers.md`. This supersedes the notes above on final numbers where they conflict.
+
+- **`delay_forecast@3`, `campaign_total@2`.** A platform whose uploaded-again dates, with a version at least `horizon` days after delivery and 200+ conversions in the first version, show no cell moved between the first and latest version, is final. Its delay forecasts and totals are exact (low = point = high), carry `Flag.FINAL` in place of `immature`, and are logged under strata ending `,final`. The engine decides this on every run from the ledger and stores nothing.
+- **A single upload is not called final.** It cannot be told from "not uploaded again yet". The requirement now says so and names the next step, uploading the same dates again after the horizon. A declared flag (source or upload) was rejected for now because it can claim finality the engine has not seen.
+- **Earlier notes.** "When every day is uploaded once, the delay forecast and totals refuse to run instead of saying the source reports final numbers" is resolved for restated data and reworded for single uploads. "They quietly learn a curve of exactly 1" no longer holds for final platforms.
+- **Open.** Segment ranking and change detection still say "recent days are still missing late conversions" on final data.
+
 ## Open questions and risks
 
 - Should the default horizon be 7 days? The findings say a quarter of Criteo conversions arrive after a week. A 7-day horizon forecasts "conversions by day 7", not the true final count. Should the insight say "by day 7" or should the horizon be 14 or 30 with a shorter replay?

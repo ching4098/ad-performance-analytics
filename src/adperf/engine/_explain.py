@@ -54,6 +54,19 @@ STEP_TEMPLATES = {
         else f"At that count the day's cost per conversion would be "
         f"{float(v['cpa_forecast']):,.2f}. Today it cannot be computed."
     ),
+    "delay.final": lambda v: (
+        f"The same dates, uploaded again at least {v['age']} days after delivery, did not "
+        f"change ({_n(v['compared'])} conversions compared). These numbers are final, so no "
+        "late conversions are expected."
+    ),
+    "total.final": lambda v: (
+        f"{v['days']} recent day(s), all from a source whose numbers are final: "
+        f"{_n(v['seen'])} conversions, with none still to arrive."
+    ),
+    "total.final_cost": lambda v: (
+        f"{float(v['spend']):,.2f} was spent over these days: {float(v['cpa']):,.2f} per "
+        "conversion, final."
+    ),
     "total.days": lambda v: (
         f"{v['days']} recent day(s) are still missing late conversions. {_n(v['seen'])} have "
         f"arrived so far, and the forecasts of those days add up to {float(v['point']):,.1f} "
@@ -119,6 +132,7 @@ STEP_TEMPLATES = {
 FLAG_TEMPLATES = {
     Flag.THIN: "Little data in this cell; the estimate is mostly the pooled answer.",
     Flag.IMMATURE: "Recent days are still missing late conversions.",
+    Flag.FINAL: "These numbers are final, so there is nothing to forecast.",
     Flag.UNCALIBRATED: "No earlier forecast of this kind has been scored yet.",
     Flag.NO_OWN_CURVE: "This campaign has no matured history; the pooled delay curve was used.",
     Flag.NO_SEASON_PRECEDENT: (
@@ -149,6 +163,13 @@ def explain(con: duckdb.DuckDBPyConnection, estimate_id: str) -> Explanation:
     window = f"{f.evidence.date_from:%d %b} to {f.evidence.date_to:%d %b}"
     if est.analysis.name == ChangeDetection().key.name:
         headline = _change_report.headline(f)
+    elif f.commitment and Flag.FINAL in f.flags:
+        what = (
+            f"cost per conversion {v.point:,.2f}"
+            if f.metric is Metric.CPA
+            else f"{v.point:,.0f} conversions"
+        )
+        headline = f"{who}, {_days(f)}: {what}, final. No late conversions are expected."
     elif f.commitment and f.metric is Metric.CPA and not f.subject.segment.values:
         headline = (
             f"{who}, {_days(f)}: cost per conversion about {v.point:,.2f} once late "
