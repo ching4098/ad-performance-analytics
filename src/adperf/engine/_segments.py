@@ -291,7 +291,7 @@ class SegmentRanking:
                 )
             steps.append(Step("ranking.shrunk", {"weight": float(r.d / (r.d + k))}))
             subject = Subject(
-                Entity(r.platform, r.account_key, scope.level, r.entity_key, r.entity_name or ""),
+                Entity(r.platform, r.account_key, scope.level, r.entity_key, r.entity_name),
                 Segment.parse(scope.breakdown, r.segment),
             )
             evidence = Evidence(

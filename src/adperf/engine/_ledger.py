@@ -355,7 +355,8 @@ class Snapshot:
         ent, name = _entity_col(level), _name_col(level)
         return self._con.execute(
             f"""
-            SELECT date, platform, account_key, {ent} AS entity_key, max({name}) AS entity_name,
+            SELECT date, platform, account_key, {ent} AS entity_key,
+                   coalesce(max({name}), '') AS entity_name,
                    segment, list(DISTINCT upload_id ORDER BY upload_id) AS upload_ids,
                    {_sum_measures()}
             FROM engine.delivery_as_of({self._d()})
@@ -378,7 +379,7 @@ class Snapshot:
             f"""
             WITH {_cut_cte(self.as_of, level)}
             SELECT d.date, d.platform, d.account_key, d.{ent} AS entity_key,
-                   max(d.{name}) AS entity_name,
+                   coalesce(max(d.{name}), '') AS entity_name,
                    list(DISTINCT d.upload_id ORDER BY d.upload_id) AS upload_ids,
                    {_sum_measures("d.")}
             FROM engine.delivery_as_of({self._d()}) d
