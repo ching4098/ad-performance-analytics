@@ -7,7 +7,7 @@ from adperf.sources.hf_hub import HfHubSource
 @register
 class LambdaMemorability(HfHubSource):
     name = "lambda_memorability"
-    licence = "MIT"
+    licence = "CC BY-NC 4.0"
     capabilities = frozenset({Capability.ATTENTION_SKIP, Capability.COMPETITIVE_CREATIVE})
     route = Route.PUBLIC_DATASET
     description = "Ad videos with recall-based memorability scores from a multi-day study."

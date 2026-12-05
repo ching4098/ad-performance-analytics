@@ -305,7 +305,7 @@ Code is MIT (see [LICENSE](LICENSE)). Data keeps its own licence and is never co
 
 - Criteo Attribution: CC BY-NC-SA 4.0. Non-commercial, share-alike, attribution required.
 - KuaiRec: CC BY-SA 4.0.
-- LAMBDA: MIT.
+- LAMBDA: CC BY-NC 4.0 (non-commercial).
 - Avazu and Taobao Ad (via reczoo), Lenta and X5 RetailHero: competition or
   research releases whose terms restrict use to research. Check each before publishing
   anything derived from them.
