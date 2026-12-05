@@ -15,7 +15,7 @@ DAYS = 28
 LAST = EPOCH + timedelta(days=DAYS - 1)
 
 
-def _upload_conversions_every_other_week(con) -> None:
+def _upload_conversions_every_other_week(ledger) -> None:
     rows = [
         {
             "date": EPOCH + timedelta(days=t),
@@ -31,7 +31,7 @@ def _upload_conversions_every_other_week(con) -> None:
         for t in range(DAYS)
     ]
     engine.ingest_rows(
-        con,
+        ledger,
         pd.DataFrame(rows),
         platform="generic",
         breakdown=DEVICE,
@@ -40,23 +40,23 @@ def _upload_conversions_every_other_week(con) -> None:
     )
 
 
-def _cost_forecasts(con) -> list[engine.Estimate]:
-    _upload_conversions_every_other_week(con)
-    report = engine.run(con, as_of=LAST, analyses=(engine.SegmentRanking(engine.Metric.CPA),))
+def _cost_forecasts(ledger) -> list[engine.Estimate]:
+    _upload_conversions_every_other_week(ledger)
+    report = engine.run(ledger, as_of=LAST, analyses=(engine.SegmentRanking(engine.Metric.CPA),))
     forecasts = [e for e in report.estimates if e.is_prediction]
     assert forecasts
     return forecasts
 
 
-def test_a_cost_forecast_for_a_week_that_may_see_no_conversion_has_a_finite_range(con):
-    for forecast in _cost_forecasts(con):
+def test_a_cost_forecast_for_a_week_that_may_see_no_conversion_has_a_finite_range(ledger):
+    for forecast in _cost_forecasts(ledger):
         assert math.isfinite(forecast.value.lo) and math.isfinite(forecast.value.hi)
         assert 0 < forecast.value.lo <= forecast.value.hi
 
 
 @pytest.fixture
-def interval(con):
-    return _cost_forecasts(con)[0].value
+def interval(ledger):
+    return _cost_forecasts(ledger)[0].value
 
 
 def test_an_actual_off_an_end_only_by_float_rounding_is_inside_the_range(interval):
@@ -76,8 +76,8 @@ def _week_spend(forecast: engine.Estimate) -> float:
     return float(step.values["exposure"])
 
 
-def test_a_cost_forecast_reaches_at_most_one_real_conversions_cost(con):
-    forecasts = _cost_forecasts(con)
+def test_a_cost_forecast_reaches_at_most_one_real_conversions_cost(ledger):
+    forecasts = _cost_forecasts(ledger)
     for forecast in forecasts:
         assert forecast.value.hi <= _week_spend(forecast) * (1 + 1e-9)
     assert any(math.isclose(f.value.hi, _week_spend(f), rel_tol=1e-9) for f in forecasts), (

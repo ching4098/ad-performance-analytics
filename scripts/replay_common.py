@@ -11,7 +11,7 @@ import duckdb
 import pandas as pd
 
 from adperf import engine
-from adperf.warehouse import connect
+from adperf.ledger import connect_ledger
 
 Upload = tuple[date, list[tuple[pd.DataFrame, engine.Breakdown, str]]]
 
@@ -33,7 +33,7 @@ def fresh_warehouse(path: Path) -> duckdb.DuckDBPyConnection:
     path.parent.mkdir(parents=True, exist_ok=True)
     for stale in (path, path.with_suffix(".duckdb.wal")):
         stale.unlink(missing_ok=True)
-    return connect(path)
+    return connect_ledger(path)
 
 
 def replay_days(

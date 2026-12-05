@@ -11,25 +11,25 @@ from typer.testing import CliRunner
 
 from adperf import engine
 from adperf.cli import app
-from adperf.warehouse import connect
+from adperf.ledger import connect_ledger
 from tests.conftest import FIXTURES, explain_text
 from tests.synthetic import CellScale, day, ingest_day, ingest_seasonal_history
 
 C1_MOBILE_FALLS_TO_60_PERCENT = CellScale("c1", "mobile", 21, 0.6)
 
 
-def _ingest(con, days, step=C1_MOBILE_FALLS_TO_60_PERCENT) -> None:
+def _ingest(ledger, days, step=C1_MOBILE_FALLS_TO_60_PERCENT) -> None:
     for d in days:
-        ingest_day(con, d, step=step)
+        ingest_day(ledger, d, step=step)
 
 
 def _by_campaign(report: engine.ChangeReport) -> dict[str, engine.Change]:
     return {c.estimate.finding.subject.entity.key: c for c in report.campaigns}
 
 
-def test_a_shift_is_called_real_and_traced_to_its_segment_and_steady_ones_are_not(con):
-    _ingest(con, range(28))
-    report = engine.changes(con, as_of=day(27))
+def test_a_shift_is_called_real_and_traced_to_its_segment_and_steady_ones_are_not(ledger):
+    _ingest(ledger, range(28))
+    report = engine.changes(ledger, as_of=day(27))
     calls = {k: c.call for k, c in _by_campaign(report).items()}
     assert calls == {"c1": "shift", "c2": "steady", "c3": "steady", "c4": "steady"}
     c1 = _by_campaign(report)["c1"]
@@ -45,9 +45,9 @@ def test_a_shift_is_called_real_and_traced_to_its_segment_and_steady_ones_are_no
     assert report.campaigns[0] is c1, "real shifts are listed first"
 
 
-def test_a_young_week_is_read_once_late_conversions_arrive_not_as_a_drop(con):
-    _ingest(con, range(21), step=None)
-    report = engine.changes(con, as_of=day(20))
+def test_a_young_week_is_read_once_late_conversions_arrive_not_as_a_drop(ledger):
+    _ingest(ledger, range(21), step=None)
+    report = engine.changes(ledger, as_of=day(20))
     for change in report.campaigns:
         steps = {s.code: s.values for s in change.estimate.finding.evidence.steps}
         total = steps["change.total"]
@@ -59,31 +59,31 @@ def test_a_young_week_is_read_once_late_conversions_arrive_not_as_a_drop(con):
     assert "still to arrive" in engine.changes_view(report).data.summary[1].text
 
 
-def test_without_a_learned_delay_a_young_window_is_too_early(con):
-    _ingest(con, range(7), step=None)
-    report = engine.changes(con, as_of=day(6), since=day(4))
+def test_without_a_learned_delay_a_young_window_is_too_early(ledger):
+    _ingest(ledger, range(7), step=None)
+    report = engine.changes(ledger, as_of=day(6), since=day(4))
     assert report.campaigns
     assert {c.call for c in report.campaigns} == {"too_early"}
     assert "Too early to tell" in engine.changes_view(report).data.campaigns[0].headline.text
 
 
-def test_a_call_is_logged_with_a_next_window_forecast_that_gets_scored(con):
-    _ingest(con, range(35))
+def test_a_call_is_logged_with_a_next_window_forecast_that_gets_scored(ledger):
+    _ingest(ledger, range(35))
     for d in range(14, 21):
-        engine.changes(con, as_of=day(d))
-    again = engine.changes(con, as_of=day(20))
-    assert engine.run(con, as_of=day(20), analyses=(engine.ChangeDetection(),)).newly_logged == 0
-    rows = [r for r in engine.track_record(con, as_of=day(34)) if r.analysis.name == "change"]
+        engine.changes(ledger, as_of=day(d))
+    again = engine.changes(ledger, as_of=day(20))
+    assert engine.run(ledger, as_of=day(20), analyses=(engine.ChangeDetection(),)).newly_logged == 0
+    rows = [r for r in engine.track_record(ledger, as_of=day(34)) if r.analysis.name == "change"]
     assert rows and {r.stratum for r in rows} <= {"shift", "steady", "too_early"}
     assert all("before" in r.median_ape_baselines for r in rows)
-    text = explain_text(con, again.campaigns[0].estimate.estimate_id)
+    text = explain_text(ledger, again.campaigns[0].estimate.estimate_id)
     assert "Conversions by day 7 after delivery" in text and "normal variation" in text
 
 
 def test_changes_cli_golden(settings):
-    con = connect(settings=settings)
-    _ingest(con, range(28))
-    con.close()
+    ledger = connect_ledger(settings=settings)
+    _ingest(ledger, range(28))
+    ledger.close()
     runner = CliRunner()
     week = runner.invoke(app, ["changes"])
     since = runner.invoke(app, ["changes", "--since", day(24).isoformat(), "--show", "1"])
@@ -100,8 +100,8 @@ C1_MOBILE_DOUBLES_FROM_DAY_7 = CellScale("c1", "mobile", 7, 2.0)
 C1_MOBILE_TEN_TIMES_ON_DAY_20 = CellScale("c1", "mobile", 20, 10.0)
 
 
-def _next_window_forecast_by_campaign(con, d: int) -> dict[str, engine.Interval]:
-    report = engine.run(con, as_of=day(d), analyses=(engine.ChangeDetection(),))
+def _next_window_forecast_by_campaign(ledger, d: int) -> dict[str, engine.Interval]:
+    report = engine.run(ledger, as_of=day(d), analyses=(engine.ChangeDetection(),))
     return {
         e.finding.subject.entity.key: e.finding.value for e in report.estimates if e.is_prediction
     }
@@ -111,9 +111,9 @@ def _log_reach_above_point(v: engine.Interval) -> float:
     return math.log((v.hi + 0.5) / (v.point + 0.5))
 
 
-def test_the_next_window_range_holds_the_poisson_noise_of_both_windows(con):
-    _ingest(con, range(21), step=None)
-    forecasts = _next_window_forecast_by_campaign(con, 20)
+def test_the_next_window_range_holds_the_poisson_noise_of_both_windows(ledger):
+    _ingest(ledger, range(21), step=None)
+    forecasts = _next_window_forecast_by_campaign(ledger, 20)
     assert len(forecasts) == 4
     poisson_windows = 2
     for v in forecasts.values():
@@ -122,10 +122,10 @@ def test_the_next_window_range_holds_the_poisson_noise_of_both_windows(con):
         ), "the range must hold the Poisson noise of this window and the next, not one"
 
 
-def test_a_move_before_two_matured_windows_widens_next_window_ranges(con, tmp_path):
-    _ingest(con, range(15), step=None)
-    steady = _next_window_forecast_by_campaign(con, 14)["c3"]
-    other = connect(tmp_path / "moved.duckdb")
+def test_a_move_before_two_matured_windows_widens_next_window_ranges(ledger, tmp_path):
+    _ingest(ledger, range(15), step=None)
+    steady = _next_window_forecast_by_campaign(ledger, 14)["c3"]
+    other = connect_ledger(tmp_path / "moved.duckdb")
     try:
         _ingest(other, range(15), step=C1_MOBILE_DOUBLES_FROM_DAY_7)
         moved = _next_window_forecast_by_campaign(other, 14)["c3"]
@@ -137,15 +137,15 @@ def test_a_move_before_two_matured_windows_widens_next_window_ranges(con, tmp_pa
     )
 
 
-def test_a_one_day_spike_in_one_campaign_does_not_widen_every_range(con):
+def test_a_one_day_spike_in_one_campaign_does_not_widen_every_range(ledger):
     for d in range(35):
-        ingest_day(con, d, step=None, spike=C1_MOBILE_TEN_TIMES_ON_DAY_20)
-    assert _log_reach_above_point(_next_window_forecast_by_campaign(con, 34)["c3"]) < 0.2, (
+        ingest_day(ledger, d, step=None, spike=C1_MOBILE_TEN_TIMES_ON_DAY_20)
+    assert _log_reach_above_point(_next_window_forecast_by_campaign(ledger, 34)["c3"]) < 0.2, (
         "the few windows holding c1's spike must not set c3's range"
     )
 
 
-def test_a_large_steady_campaign_is_not_given_small_campaigns_swings(con):
+def test_a_large_steady_campaign_is_not_given_small_campaigns_swings(ledger):
     level = {
         "big1": lambda t: 1000.0,
         "big2": lambda t: 1000.0,
@@ -165,14 +165,14 @@ def test_a_large_steady_campaign_is_not_given_small_campaigns_swings(con):
             for c, f in level.items()
         ]
         engine.ingest_rows(
-            con,
+            ledger,
             pd.DataFrame(rows),
             platform="generic",
             breakdown=engine.TOTAL,
             known_at=day(d),
             source_file=f"levels_{d}.csv",
         )
-    forecasts = _next_window_forecast_by_campaign(con, 34)
+    forecasts = _next_window_forecast_by_campaign(ledger, 34)
     assert _log_reach_above_point(forecasts["small1"]) > 0.3, (
         "a small campaign's weekly swings widen its range"
     )
@@ -186,8 +186,8 @@ OCT_1 = date(2025, 10, 1)
 WEEKS_A_YEAR_EARLIER = timedelta(days=364)
 
 
-def _season_forecasts(con, as_of: date) -> dict[str, engine.Estimate]:
-    report = engine.run(con, as_of=as_of, analyses=(engine.ChangeDetection(),))
+def _season_forecasts(ledger, as_of: date) -> dict[str, engine.Estimate]:
+    report = engine.run(ledger, as_of=as_of, analyses=(engine.ChangeDetection(),))
     return {e.finding.subject.entity.key: e for e in report.estimates if e.is_prediction}
 
 
@@ -197,12 +197,12 @@ def _this_window(e: engine.Estimate) -> float:
     )
 
 
-def test_a_holiday_forecast_moves_as_the_same_weeks_moved_a_year_earlier(con):
+def test_a_holiday_forecast_moves_as_the_same_weeks_moved_a_year_earlier(ledger):
     turn = DEC_1 - WEEKS_A_YEAR_EARLIER
     ingest_seasonal_history(
-        con, first=date(2024, 9, 1), as_of=DEC_1, dip_from=turn + timedelta(days=1)
+        ledger, first=date(2024, 9, 1), as_of=DEC_1, dip_from=turn + timedelta(days=1)
     )
-    forecasts = _season_forecasts(con, DEC_1)
+    forecasts = _season_forecasts(ledger, DEC_1)
     assert set(forecasts) == {"s1", "s2"}
     for e in forecasts.values():
         assert e.finding.commitment is not None
@@ -212,16 +212,16 @@ def test_a_holiday_forecast_moves_as_the_same_weeks_moved_a_year_earlier(con):
         )
         assert e.finding.value.lo <= e.finding.value.point <= e.finding.value.hi
         assert engine.Flag.NO_SEASON_PRECEDENT not in e.finding.flags
-    text = explain_text(con, next(iter(forecasts.values())).estimate_id)
+    text = explain_text(ledger, next(iter(forecasts.values())).estimate_id)
     assert "a year earlier" in text
     assert "last year's move" in text
 
 
-def test_a_holiday_week_without_a_year_of_history_keeps_its_level_and_says_so(con):
-    ingest_seasonal_history(con, first=date(2025, 9, 1), as_of=DEC_1, dip_from=None)
-    forecasts = _season_forecasts(con, DEC_1)
+def test_a_holiday_week_without_a_year_of_history_keeps_its_level_and_says_so(ledger):
+    ingest_seasonal_history(ledger, first=date(2025, 9, 1), as_of=DEC_1, dip_from=None)
+    forecasts = _season_forecasts(ledger, DEC_1)
     assert forecasts
-    text = explain_text(con, next(iter(forecasts.values())).estimate_id)
+    text = explain_text(ledger, next(iter(forecasts.values())).estimate_id)
     assert "no data for the same weeks a year earlier" in text
     for e in forecasts.values():
         assert e.finding.commitment is not None
@@ -230,12 +230,12 @@ def test_a_holiday_week_without_a_year_of_history_keeps_its_level_and_says_so(co
         assert engine.Flag.NO_SEASON_PRECEDENT in e.finding.flags
 
 
-def test_outside_the_holiday_season_last_years_moves_are_ignored(con):
+def test_outside_the_holiday_season_last_years_moves_are_ignored(ledger):
     turn = OCT_1 - WEEKS_A_YEAR_EARLIER
     ingest_seasonal_history(
-        con, first=date(2024, 7, 1), as_of=OCT_1, dip_from=turn + timedelta(days=1)
+        ledger, first=date(2024, 7, 1), as_of=OCT_1, dip_from=turn + timedelta(days=1)
     )
-    for e in _season_forecasts(con, OCT_1).values():
+    for e in _season_forecasts(ledger, OCT_1).values():
         assert e.finding.commitment is not None
         assert e.finding.commitment.stratum in {"shift", "steady", "too_early"}
         assert e.finding.value.point == _this_window(e)

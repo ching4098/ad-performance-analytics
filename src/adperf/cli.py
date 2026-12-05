@@ -16,6 +16,7 @@ from adperf.config import get_settings
 from adperf.contract.render import text_of
 from adperf.contract.types import AnyEnvelope
 from adperf.http import HttpError
+from adperf.ledger import connect_ledger
 from adperf.loading import LoadResult
 from adperf.mapping import PLATFORMS, MappingError, load_mapping
 from adperf.sources.base import Source, SourceError, all_sources, get_source
@@ -172,7 +173,7 @@ def ingest_upload(
             if not _confirmed("Write them?"):
                 typer.secho("not written", err=True)
                 raise typer.Exit(2)
-        with _warehouse() as con:
+        with _ledger() as con:
             report = engine.commit_upload(con, prepared)
     _emit(engine.upload_committed_view(report), as_json)
 
@@ -189,15 +190,16 @@ def _confirmed(question: str) -> bool:
 
 
 def _is_loaded(upload_id: str) -> bool:
-    if not get_settings().warehouse.exists():
+    s = get_settings()
+    if not (s.ledger.exists() or s.warehouse.exists()):
         return False
-    with _warehouse() as con:
+    with _ledger() as con:
         return engine.is_loaded(con, upload_id)
 
 
 @contextmanager
-def _warehouse() -> Iterator[duckdb.DuckDBPyConnection]:
-    con = connect()
+def _ledger() -> Iterator[duckdb.DuckDBPyConnection]:
+    con = connect_ledger(announce=lambda line: typer.echo(line, err=True))
     try:
         yield con
     finally:
@@ -218,7 +220,7 @@ def _emit(env: AnyEnvelope, as_json: bool, *, show: int = 10) -> None:
 @app.command("capabilities")
 def capabilities_cmd(as_of: datetime | None = AsOf, as_json: bool = JsonOpt) -> None:
     """What the uploaded data supports, and what to upload for the rest."""
-    with _friendly_errors(), _warehouse() as con:
+    with _friendly_errors(), _ledger() as con:
         env = engine.capabilities_view(con, as_of=_day(as_of))
     _emit(env, as_json)
 
@@ -236,7 +238,7 @@ def run_cmd(
     as_json: bool = JsonOpt,
 ) -> None:
     """Answer everything the data supports, log it, and list recommendations."""
-    with _friendly_errors(), _warehouse() as con:
+    with _friendly_errors(), _ledger() as con:
         env = engine.run_view(engine.run(con, as_of=_day(as_of)), show=show)
     _emit(env, as_json, show=show)
 
@@ -244,7 +246,7 @@ def run_cmd(
 @app.command("explain")
 def explain_cmd(estimate_id: str, as_json: bool = JsonOpt) -> None:
     """Explain one logged answer in plain language."""
-    with _friendly_errors(), _warehouse() as con:
+    with _friendly_errors(), _ledger() as con:
         env = engine.explain_view(con, estimate_id)
     _emit(env, as_json)
 
@@ -252,7 +254,7 @@ def explain_cmd(estimate_id: str, as_json: bool = JsonOpt) -> None:
 @app.command("track-record")
 def track_record_cmd(as_of: datetime | None = AsOf, as_json: bool = JsonOpt) -> None:
     """How earlier forecasts did once their outcome was known."""
-    with _friendly_errors(), _warehouse() as con:
+    with _friendly_errors(), _ledger() as con:
         env = engine.track_record_view(con, as_of=_day(as_of))
     _emit(env, as_json)
 
@@ -264,7 +266,7 @@ def brief_cmd(
     as_json: bool = JsonOpt,
 ) -> None:
     """The day's recommendations, best first, and how approved ones turned out."""
-    with _friendly_errors(), _warehouse() as con:
+    with _friendly_errors(), _ledger() as con:
         env = engine.brief_view(engine.brief(con, as_of=_day(as_of), limit=limit))
     _emit(env, as_json)
 
@@ -283,7 +285,7 @@ def changes_cmd(
     as_json: bool = JsonOpt,
 ) -> None:
     """What changed against the period before, whether it is real, and where it came from."""
-    with _friendly_errors(), _warehouse() as con:
+    with _friendly_errors(), _ledger() as con:
         report = engine.changes(con, as_of=_day(as_of), since=_day(since))
     _emit(engine.changes_view(report), as_json, show=show)
 
@@ -301,7 +303,7 @@ def recommend_reject(recommendation_id: str, note: str | None = typer.Option(Non
 
 
 def _decide(recommendation_id: str, verdict: str, note: str | None) -> None:
-    with _friendly_errors(), _warehouse() as con:
+    with _friendly_errors(), _ledger() as con:
         rec = engine.decide(con, recommendation_id, verdict, note=note)  # type: ignore[arg-type]
     typer.echo(f"{rec.recommendation_id}  {rec.action}  [{rec.verdict}]")
 

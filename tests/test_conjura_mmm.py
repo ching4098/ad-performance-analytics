@@ -116,16 +116,16 @@ def _handler(csv: bytes, md5: str | None = None):
     return handler
 
 
-def test_fetch_verifies_lands_parquet_and_stages(settings, make_client, con):
+def test_fetch_verifies_lands_parquet_and_stages(settings, make_client, warehouse):
     src = get_source("conjura_mmm", settings=settings, client=make_client(_handler(CSV)))
     dest = settings.landing_dir(src.name)
     files = src.fetch(dest)
     assert [f.name for f in files] == ["conjura_mmm.parquet"]
     assert (dest / "conjura_mmm_data_dictionary.xlsx").read_bytes() == DICTIONARY
-    src.load(con, files)
-    run_build(con)
+    src.load(warehouse, files)
+    run_build(warehouse)
 
-    daily = con.execute(
+    daily = warehouse.execute(
         "SELECT series_id, territory, all_purchases, net_value "
         "FROM staging.stg_conjura_mmm_daily ORDER BY series_id, date"
     ).fetchall()
@@ -134,7 +134,7 @@ def test_fetch_verifies_lands_parquet_and_stages(settings, make_client, con):
         ("s1", "All Territories", 6.0, 90.0),
         ("s2", "UK", 3.0, 90.0),
     ]
-    channel = con.execute(
+    channel = warehouse.execute(
         "SELECT series_id, date::VARCHAR, channel, spend, clicks, impressions "
         "FROM staging.stg_conjura_mmm_channel ORDER BY series_id, date, channel"
     ).fetchall()

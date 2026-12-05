@@ -4,9 +4,15 @@ A local-first tool that answers questions about your ad performance and checks i
 answers. You upload ad platform exports. adperf forecasts where each campaign will land
 once late conversions arrive, compares segments inside a campaign, flags what changed, and
 writes a short brief of recommendations. Every answer is logged, and each is scored later
-against what happened. Everything lives in one DuckDB file on your machine.
+against what happened. Your uploads and everything the engine logs live in one DuckDB file on
+your machine, `data/ledger.duckdb`.
 
-The same warehouse also holds public ad datasets. They are the test bed: the engine's
+A second file, `data/warehouse.duckdb`, holds public ad datasets. Product commands (`ingest
+upload`, `run`, `brief`, `changes`, `explain`, `track-record`, `capabilities`, `recommend`)
+open only the ledger. Research commands (`fetch`, `load`, `build`, `query`, `analyze`) open
+only the warehouse. Neither file blocks the other.
+
+The warehouse They are the test bed: the engine's
 claims were replayed on them before they shipped (see
 [How the engine answers](#how-the-engine-answers)).
 
@@ -174,9 +180,14 @@ Things that go wrong:
 - **Killed or out of memory.** The X5 fetch and `adperf analyze ctr --dataset taobaoad_x1`
   with a large `--limit` both exceeded 7 GB. Keep `--limit` at or below 100000 on a small
   machine.
-- **"Could not set lock on file".** Another `adperf` process has the warehouse open. Wait
-  for it to finish, or open the file read-only from Python with
-  `duckdb.connect(path, read_only=True)`.
+- **"Could not set lock on file".** Another `adperf` process has the file open. Product
+  commands use `data/ledger.duckdb` and research commands use `data/warehouse.duckdb`, so
+  only two commands on the same side can collide. Wait for it to finish, or open the file
+  read-only from Python with `duckdb.connect(path, read_only=True)` when nothing holds it
+  read-write.
+- **"open in another process; close it once so the ledger can be moved".** You upgraded
+  from a version that kept your uploads in `warehouse.duckdb` and something holds that
+  file. Close it, then run any product command once. The move happens on that first run.
 - **A source 404s.** Hosts move files. The Criteo download once did. Override with
   `-o url=...` and open an issue with the new address.
 - **Saving disk.** Once a source is loaded, `data/raw/<source>/` can be deleted. A reload
@@ -210,7 +221,7 @@ Warehouse and public data:
 
 | Command | What it does |
 |---|---|
-| `adperf init` | Creates `data/raw`, `data/cache` and `data/warehouse.duckdb` |
+| `adperf init` | Creates `data/raw`, `data/cache` and `data/warehouse.duckdb`. The ledger, `data/ledger.duckdb`, is created by the first product command |
 | `adperf sources list` | Every registered source with route, licence and capabilities |
 | `adperf fetch <source> [-o key=value]` | Lands files in `data/raw/<source>/<YYYY-MM-DD>/` |
 | `adperf load <source>...` | Appends landed Parquet to `raw.*` for one or more sources, loaded sequentially; files already loaded are skipped by checksum |
@@ -332,7 +343,7 @@ first.
 ## Layout
 
 ```
-src/adperf/          config, http client, warehouse, CLI, build runner
+src/adperf/          config, http client, warehouse, ledger, CLI, build runner
 src/adperf/engine/   forecasts, calibration, brief, change detection, ledger
 src/adperf/sources/  one module per source; all register themselves
 src/adperf/mappings/ export column mappings per platform (YAML)

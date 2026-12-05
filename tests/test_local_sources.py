@@ -22,7 +22,7 @@ TEADS_CSV = (
 
 
 @pytest.mark.parametrize("packed", ["zip", "csv"])
-def test_teads_from_local_file(settings, con, tmp_path, packed):
+def test_teads_from_local_file(settings, warehouse, tmp_path, packed):
     if packed == "zip":
         src_file = tmp_path / "archive.zip"
         with zipfile.ZipFile(src_file, "w") as zf:
@@ -33,8 +33,8 @@ def test_teads_from_local_file(settings, con, tmp_path, packed):
     src = get_source("teads_watchtime", file=str(src_file), settings=settings)
     files = src.fetch(settings.landing_dir(src.name))
     assert [f.name for f in files] == ["teads_watchtime.parquet"]
-    get_source("teads_watchtime", settings=settings).load(con, files)
-    assert con.execute(
+    get_source("teads_watchtime", settings=settings).load(warehouse, files)
+    assert warehouse.execute(
         "SELECT count(*), sum(seconds_played) FROM raw.teads_watchtime"
     ).fetchone() == (2, 24)
 
@@ -52,7 +52,7 @@ def test_secret_comes_from_env_first(monkeypatch):
         secrets.get_secret("nope")
 
 
-def test_meta_token_goes_in_header_not_url(settings, make_client, con, monkeypatch):
+def test_meta_token_goes_in_header_not_url(settings, make_client, warehouse, monkeypatch):
     monkeypatch.setenv("ADPERF_META_TOKEN", "tok-SECRET")
     seen: list[httpx.Request] = []
 
@@ -78,8 +78,8 @@ def test_meta_token_goes_in_header_not_url(settings, make_client, con, monkeypat
     for req in seen:
         assert "tok-SECRET" not in str(req.url)
         assert req.headers["Authorization"] == "Bearer tok-SECRET"
-    src.load(con, files)
-    rows = con.execute(
+    src.load(warehouse, files)
+    rows = warehouse.execute(
         "SELECT ad_id, eu_total_reach, ad_json FROM raw.meta_ads ORDER BY 1"
     ).fetchall()
     assert [(r[0], r[1]) for r in rows] == [("1", 500), ("2", None)]

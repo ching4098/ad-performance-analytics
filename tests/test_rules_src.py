@@ -25,16 +25,18 @@ def test_an_earlier_alias_wins_when_two_headers_map_to_one_column(tmp_path):
     assert df.iloc[0]["clicks"] == 7.0
 
 
-def test_conjura_daily_keeps_the_territory_rollup_as_its_own_series(settings, make_client, con):
+def test_conjura_daily_keeps_the_territory_rollup_as_its_own_series(
+    settings, make_client, warehouse
+):
     src = get_source(
         "conjura_mmm", settings=settings, client=make_client(conjura_handler(CONJURA_CSV))
     )
-    src.load(con, src.fetch(settings.landing_dir(src.name)))
-    run_build(con)
-    rows, keys = con.execute(
+    src.load(warehouse, src.fetch(settings.landing_dir(src.name)))
+    run_build(warehouse)
+    rows, keys = warehouse.execute(
         "SELECT count(*), count(DISTINCT (series_id, date)) FROM staging.stg_conjura_mmm_daily"
     ).fetchone()
-    territories_per_series = con.execute(
+    territories_per_series = warehouse.execute(
         "SELECT max(n) FROM (SELECT count(DISTINCT territory) AS n "
         "FROM staging.stg_conjura_mmm_daily GROUP BY series_id)"
     ).fetchone()[0]
@@ -42,7 +44,9 @@ def test_conjura_daily_keeps_the_territory_rollup_as_its_own_series(settings, ma
     assert territories_per_series == 1
 
 
-def test_criteo_uplift_exposure_is_neither_a_feature_nor_an_outcome(settings, make_client, con):
+def test_criteo_uplift_exposure_is_neither_a_feature_nor_an_outcome(
+    settings, make_client, warehouse
+):
     csv = "f0,f1,treatment,conversion,visit,exposure\n1.5,2.0,1,0,1,1\n0.5,1.0,0,0,0,0\n"
     body = gzip.compress(csv.encode())
     src = get_source(
@@ -50,36 +54,36 @@ def test_criteo_uplift_exposure_is_neither_a_feature_nor_an_outcome(settings, ma
         settings=settings,
         client=make_client(lambda r: httpx.Response(200, content=body)),
     )
-    src.load(con, src.fetch(settings.landing_dir(src.name)))
+    src.load(warehouse, src.fetch(settings.landing_dir(src.name)))
     for f in range(2, 12):
-        con.execute(f"ALTER TABLE raw.criteo_uplift ADD COLUMN f{f} DOUBLE")
-    run_build(con)
+        warehouse.execute(f"ALTER TABLE raw.criteo_uplift ADD COLUMN f{f} DOUBLE")
+    run_build(warehouse)
     columns = {
         r[0]
-        for r in con.execute(
+        for r in warehouse.execute(
             "SELECT column_name FROM information_schema.columns "
             "WHERE table_schema = 'staging' AND table_name = 'stg_uplift_criteo'"
         ).fetchall()
     }
     assert columns and "exposure" not in columns
-    outcomes = con.execute(
+    outcomes = warehouse.execute(
         "SELECT DISTINCT outcome_name FROM marts.fct_uplift WHERE dataset = 'criteo' ORDER BY 1"
     ).fetchall()
     assert outcomes == [("conversion",), ("visit",)]
 
 
-def test_ctr_sample_is_drawn_from_the_chosen_dataset_only(con):
+def test_ctr_sample_is_drawn_from_the_chosen_dataset_only(warehouse):
     pytest.importorskip("sklearn")
     from adperf.analysis.ctr_baseline import run_on_warehouse
 
-    con.execute(
+    warehouse.execute(
         "CREATE OR REPLACE TABLE marts.fct_ctr_events AS "
         "SELECT CASE WHEN i < 200 THEN 'small' ELSE 'big' END AS dataset, "
         "CASE WHEN i % 5 = 0 THEN 'test' ELSE 'train' END AS split, "
         "CAST(i % 3 = 0 AS INTEGER) AS label, MAP {'f': CAST(i % 7 AS VARCHAR)} AS features "
         "FROM range(20000) t(i)"
     )
-    r = run_on_warehouse(con, "small", limit=200, n_features=2**8)
+    r = run_on_warehouse(warehouse, "small", limit=200, n_features=2**8)
     assert r.n_train + r.n_test == 200
 
 

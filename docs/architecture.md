@@ -79,8 +79,30 @@ is skipped, so `adperf load` can be re-run safely. Each raw row also carries
 `_source_file` and `_loaded_at`, so any mart row can be traced back to a landed file and,
 through the dated folder, to the fetch that produced it.
 
+## Two DuckDB files
+
+DuckDB lets one process hold a file read-write and no other process open it, not even
+read-only. A local service will hold the product file for its lifetime, so the product's data
+and the research data live in separate files, and no command needs both.
+
+| File | Holds | Opened by | Connect with |
+|---|---|---|---|
+| `data/ledger.duckdb` (`Settings.ledger`) | `engine.*` (uploads, estimates, score memo, decisions), `raw.upload_delivery` and its load log | `ingest upload`, `run`, `brief`, `changes`, `explain`, `track-record`, `capabilities`, `recommend`, the replay scripts | `adperf.ledger.connect_ledger` |
+| `data/warehouse.duckdb` (`Settings.warehouse`) | `raw.*`, `staging.*`, `marts.*` from public datasets (about 10 GB) | `init`, `load`, `build`, `query`, `analyze` | `adperf.warehouse.connect` |
+
+The uploaded originals stay under `data/raw/upload_csv/<known_at>/originals/` as plain files.
+`adperf load upload_csv` still loads an export into the warehouse's own `raw.upload_delivery`
+for the research marts. That copy is separate from the ledger's.
+
+An install made before the split has `engine.*` and `raw.upload_delivery` in the warehouse. The
+first product command with no `data/ledger.duckdb` copies those tables into a temporary file
+beside the ledger, then renames it into place and prints one line saying where the ledger now
+lives. An interrupted copy leaves no ledger, and the next run starts over. The warehouse keeps
+its copy, which nothing reads any more. If another process holds the warehouse at that moment,
+the command stops with a message instead of creating an empty ledger.
+
 ## Configuration
 
 `adperf.config.Settings` reads `ADPERF_*` variables and `.env`: data directory, warehouse
-path, contact address and user agent, rate limit, retries and backoff, cache TTL,
+path, ledger path, contact address and user agent, rate limit, retries and backoff, cache TTL,
 Hugging Face token and GCP project. See `.env.example`.

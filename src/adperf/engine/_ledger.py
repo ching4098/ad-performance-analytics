@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Literal
 
 import pandas as pd
 
-from adperf.loading import load_parquet
+from adperf.loading import LOAD_LOG_DDL, load_parquet
 
 from ._types import (
     AnalysisKey,
@@ -159,13 +159,18 @@ CREATE TABLE IF NOT EXISTS engine.decisions (
 """.replace("{measures}", ",\n       ".join(f"CAST({m} AS DOUBLE) AS {m}" for m in MEASURES))
 
 
-def ensure_schema(con: duckdb.DuckDBPyConnection) -> None:
+def ensure_delivery_table(con: duckdb.DuckDBPyConnection) -> None:
     con.execute("CREATE SCHEMA IF NOT EXISTS raw")
+    con.execute(LOAD_LOG_DDL)
     con.execute(_RAW_DDL)
     types = {c: t for c, t, _ in DELIVERY_SCHEMA}
     for col in (*_NEW_COLUMNS, "_source_file"):
         col_type = types.get(col, "VARCHAR")
         con.execute(f"ALTER TABLE raw.upload_delivery ADD COLUMN IF NOT EXISTS {col} {col_type}")
+
+
+def ensure_schema(con: duckdb.DuckDBPyConnection) -> None:
+    ensure_delivery_table(con)
     con.execute(_DDL)
     con.execute("ALTER TABLE engine.estimates ADD COLUMN IF NOT EXISTS events DOUBLE")
 

@@ -88,7 +88,7 @@ def _handler(bodies: dict[str, bytes], listed_size_offset: int = 0):
 
 
 def test_fixture_fetch_verifies_lands_each_set_and_flags_the_fault_window(
-    settings, make_client, con
+    settings, make_client, warehouse
 ):
     src = get_source("upworthy", settings=settings, client=make_client(_handler(BODIES)))
     files = src.fetch(settings.landing_dir(src.name))
@@ -96,10 +96,10 @@ def test_fixture_fetch_verifies_lands_each_set_and_flags_the_fault_window(
         "upworthy_packages__exploratory.parquet",
         "upworthy_packages__holdout.parquet",
     ]
-    src.load(con, files)
-    run_build(con)
+    src.load(warehouse, files)
+    run_build(warehouse)
 
-    rows = con.execute(
+    rows = warehouse.execute(
         "SELECT dataset, test_id, package_index, headline, image_id, impressions, clicks, ctr, "
         "significance, first_place, winner, test_week, randomization_risk "
         "FROM staging.stg_upworthy_packages ORDER BY dataset, package_index"
@@ -183,13 +183,13 @@ def test_fixture_fetch_verifies_lands_each_set_and_flags_the_fault_window(
     ]
 
 
-def test_fixture_undeployed_header_lands_with_the_same_columns(settings, make_client, con):
+def test_fixture_undeployed_header_lands_with_the_same_columns(settings, make_client, warehouse):
     src = get_source(
         "upworthy", sets="undeployed", settings=settings, client=make_client(_handler(BODIES))
     )
-    src.load(con, src.fetch(settings.landing_dir(src.name)))
-    run_build(con)
-    row = con.execute(
+    src.load(warehouse, src.fetch(settings.landing_dir(src.name)))
+    run_build(warehouse)
+    row = warehouse.execute(
         "SELECT dataset, package_id, package_index, test_week, created_at::VARCHAR "
         "FROM staging.stg_upworthy_packages"
     ).fetchone()

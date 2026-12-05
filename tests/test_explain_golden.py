@@ -30,67 +30,67 @@ def _one_of_each_kind(estimates) -> dict[tuple, engine.Estimate]:
 
 
 def _scenarios(con_factory):
-    con = con_factory()
+    ledger = con_factory()
     for d in range(40):
-        ingest_day(con, d, late=0.0)
-        final = engine.run(con, as_of=day(d))
-    yield "final-numbers", con, final.estimates
+        ingest_day(ledger, d, late=0.0)
+        final = engine.run(ledger, as_of=day(d))
+    yield "final-numbers", ledger, final.estimates
 
-    con = con_factory()
+    ledger = con_factory()
     for d in range(28):
-        ingest_day(con, d, step=CellScale("c1", "mobile", 21, 0.6))
+        ingest_day(ledger, d, step=CellScale("c1", "mobile", 21, 0.6))
         if d >= 14:
-            report = engine.run(con, as_of=day(d))
-    changes = engine.changes(con, as_of=day(27))
-    yield "late-conversions", con, [*report.estimates, *(c.estimate for c in changes.campaigns)]
+            report = engine.run(ledger, as_of=day(d))
+    changes = engine.changes(ledger, as_of=day(27))
+    yield "late-conversions", ledger, [*report.estimates, *(c.estimate for c in changes.campaigns)]
 
-    con = con_factory()
+    ledger = con_factory()
     for d in range(7):
-        ingest_day(con, d)
-    young = engine.changes(con, as_of=day(6), since=day(4))
-    yield "too-early", con, [c.estimate for c in young.campaigns]
+        ingest_day(ledger, d)
+    young = engine.changes(ledger, as_of=day(6), since=day(4))
+    yield "too-early", ledger, [c.estimate for c in young.campaigns]
 
-    con = con_factory()
-    _upload(con)
-    cost = engine.run(con, as_of=LAST, analyses=(engine.SegmentRanking(engine.Metric.CPA),))
-    yield "thin-cost", con, cost.estimates
+    ledger = con_factory()
+    _upload(ledger)
+    cost = engine.run(ledger, as_of=LAST, analyses=(engine.SegmentRanking(engine.Metric.CPA),))
+    yield "thin-cost", ledger, cost.estimates
 
     dec_1 = date(2025, 12, 1)
-    con = con_factory()
+    ledger = con_factory()
     ingest_seasonal_history(
-        con,
+        ledger,
         first=date(2024, 9, 1),
         as_of=dec_1,
         dip_from=dec_1 - timedelta(days=364) + timedelta(days=1),
     )
-    season = engine.run(con, as_of=dec_1, analyses=(engine.ChangeDetection(),))
-    yield "season-precedent", con, season.estimates
+    season = engine.run(ledger, as_of=dec_1, analyses=(engine.ChangeDetection(),))
+    yield "season-precedent", ledger, season.estimates
 
-    con = con_factory()
-    ingest_seasonal_history(con, first=date(2025, 9, 1), as_of=dec_1, dip_from=None)
-    bare = engine.run(con, as_of=dec_1, analyses=(engine.ChangeDetection(),))
-    yield "season-without-precedent", con, bare.estimates
+    ledger = con_factory()
+    ingest_seasonal_history(ledger, first=date(2025, 9, 1), as_of=dec_1, dip_from=None)
+    bare = engine.run(ledger, as_of=dec_1, analyses=(engine.ChangeDetection(),))
+    yield "season-without-precedent", ledger, bare.estimates
 
 
 def test_every_kind_of_explanation_reads_as_it_always_has(settings, tmp_path, monkeypatch):
     from adperf.config import get_settings
-    from adperf.warehouse import connect
+    from adperf.ledger import connect_ledger
 
     opened = []
 
     def fresh():
         monkeypatch.setenv("ADPERF_DATA_DIR", str(tmp_path / f"data{len(opened)}"))
         get_settings.cache_clear()
-        con = connect(settings=get_settings())
-        opened.append(con)
-        return con
+        ledger = connect_ledger(settings=get_settings())
+        opened.append(ledger)
+        return ledger
 
     blocks = []
-    for name, con, estimates in _scenarios(fresh):
+    for name, ledger, estimates in _scenarios(fresh):
         for kind, e in sorted(_one_of_each_kind(estimates).items(), key=lambda kv: str(kv[0])):
-            blocks.append(f"=== {name} {kind}\n{explain_text(con, e.estimate_id)}\n")
-    for con in opened:
-        con.close()
+            blocks.append(f"=== {name} {kind}\n{explain_text(ledger, e.estimate_id)}\n")
+    for ledger in opened:
+        ledger.close()
     text = "\n".join(blocks)
     if os.environ.get("ADPERF_REGOLD"):
         (FIXTURES / "golden_explain.txt").write_text(text, encoding="utf-8", newline="\n")

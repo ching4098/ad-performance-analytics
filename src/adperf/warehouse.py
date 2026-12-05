@@ -5,7 +5,7 @@ from pathlib import Path
 import duckdb
 
 from adperf.config import Settings, get_settings
-from adperf.engine import ensure_schema
+from adperf.engine import ensure_delivery_table
 from adperf.loading import LOAD_LOG_DDL, qualified
 
 SCHEMAS = ("raw", "staging", "marts")
@@ -25,7 +25,7 @@ def init_warehouse(con: duckdb.DuckDBPyConnection) -> None:
     for schema in SCHEMAS:
         con.execute(f"CREATE SCHEMA IF NOT EXISTS {schema}")
     con.execute(LOAD_LOG_DDL)
-    ensure_schema(con)
+    ensure_delivery_table(con)
 
 
 def table_exists(con: duckdb.DuckDBPyConnection, name: str) -> bool:

@@ -53,7 +53,7 @@ def test_unknown_source_and_bad_option():
         get_source("criteo_attribution", colour="blue")
 
 
-def test_hf_reczoo_fetch_and_load(settings, make_client, con):
+def test_hf_reczoo_fetch_and_load(settings, make_client, warehouse):
     settings.hf_token = "hf_test"
     seen = []
 
@@ -74,13 +74,13 @@ def test_hf_reczoo_fetch_and_load(settings, make_client, con):
     assert seen[0][1] == "Bearer hf_test"
     assert not any(p.name.startswith("_extract") for p in files[0].parent.iterdir())
 
-    results = src.load(con, src.landed_files())
+    results = src.load(warehouse, src.landed_files())
     assert sum(r.rows for r in results) == 400
     splits = dict(
-        con.execute("SELECT _part, count(*) FROM raw.reczoo_avazu_x1 GROUP BY 1").fetchall()
+        warehouse.execute("SELECT _part, count(*) FROM raw.reczoo_avazu_x1 GROUP BY 1").fetchall()
     )
     assert splits == {"train": 280, "valid": 40, "test": 80}
-    assert all(r.skipped for r in src.load(con, src.landed_files()))
+    assert all(r.skipped for r in src.load(warehouse, src.landed_files()))
 
 
 def test_hf_reczoo_rejects_unknown_dataset(settings):
@@ -88,7 +88,7 @@ def test_hf_reczoo_rejects_unknown_dataset(settings):
         get_source("hf_reczoo", datasets="criteo_x1", settings=settings)
 
 
-def test_criteo_fetch_and_load(settings, make_client, con):
+def test_criteo_fetch_and_load(settings, make_client, warehouse):
     def handler(request: httpx.Request) -> httpx.Response:
         assert request.url.host == "huggingface.co"
         assert request.url.path.endswith("/criteo_attribution_dataset.tsv.gz")
@@ -97,13 +97,13 @@ def test_criteo_fetch_and_load(settings, make_client, con):
     src = get_source("criteo_attribution", settings=settings, client=make_client(handler))
     files = src.fetch(settings.landing_dir(src.name))
     assert [f.name for f in files] == ["criteo_attribution.parquet"]
-    src.load(con, files)
-    assert con.execute(
+    src.load(warehouse, files)
+    assert warehouse.execute(
         "SELECT sum(click), sum(conversion) FROM raw.criteo_attribution"
     ).fetchone() == (2, 1)
 
 
-def test_criteo_zip_override(settings, make_client, con):
+def test_criteo_zip_override(settings, make_client, warehouse):
     url = "https://example.org/criteo-research-attribution-dataset.zip"
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -113,8 +113,8 @@ def test_criteo_zip_override(settings, make_client, con):
     src = get_source("criteo_attribution", url=url, settings=settings, client=make_client(handler))
     files = src.fetch(settings.landing_dir(src.name))
     assert [f.name for f in files] == ["criteo_attribution.parquet"]
-    src.load(con, files)
-    assert con.execute(
+    src.load(warehouse, files)
+    assert warehouse.execute(
         "SELECT sum(click), sum(conversion) FROM raw.criteo_attribution"
     ).fetchone() == (2, 1)
 
@@ -148,15 +148,15 @@ def _hf_parquet_handler(partial: bool = False):
     return handler
 
 
-def test_kuairec_parquet_route(settings, make_client, con):
+def test_kuairec_parquet_route(settings, make_client, warehouse):
     src = get_source("kuairec", settings=settings, client=make_client(_hf_parquet_handler()))
     files = src.fetch(settings.landing_dir(src.name))
     assert [f.name for f in files] == [
         "kuairec__big_matrix-train-0000.parquet",
         "kuairec__small_matrix-train-0000.parquet",
     ]
-    src.load(con, files)
-    assert con.execute("SELECT count(*) FROM raw.kuairec").fetchone()[0] == 8
+    src.load(warehouse, files)
+    assert warehouse.execute("SELECT count(*) FROM raw.kuairec").fetchone()[0] == 8
 
 
 def test_kuairec_config_filter(settings, make_client):
@@ -169,7 +169,7 @@ def test_kuairec_config_filter(settings, make_client):
     assert len(src.fetch(settings.landing_dir(src.name))) == 1
 
 
-def test_hf_tree_route_converts_csv(settings, make_client, con):
+def test_hf_tree_route_converts_csv(settings, make_client, warehouse):
     csv_body = kuairec_matrix(4).to_csv(index=False)
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -192,8 +192,8 @@ def test_hf_tree_route_converts_csv(settings, make_client, con):
     files = src.fetch(settings.landing_dir(src.name))
     assert [f.name for f in files] == ["lambda_memorability__data-small_matrix.parquet"]
     assert not (files[0].parent / "_original").exists()
-    src.load(con, files)
-    assert con.execute("SELECT count(*) FROM raw.lambda_memorability").fetchone()[0] == 4
+    src.load(warehouse, files)
+    assert warehouse.execute("SELECT count(*) FROM raw.lambda_memorability").fetchone()[0] == 4
 
 
 def test_sklift_missing_dependency(settings, monkeypatch):
@@ -205,7 +205,7 @@ def test_sklift_missing_dependency(settings, monkeypatch):
         src.fetch(settings.landing_dir(src.name))
 
 
-def test_sklift_fetch_and_load(settings, monkeypatch, con):
+def test_sklift_fetch_and_load(settings, monkeypatch, warehouse):
     calls = install_fake_sklift(monkeypatch)
     src = get_source("sklift_uplift", settings=settings)
     files = src.fetch(settings.landing_dir(src.name))
@@ -217,12 +217,12 @@ def test_sklift_fetch_and_load(settings, monkeypatch, con):
     ]
     assert calls[0]["target_col"] == "all"
     assert Path(calls[0]["data_home"]).parts[-2:] == ("cache", "sklift")
-    src.load(con, files)
-    cols = {r[0] for r in con.execute("DESCRIBE raw.uplift_hillstrom").fetchall()}
+    src.load(warehouse, files)
+    cols = {r[0] for r in warehouse.execute("DESCRIBE raw.uplift_hillstrom").fetchall()}
     assert {"row_id", "segment", "visit", "conversion", "spend", "recency"} <= cols
 
 
-def test_ga4_exports_one_file_per_day(settings, monkeypatch, con):
+def test_ga4_exports_one_file_per_day(settings, monkeypatch, warehouse):
     install_fake_bigquery(monkeypatch)
     bq = FakeBigQuery()
     src = get_source(
@@ -239,8 +239,8 @@ def test_ga4_exports_one_file_per_day(settings, monkeypatch, con):
     assert cfg.maximum_bytes_billed > 0
     src.fetch(settings.landing_dir(src.name))
     assert len(bq.queries) == 2, "existing day files are not re-queried"
-    src.load(con, files)
-    assert con.execute("SELECT count(*) FROM raw.ga4_events").fetchone()[0] == 4
+    src.load(warehouse, files)
+    assert warehouse.execute("SELECT count(*) FROM raw.ga4_events").fetchone()[0] == 4
 
 
 def test_ga4_validates_dates_and_project(settings, monkeypatch):
@@ -253,19 +253,21 @@ def test_ga4_validates_dates_and_project(settings, monkeypatch):
     assert src.days[0] == dt.date(2021, 1, 1) and len(src.days) == 7
 
 
-def test_upload_csv_is_idempotent(settings, con):
+def test_upload_csv_is_idempotent(settings, warehouse):
     src = get_source(
         "upload_csv", file=str(FIXTURES / "meta_export.csv"), platform="meta", settings=settings
     )
     dest = settings.landing_dir(src.name)
-    first = src.load(con, src.fetch(dest))
-    second = src.load(con, src.fetch(dest))
+    first = src.load(warehouse, src.fetch(dest))
+    second = src.load(warehouse, src.fetch(dest))
     assert first[0].rows == 2 and second[0].skipped
     assert (dest / "originals").is_dir()
-    assert con.execute("SELECT DISTINCT currency FROM raw.upload_delivery").fetchall() == [("JPY",)]
+    assert warehouse.execute("SELECT DISTINCT currency FROM raw.upload_delivery").fetchall() == [
+        ("JPY",)
+    ]
 
 
-def test_criteo_uplift_fetch_and_load(settings, make_client, con):
+def test_criteo_uplift_fetch_and_load(settings, make_client, warehouse):
     import gzip
 
     csv = "f0,f1,treatment,conversion,visit,exposure\n1.5,2.0,1,0,1,1\n0.5,1.0,0,0,0,0\n"
@@ -277,14 +279,16 @@ def test_criteo_uplift_fetch_and_load(settings, make_client, con):
     src = get_source("criteo_uplift", settings=settings, client=make_client(handler))
     files = src.fetch(settings.landing_dir(src.name))
     assert [f.name for f in files] == ["criteo_uplift.parquet"]
-    src.load(con, files)
-    assert con.execute("SELECT sum(treatment), sum(visit) FROM raw.criteo_uplift").fetchone() == (
+    src.load(warehouse, files)
+    assert warehouse.execute(
+        "SELECT sum(treatment), sum(visit) FROM raw.criteo_uplift"
+    ).fetchone() == (
         1,
         1,
     )
 
 
-def test_open_bandit_fetch_and_load(settings, make_client, con):
+def test_open_bandit_fetch_and_load(settings, make_client, warehouse):
     log = (
         ",timestamp,item_id,position,click,propensity_score,user_feature_0,user_feature_1,"
         "user_feature_2,user_feature_3,user-item_affinity_0\n"
@@ -304,6 +308,11 @@ def test_open_bandit_fetch_and_load(settings, make_client, con):
         "open_bandit__random_men.parquet",
         "open_bandit_items__random_men.parquet",
     ]
-    src.load(con, files)
-    assert con.execute("SELECT count(*), sum(click) FROM raw.open_bandit").fetchone() == (2, 1)
-    assert con.execute("SELECT _part FROM raw.open_bandit_items").fetchone() == ("random_men",)
+    src.load(warehouse, files)
+    assert warehouse.execute("SELECT count(*), sum(click) FROM raw.open_bandit").fetchone() == (
+        2,
+        1,
+    )
+    assert warehouse.execute("SELECT _part FROM raw.open_bandit_items").fetchone() == (
+        "random_men",
+    )
