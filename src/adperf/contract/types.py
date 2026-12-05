@@ -1,0 +1,398 @@
+from __future__ import annotations
+
+from datetime import date
+from typing import Annotated, Final, Generic, Literal, TypeVar
+
+from pydantic import BaseModel, ConfigDict, Field
+
+CONTRACT_VERSION: Final = "1.0.0"
+
+Flag = Literal["thin", "immature", "uncalibrated", "no_own_curve", "no_season_precedent"]
+Metric = Literal["conversions", "clicks", "ctr", "cvr", "cpa"]
+ReasonCode = Literal["metric_substituted", "needs_restated_history"]
+IssueCode = Literal[
+    "unmapped_breakdown",
+    "unparsed_numbers",
+    "unknown_headers",
+    "dropped_rows",
+    "impossible_counts",
+    "date_gaps",
+    "mixed_currency",
+    "cut_mismatch",
+    "restated_down",
+    "backfill_drift",
+]
+Severity = Literal["block", "warn", "info"]
+Level = Literal["campaign", "ad"]
+Verdict = Literal["pending", "approved", "rejected"]
+Call = Literal["shift", "steady", "too_early"]
+HonestyCode = Literal["about_right", "too_wide", "too_narrow", "too_few_to_judge"]
+
+
+class Wire(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid", strict=True, allow_inf_nan=False)
+
+
+class Say(Wire):
+    code: str
+    text: str
+
+
+class Range(Wire):
+    point: float
+    lo: float
+    hi: float
+    level: float
+
+
+class NextStep(Wire):
+    label: str
+    command: str
+
+
+class Why(Wire):
+    steps: list[Say]
+    caveats: list[Say]
+    record: list[Say]
+
+
+class AnalysisRef(Wire):
+    name: str
+    version: int
+    params: str
+
+
+class SegmentRef(Wire):
+    breakdown: str
+    values: list[str]
+
+
+class Subject(Wire):
+    platform: str
+    level: Level
+    key: str
+    name: str
+
+
+class Estimated(Wire):
+    state: Literal["estimated"]
+    estimate_id: str
+    value: Range
+    so_far: float
+    resolves_on: date
+    flags: list[Flag]
+    say: Say
+
+
+class Settled(Wire):
+    state: Literal["settled"]
+    estimate_id: str
+    actual: float
+    resolved_on: date
+    in_range: bool
+    say: Say
+
+
+class Unavailable(Wire):
+    state: Literal["unavailable"]
+    reason: ReasonCode
+    say: Say
+    next_steps: list[NextStep]
+
+
+Number = Annotated[Estimated | Settled | Unavailable, Field(discriminator="state")]
+
+
+class ForecastClaim(Wire):
+    kind: Literal["forecast"]
+    subject: Subject
+    metric: Metric
+    segment: SegmentRef
+    number: Number
+
+
+class RankedClaim(Wire):
+    kind: Literal["ranked"]
+    subject: Subject
+    metric: Metric
+    segment: SegmentRef
+    estimate_id: str
+    rank: int
+    value: Range
+    flags: list[Flag]
+    say: Say
+
+
+Claim = Annotated[ForecastClaim | RankedClaim, Field(discriminator="kind")]
+
+
+class Issue(Wire):
+    code: IssueCode
+    severity: Severity
+    count: int
+    detail: str
+
+
+class Rec(Wire):
+    recommendation_id: str
+    verdict: Verdict
+    say: Say
+    basis: list[str]
+
+
+class AvailableGroup(Wire):
+    kind: Literal["available"]
+    analysis: AnalysisRef
+    title: str
+    count: int
+    claims: list[Claim]
+
+
+class UnavailableGroup(Wire):
+    kind: Literal["unavailable"]
+    analysis: AnalysisRef
+    title: str
+    reason: ReasonCode
+    say: Say
+    next_steps: list[NextStep]
+
+
+Group = Annotated[AvailableGroup | UnavailableGroup, Field(discriminator="kind")]
+
+
+class RunPayload(Wire):
+    quality: list[Issue]
+    totals: list[ForecastClaim]
+    groups: list[Group]
+    recommendations: list[Rec]
+    newly_logged: int
+
+
+class ScopeRef(Wire):
+    level: Level
+    breakdown: str
+
+
+class Supported(Wire):
+    state: Literal["supported"]
+
+
+Availability = Annotated[Supported | Unavailable, Field(discriminator="state")]
+
+
+class CapabilityRow(Wire):
+    analysis: AnalysisRef
+    title: str
+    scope: ScopeRef
+    availability: Availability
+
+
+class CapabilitiesPayload(Wire):
+    capabilities: list[CapabilityRow]
+
+
+class PickSide(Wire):
+    estimate_id: str
+    segment: SegmentRef
+
+
+class Volume(Wire):
+    amount: float
+    unit: str
+
+
+class Effect(Wire):
+    metric: Metric
+    range: Range
+    say: Say
+
+
+class Confidence(Wire):
+    value: float
+    say: Say
+
+
+class Pick(Wire):
+    recommendation_id: str
+    verdict: Verdict
+    say: Say
+    favoured: PickSide
+    other: PickSide
+    volume: Volume
+    effect: Effect
+    confidence: Confidence
+
+
+class FollowUp(Wire):
+    recommendation_id: str
+    say: Say
+    favoured: Settled
+    other: Settled
+    held: bool
+
+
+class BriefPayload(Wire):
+    items: list[Pick]
+    held_back: int
+    follow_ups: list[FollowUp]
+
+
+class Window(Wire):
+    start: date
+    end: date
+
+
+class Driver(Wire):
+    name: str
+    part: float
+
+
+class ChangeTotals(Wire):
+    cur: float
+    prev: float
+    seen: float
+    range: Range
+
+
+class Noise(Wire):
+    model: Literal["week", "day"]
+    relative_range: float
+    z: float
+
+
+class ChangeBase(Wire):
+    estimate_id: str
+    subject: Subject
+    totals: ChangeTotals
+    noise: Noise
+    headline: Say
+    path: list[Say]
+
+
+class ShiftChange(ChangeBase):
+    call: Literal["shift"]
+
+
+class SteadyChange(ChangeBase):
+    call: Literal["steady"]
+
+
+class TooEarlyChange(ChangeBase):
+    call: Literal["too_early"]
+    check_on: date
+
+
+Change = Annotated[ShiftChange | SteadyChange | TooEarlyChange, Field(discriminator="call")]
+
+
+class ChangesPayload(Wire):
+    window: Window
+    before: Window
+    total_before: float
+    total: float
+    still_to_arrive: float
+    drivers: list[Driver]
+    summary: list[Say]
+    campaigns: list[Change]
+    unmet: list[Unavailable]
+
+
+class Calibration(Wire):
+    n_scored: int
+    coverage_before: float
+    bias: float
+    widen: float
+
+
+class NoRecord(Wire):
+    state: Literal["none"]
+
+
+class Calibrated(Wire):
+    state: Literal["calibrated"]
+    say: Say
+    calibration: Calibration
+
+
+Record = Annotated[NoRecord | Calibrated, Field(discriminator="state")]
+
+
+class ExplainPayload(Wire):
+    estimate_id: str
+    headline: Say
+    because: list[Say]
+    caveats: list[Say]
+    track_record: Record
+    uploads: list[str]
+
+
+class InRange(Wire):
+    target: float
+    corrected: float
+    raw: float
+
+
+class MedianError(Wire):
+    corrected: float
+    raw: float
+    baselines: dict[str, float]
+
+
+class Honesty(Wire):
+    code: HonestyCode
+    say: Say
+
+
+class TrackRecordRow(Wire):
+    analysis: AnalysisRef
+    stratum: str
+    n: int
+    in_range: InRange
+    median_error: MedianError
+    label: Honesty
+    say: Say
+
+
+class Scored(Wire):
+    kind: Literal["scored"]
+    rows: list[TrackRecordRow]
+
+
+class NothingScored(Wire):
+    kind: Literal["nothing_scored"]
+    say: Say
+
+
+Table = Annotated[Scored | NothingScored, Field(discriminator="kind")]
+
+
+class TrackRecordPayload(Wire):
+    by_made_at: Table
+    by_size: Table
+
+
+class VersionPayload(Wire):
+    contract: str
+    engine: str
+    analyses: list[AnalysisRef]
+
+
+P = TypeVar("P", bound=Wire)
+
+
+class Envelope(Wire, Generic[P]):
+    contract: str
+    command: str
+    as_of: date
+    data: P
+
+
+AnyEnvelope = (
+    Envelope[RunPayload]
+    | Envelope[CapabilitiesPayload]
+    | Envelope[BriefPayload]
+    | Envelope[ChangesPayload]
+    | Envelope[ExplainPayload]
+    | Envelope[TrackRecordPayload]
+    | Envelope[VersionPayload]
+)
