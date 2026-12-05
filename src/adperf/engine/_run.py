@@ -67,12 +67,6 @@ class RunReport:
         )
 
 
-def capabilities(con: duckdb.DuckDBPyConnection, *, as_of: date | None = None) -> list[Capability]:
-    ensure_schema(con)
-    snap = _ledger.snapshot(con, as_of)
-    return _capability.detect(_capability.profile(snap), ANALYSES)
-
-
 def run(
     con: duckdb.DuckDBPyConnection,
     *,

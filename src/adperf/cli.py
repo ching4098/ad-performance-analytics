@@ -12,6 +12,7 @@ from adperf import engine
 from adperf.build import run_build
 from adperf.config import get_settings
 from adperf.contract.render import text_of
+from adperf.contract.types import AnyEnvelope
 from adperf.http import HttpError
 from adperf.loading import LoadResult
 from adperf.mapping import PLATFORMS, MappingError, load_mapping
@@ -168,19 +169,25 @@ def _day(value: datetime | None) -> date | None:
 AsOf = typer.Option(None, "--as-of", formats=["%Y-%m-%d"], help="Answer as of this day.")
 
 
+JsonOpt = typer.Option(False, "--json", help="Print the versioned JSON contract, not text.")
+
+
+def _emit(env: AnyEnvelope, as_json: bool) -> None:
+    typer.echo(env.model_dump_json() if as_json else text_of(env))
+
+
 @app.command("capabilities")
-def capabilities_cmd(as_of: datetime | None = AsOf) -> None:
+def capabilities_cmd(as_of: datetime | None = AsOf, as_json: bool = JsonOpt) -> None:
     """What the uploaded data supports, and what to upload for the rest."""
     with _friendly_errors(), _warehouse() as con:
-        caps = engine.capabilities(con, as_of=_day(as_of))
-    for cap in caps:
-        where = cap.scope.breakdown.key or "total"
-        typer.echo(
-            f"{'yes' if cap.supported else 'no':<4} {cap.analysis.title:<58} "
-            f"by {where} ({cap.scope.level}s)"
-        )
-        for reason in cap.unmet:
-            typer.echo(f"{'':<5}{engine.say.unmet(reason)[0].text}")
+        env = engine.capabilities_view(con, as_of=_day(as_of))
+    _emit(env, as_json)
+
+
+@app.command("version")
+def version_cmd(as_json: bool = JsonOpt) -> None:
+    """The engine version, the contract version and the analyses the engine runs."""
+    _emit(engine.version_view(date.today()), as_json)
 
 
 @app.command("run")
@@ -238,10 +245,11 @@ def run_cmd(
 
 
 @app.command("explain")
-def explain_cmd(estimate_id: str) -> None:
+def explain_cmd(estimate_id: str, as_json: bool = JsonOpt) -> None:
     """Explain one logged answer in plain language."""
     with _friendly_errors(), _warehouse() as con:
-        typer.echo(text_of(engine.explain_view(con, estimate_id)))
+        env = engine.explain_view(con, estimate_id)
+    _emit(env, as_json)
 
 
 @app.command("track-record")

@@ -10,7 +10,7 @@ from ._changes import ChangeDetection
 from ._delay import DelayForecast
 from ._ingest import UploadBlocked, UploadReport, ingest_export, ingest_rows
 from ._ledger import ensure_schema
-from ._run import DatedRows, RunReport, capabilities, decide, replay, run, track_record
+from ._run import DatedRows, RunReport, decide, replay, run, track_record
 from ._segments import SegmentRanking
 from ._totals import CampaignTotal
 from ._types import (
@@ -33,7 +33,7 @@ from ._types import Segment as Segment
 from ._types import Severity as Severity
 from ._types import Unmet as Unmet
 from ._types import Verdict as Verdict
-from ._views import explain_view
+from ._views import capabilities_view, explain_view, version_view
 
 __all__ = [
     "ANALYSES",
@@ -62,7 +62,7 @@ __all__ = [
     "UploadReport",
     "brief",
     "brief_lines",
-    "capabilities",
+    "capabilities_view",
     "changes",
     "decide",
     "ensure_schema",
@@ -74,4 +74,5 @@ __all__ = [
     "run",
     "say",
     "track_record",
+    "version_view",
 ]
