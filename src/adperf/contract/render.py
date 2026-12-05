@@ -130,14 +130,15 @@ def _table(head: str, rows: list[TrackRecordRow]) -> list[str]:
     names = list(rows[0].median_error.baselines)
     lines = [
         f"{'analysis':<28} {head:<{w}} {'n':>6}  in range (target)  "
-        "median error: engine / uncorrected / " + " / ".join(names)
+        "median error: engine / uncorrected / " + " / ".join(names) + "   ranges"
     ]
     for r in rows:
         base = " / ".join(f"{v:.0%}" for v in r.median_error.baselines.values())
         lines.append(
             f"{_analysis(r):<28} {r.stratum:<{w}} {r.n:>6}  {r.in_range.corrected:>5.0%} "
             f"(raw {r.in_range.raw:.0%}, {r.in_range.target:.0%})   "
-            f"{r.median_error.corrected:.0%} / {r.median_error.raw:.0%} / {base}"
+            f"{r.median_error.corrected:.0%} / {r.median_error.raw:.0%} / {base}   "
+            f"{r.label.code.replace('_', ' ')}"
         )
     return lines
 

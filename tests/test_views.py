@@ -249,3 +249,38 @@ def test_the_engine_commands_format_no_numbers_themselves():
     for fn in tree.body:
         if isinstance(fn, ast.FunctionDef) and fn.name in engine_commands:
             assert not [n for n in ast.walk(fn) if isinstance(n, ast.JoinedStr)], fn.name
+
+
+def test_track_record_text_names_the_honesty_label_beside_each_row(settings):
+    from adperf.warehouse import connect
+    from tests.synthetic import day, day_exports
+
+    con = connect(settings=settings)
+    for d in range(17):
+        for s in day_exports(d, late=2.0, late_from=8):
+            engine.ingest_rows(
+                con,
+                s.frame,
+                platform=s.platform,
+                breakdown=s.breakdown,
+                known_at=s.known_at,
+                source_file=s.source_file,
+            )
+        engine.run(con, as_of=day(d), analyses=(engine.DelayForecast(), engine.CampaignTotal()))
+    con.close()
+    env = wire.Envelope[wire.TrackRecordPayload].model_validate_json(_cli("track-record", "--json"))
+    assert isinstance(env.data.by_made_at, wire.Scored)
+    lines = _cli("track-record").splitlines()
+    rows = [
+        r
+        for t in (env.data.by_made_at, env.data.by_size)
+        if isinstance(t, wire.Scored)
+        for r in t.rows
+    ]
+    labels = {r.label.code for r in rows}
+    assert labels <= {"about_right", "too_wide", "too_narrow", "too_few_to_judge"}
+    data_lines = [ln for ln in lines if "%" in ln and "median error" not in ln]
+    assert len(data_lines) == len(rows)
+    for line, row in zip(data_lines, rows, strict=True):
+        assert line.endswith(row.label.code.replace("_", " "))
+    assert all(ln.endswith("ranges") for ln in lines if "median error:" in ln)
