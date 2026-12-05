@@ -3,6 +3,7 @@ from __future__ import annotations
 import math
 import os
 import re
+from datetime import date, timedelta
 from statistics import NormalDist
 
 import pandas as pd
@@ -12,7 +13,7 @@ from adperf import engine
 from adperf.cli import app
 from adperf.warehouse import connect
 from tests.conftest import FIXTURES
-from tests.synthetic import CellScale, day, ingest_day
+from tests.synthetic import CellScale, day, ingest_day, ingest_seasonal_history
 
 C1_MOBILE_FALLS_TO_60_PERCENT = CellScale("c1", "mobile", 21, 0.6)
 
@@ -177,3 +178,64 @@ def test_a_large_steady_campaign_is_not_given_small_campaigns_swings(con):
     assert _log_reach_above_point(forecasts["big1"]) < 0.05, (
         "a large steady campaign's range stays near its Poisson noise, not the small swings"
     )
+
+
+DEC_1 = date(2025, 12, 1)
+OCT_1 = date(2025, 10, 1)
+WEEKS_A_YEAR_EARLIER = timedelta(days=364)
+
+
+def _season_forecasts(con, as_of: date) -> dict[str, engine.Estimate]:
+    report = engine.run(con, as_of=as_of, analyses=(engine.ChangeDetection(),))
+    return {e.finding.subject.entity.key: e for e in report.estimates if e.is_prediction}
+
+
+def _this_window(e: engine.Estimate) -> float:
+    return next(
+        float(s.values["cur"]) for s in e.finding.evidence.steps if s.code == "change.total"
+    )
+
+
+def test_a_holiday_forecast_moves_as_the_same_weeks_moved_a_year_earlier(con):
+    turn = DEC_1 - WEEKS_A_YEAR_EARLIER
+    ingest_seasonal_history(
+        con, first=date(2024, 9, 1), as_of=DEC_1, dip_from=turn + timedelta(days=1)
+    )
+    forecasts = _season_forecasts(con, DEC_1)
+    assert set(forecasts) == {"s1", "s2"}
+    for e in forecasts.values():
+        assert e.finding.commitment is not None
+        assert e.finding.commitment.stratum in {"shift", "steady", "too_early"}
+        assert e.finding.value.point < 0.5 * _this_window(e), (
+            "last year's drop over the same weeks must carry into this year's forecast"
+        )
+        assert e.finding.value.lo <= e.finding.value.point <= e.finding.value.hi
+        assert engine.Flag.NO_SEASON_PRECEDENT not in e.finding.flags
+    text = engine.explain(con, next(iter(forecasts.values())).estimate_id).text
+    assert "a year earlier" in text
+    assert "last year's move" in text
+
+
+def test_a_holiday_week_without_a_year_of_history_keeps_its_level_and_says_so(con):
+    ingest_seasonal_history(con, first=date(2025, 9, 1), as_of=DEC_1, dip_from=None)
+    forecasts = _season_forecasts(con, DEC_1)
+    assert forecasts
+    text = engine.explain(con, next(iter(forecasts.values())).estimate_id).text
+    assert "no data for the same weeks a year earlier" in text
+    for e in forecasts.values():
+        assert e.finding.commitment is not None
+        assert e.finding.commitment.stratum in {"shift", "steady", "too_early"}
+        assert e.finding.value.point == _this_window(e), "no level is guessed without precedent"
+        assert engine.Flag.NO_SEASON_PRECEDENT in e.finding.flags
+
+
+def test_outside_the_holiday_season_last_years_moves_are_ignored(con):
+    turn = OCT_1 - WEEKS_A_YEAR_EARLIER
+    ingest_seasonal_history(
+        con, first=date(2024, 7, 1), as_of=OCT_1, dip_from=turn + timedelta(days=1)
+    )
+    for e in _season_forecasts(con, OCT_1).values():
+        assert e.finding.commitment is not None
+        assert e.finding.commitment.stratum in {"shift", "steady", "too_early"}
+        assert e.finding.value.point == _this_window(e)
+        assert engine.Flag.NO_SEASON_PRECEDENT not in e.finding.flags

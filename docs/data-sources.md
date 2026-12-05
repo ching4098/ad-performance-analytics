@@ -21,6 +21,7 @@ creative intelligence.
 | `ga4_sample` | GA4 obfuscated sample e-commerce (BigQuery) | 92 days, 2020-11-01 to 2021-01-31 | Google public dataset terms (verify) | C, S | `raw.ga4_events` | Sessions, traffic source, purchases |
 | `ga360_sample` | GA360 obfuscated sample, Google Merchandise Store (BigQuery) | 366 days, 2016-08-01 to 2017-08-01; 903,653 sessions, 714,167 visitors, 12,115 transactions | Google public dataset terms (verify) | C, S | `raw.ga360_sessions` | Sessions with channel, traffic source, device, transactions and revenue; no cost |
 | `conjura_mmm` | Conjura multi-region MMM dataset (Figshare 25314841, version 3) | 132,759 series-days, 143 series (93 brands by territory), 2019-07-21 to 2024-06-02, 36.7 MB CSV | CC BY 4.0 | D | `raw.conjura_mmm` (staging `stg_conjura_mmm_daily`, `stg_conjura_mmm_channel`) | Spend, clicks and impressions per paid channel and purchases per brand, daily over years. Collection system not named |
+| `upworthy` | Upworthy Research Archive (Cornell; OSF node `jd64p`), exploratory and holdout packages | 22,666 packages in 4,873 tests (exploratory) and 22,600 in 4,871 (holdout), 2013-01-24 to 2015-04-29; 14 MB CSV each | CC BY 4.0 (about page, checked 5 Dec 2026) | I | `raw.upworthy_packages` (staging `stg_upworthy_packages`) | Randomised headline and image A/B tests: impressions and clicks per package. Editorial headlines on upworthy.com, not paid ads |
 | `upload_csv` | Your Google Ads / Meta / TikTok / Amazon exports | yours | yours | D, C, A | `raw.upload_delivery` | Cross-platform daily delivery |
 
 No Phase 1 source covers rewarded ads in games (R). That needs self-generated data or an
@@ -58,11 +59,15 @@ SDK partner and is planned for a later phase.
 
 - **conjura_mmm**: Figshare public API. `GET https://api.figshare.com/v2/articles/25314841/versions/3` lists the files; `conjura_mmm_data.csv` and `conjura_mmm_data_dictionary.xlsx` download from their `download_url` (`ndownloader.figshare.com`). Each file is checked against the MD5 and size Figshare computed, and a mismatch removes it and fails the fetch. `-o version=N` pins another version. The dictionary lands beside the Parquet file. The record does not name the system that collected the numbers, so treat them as real with that caveat. Notes from the dictionary: purchases are web purchases per brand and territory, not per channel; channel spend is "all spend on this channel, regardless of its purpose"; "All Territories" rolls up the country series, and its money is in the brand's primary territory's currency; each series has at least 449 sequential days; discounts "are only available for completed purchases".
 
+- **upworthy**: OSF public API, no login. `GET https://api.osf.io/v2/nodes/jd64p/files/osfstorage/` lists the node; the CSVs are in its `upworthy-archive-datasets` folder (`upworthy-archive-<set>-packages-*.csv`), downloaded from each entry's `links.download` (`https://osf.io/download/<id>/`: exploratory `3vqmp`, holdout `ynf3k`, undeployed `jgy7c`, confirmatory `vy8mj`). Each file is checked against the size and MD5 in the listing, and a mismatch removes it and fails the fetch. `-o sets=exploratory,holdout` is the default; `undeployed` is allowed. The confirmatory set (66.5 MB) is meant for researchers whose analysis plans were peer reviewed, so asking for it also needs `-o confirmatory=true`. Each set lands as `upworthy_packages__<set>.parquet` and loads into `raw.upworthy_packages` with the set in `_part`. `api.osf.io/robots.txt` disallows all crawling; the source reads the documented API in `api` mode, like the Figshare one.
+
 ## Attribution
 
 CC BY and CC BY-SA datasets need credit wherever results are shown: Criteo AI Lab for the
 attribution dataset (Diemert et al., 2017), and Gao et al. (2022) for KuaiRec. Anything
 derived from the Criteo data must stay non-commercial and be shared under the same licence.
+
+The Upworthy Research Archive is CC BY 4.0: "Cornell University is publishing the Upworthy Research Archive, all code in this repository, and documentation under a Creative Commons Attribution 4.0 International License" (https://upworthy.natematias.com/about-the-archive). Cite it as: Matias, J. N., Munger, K., Le Quere, M. A. and Ebersole, C. (2021). Scientific Data. https://doi.org/10.1038/s41597-021-00934-7
 
 The Conjura MMM dataset is CC BY 4.0. Cite it as: Anderson, Anthony (2024). *Multi-Region Marketing Mix Modelling (MMM) Dataset for Several eCommerce Brands*. figshare. Dataset. https://doi.org/10.6084/m9.figshare.25314841.v3
 
@@ -98,6 +103,32 @@ These were comments in the source, staging SQL and mapping files. They live here
   zero stays 0. Each value is cast first, because a column empty throughout the file reads as
   text. `net_value` is merchandise value after discount (original price minus gross
   discount), before shipping, tax and returns, which the dataset does not carry.
+- **upworthy**: one row per package (one headline, image and text combination shown in a
+  test). Viewers were randomly assigned among the packages with the same
+  `clickability_test_id` (staging `test_id`). The exploratory and holdout sets hold different
+  tests (no `test_id` is in both, checked on the files), though 1,463 headline and image
+  pairs appear in both sets in different tests. Raw columns are all text and fixed to one
+  list: the unnamed first column becomes `package_index`, the undeployed set's `_id` becomes
+  `package_id`, and a column a set lacks (`test_week` in undeployed) is NULL. Staging casts
+  `created_at`/`updated_at` to TIMESTAMP (timezone unknown, per the archive), `impressions`
+  and `clicks` to BIGINT, `significance` to DOUBLE, `first_place`/`winner` to BOOLEAN and
+  `test_week` to INTEGER, renames `eyecatcher_id` to `image_id` (the image files are not in
+  the archive), and adds `ctr` and `test_started_at`. `significance` is not a significance
+  estimate, per the archive; do not use it as one. `randomization_risk` is TRUE when the
+  test's earliest `created_at` falls on a date from 2013-06-25 to 2014-01-10, both days
+  included. The archive's June 2024 update
+  (https://upworthy.natematias.com/2024-06-upworthy-archive-update.html, linked from the
+  about page) reports "systematic randomization problems in 22% of A/B tests" and says "We
+  discourage confirmatory researchers from using experiments conducted between June 25, 2013
+  and January 10 2014". It does not say whether the end days are included or which timestamp
+  it means, so both days are included and the test's first package dates it. No test in the
+  exploratory or holdout files has packages on both sides of either boundary, so a
+  package-level rule would flag the same tests. The archive documents a `problem` flag for
+  this, but the exploratory, holdout and undeployed CSVs on OSF do not carry it (headers
+  checked 5 Dec 2026), hence the derived column. The rule flags
+  1,050 of 4,873 exploratory tests (21.5%) and 1,059 of 4,871 holdout tests (21.7%). The
+  update keeps those tests useful as a record of what Upworthy published, not for cause and
+  effect.
 - **lambda_memorability**: column layout confirmed on 2026-12-05 from
   `https://datasets-server.huggingface.co/info?dataset=behavior-in-the-wild/LAMBDA` and
   `first-rows` (config `default`, splits `train` and `test`). One config, `default`, with

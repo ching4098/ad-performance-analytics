@@ -1,23 +1,14 @@
 from __future__ import annotations
 
-import hashlib
 from pathlib import Path
 from typing import Any
 
-from adperf.sources._files import csv_to_parquet
+from adperf.sources._files import csv_to_parquet, md5_of
 from adperf.sources.base import Capability, Route, Source, SourceError, register
 
 ARTICLE_URL = "https://api.figshare.com/v2/articles/25314841/versions/{version}"
 DATA_FILE = "conjura_mmm_data.csv"
 DICTIONARY_FILE = "conjura_mmm_data_dictionary.xlsx"
-
-
-def md5_of(path: Path) -> str:
-    digest = hashlib.md5(usedforsecurity=False)
-    with path.open("rb") as fh:
-        for chunk in iter(lambda: fh.read(1 << 20), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
 
 
 @register

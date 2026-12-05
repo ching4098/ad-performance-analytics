@@ -1,0 +1,114 @@
+# Holiday weeks in the next-window forecast (5 Dec 2026)
+
+Change detection logs a forecast of the next window's conversions, and calibration scores it. On GA360 and GA4 the December holiday weeks broke that forecast: 2.65 and 2.49 times the actual (`2026-11-ga360-replay.md`). This note finds which part fails, compares fixes on Conjura's five years, and ships one as `change@3`.
+
+## Answer
+
+`change@3` moves a holiday-week forecast by how the same weeks moved a year earlier, when the campaign has that year. It helps only where a prior season exists. Without one it keeps today's level and says the week has no precedent.
+
+| Next-window forecasts, 80% range after calibration | Conjura before | Conjura after | GA4 before | GA4 after | GA360 |
+|---|---|---|---|---|---|
+| Coverage, all weeks | 79.7% (5,325) | **80.6%** | 71.8% (390) | 71.8% | not run |
+| Coverage, holiday weeks | 70.6% (916) | **77.0%** | 72.0% (282) | 72.0% | not run |
+| Coverage, holiday weeks with a prior year | 70.4% (564) | **81.4%** | none | none | none |
+| Coverage, other weeks | 81.5% (4,409) | 81.3% | 71.3% (108) | 71.3% | not run |
+| Median error, all weeks | 14.4% | 14.0% | 42.3% | 42.3% | not run |
+| Median error, holiday weeks | 24.5% | **20.8%** | 38.8% | 38.8% | not run |
+| Median error, other weeks | 13.0% | 13.0% | 48.9% | 48.9% | not run |
+| Forecast / actual, week after Black Friday (median; total) | 1.78; 2.25 | **1.18; 1.29** | 0.88; 0.87 | same | not run |
+| Forecast / actual, Christmas week (median; total) | 1.08; 1.05 | 1.09; 1.11 | 3.25; 3.50 | same | not run; 2.65 for forecasts made in the week of 19 Dec under `change@2` |
+| Forecast / actual, all holiday weeks (median; total) | 1.02; 1.03 | 1.01; 1.03 | 1.07; 1.16 | same | not run |
+
+- **On Conjura, where a prior year exists, the fix works.** In the week after Black Friday the forecast fell from 1.85 to 1.04 times the actual (median, 63 forecasts with a prior year), and coverage rose from 36.5% to 77.8%. On the two seasons held out from every choice (2022 and 2023), holiday coverage rose from 71.2% to 79.2%.
+- **Other weeks are unchanged.** Their raw forecasts and ranges are identical bit for bit. After calibration, coverage moved by -0.23 points (95% interval -0.49 to +0.05) and median error by 0.00 points, paired forecast by forecast. That is within noise (see Method).
+- **GA4 is unchanged, and GA360 would be.** Both have one year and one December, so no forecast has a prior season. GA4's Christmas-week forecast is still 3.25 times the actual. The engine now flags those 282 holiday forecasts `no_season_precedent` and explains: "These weeks fall in the holiday season and this campaign has no data for the same weeks a year earlier". It does not guess a level or a width. Nothing in hand says how wide a first holiday range should be: Conjura's peak is Black Friday and GA4's is Christmas.
+- **GA360 was not rerun.** Its source data is not on this machine, and fetching it from BigQuery was refused by the session's permission policy. Its forecasts have no prior year (the sample runs August 2016 to August 2017), so `change@3` logs the same points and ranges as `change@2` there and adds the flag in the season. That is inferred from the code path GA4 exercises, not measured.
+
+## Diagnosis
+
+The forecast is "the next window looks like this one": the point is this window's delay-corrected count, and the range adds Poisson noise for both windows plus a spread learned from past window-to-window moves (`_changes.py`, end of `_findings`). It has no level other than this window, no trend and no calendar. It learns its spread from the last 91 days, which in December are the run-up.
+
+On Conjura (the 40 series of the replay, seed 0, windows aligned to the replay's week ends, pairs with at least 20 purchases), the raw forecast divided by the actual next week:
+
+| Target week | Pairs | Median forecast / actual | Mean absolute log error | By season (median ratio) |
+|---|---|---|---|---|
+| Two weeks before Black Friday | 202 | 0.83 | 0.363 | 0.74 to 0.92 |
+| Black Friday week | 103 | 0.72 | 0.390 | 0.66 to 0.84 |
+| Week after Black Friday | 103 | **1.74** | **0.646** | 1.70 to 1.91 (2020 to 2023) |
+| Two weeks before Christmas | 103 | 0.95 | 0.213 | 0.89 to 1.10 |
+| Week before Christmas | 102 | 1.21 | 0.264 | 1.18 to 1.32 |
+| Christmas week | 102 | 1.07 | 0.397 | 0.79 to 1.18 |
+| New Year week | 103 | 0.96 | 0.265 | 0.91 to 1.26 |
+| Rest of the year | 4,150 | 1.00 | 0.184 | 0.95 to 1.00 |
+
+- **What fails is the level, carried across a turn.** Before a peak the forecast is too low (0.72 in Black Friday week), after it too high (1.74 the week after). The last window holds the peak and the forecast copies it forward. A trend term makes it worse (mean absolute log error 0.954 against 0.646 in the week after Black Friday), and a 28-day mean helps only that one week while hurting every other (0.407; 0.377 to 0.662 elsewhere against 0.213 to 0.397).
+- **The error repeats year to year.** Across holiday weeks with a prior year, the correlation between this year's log error and the same weeks' error a year earlier is 0.815 (slope 0.85, n 376). In the rest of the year it is 0.145 (n 2,500). On all 143 series: 0.694 against 0.183.
+- **Conjura's cliff is Cyber week, not Christmas.** GA360's and GA4's worst week is the one after the December peak (2.65 and 2.49; on GA4's replay, Christmas-week targets come out 3.25 times the actual). Conjura's brands, in 14 currencies and several territories, peak at Black Friday and fall after it.
+
+## Method
+
+**Data.** Conjura MMM version 3, fetched and built again with `adperf fetch conjura_mmm`, `adperf load conjura_mmm` and `adperf build` into a scratch warehouse (132,759 rows, 143 series). GA4 from the existing warehouse, opened read-only. The base is commit `c44d389`, run from its own worktree.
+
+**Runs.** `scripts/replay_conjura.py changes --series 40 --seed 0 --lags 0,3,7`, as in `2026-11-conjura-replay.md`; the base run reproduces its 79.7% on 5,325 scored forecasts. `scripts/changes.py ga4 --lags 0 --noises day`: only lag-0 forecasts are logged and calibration is per analysis key, so this is the same 390 forecasts and 71.8% as `2026-11-calibration-floor.md`, in 2 minutes. The judged detector lines (flag rate 35.8%, P1 10.2%, P2 68.0%, P3 44.4%) are identical before and after on Conjura; only the forecast changed.
+
+**Holiday weeks.** A forecast is a holiday forecast when its 7-day target overlaps 15 November to 7 January, the same span the engine uses. Labels inside it: the week holding Black Friday, the week after, the weeks holding 25 December and 1 January, the run-up weeks.
+
+**Scoring.** Each ledger is copied, `track_record` scores it, and each change forecast is joined to its outcome. Coverage is the share of outcomes inside the corrected 80% range. Median error is the median of |point - actual| / max(actual, 1). Forecast / actual is the median of (point + 0.5) / (actual + 0.5), and the ratio of totals.
+
+**Noise.** Before and after forecasts are paired by campaign and date. The difference in coverage and in error is bootstrapped over forecast dates (2,000 resamples), because forecasts made on the same day share a calendar and calibration state. A change counts as beyond noise when its 95% interval excludes zero.
+
+**Candidates.** Each was scored on the 40 series without running the engine: this window's purchases against the next, both read from the file, with windows on the replay's week ends and at least 20 purchases in the pair. Mean absolute log error. Parameters were chosen on the 2020 and 2021 seasons and tested on 2022 and 2023, for pairs with a prior year:
+
+| Candidate | Holiday, chosen on (2020-21) | Holiday, held out (2022-23) | Other weeks, held out |
+|---|---|---|---|
+| A. Today: this window's level | 0.342 | 0.375 | 0.170 |
+| B. Same weeks last year, every week | 0.256 | 0.235 | 0.234 |
+| C. B, shrunk by the noise of last year's move | 0.252 | 0.234 | 0.200 |
+| D. The median move of all campaigns over the same weeks last year | 0.306 | 0.301 | 0.171 |
+| G. B only when that median move is beyond 0.2 in log | 0.248 | 0.263 | 0.170 |
+| **E. B only in the holiday span (shipped)** | 0.256 | **0.235** | **0.170** |
+
+E won: it holds B's gain in the holiday weeks and leaves other weeks alone. B and C fail there because a campaign's move last year outside the season does not repeat (correlation 0.145). D is safer but weaker, because brands peak in different weeks. The span 15 November to 7 January was chosen from six spans on the 2020-21 seasons; it ties the narrower 15 November to 31 December on the held-out seasons. On all 143 series E takes the held-out holiday error from 0.353 to 0.243, and other weeks from 0.168 to 0.165.
+
+**Range.** The moved forecast's range adds the Poisson noise of last year's two windows, 1/(a + 0.5) + 1/(b + 0.5), to the existing terms. How much the seasonal move itself varies from year to year is left to calibration.
+
+**Calibration routing**, compared in full replays with the same point forecasts:
+
+| Routing | Conjura all | Conjura holiday | Conjura other, paired change | GA4 all | GA4 holiday |
+|---|---|---|---|---|---|
+| Own strata for moved and for unprecedented holiday forecasts | 80.0% | 79.9% | -1.50 points (-1.87 to -1.13) | **68.5%** | **62.1%** |
+| Own stratum for moved forecasts only | 80.4% | 77.3% | -0.52 points (-0.76 to -0.31) | 71.8% | 72.0% |
+| **No new stratum (shipped)** | 80.6% | 77.0% | -0.23 points (-0.49 to +0.05) | 71.8% | 72.0% |
+
+A stratum for unprecedented holiday weeks hurt GA4: calibration fitted it on early-season weeks, where the range covered every outcome, then narrowed it before Christmas. A stratum for moved forecasts gained 0.3 points of holiday coverage and moved other weeks beyond noise. The shipped routing changes no stratum.
+
+## Results
+
+**Conjura, holiday coverage by week** (103 or 104 forecasts a week; 204 before Black Friday, 207 in the December run-up, 92 in early January):
+
+| Target week | Coverage before | After | Forecast / actual before | After |
+|---|---|---|---|---|
+| Two weeks before Black Friday | 52.0% | 59.3% | 0.83 | 0.93 |
+| Black Friday week | 59.2% | 71.8% | 0.73 | 0.90 |
+| Week after Black Friday | 40.8% | 65.0% | 1.78 | 1.18 |
+| December run-up (two weeks) | 88.9% | 89.9% | 1.08 | 1.06 |
+| Early January | 96.7% | 91.3% | 1.09 | 1.04 |
+| Christmas week | 70.9% | 77.7% | 1.08 | 1.09 |
+| New Year week | 88.5% | 89.4% | 0.98 | 0.96 |
+
+**By season** (holiday coverage, before and after): 2020 64.6% and 63.5% (96 forecasts, few with a prior year); 2021 71.3% and 76.9% (195); 2022 74.2% and 76.9% (337); 2023 67.4% and 82.2% (264).
+
+**With and without a prior year** (Conjura holiday forecasts): with one, 564 forecasts, coverage 70.4% to 81.4%, median error 23.5% to 17.5%. Without, 352 forecasts (each series' first season), 71.0% to 69.9% and 26.8% to 26.7%; their points are unchanged, so the difference is calibration fitted on the other forecasts.
+
+**GA4** (390 forecasts, 282 in the season): every point, range and coverage is the same as `change@2`. The difference is the flag and the sentence.
+
+## Limits
+
+- **Only where a prior season exists.** The gain is in a campaign's second and later Decembers. A first December, which is every campaign on GA4 and GA360, gets the old forecast and a flag. GA4's Christmas week stays at 3.25 times the actual and 11.9% coverage.
+- **The calendar is retail and northern.** 15 November to 7 January covers Black Friday, Christmas and New Year. Peaks outside it (Lunar New Year, Diwali, Ramadan, a southern summer sale) get no move. Conjura's territories are mostly Europe, North America and Australia.
+- **364 days keeps the weekday, not the date.** Black Friday stays aligned. Christmas moves by a weekday each year, so a window that held 25 December last year may hold the 24th this year.
+- **One campaign's own last year.** A campaign that ran a one-off sale in last year's holiday weeks carries that move into this year. Shrinking by noise (candidate C) did not help in the holiday span.
+- **One dataset for the choice.** Every candidate and the span were chosen on Conjura, which has the only multi-season data. Conjura's purchases arrive complete; on data with late conversions the move is applied to the delay-corrected window, which is not tested on real data here.
+- **Holiday coverage is still under 80% in some weeks.** The two weeks before Black Friday reach 59.3%, and the season's first year is unchanged. The range does not count how much the seasonal move varies between years; calibration covers part of it.
+- **Measured code.** The scored runs used the shipped engine code except for two edits made after them: the `change.next` step no longer records the stratum, and the range's upper end is no longer clipped at the point, which it never fell below. Neither changes a point, range or score.
+- **Samples.** 40 of 143 series, seed 0, as in the earlier replay. The offline comparison on all 143 agrees.

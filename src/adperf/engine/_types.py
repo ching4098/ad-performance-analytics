@@ -168,6 +168,7 @@ class Flag(enum.Enum):
     IMMATURE = "immature"
     UNCALIBRATED = "uncalibrated"
     NO_OWN_CURVE = "no_own_curve"
+    NO_SEASON_PRECEDENT = "no_season_precedent"
 
 
 @dataclass(frozen=True)

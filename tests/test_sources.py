@@ -38,6 +38,7 @@ def test_registry_lists_all_sources():
             "ga4_sample",
             "ga360_sample",
             "upload_csv",
+            "upworthy",
         ]
     )
     for cls in REGISTRY.values():
