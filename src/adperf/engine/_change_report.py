@@ -73,7 +73,13 @@ def headline(finding: Finding) -> str:
     days = (_date(t["cur_to"]) - _date(t["cur_from"])).days + 1
     if finding.commitment:
         c = finding.commitment
-        why = "if the shift holds" if call["call"] == "shift" else "if the level holds"
+        why = (
+            "if last year's move over the same weeks repeats"
+            if "last_year" in v.get("change.next", {})
+            else "if the shift holds"
+            if call["call"] == "shift"
+            else "if the level holds"
+        )
         return (
             f"{who}, {c.target.date_from:%d %b} to {c.target.date_to:%d %b}: about "
             f"{finding.value.point:,.0f} conversions by day {t['horizon']} {why} "
@@ -142,7 +148,10 @@ STEP_TEMPLATES = {
     "change.next": lambda v: (
         f"Next {v['days']} days: "
         + (
-            "a real shift should hold at the new level."
+            f"this window's level, moved as the same weeks moved a year earlier "
+            f"({float(v['last_year_before']):,.0f} to {float(v['last_year']):,.0f})."
+            if "last_year" in v
+            else "a real shift should hold at the new level."
             if v["call"] == "shift"
             else "about this window's level."
         )

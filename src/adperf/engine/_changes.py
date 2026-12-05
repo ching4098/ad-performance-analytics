@@ -35,6 +35,9 @@ Call = Literal["shift", "steady", "too_early"]
 LEVEL = 0.9
 Z_FLAG = NormalDist().inv_cdf(0.5 + LEVEL / 2)
 _KEY = ["platform", "account_key", "entity_key"]
+SEASON_FROM, SEASON_TO = (11, 15), (1, 7)
+YEAR_IN_WEEKS = timedelta(days=364)
+MIN_LAST_YEAR_COUNT = 20.0
 
 
 def spans(days: int) -> Requirement:
@@ -197,6 +200,49 @@ def _date(text: object) -> date:
     return date.fromisoformat(str(text))
 
 
+def _in_season(date_from: date, date_to: date) -> bool:
+    for year in (date_from.year - 1, date_from.year):
+        opens = date(year, *SEASON_FROM)
+        closes = date(year + 1, *SEASON_TO)
+        if date_from <= closes and date_to >= opens:
+            return True
+    return False
+
+
+@dataclass(frozen=True)
+class LastYear:
+    before: float
+    after: float
+
+    @property
+    def log_move(self) -> float:
+        return math.log((self.after + 0.5) / (self.before + 0.5))
+
+    @property
+    def variance(self) -> float:
+        return 1 / (self.before + 0.5) + 1 / (self.after + 0.5)
+
+
+def _last_year(snap: Snapshot, cur_from: date, cur_to: date, n: int) -> dict[tuple, LastYear]:
+    turn = cur_to - YEAR_IN_WEEKS
+    days = snap.totals(
+        "campaign", date_from=cur_from - YEAR_IN_WEEKS, date_to=turn + timedelta(days=n)
+    )
+    if days.empty:
+        return {}
+    days["conversions"] = days["conversions"].fillna(0.0)
+    days["after"] = days["date"] > pd.Timestamp(turn)
+    out = {}
+    for key, g in days.groupby(_KEY):
+        if g["date"].nunique() < 2 * n:
+            continue
+        before = float(g.loc[~g["after"], "conversions"].sum())
+        after = float(g.loc[g["after"], "conversions"].sum())
+        if before + after >= MIN_LAST_YEAR_COUNT:
+            out[key] = LastYear(before, after)
+    return out
+
+
 @dataclass(frozen=True)
 class ChangeDetection:
     window_days: int = 7
@@ -212,7 +258,7 @@ class ChangeDetection:
         lag = f",lag={self.lag_days}" if self.lag_days else ""
         return AnalysisKey(
             "change",
-            2,
+            3,
             f"window={self.window_days}{lag},noise={self.noise},horizon={self.delay.horizon_days}",
         )
 
@@ -245,6 +291,8 @@ class ChangeDetection:
         now["cur"] = now["date"] >= pd.Timestamp(cur_from)
         now["offset"] = (now["date"] - pd.Timestamp(prev_from)).dt.days % n
         segments = self._segments(snap, now, prev_from, cur_to)
+        seasonal = _in_season(cur_to + timedelta(days=1), cur_to + timedelta(days=n))
+        last_year = _last_year(snap, cur_from, cur_to, n) if seasonal else {}
         findings = []
         for key, g in now.groupby(_KEY):
             if not (g["value"].sum() > 0 or g["unknown"].any()):
@@ -260,6 +308,8 @@ class ChangeDetection:
                 model,
                 pairs,
                 (prev_from, cur_from, cur_to),
+                seasonal,
+                last_year.get(key),
             )
         return findings
 
@@ -302,6 +352,8 @@ class ChangeDetection:
         model: str,
         pairs: int,
         dates: tuple[date, date, date],
+        seasonal: bool,
+        last_year: LastYear | None,
     ) -> list[Finding]:
         n, h = self.window_days, self.delay.horizon_days
         prev_from, cur_from, cur_to = dates
@@ -438,14 +490,21 @@ class ChangeDetection:
         has_no_level = c_unknown
         if next_window_partly_known or has_no_level:
             return out
-        point = cur
-        both_windows_poisson = 2 / (point + 0.5)
+        both_windows_poisson = 2 / (cur + 0.5)
         delay_spread = c_var / (cur + 0.5) ** 2
-        f_sd = math.sqrt(both_windows_poisson + ahead(cur) + delay_spread)
+        point, season_spread = cur, 0.0
+        next_values: dict[str, float | int | str] = {"days": n, "call": call}
+        if seasonal and last_year is not None:
+            point = max(0.0, (cur + 0.5) * math.exp(last_year.log_move) - 0.5)
+            season_spread = last_year.variance
+            next_values |= {"last_year_before": last_year.before, "last_year": last_year.after}
+        elif seasonal:
+            flags = flags | {Flag.NO_SEASON_PRECEDENT}
+        f_sd = math.sqrt(both_windows_poisson + ahead(cur) + delay_spread + season_spread)
         centre = math.log(point + 0.5)
         lo = max(0.0, math.exp(centre - Z80 * f_sd) - 0.5)
         hi = math.exp(centre + Z80 * f_sd) - 0.5
-        nxt = Step("change.next", {"point": point, "days": n, "call": call})
+        nxt = Step("change.next", {"point": point, **next_values})
         out.append(
             Finding(
                 subject=subject,
