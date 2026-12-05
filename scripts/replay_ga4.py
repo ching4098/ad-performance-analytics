@@ -125,8 +125,8 @@ def diagnostics(con: duckdb.DuckDBPyConnection, last: date, buys: pd.DataFrame) 
                   baselines['naive'] as naive, baselines['pooled_curve'] as pooled,
                   cal_bias, cal_widen
            from engine.estimates
-           where analysis = 'delay_forecast@2[horizon=7]' and t_resolves_on <= ?""",
-        [last],
+           where analysis = ? and t_resolves_on <= ?""",
+        [str(engine.DelayForecast().key), last],
     ).df()
     est["cohort"] = pd.to_datetime(est["cohort"]).dt.date
     late = buys[[(b - c).days <= HORIZON for b, c in zip(buys.bought, buys.cohort, strict=True)]]
