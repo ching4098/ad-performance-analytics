@@ -5,7 +5,7 @@ from typing import Annotated, Final, Generic, Literal, TypeVar
 
 from pydantic import BaseModel, ConfigDict, Field
 
-CONTRACT_VERSION: Final = "1.4.0"
+CONTRACT_VERSION: Final = "1.5.0"
 
 Flag = Literal["thin", "immature", "uncalibrated", "no_own_curve", "no_season_precedent", "final"]
 Metric = Literal["conversions", "clicks", "ctr", "cvr", "cpa"]
@@ -490,6 +490,12 @@ class StaleAnswer(Wire):
     answer: AnswerEnvelope
 
 
+class Failed(Wire):
+    state: Literal["failed"]
+    job: Job
+    say: Say
+
+
 AnyEnvelope = (
     Envelope[RunPayload]
     | Envelope[CapabilitiesPayload]
@@ -506,6 +512,7 @@ AnyEnvelope = (
     | Envelope[EventsPayload]
     | Envelope[Computing]
     | Envelope[StaleAnswer]
+    | Envelope[Failed]
     | Envelope[Rec]
     | Envelope[Say]
 )

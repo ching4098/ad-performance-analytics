@@ -601,6 +601,35 @@
       "title": "Envelope[ExplainPayload]",
       "type": "object"
     },
+    "Envelope_Failed_": {
+      "additionalProperties": false,
+      "properties": {
+        "as_of": {
+          "format": "date",
+          "title": "As Of",
+          "type": "string"
+        },
+        "command": {
+          "title": "Command",
+          "type": "string"
+        },
+        "contract": {
+          "title": "Contract",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/Failed"
+        }
+      },
+      "required": [
+        "contract",
+        "command",
+        "as_of",
+        "data"
+      ],
+      "title": "Envelope[Failed]",
+      "type": "object"
+    },
     "Envelope_HelloPayload_": {
       "additionalProperties": false,
       "properties": {
@@ -1070,6 +1099,29 @@
         "uploads"
       ],
       "title": "ExplainPayload",
+      "type": "object"
+    },
+    "Failed": {
+      "additionalProperties": false,
+      "properties": {
+        "job": {
+          "$ref": "#/$defs/Job"
+        },
+        "say": {
+          "$ref": "#/$defs/Say"
+        },
+        "state": {
+          "const": "failed",
+          "title": "State",
+          "type": "string"
+        }
+      },
+      "required": [
+        "state",
+        "job",
+        "say"
+      ],
+      "title": "Failed",
       "type": "object"
     },
     "FollowUp": {
@@ -2562,6 +2614,9 @@
     },
     {
       "$ref": "#/$defs/Envelope_StaleAnswer_"
+    },
+    {
+      "$ref": "#/$defs/Envelope_Failed_"
     },
     {
       "$ref": "#/$defs/Envelope_Rec_"
