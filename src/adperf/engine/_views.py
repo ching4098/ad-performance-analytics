@@ -24,8 +24,11 @@ from adperf.contract.types import (
     FollowUp,
     ForecastClaim,
     Group,
+    InRange,
     Issue,
+    MedianError,
     Noise,
+    NothingScored,
     Pick,
     PickSide,
     Range,
@@ -34,13 +37,17 @@ from adperf.contract.types import (
     RunPayload,
     Say,
     ScopeRef,
+    Scored,
     SegmentRef,
     Settled,
     ShiftChange,
     SteadyChange,
     Subject,
     Supported,
+    Table,
     TooEarlyChange,
+    TrackRecordPayload,
+    TrackRecordRow,
     Unavailable,
     UnavailableGroup,
     VersionPayload,
@@ -56,8 +63,18 @@ from ._brief import FollowUp as EngineFollowUp
 from ._brief import Pick as EnginePick
 from ._change_report import ChangeReport
 from ._ledger import ensure_schema
-from ._run import RunReport
-from ._types import AnalysisKey, Entity, Estimate, Interval, Metric, Recommendation, Segment, Unmet
+from ._run import RunReport, track_record
+from ._types import (
+    AnalysisKey,
+    Entity,
+    Estimate,
+    Interval,
+    Metric,
+    Recommendation,
+    ScorecardRow,
+    Segment,
+    Unmet,
+)
 
 if TYPE_CHECKING:
     import duckdb
@@ -365,5 +382,43 @@ def changes_view(r: ChangeReport) -> Envelope[ChangesPayload]:
             summary=_say.change_summary(r),
             campaigns=[_change(c) for c in r.campaigns],
             unmet=[unavailable(u) for u in r.unmet],
+        ),
+    )
+
+
+def _row(r: ScorecardRow, by_size: bool) -> TrackRecordRow:
+    return TrackRecordRow(
+        analysis=analysis_ref(r.analysis),
+        stratum=r.stratum,
+        n=r.n,
+        in_range=InRange(target=r.nominal, corrected=r.coverage, raw=r.coverage_raw),
+        median_error=MedianError(
+            corrected=r.median_ape_corrected,
+            raw=r.median_ape_raw,
+            baselines=dict(r.median_ape_baselines),
+        ),
+        label=_say.honesty(r.n, r.coverage, r.nominal),
+        say=_say.coverage(r, by_size),
+    )
+
+
+def _table(rows: list[ScorecardRow], by_size: bool) -> Table:
+    if not rows:
+        return NothingScored(kind="nothing_scored", say=_say.NOTHING_SCORED)
+    return Scored(kind="scored", rows=[_row(r, by_size) for r in rows])
+
+
+def track_record_view(
+    con: duckdb.DuckDBPyConnection, *, as_of: date | None = None
+) -> Envelope[TrackRecordPayload]:
+    ensure_schema(con)
+    day = as_of or _ledger.snapshot(con).as_of
+    return Envelope[TrackRecordPayload](
+        contract=CONTRACT_VERSION,
+        command="track-record",
+        as_of=day,
+        data=TrackRecordPayload(
+            by_made_at=_table(track_record(con, as_of=day), False),
+            by_size=_table(track_record(con, as_of=day, by="size"), True),
         ),
     )

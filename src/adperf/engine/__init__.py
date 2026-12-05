@@ -39,6 +39,7 @@ from ._views import (
     changes_view,
     explain_view,
     run_view,
+    track_record_view,
     version_view,
 )
 
@@ -83,5 +84,6 @@ __all__ = [
     "run_view",
     "say",
     "track_record",
+    "track_record_view",
     "version_view",
 ]

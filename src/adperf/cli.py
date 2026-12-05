@@ -211,32 +211,11 @@ def explain_cmd(estimate_id: str, as_json: bool = JsonOpt) -> None:
 
 
 @app.command("track-record")
-def track_record_cmd(as_of: datetime | None = AsOf) -> None:
+def track_record_cmd(as_of: datetime | None = AsOf, as_json: bool = JsonOpt) -> None:
     """How earlier forecasts did once their outcome was known."""
     with _friendly_errors(), _warehouse() as con:
-        rows = engine.track_record(con, as_of=_day(as_of))
-        sized = engine.track_record(con, as_of=_day(as_of), by="size")
-    if not rows:
-        typer.echo("no forecast has been scored yet")
-        return
-    for head, table in (("made at", rows), ("size", sized)):
-        if head == "size":
-            typer.echo(
-                "\nby size: the events each forecast expected (conversions, or clicks "
-                "for click rate)"
-            )
-        w = max(8, *(len(r.stratum) for r in table))
-        typer.echo(
-            f"{'analysis':<28} {head:<{w}} {'n':>6}  in range (target)  "
-            "median error: engine / uncorrected / " + " / ".join(table[0].median_ape_baselines)
-        )
-        for r in table:
-            base = " / ".join(f"{v:.0%}" for v in r.median_ape_baselines.values())
-            typer.echo(
-                f"{r.analysis!s:<28} {r.stratum:<{w}} {r.n:>6}  {r.coverage:>5.0%} "
-                f"(raw {r.coverage_raw:.0%}, {r.nominal:.0%})   "
-                f"{r.median_ape_corrected:.0%} / {r.median_ape_raw:.0%} / {base}"
-            )
+        env = engine.track_record_view(con, as_of=_day(as_of))
+    _emit(env, as_json)
 
 
 @app.command("brief")

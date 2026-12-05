@@ -11,7 +11,10 @@ from adperf.contract.types import (
     ExplainPayload,
     ForecastClaim,
     RunPayload,
+    Scored,
     Supported,
+    TrackRecordPayload,
+    TrackRecordRow,
     UnavailableGroup,
     VersionPayload,
 )
@@ -115,8 +118,45 @@ def _changes(p: ChangesPayload, show: int) -> list[str]:
     return lines
 
 
+def _analysis(row: TrackRecordRow) -> str:
+    a = row.analysis
+    return f"{a.name}@{a.version}" + (f"[{a.params}]" if a.params else "")
+
+
+def _table(head: str, rows: list[TrackRecordRow]) -> list[str]:
+    w = max(8, *(len(r.stratum) for r in rows))
+    names = list(rows[0].median_error.baselines)
+    lines = [
+        f"{'analysis':<28} {head:<{w}} {'n':>6}  in range (target)  "
+        "median error: engine / uncorrected / " + " / ".join(names)
+    ]
+    for r in rows:
+        base = " / ".join(f"{v:.0%}" for v in r.median_error.baselines.values())
+        lines.append(
+            f"{_analysis(r):<28} {r.stratum:<{w}} {r.n:>6}  {r.in_range.corrected:>5.0%} "
+            f"(raw {r.in_range.raw:.0%}, {r.in_range.target:.0%})   "
+            f"{r.median_error.corrected:.0%} / {r.median_error.raw:.0%} / {base}"
+        )
+    return lines
+
+
+def _track_record(p: TrackRecordPayload) -> list[str]:
+    if not isinstance(p.by_made_at, Scored):
+        return [p.by_made_at.say.text]
+    lines = _table("made at", p.by_made_at.rows)
+    if isinstance(p.by_size, Scored):
+        lines.append("")
+        lines.append(
+            "by size: the events each forecast expected (conversions, or clicks for click rate)"
+        )
+        lines += _table("size", p.by_size.rows)
+    return lines
+
+
 def text_of(env: AnyEnvelope, *, show: int = 10) -> str:
     data = env.data
+    if isinstance(data, TrackRecordPayload):
+        return "\n".join(_track_record(data))
     if isinstance(data, BriefPayload):
         return "\n".join(_brief(env.as_of, data))
     if isinstance(data, ChangesPayload):

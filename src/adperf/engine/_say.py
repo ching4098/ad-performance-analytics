@@ -1,12 +1,15 @@
 from __future__ import annotations
 
+import math
 from collections.abc import Iterable
+from statistics import NormalDist
 from typing import TYPE_CHECKING
 
 from adperf.contract.types import (
     Calibrated,
     Calibration,
     ExplainPayload,
+    Honesty,
     NextStep,
     NoRecord,
     Say,
@@ -14,7 +17,17 @@ from adperf.contract.types import (
 
 from . import _delay
 from ._changes import LEVEL, ChangeDetection, _date
-from ._types import Estimate, Finding, Flag, Issue, Metric, Reason, Severity, Unmet
+from ._types import (
+    Estimate,
+    Finding,
+    Flag,
+    Issue,
+    Metric,
+    Reason,
+    ScorecardRow,
+    Severity,
+    Unmet,
+)
 from ._words import _money, _n, _pct, _value
 
 if TYPE_CHECKING:
@@ -582,3 +595,63 @@ def change_summary(r: ChangeReport) -> list[Say]:
         )
     )
     return lines
+
+
+WILSON_Z = NormalDist().inv_cdf(0.975)
+JUDGEABLE_WIDTH = 0.20
+
+
+def wilson(share: float, n: int) -> tuple[float, float]:
+    z2 = WILSON_Z**2
+    centre = (share + z2 / (2 * n)) / (1 + z2 / n)
+    half = WILSON_Z * math.sqrt(share * (1 - share) / n + z2 / (4 * n * n)) / (1 + z2 / n)
+    return centre - half, centre + half
+
+
+def honesty(n: int, share: float, target: float) -> Honesty:
+    lo, hi = wilson(share, n)
+    if hi - lo > JUDGEABLE_WIDTH:
+        return Honesty(
+            code="too_few_to_judge",
+            say=Say(
+                code="record.too_few_to_judge",
+                text=f"Too few scored forecasts to judge: {n:,} so far.",
+            ),
+        )
+    if lo <= target <= hi:
+        return Honesty(
+            code="about_right",
+            say=Say(
+                code="record.about_right",
+                text=f"The ranges are about right: they hold the {target:.0%} they aim for.",
+            ),
+        )
+    if lo > target:
+        return Honesty(
+            code="too_wide",
+            say=Say(
+                code="record.too_wide",
+                text=f"The ranges are too wide: more landed inside than the {target:.0%} aimed at.",
+            ),
+        )
+    return Honesty(
+        code="too_narrow",
+        say=Say(
+            code="record.too_narrow",
+            text=f"The ranges are too narrow: fewer landed inside than the {target:.0%} aimed at.",
+        ),
+    )
+
+
+def coverage(row: ScorecardRow, by_size: bool) -> Say:
+    what = f"of size {row.stratum}" if by_size else f"made at {row.stratum}"
+    return Say(
+        code="record.coverage_size" if by_size else "record.coverage",
+        text=(
+            f"Of {row.n:,} forecasts {what}, {row.coverage:.0%} landed in range "
+            f"(aim {row.nominal:.0%})."
+        ),
+    )
+
+
+NOTHING_SCORED = Say(code="record.none", text="no forecast has been scored yet")

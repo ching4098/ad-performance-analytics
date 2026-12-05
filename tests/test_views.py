@@ -121,3 +121,43 @@ def test_brief_and_changes_json_validate_and_match_their_text(settings):
     for change in changes.data.campaigns:
         assert f"  {change.estimate_id[:8]}  {change.headline.text}" in text
     assert [s.text for s in changes.data.summary[:2]] == text.splitlines()[:2]
+
+
+@pytest.mark.parametrize(
+    ("n", "share", "code"),
+    [
+        (10, 0.8, "too_few_to_judge"),
+        (40, 0.8, "too_few_to_judge"),
+        (1000, 0.8, "about_right"),
+        (1000, 0.9, "too_wide"),
+        (1000, 0.7, "too_narrow"),
+    ],
+)
+def test_the_honesty_label_follows_the_wilson_interval(n, share, code):
+    assert engine.say.honesty(n, share, 0.8).code == code
+
+
+def test_a_ledger_with_no_scored_forecast_has_nothing_scored_in_both_tables(settings):
+    _filled(settings, 3)
+    out = _cli("track-record", "--json")
+    env = wire.Envelope[wire.TrackRecordPayload].model_validate_json(out)
+    assert isinstance(env.data.by_made_at, wire.NothingScored)
+    assert isinstance(env.data.by_size, wire.NothingScored)
+    assert _cli("track-record").strip() == env.data.by_made_at.say.text
+
+
+def test_track_record_json_labels_every_row_and_its_text_is_the_table(settings):
+    from adperf.warehouse import connect
+
+    con = connect(settings=settings)
+    for d in range(30):
+        ingest_day(con, d)
+        engine.run(con, as_of=day(d))
+    con.close()
+    env = wire.Envelope[wire.TrackRecordPayload].model_validate_json(_cli("track-record", "--json"))
+    assert isinstance(env.data.by_made_at, wire.Scored)
+    rows = env.data.by_made_at.rows
+    assert rows and all(r.label.code and r.say.text for r in rows)
+    text = _cli("track-record")
+    assert text.splitlines()[0].startswith("analysis")
+    assert len(text.splitlines()) >= len(rows) + 1
