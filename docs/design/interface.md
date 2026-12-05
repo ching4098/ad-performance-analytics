@@ -17,14 +17,14 @@ One local engine service owns the data. The CLI and the app are both clients of 
 
 ```
   adperf CLI ─┐                       ┌─ reads: DuckDB cursors, never wait
-              ├─ local socket ─ adperf serve ─┤
+              ├─ loopback HTTP ─ adperf serve ─┤
   Mac app ────┘   (contract v1)       └─ writes: one job queue, one writer
                        ▲
                        └─ events: JobChanged, LedgerChanged (CLI and app refresh together)
 ```
 
 - **Why a service.** Starting Python and importing the engine takes 1.5 to 5.7 seconds on the development machine (measured, five runs). An app that started a process per click would stall on every click. A service pays that once.
-- **One writer.** Only the service opens the DuckDB file. Writes go through one queue. Reads use cursors and never wait. The first client to find no service takes a lock file and starts it, so two services never race.
+- **One writer.** Only the service opens the ledger file. Writes go through one queue. Reads use cursors and never wait. DuckDB's file lock is the guard, so two services never race: the second `adperf serve` exits. The service is built and documented in [service.md](service.md) (loopback HTTP, bearer token, long-poll events). The CLI is not a client of it yet.
 - **Bundling.** The Mac app carries a relocatable Python with the engine (an estimated 200 to 300 MB, not yet measured). It is signed, notarised and distributed outside the Mac App Store, so the CLI and the app share one data folder.
 
 ## The contract
@@ -36,7 +36,7 @@ Every interface renders from one typed JSON contract (`adperf ... --json`, and t
 - **One id per number.** A campaign's final forecast shown on two screens is one `estimate_id`, so either opens the same explanation.
 - **Versioned.** The contract has a version that `hello` returns, and a JSON Schema generated from the types.
 
-The two runner packages (in the synthesis scratch folder) hold full type sketches. The base is runner A's `contract.py`. Its routes are `hello`, `home`, `campaigns/{id}`, `segments/{campaign}`, `why/{id}`, `recommendations`, `decision`, `track-record`, `readiness`, `uploads`, `uploads/preview`, `uploads/commit`, `jobs`, `events`, and `replay`.
+The two runner packages (in the synthesis scratch folder) hold full type sketches. The base is runner A's `contract.py`. Its routes are `hello`, `home`, `campaigns/{id}`, `segments/{campaign}`, `why/{id}`, `recommendations`, `decision`, `track-record`, `readiness`, `uploads`, `uploads/preview`, `uploads/commit`, `jobs`, `events`, and `replay`. The service serves `hello`, `run`, `readiness`, `recommendations`, `changes`, `track-record`, `why`, `decision`, `uploads/preview`, `uploads/commit`, `jobs`, `events` and `shutdown`; `home`, `campaigns`, `segments`, `uploads` and `replay` are not served yet.
 
 ## CLI
 

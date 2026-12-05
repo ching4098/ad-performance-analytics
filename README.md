@@ -208,6 +208,8 @@ Answers from your own exports:
 | `adperf changes [--since DAY] [--as-of DAY] [--show N] [--json]` | What changed against the period before, whether it is real, and where it came from. Default period: the last 7 days |
 | `adperf track-record [--as-of DAY] [--json]` | How earlier forecasts did once their outcome was known, with a label for whether the ranges hold their promise |
 | `adperf version [--json]` | The engine version, the contract version and the analyses the engine runs |
+| `adperf serve` | Runs the local service: one process owns the ledger and answers over `127.0.0.1` with a bearer token ([docs/design/service.md](docs/design/service.md)). A second `serve` refuses. It exits after 10 idle minutes (`ADPERF_SERVICE_IDLE_SECONDS`) |
+| `adperf service status [--json]`, `adperf service stop` | Says whether the service answers and which version; stops it after its queued writes |
 
 `--as-of DAY` answers as the engine would have on that day, using only uploads known by then.
 
@@ -345,6 +347,7 @@ first.
 ```
 src/adperf/          config, http client, warehouse, ledger, CLI, build runner
 src/adperf/engine/   forecasts, calibration, brief, change detection, ledger
+src/adperf/service/  the local service: loopback HTTP, job queue, events
 src/adperf/sources/  one module per source; all register themselves
 src/adperf/mappings/ export column mappings per platform (YAML)
 src/adperf/sql/      staging views and mart tables
