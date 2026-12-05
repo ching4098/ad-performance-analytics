@@ -102,7 +102,9 @@ def test_yes_commits_and_a_repeat_is_skipped(settings, con):
 def test_a_terminal_user_is_asked_once(settings, con, monkeypatch):
     monkeypatch.setattr("adperf.cli._interactive", lambda: True)
     declined = runner.invoke(app, ["ingest", "upload", META, "--platform", "meta"], input="n\n")
-    assert declined.exit_code == 1 and not _upload_rows(con)
+    assert declined.exit_code == 2 and not _upload_rows(con)
+    no_answer = runner.invoke(app, ["ingest", "upload", META, "--platform", "meta"], input="")
+    assert no_answer.exit_code == 2 and not _upload_rows(con)
     accepted = runner.invoke(app, ["ingest", "upload", META, "--platform", "meta"], input="y\n")
     assert accepted.exit_code == 0 and accepted.output.count("Write them?") == 1
     assert len(_upload_rows(con)) == 2

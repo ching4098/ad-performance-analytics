@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import io
 import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -27,6 +28,15 @@ analyze_app = typer.Typer(help="Run starter analyses on the marts.", no_args_is_
 app.add_typer(sources_app, name="sources")
 app.add_typer(ingest_app, name="ingest")
 app.add_typer(analyze_app, name="analyze")
+
+
+@app.callback()
+def _utf8_output() -> None:
+    for stream in (sys.stdout, sys.stderr):
+        if isinstance(stream, io.TextIOWrapper):
+            stream.reconfigure(encoding="utf-8")
+
+
 secret_app = typer.Typer(
     help="API tokens in the OS credential store, never in files.", no_args_is_help=True
 )
@@ -159,7 +169,9 @@ def ingest_upload(
             if not _interactive():
                 typer.secho("not written: add --yes to write", err=True)
                 raise typer.Exit(2)
-            typer.confirm("Write them?", abort=True)
+            if not _confirmed("Write them?"):
+                typer.secho("not written", err=True)
+                raise typer.Exit(2)
         with _warehouse() as con:
             report = engine.commit_upload(con, prepared)
     _emit(engine.upload_committed_view(report), as_json)
@@ -167,6 +179,13 @@ def ingest_upload(
 
 def _interactive() -> bool:
     return sys.stdin.isatty()
+
+
+def _confirmed(question: str) -> bool:
+    try:
+        return typer.confirm(question, default=False)
+    except typer.Abort:
+        return False
 
 
 def _is_loaded(upload_id: str) -> bool:
