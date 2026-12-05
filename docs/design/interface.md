@@ -124,5 +124,5 @@ Two runners designed full packages, each committed to a different architecture. 
 1. `adperf serve` with the job queue, events, and lock-file start-up.
 2. `--json` envelopes and the contract types, with `say` strings.
 3. Upload preview without writing (the mapping and quality report as a dry run).
-4. Cached scores and calibration, so the answer step after an upload is fast (in progress in the horizons work).
+4. Answer cache keyed by what the ledger holds, so asking again is fast. Done: `engine.answer_*`, measured in `docs/findings/2026-12-answer-cache.md` (a repeat `run` 6.3 s to 59 ms in process). The first answer after an upload still recomputes.
 5. Campaign totals and two default horizons (in progress).
