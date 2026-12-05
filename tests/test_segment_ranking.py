@@ -202,6 +202,30 @@ def test_counts_noisier_than_binomial_get_a_wider_range(con, tmp_path):
     )
 
 
+def _window_range(con) -> engine.Interval:
+    report = engine.run(con, as_of=LAST, analyses=(engine.SegmentRanking(engine.Metric.CTR),))
+    return next(e for e in _ranked(report).values()).value
+
+
+def test_counts_noisier_than_binomial_get_a_wider_window_range_too(con, tmp_path):
+    def alternating_8_and_12_percent_with_no_drift(t: int) -> float:
+        first_and_last_day = (0, 27)
+        return 0.10 if t in first_and_last_day else (0.12 if t % 2 else 0.08)
+
+    _exact_click_rate_upload(con, lambda t: 0.10)
+    smooth = _window_range(con)
+    other = connect(tmp_path / "noisy.duckdb")
+    try:
+        _exact_click_rate_upload(other, alternating_8_and_12_percent_with_no_drift)
+        noisy = _window_range(other)
+    finally:
+        other.close()
+    assert noisy.point == pytest.approx(smooth.point, rel=0.01), "both average a 10% click rate"
+    assert noisy.hi - noisy.lo > 3 * (smooth.hi - smooth.lo), (
+        "the window's own range counts the same extra noise as next week's"
+    )
+
+
 def test_a_click_rate_forecast_is_scored_once_its_week_is_over(con):
     _upload(con)
     clicks_do_not_arrive_late = 7
