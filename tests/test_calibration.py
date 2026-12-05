@@ -133,3 +133,44 @@ def test_a_count_keeps_its_floor_when_its_target_is_already_partly_seen(con):
         assert e.value.lo >= e.finding.commitment.baselines["naive"], (
             "a corrected delay-forecast range never goes below what was already seen"
         )
+
+
+def _calibrated_predictions(report):
+    return [
+        e
+        for e in report.estimates
+        if e.is_prediction and (e.calibration.bias, e.calibration.widen) != (1.0, 1.0)
+    ]
+
+
+def _is_whole(x: float) -> bool:
+    return math.isclose(x, round(x), abs_tol=1e-9)
+
+
+def test_a_count_range_reads_as_whole_counts_raw_and_corrected(con):
+    report = _run(con, range(26), (engine.DelayForecast(),), tiny=True, late=2.0, late_from=8)
+    counts = _calibrated_predictions(report)
+    assert counts, "calibration acted on some count forecasts"
+    for e in counts:
+        for end in (e.finding.value.lo, e.finding.value.hi, e.value.lo, e.value.hi):
+            assert _is_whole(end), "a count range starts and ends on a whole number"
+
+
+def test_a_later_window_count_range_reads_as_whole_counts(con):
+    nexts = []
+    for d in range(70):
+        ingest_day(con, d, late=CONVERSIONS_ARRIVE_COMPLETE)
+        report = engine.run(con, as_of=day(d), analyses=(engine.ChangeDetection(),))
+        nexts += _calibrated_predictions(report)
+    assert nexts
+    for e in nexts:
+        assert _is_whole(e.value.lo) and _is_whole(e.value.hi)
+        assert _is_whole(e.finding.value.lo) and _is_whole(e.finding.value.hi)
+
+
+def test_a_rate_range_keeps_fractional_ends(con):
+    report = _run(con, range(26), (engine.DelayForecast(),), tiny=True, late=2.0, late_from=8)
+    rates = [
+        e for e in report.estimates if e.finding.metric is engine.Metric.CPA and e.is_prediction
+    ]
+    assert all(not _is_whole(e.finding.value.lo) for e in rates) or not rates

@@ -291,6 +291,14 @@ Evidence is in `docs/findings/2026-12-final-numbers.md`. This supersedes the not
 - **A single upload is not called final.** It cannot be told from "not uploaded again yet". The requirement now says so and names the next step, uploading the same dates again after the horizon. A declared flag (source or upload) was rejected for now because it can claim finality the engine has not seen.
 - **Earlier notes.** "When every day is uploaded once, the delay forecast and totals refuse to run instead of saying the source reports final numbers" is resolved for restated data and reworded for single uploads. "They quietly learn a curve of exactly 1" no longer holds for final platforms.
 - **Open.** Segment ranking and change detection still say "recent days are still missing late conversions" on final data.
+### Count ranges read as whole counts (6 Dec 2026)
+
+Evidence is in `docs/findings/2026-12-whole-number-ranges.md`. These supersede the notes above where they conflict.
+
+- **A count range is a range of whole numbers.** `Interval.whole()` rounds the lower end down and the upper end up. The raw range of a scored count forecast is logged that way, `correct()` returns one, and calibration fits an outcome against the edge of its whole-number cell. An outcome equal to the count already seen is inside the range, and raw and corrected follow one rule. This resolves the "Open after this round" item in the 25 Nov calibration-floor note (corrected lower ends a fraction above a whole count).
+- **Scorecard coverage of counts is whole-number coverage.** Criteo delay forecasts read 94.2% as whole counts before and 90.5% after; GA4 96.7% to 90.4%. The scorecard no longer reports 81.2% and 80.3% for ranges that covered 94% to 97% when read as counts. Ranges one conversion wide cannot go below about 94% to 97%, so nominal 80% is reached only for wide ranges.
+- **Versions.** `delay_forecast@3`, `campaign_total@2`, `change@4`. Rate and cost-per-conversion ranges are untouched, except that a total's cost per conversion moves with the day forecasts it is built from (Criteo 75.2% to 74.9%).
+- **Open.** Change detection's coverage under the new rule was not replayed.
 
 ## Open questions and risks
 

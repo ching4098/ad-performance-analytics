@@ -99,10 +99,10 @@ def calibrate(scores: list[Score]) -> Calibration:
         scale = [_scale(s.metric, s.events, s.raw.point) for s in group]
         kind = np.array([k for k, _ in scale])
         c = np.array([v for _, v in scale])
-        actual = np.array([s.actual for s in group])
         point, lo, hi = (
             np.array([getattr(s.raw, f) for s in group]) for f in ("point", "lo", "hi")
         )
+        actual = _cell_edge(group[0].metric, np.array([s.actual for s in group]), point)
         r = _h(kind, c, actual) - _h(kind, c, point)
         bias = 1.0 if _is_rate(group[0].metric) else math.exp(float(r.mean()) * weight)
         down, up = _sides(kind, c, point, lo, hi)
@@ -133,7 +133,7 @@ def _floor(finding: Finding) -> float:
 
 
 def correct(finding: Finding, used: CalibrationUsed) -> Interval:
-    raw = finding.value
+    raw = finding.value.whole() if finding.metric.is_count else finding.value
     if used.bias == 1.0 and used.widen == 1.0:
         return raw
     c = finding.commitment
@@ -144,7 +144,15 @@ def correct(finding: Finding, used: CalibrationUsed) -> Interval:
     point = max(raw.point * used.bias, floor)
     lo = max(float(_inv(kind, k, centre - down * used.widen)), floor)
     hi = float(_inv(kind, k, centre + up * used.widen))
-    return Interval(point, min(lo, point), max(hi, point), raw.level)
+    out = Interval(point, min(lo, point), max(hi, point), raw.level)
+    return out.whole() if finding.metric.is_count else out
+
+
+def _cell_edge(metric: Metric, actual: np.ndarray, point: np.ndarray) -> np.ndarray:
+    if not metric.is_count:
+        return actual
+    nearer = np.where(actual < point, np.minimum(actual + 1.0, point), actual)
+    return np.where(actual > point, np.maximum(actual - 1.0, point), nearer)
 
 
 def scorecard(

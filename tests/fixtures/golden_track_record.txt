@@ -6,10 +6,10 @@ delay_forecast@3[horizon=7]  age=1d                                16    50% (ra
 delay_forecast@3[horizon=7]  age=2d                                20    60% (raw 60%, 80%)   4% / 4% / 28% / 0% / 0%
 delay_forecast@3[horizon=7]  age=3d                                24    67% (raw 67%, 80%)   2% / 2% / 21% / 1% / 1%
 delay_forecast@3[horizon=7]  age=4d                                28    71% (raw 71%, 80%)   1% / 1% / 14% / 1% / 1%
-delay_forecast@3[horizon=7]  age=5d                                32    75% (raw 75%, 80%)   1% / 1% / 9% / 1% / 1%
-delay_forecast@3[horizon=7]  age=6d                                36    78% (raw 78%, 80%)   1% / 1% / 5% / 1% / 1%
+delay_forecast@3[horizon=7]  age=5d                                32    75% (raw 78%, 80%)   1% / 1% / 9% / 1% / 1%
+delay_forecast@3[horizon=7]  age=6d                                36    78% (raw 89%, 80%)   1% / 1% / 5% / 1% / 1%
 
 by size: the events each forecast expected (conversions, or clicks for click rate)
 analysis                     size          n  in range (target)  median error: engine / uncorrected / naive
 campaign_total@2[horizon=7]  100-1000     24    67% (raw 67%, 80%)   5% / 5% / 33%
-delay_forecast@3[horizon=7]  25-100      168    67% (raw 67%, 80%)   2% / 2% / 17% / 1% / 1%
+delay_forecast@3[horizon=7]  25-100      168    67% (raw 70%, 80%)   2% / 2% / 17% / 1% / 1%
