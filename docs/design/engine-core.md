@@ -365,3 +365,12 @@ The `engine.*` tables and `raw.upload_delivery` moved out of `warehouse.duckdb` 
 - **Same history, once.** A `Snapshot` keeps each `restatements` result it has read for the rest of the run, which halves those four queries.
 - Numbers, limits and what is not claimed: `docs/findings/2026-12-answer-cache.md`.
 
+### Calibration after the snap (6 Dec 2026)
+
+Evidence is in `docs/findings/2026-12-calibration-after-snap.md`. This supersedes the notes above where they conflict.
+
+- **One rule for raw and corrected ranges.** Calibration fits the bias on the real outcome and the width on the whole-number cell edge taken toward the corrected point (`bias * point`). Fitting both on the edge toward the raw point erased the bias on counts of 2 to 5 (7-day age-0 factor 0.999, now 0.930 on GA360). This resolves the "raw and corrected ranges need one rule" and "bias fit lost" items.
+- **Versions.** `delay_forecast@4`, `campaign_total@3`, `change@5`.
+- **Lattice limit.** With width forced to zero, 44 of 60 GA360 30-day strata, 11 of 14 GA360 7-day strata and 6 of 14 Criteo 7-day strata stay above 85%. Judge those against their lattice floor, not 85%.
+- **Bias is the total ratio.** A count stratum's bias is `exp(w * ln(sum of outcomes / sum of raw points))`, `w = n / (n + 30)`. The mean of log ratios sat low on skewed small counts and made GA360 campaign totals worse than raw (6.9% against 6.1%). Now 6.13% against 6.14%, sum ratio 0.988 (raw 0.983). Criteo 7-day sum ratio 0.990 to 0.999.
+- **Open.** The size factor is fitted across all ages of an analysis, so settled strata at the 0.05 width floor pull it down and age 0 loses coverage (GA360 30-day age 0 73.0%). Fitting it per stratum raises age-0 coverage on both datasets but cuts the strata in band (GA360 30-day 8 to 1); not shipped, see the findings note. Corrected is worse than raw on Criteo age 4, Criteo nothing-seen and short-history totals, and in 7 of 12 GA360 months for totals. All-zero nothing-seen strata get their bias from the 1e-9 floor, not a fit. The GA360 change bands 5 to 25 (72.9%) and the shift group (73.9%) are under 75%. The corrected forecast still loses to "seen so far" at 7-day ages 3 to 6.

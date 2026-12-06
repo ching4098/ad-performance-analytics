@@ -82,6 +82,11 @@ def _sides(kind, c, point, lo, hi):
     return (np.maximum(centre - _h(kind, c, lo), 1e-6), np.maximum(_h(kind, c, hi) - centre, 1e-6))
 
 
+def _total_ratio(observed: np.ndarray, point: np.ndarray, weight: float) -> float:
+    ratio = max(float(observed.sum()), 1e-9) / max(float(point.sum()), 1e-9)
+    return math.exp(math.log(ratio) * weight)
+
+
 def calibrate(scores: list[Score]) -> Calibration:
     groups: dict[tuple[AnalysisKey, str], list[Score]] = defaultdict(list)
     for s in scores:
@@ -102,10 +107,10 @@ def calibrate(scores: list[Score]) -> Calibration:
         point, lo, hi = (
             np.array([getattr(s.raw, f) for s in group]) for f in ("point", "lo", "hi")
         )
-        actual = _cell_edge(group[0].metric, np.array([s.actual for s in group]), point)
-        r = _h(kind, c, actual) - _h(kind, c, point)
-        bias = 1.0 if _is_rate(group[0].metric) else math.exp(float(r.mean()) * weight)
+        observed = np.array([s.actual for s in group])
+        bias = 1.0 if _is_rate(group[0].metric) else _total_ratio(observed, point, weight)
         down, up = _sides(kind, c, point, lo, hi)
+        actual = _cell_edge(group[0].metric, observed, bias * point)
         gap = _h(kind, c, actual) - _h(kind, c, bias * point)
         z = np.where(gap >= 0, gap / up, -gap / down)
         level[key[0]] = group[0].raw.level
