@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 from collections.abc import Callable
@@ -14,7 +15,7 @@ from adperf import engine
 from adperf.cli import app
 from adperf.config import get_settings
 from adperf.ledger import LedgerInUse, connect_ledger
-from adperf.service import state
+from adperf.service import routes, state
 from adperf.service.app import Service
 from tests.conftest import FIXTURES
 from tests.synthetic import day, ingest_day
@@ -190,6 +191,49 @@ def test_decisions_through_the_service_print_what_the_in_process_cli_prints(
         assert (served.exit_code, served.stdout) == (0, expected.stdout)
     refused = _cli("recommend", "approve", "zzzz")
     assert (refused.exit_code, refused.stderr) == (1, unknown.stderr)
+
+
+def test_a_decision_that_outlives_the_wait_prints_the_recommendation_as_recorded(
+    history, start_service, monkeypatch
+):
+    _twice("run")
+    rec_id = json.loads(_cli("run", "--json").stdout)["data"]["recommendations"][0][
+        "recommendation_id"
+    ]
+    prefix = rec_id[:6]
+    local = [_cli("recommend", "approve", prefix), _cli("recommend", "reject", prefix)]
+    assert all(r.exit_code == 0 for r in local)
+    assert rec_id in local[0].stdout
+
+    start_service()
+    hold_ledger(monkeypatch)
+    monkeypatch.setattr(routes, "DECISION_WAIT", 0.0)
+    served = [_cli("recommend", "approve", prefix), _cli("recommend", "reject", prefix)]
+
+    assert [(r.exit_code, r.stdout) for r in served] == [(r.exit_code, r.stdout) for r in local]
+
+
+@pytest.mark.parametrize("flag", [[], ["--json"]])
+@pytest.mark.parametrize("answer", ANSWERS, ids=lambda a: " ".join(a))
+def test_a_first_served_answer_on_a_cold_ledger_prints_what_a_first_in_process_answer_prints(
+    history, start_service, monkeypatch, tmp_path, answer, flag
+):
+    if answer[0] == "brief":
+        _cli("run")
+        con = connect_ledger(settings=history)
+        con.execute("DELETE FROM engine.answers")
+        con.close()
+    cold = tmp_path / "cold.duckdb"
+    shutil.copy(history.ledger, cold)
+    local = _cli(*answer, *flag)
+    assert local.exit_code == 0 and local.stdout
+    shutil.copy(cold, history.ledger)
+
+    start_service()
+    hold_ledger(monkeypatch)
+    served = _cli(*answer, *flag)
+
+    assert (served.exit_code, served.stdout) == (local.exit_code, local.stdout)
 
 
 def _fresh_ledger(monkeypatch, tmp_path: Path, name: str) -> None:

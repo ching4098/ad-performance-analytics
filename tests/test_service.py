@@ -29,7 +29,7 @@ from adperf.contract.types import (
     StaleAnswer,
 )
 from adperf.service import client as service_client
-from adperf.service import state
+from adperf.service import routes, state
 from adperf.service.app import Service
 from adperf.service.jobs import Done
 from tests.conftest import FIXTURES
@@ -335,6 +335,38 @@ def test_an_upload_previews_then_commits_and_events_say_so(served):
     done = c.until_job_done(env.data.id)
     assert done.say.code == "upload.skipped"
     assert [e.kind for e in c.events(cursor, 0).events if e.kind == "ledger_changed"] == []
+
+
+def test_a_finished_commit_carries_the_envelope_built_from_the_real_report(served):
+    svc = served()
+    c = Client(svc)
+    _, env = c.post("/uploads/preview", {"path": str(META), "platform": "meta"})
+    _, env = c.post("/uploads/commit", {"upload_id": env.data.upload_id})
+
+    done = c.until_job_done(env.data.id)
+
+    assert done.result.command == "upload.commit"
+    assert done.result.data.rows_written == 2
+    assert not done.result.data.already_loaded
+    assert done.result.data.say == done.say
+
+
+def test_a_finished_decision_carries_the_recommendation_as_recorded(served, monkeypatch):
+    monkeypatch.setattr(routes, "DECISION_WAIT", 0.0)
+    svc = served()
+    c = Client(svc)
+    _, env = c.get(f"/run?as_of={AS_OF}")
+    rec = env.data.recommendations[0]
+
+    status, env = c.post(
+        "/decision", {"id": rec.recommendation_id[:6], "verdict": "approved", "as_of": AS_OF}
+    )
+    done = c.until_job_done(env.data.id)
+
+    assert status == 202
+    assert done.result.command == "decision"
+    assert done.result.data.recommendation_id == rec.recommendation_id
+    assert done.result.data.verdict == "approved"
 
 
 def test_an_upload_can_arrive_as_bytes(served):

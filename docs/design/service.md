@@ -1,6 +1,6 @@
 # The local service
 
-`adperf serve` runs one process that owns the product ledger (`data/ledger.duckdb`) and answers over loopback HTTP. A desktop app gets answers in milliseconds, and exactly one process writes the ledger. The CLI is a client of it. `adperf/backend.py` picks the service when `service.json` names a process that answers `/hello`, and otherwise runs in process. A 202 is waited on (events cursor, then the job route), then the same route is asked again; a 500 failed prints the failure and exits 1. A product command with no route (`ingest upload --mapping`) runs in process, so while the service holds the ledger it prints one line naming `adperf service stop`. A decision or commit job that is still running after the route's wait has no envelope to fetch, so the CLI prints the job's own sentence.
+`adperf serve` runs one process that owns the product ledger (`data/ledger.duckdb`) and answers over loopback HTTP. A desktop app gets answers in milliseconds, and exactly one process writes the ledger. The CLI is a client of it. `adperf/backend.py` picks the service when `service.json` names a process that answers `/hello`, and otherwise runs in process. A 202 is waited on (events cursor, then the job route) and the CLI prints the finished job's `result` envelope, the same one an in-process call returns, so a first `run` on a cold ledger prints its real `newly_logged` and a decision named by a prefix prints the full id and the recommendation text; a recompute job that failed makes the CLI ask the route again, and the 500 failed prints the failure and exits 1. A product command with no route (`ingest upload --mapping`) runs in process, so while the service holds the ledger it prints one line naming `adperf service stop`.
 
 ## Run it
 
@@ -62,7 +62,7 @@ Both 202 bodies name a `Job`; the 500 names the failed one. Watch `events` for i
 
 ## Routes
 
-Every response is an `Envelope` of the contract (`1.5.0`). Errors are `Envelope[Say]` with a code `service.<name>`, except auth failures, which have no body.
+Every response is an `Envelope` of the contract (`1.6.0`). Errors are `Envelope[Say]` with a code `service.<name>`, except auth failures, which have no body.
 
 | Route | Verb | Answer |
 |---|---|---|
@@ -76,7 +76,7 @@ Every response is an `Envelope` of the contract (`1.5.0`). Errors are `Envelope[
 | `decision` | POST `{id, verdict, note?, as_of?}` | `Rec`. Waits up to 2 seconds for the write; otherwise 202 and a `Job`. Repeating a decision gives the same answer |
 | `uploads/preview` | POST | `UploadPreview`, nothing written. Body: JSON `{path, platform?, known_at?, currency?, dimensions?}` for a local file, or the file's bytes as `application/octet-stream` with `?name=&platform=&known_at=&currency=&dimension=name=Header` |
 | `uploads/commit` | POST `{upload_id}` | 202 and a `Job`. It writes the object the preview built, kept in memory (the last four). An unknown or blocked upload is 409 |
-| `jobs`, `jobs/{id}` | GET | `JobsPayload`, `Job` |
+| `jobs`, `jobs/{id}` | GET | `JobsPayload`, `Job`; a done job with an envelope is a `FinishedJob` that adds `result` (the decision `Rec`, the `UploadCommitted` built from the commit's report, or the recompute's answer as first computed). Read routes keep returning the cached answer, whose `newly_logged` is 0 |
 | `events?after=N&wait=25` | GET | `EventsPayload{cursor, events}`. Holds up to `wait` seconds (a finite number, 0 or more, else 400; cap 30) until something newer than `after` exists. A `cursor` lower than the `after` you sent means the service restarted |
 | `shutdown` | POST `{}` | 202; the service drains its queue and exits |
 

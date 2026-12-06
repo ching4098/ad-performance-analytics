@@ -15,13 +15,13 @@ from pydantic import TypeAdapter, ValidationError
 
 from adperf.config import get_settings
 from adperf.contract.types import (
-    CONTRACT_VERSION,
     BriefPayload,
     CapabilitiesPayload,
     ChangesPayload,
     Envelope,
     ExplainPayload,
     Failed,
+    FinishedJob,
     Job,
     Rec,
     RunPayload,
@@ -43,6 +43,7 @@ Verdict = Literal["approved", "rejected"]
 EVENT_WAIT = 20.0
 REQUEST_TIMEOUT = 60.0
 REFUSED = TypeAdapter(Envelope[Failed] | Envelope[Say])
+OUTCOME = TypeAdapter(Envelope[FinishedJob] | Envelope[Job])
 
 
 class Upload(Protocol):
@@ -199,20 +200,7 @@ class RemoteUpload:
             "POST", "uploads/commit", {"upload_id": self.preview.data.upload_id}, accept=(202,)
         )
         job = self.remote.finish(Envelope[Job].model_validate_json(raw).data.id)
-        if job.state == "failed":
-            raise ValueError(job.say.text)
-        written = 0 if job.say.code == "upload.skipped" else self.preview.data.rows
-        return Envelope[UploadCommitted](
-            contract=CONTRACT_VERSION,
-            command="upload.commit",
-            as_of=self.preview.as_of,
-            data=UploadCommitted(
-                upload_id=self.preview.data.upload_id,
-                rows_written=written,
-                already_loaded=written == 0,
-                say=job.say,
-            ),
-        )
+        return self.remote.result(job, Envelope[UploadCommitted])
 
 
 class Remote:
@@ -253,14 +241,21 @@ class Remote:
             raise ValueError(_refusal_text(raw))
         return raw
 
-    def finish(self, job_id: str) -> Job:
+    def finish(self, job_id: str) -> Job | FinishedJob:
         cursor = self._events(0, 0.0)
         while True:
             raw = self.send("GET", f"jobs/{quote(job_id)}")
-            job = Envelope[Job].model_validate_json(raw).data
+            job = OUTCOME.validate_json(raw).data
             if job.state in ("done", "failed"):
                 return job
             cursor = self._events(cursor, EVENT_WAIT)
+
+    def result(self, job: Job | FinishedJob, model: type[E]) -> E:
+        if not isinstance(job, FinishedJob):
+            raise ValueError(job.say.text)
+        if not isinstance(job.result, model):
+            raise ValueError("the service finished the job with an answer adperf did not expect")
+        return job.result
 
     def _events(self, after: int, wait: float) -> int:
         status, raw = self.request(
@@ -283,7 +278,9 @@ class Remote:
                 return model.model_validate_json(raw)
             if status != 202:
                 raise ValueError(_refusal_text(raw))
-            self.finish(json.loads(raw)["data"]["job"]["id"])
+            job = self.finish(json.loads(raw)["data"]["job"]["id"])
+            if isinstance(job, FinishedJob) and isinstance(job.result, model):
+                return job.result
 
     def run(self, as_of: date | None, show: int) -> Envelope[RunPayload]:
         return self._answer("run", {"as_of": as_of, "show": show}, Envelope[RunPayload])
@@ -315,14 +312,7 @@ class Remote:
         if status != 202:
             raise ValueError(_refusal_text(raw))
         job = self.finish(Envelope[Job].model_validate_json(raw).data.id)
-        if job.state == "failed":
-            raise ValueError(job.say.text)
-        return Envelope[Rec](
-            contract=CONTRACT_VERSION,
-            command="decision",
-            as_of=date.today(),
-            data=Rec(recommendation_id=recommendation_id, verdict=verdict, say=job.say, basis=[]),
-        )
+        return self.result(job, Envelope[Rec])
 
     def upload(
         self,

@@ -10,6 +10,8 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from adperf.contract.types import (
+    Envelope,
+    FinishedJob,
     Job,
     JobChanged,
     JobKind,
@@ -60,6 +62,12 @@ class JobRecord:
             state=self.state,
             say=say.job_say(self.kind, self.state, self.detail),
         )
+
+    def outcome(self) -> Job | FinishedJob:
+        job = self.wire()
+        if self.state == "done" and isinstance(self.value, Envelope):
+            return FinishedJob(**dict(job), result=self.value)
+        return job
 
 
 class Jobs:

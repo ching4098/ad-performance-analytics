@@ -630,6 +630,35 @@
       "title": "Envelope[Failed]",
       "type": "object"
     },
+    "Envelope_FinishedJob_": {
+      "additionalProperties": false,
+      "properties": {
+        "as_of": {
+          "format": "date",
+          "title": "As Of",
+          "type": "string"
+        },
+        "command": {
+          "title": "Command",
+          "type": "string"
+        },
+        "contract": {
+          "title": "Contract",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/FinishedJob"
+        }
+      },
+      "required": [
+        "contract",
+        "command",
+        "as_of",
+        "data"
+      ],
+      "title": "Envelope[FinishedJob]",
+      "type": "object"
+    },
     "Envelope_HelloPayload_": {
       "additionalProperties": false,
       "properties": {
@@ -1122,6 +1151,72 @@
         "say"
       ],
       "title": "Failed",
+      "type": "object"
+    },
+    "FinishedJob": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "commit_upload",
+            "decide",
+            "recompute"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "result": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Envelope_Rec_"
+            },
+            {
+              "$ref": "#/$defs/Envelope_UploadCommitted_"
+            },
+            {
+              "$ref": "#/$defs/Envelope_RunPayload_"
+            },
+            {
+              "$ref": "#/$defs/Envelope_BriefPayload_"
+            },
+            {
+              "$ref": "#/$defs/Envelope_ChangesPayload_"
+            },
+            {
+              "$ref": "#/$defs/Envelope_TrackRecordPayload_"
+            },
+            {
+              "$ref": "#/$defs/Envelope_CapabilitiesPayload_"
+            }
+          ],
+          "title": "Result"
+        },
+        "say": {
+          "$ref": "#/$defs/Say"
+        },
+        "state": {
+          "enum": [
+            "queued",
+            "running",
+            "done",
+            "failed"
+          ],
+          "title": "State",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "state",
+        "say",
+        "result"
+      ],
+      "title": "FinishedJob",
       "type": "object"
     },
     "FollowUp": {
@@ -2602,6 +2697,9 @@
     },
     {
       "$ref": "#/$defs/Envelope_Job_"
+    },
+    {
+      "$ref": "#/$defs/Envelope_FinishedJob_"
     },
     {
       "$ref": "#/$defs/Envelope_JobsPayload_"

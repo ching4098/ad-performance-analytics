@@ -1,11 +1,11 @@
 from __future__ import annotations
 
 from datetime import date
-from typing import Annotated, Final, Generic, Literal, TypeVar
+from typing import Annotated, Any, Final, Generic, Literal, TypeVar
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Discriminator, Field, Tag
 
-CONTRACT_VERSION: Final = "1.5.0"
+CONTRACT_VERSION: Final = "1.6.0"
 
 Flag = Literal["thin", "immature", "uncalibrated", "no_own_curve", "no_season_precedent", "final"]
 Metric = Literal["conversions", "clicks", "ctr", "cvr", "cpa"]
@@ -479,6 +479,27 @@ AnswerEnvelope = (
 )
 
 
+def _result_command(value: Any) -> str | None:
+    command = value.get("command") if isinstance(value, dict) else getattr(value, "command", None)
+    return command if isinstance(command, str) else None
+
+
+JobResult = Annotated[
+    Annotated[Envelope[Rec], Tag("decision")]
+    | Annotated[Envelope[UploadCommitted], Tag("upload.commit")]
+    | Annotated[Envelope[RunPayload], Tag("run")]
+    | Annotated[Envelope[BriefPayload], Tag("brief")]
+    | Annotated[Envelope[ChangesPayload], Tag("changes")]
+    | Annotated[Envelope[TrackRecordPayload], Tag("track-record")]
+    | Annotated[Envelope[CapabilitiesPayload], Tag("capabilities")],
+    Discriminator(_result_command),
+]
+
+
+class FinishedJob(Job):
+    result: JobResult
+
+
 class Computing(Wire):
     state: Literal["computing"]
     job: Job
@@ -508,6 +529,7 @@ AnyEnvelope = (
     | Envelope[UploadCommitted]
     | Envelope[HelloPayload]
     | Envelope[Job]
+    | Envelope[FinishedJob]
     | Envelope[JobsPayload]
     | Envelope[EventsPayload]
     | Envelope[Computing]
