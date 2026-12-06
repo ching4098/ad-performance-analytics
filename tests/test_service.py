@@ -916,3 +916,112 @@ def test_product_commands_name_the_stop_command_when_the_service_holds_the_ledge
     assert "adperf service stop" in result.stderr
     assert "Traceback" not in result.stderr
     assert len([line for line in result.stderr.splitlines() if line.strip()]) == 1
+
+
+TRAFFIC = ["/run", f"/run?as_of={AS_OF}", "/readiness", "/jobs", "/events?after=0&wait=5"]
+
+
+class Traffic:
+    def __init__(self, port: int, token: str, clients: int = 10) -> None:
+        self.port, self.token = port, token
+        self.over = threading.Event()
+        self.threads = [
+            threading.Thread(target=self._poll, args=(TRAFFIC[i % len(TRAFFIC)],), daemon=True)
+            for i in range(clients)
+        ]
+
+    def _poll(self, path: str) -> None:
+        while not self.over.is_set():
+            conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=8)
+            try:
+                conn.request("GET", path, headers={"Authorization": f"Bearer {self.token}"})
+                conn.getresponse().read()
+            except (OSError, http.client.HTTPException):
+                time.sleep(0.01)
+            finally:
+                conn.close()
+
+    def __enter__(self) -> Traffic:
+        for t in self.threads:
+            t.start()
+        time.sleep(0.4)
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self.over.set()
+        for t in self.threads:
+            t.join(15)
+
+
+def test_stopping_under_traffic_always_releases_the_ledger_and_removes_the_file(served, settings):
+    for _ in range(8):
+        svc = served()
+        long_poll = threading.Thread(
+            target=Client(svc).events, kwargs={"after": 10**6, "wait": 25.0}, daemon=True
+        )
+        with Traffic(svc.port, svc.token):
+            long_poll.start()
+            time.sleep(0.2)
+            began = time.monotonic()
+            svc.stop()
+            took = time.monotonic() - began
+
+        assert svc.stopped.is_set()
+        assert took < 8
+        long_poll.join(5)
+        assert not long_poll.is_alive()
+        assert state.read_info(svc.settings) is None
+        engine_ledger(settings).close()
+
+
+def test_a_request_on_an_open_connection_while_stopping_is_told_the_service_is_stopping(served):
+    svc = served()
+    started, release = threading.Event(), threading.Event()
+
+    def slow(con):
+        started.set()
+        release.wait(60)
+        return Done(None, changed=False)
+
+    svc.jobs.submit("recompute", slow, reason="recompute")
+    assert started.wait(10)
+    headers = {"Authorization": f"Bearer {svc.token}"}
+    conn = http.client.HTTPConnection("127.0.0.1", svc.port, timeout=30)
+    conn.request("GET", "/hello", headers=headers)
+    assert conn.getresponse().read()
+    stopper = threading.Thread(target=svc.stop)
+    stopper.start()
+    try:
+        time.sleep(0.5)
+        conn.request("GET", "/run", headers=headers)
+        response = conn.getresponse()
+        body = ANY.validate_json(response.read())
+    finally:
+        release.set()
+        stopper.join(30)
+        conn.close()
+    assert response.status == 503
+    assert body.data.code == "service.stopping"
+    assert svc.stopped.is_set()
+
+
+def test_serve_stops_cleanly_and_frees_the_ledger_every_time_under_traffic(settings, tmp_path):
+    ledger = engine_ledger(settings)
+    for d in range(9):
+        ingest_day(ledger, d)
+    ledger.close()
+    env = _service_env(settings, tmp_path / "state")
+    config = settings.model_copy(update={"service_dir": tmp_path / "state"})
+    other_pid = None
+    for _ in range(4):
+        proc = _serve(env)
+        try:
+            info = _wait_for_info(config, proc, other_pid=other_pid)
+            with Traffic(info.port, info.token):
+                done = _adperf(env, "service", "stop")
+            assert done.returncode == 0, done.stdout + done.stderr
+            assert proc.wait(30) == 0
+            assert state.read_info(config) is None
+            other_pid = info.pid
+        finally:
+            proc.kill()
