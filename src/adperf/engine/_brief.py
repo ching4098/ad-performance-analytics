@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Literal
 from . import _ledger
 from ._capability import Z80
 from ._ledger import ensure_schema
-from ._run import _recommend
+from ._run import recommend
 from ._types import Estimate, Interval, Metric, Recommendation
 
 if TYPE_CHECKING:
@@ -127,7 +127,7 @@ def _picks_on(
     con: duckdb.DuckDBPyConnection, as_of: date, entity_keys: list[str] | None = None
 ) -> list[Pick]:
     estimates = _ledger.current_estimates(con, as_of, entity_keys)
-    return picks(estimates, _recommend(estimates))
+    return picks(estimates, recommend(estimates))
 
 
 def brief(con: duckdb.DuckDBPyConnection, *, as_of: date | None = None, limit: int = 5) -> Brief:
