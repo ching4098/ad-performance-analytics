@@ -45,6 +45,7 @@ from ._ledger import (
     ensure_delivery_table,
     ensure_schema,
     latest_estimates_day,
+    uploaded,
 )
 from ._run import DatedRows, RunReport, decide, replay, run, track_record
 from ._segments import SegmentRanking
@@ -80,6 +81,7 @@ from ._views import (
     track_record_view,
     upload_committed_view,
     upload_preview_view,
+    upload_written_view,
     version_view,
 )
 
@@ -155,5 +157,7 @@ __all__ = [
     "track_record_view",
     "upload_committed_view",
     "upload_preview_view",
+    "upload_written_view",
+    "uploaded",
     "version_view",
 ]

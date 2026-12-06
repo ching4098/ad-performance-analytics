@@ -228,7 +228,6 @@ def main() -> dict:
 
     last = first + timedelta(days=args.days)
     rerun = engine.run(con, as_of=last, analyses=analyses)
-    caps = engine.capabilities(con, as_of=last)
     rows = scorecard_rows(con, last)
     acted = con.execute(
         "SELECT stratum, min(as_of) FROM engine.estimates "
@@ -242,7 +241,7 @@ def main() -> dict:
         "calibration_first_acted": {s: (d - first).days for s, d in acted},
         "capabilities_last_day": [
             {"analysis": c.analysis.title, "supported": c.supported, "unmet": list(c.unmet)}
-            for c in caps
+            for c in rerun.capabilities
         ],
         "zero_so_far": zero_so_far(first, args.days, buys),
         "diagnostics": diagnostics(con, last, buys),

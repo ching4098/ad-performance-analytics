@@ -352,6 +352,27 @@ def test_a_finished_commit_carries_the_envelope_built_from_the_real_report(serve
     assert done.result.data.say == done.say
 
 
+def test_a_late_read_of_a_decision_shows_that_decision_not_a_later_one(served, monkeypatch):
+    from adperf.service import jobs as jobs_module
+
+    monkeypatch.setattr(routes, "DECISION_WAIT", 0.0)
+    monkeypatch.setattr(jobs_module, "RESULT_TTL", 0.0)
+    svc = served()
+    c = Client(svc)
+    _, env = c.get(f"/run?as_of={AS_OF}")
+    rec_id = env.data.recommendations[0].recommendation_id
+
+    _, first = c.post("/decision", {"id": rec_id, "verdict": "approved", "as_of": AS_OF})
+    c.until_job_done(first.data.id)
+    _, second = c.post("/decision", {"id": rec_id, "verdict": "rejected", "as_of": AS_OF})
+    c.until_job_done(second.data.id)
+    time.sleep(0.2)
+    _, late = c.get(f"/jobs/{first.data.id}")
+
+    assert late.data.result.data.verdict == "approved"
+    assert late.data.result.as_of == day(8)
+
+
 def test_a_finished_decision_carries_the_recommendation_as_recorded(served, monkeypatch):
     monkeypatch.setattr(routes, "DECISION_WAIT", 0.0)
     svc = served()

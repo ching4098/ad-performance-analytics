@@ -126,6 +126,7 @@ def run_replay(args: argparse.Namespace, series: list[str]) -> dict:
         ingest_seconds=True,
         echo_unsupported=False,
     )
+    rerun = engine.run(con, as_of=last, analyses=analyses)
     rows = scorecard_rows(con, last)
     acted = con.execute(
         "SELECT analysis, stratum, min(as_of) FROM engine.estimates "
@@ -142,7 +143,7 @@ def run_replay(args: argparse.Namespace, series: list[str]) -> dict:
         "calibration_first_acted": {f"{a} {s}": (d - first).days for a, s, d in acted},
         "capabilities_last_day": [
             {"analysis": c.analysis.title, "supported": c.supported, "unmet": list(c.unmet)}
-            for c in engine.capabilities(con, as_of=last)
+            for c in rerun.capabilities
         ],
         "delay_points": delay_points(con),
         "totals_check": totals_check(con, total),
