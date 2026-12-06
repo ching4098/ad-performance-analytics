@@ -7,11 +7,11 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal, Protocol, TypeVar
+from typing import TYPE_CHECKING, Annotated, Any, Literal, Protocol, TypeVar
 from urllib.parse import quote, urlencode
 
 import typer
-from pydantic import TypeAdapter, ValidationError
+from pydantic import Discriminator, Tag, TypeAdapter, ValidationError
 
 from adperf.config import get_settings
 from adperf.contract.types import (
@@ -43,7 +43,18 @@ Verdict = Literal["approved", "rejected"]
 EVENT_WAIT = 20.0
 REQUEST_TIMEOUT = 60.0
 REFUSED = TypeAdapter(Envelope[Failed] | Envelope[Say])
-OUTCOME = TypeAdapter(Envelope[FinishedJob] | Envelope[Job])
+
+
+def _has_result(value: Any) -> str:
+    has = "result" in value if isinstance(value, dict) else hasattr(value, "result")
+    return "finished" if has else "plain"
+
+
+Outcome = Annotated[
+    Annotated[FinishedJob, Tag("finished")] | Annotated[Job, Tag("plain")],
+    Discriminator(_has_result),
+]
+OUTCOME = TypeAdapter(Envelope[Outcome])
 
 
 class Upload(Protocol):
@@ -246,7 +257,10 @@ class Remote:
         cursor = self._events(0, 0.0)
         while True:
             raw = self.send("GET", f"jobs/{quote(job_id)}")
-            job = OUTCOME.validate_json(raw, extra="ignore").data
+            try:
+                job = OUTCOME.validate_json(raw, extra="ignore").data
+            except ValidationError:
+                raise ValueError("the service sent a job result adperf could not read") from None
             if job.state in ("done", "failed"):
                 return job
             cursor = self._events(cursor, EVENT_WAIT)

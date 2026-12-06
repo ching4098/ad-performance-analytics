@@ -281,6 +281,15 @@ def record_decision(
     )
 
 
+def uploaded(con: duckdb.DuckDBPyConnection, upload_id: str) -> tuple[date, int]:
+    row = con.execute(
+        "SELECT known_at, rows FROM engine.uploads WHERE upload_id = ?", [upload_id]
+    ).fetchone()
+    if row is None:
+        raise ValueError(f"no upload {upload_id!r} in the ledger")
+    return row[0], int(row[1])
+
+
 def decisions(
     con: duckdb.DuckDBPyConnection,
 ) -> dict[str, Literal["approved", "rejected"]]:

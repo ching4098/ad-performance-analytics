@@ -409,3 +409,76 @@ def test_a_cold_answer_still_prints_when_the_service_has_already_dropped_the_job
 
     assert served.exit_code == 0, served.stderr
     assert served.stdout == local.stdout
+
+
+def test_a_decision_read_after_the_result_expired_prints_what_the_in_process_cli_prints(
+    history, start_service, monkeypatch
+):
+    from adperf.service import jobs
+
+    _twice("run")
+    rec_id = json.loads(_cli("run", "--json").stdout)["data"]["recommendations"][0][
+        "recommendation_id"
+    ]
+    local = _cli("recommend", "approve", rec_id[:6])
+    assert local.exit_code == 0
+
+    monkeypatch.setattr(jobs, "RESULT_TTL", 0.0)
+    monkeypatch.setattr(routes, "DECISION_WAIT", 0.0)
+    svc = start_service()
+    hold_ledger(monkeypatch)
+    served = _cli("recommend", "approve", rec_id[:6])
+    svc.stop()
+
+    assert (served.exit_code, served.stdout) == (local.exit_code, local.stdout), served.stderr
+
+
+@pytest.mark.parametrize("flags", UPLOADS[:2])
+def test_an_upload_commit_read_after_the_result_expired_prints_what_the_in_process_cli_prints(
+    settings, monkeypatch, tmp_path, flags
+):
+    from adperf.service import jobs
+
+    args = ["ingest", "upload", str(META), "--platform", "meta", *flags]
+    _fresh_ledger(monkeypatch, tmp_path, "local")
+    local = [_cli(*args), _cli(*args)]
+    assert local[0].exit_code == 0
+
+    monkeypatch.setattr(jobs, "RESULT_TTL", 0.0)
+    _fresh_ledger(monkeypatch, tmp_path, "served")
+    svc = Service(get_settings())
+    svc.start()
+    try:
+        hold_ledger(monkeypatch)
+        served = [_cli(*args), _cli(*args)]
+    finally:
+        svc.stop()
+
+    assert [(r.exit_code, r.stdout) for r in served] == [(r.exit_code, r.stdout) for r in local]
+
+
+def test_a_job_result_the_reader_cannot_understand_fails_loudly(
+    history, start_service, monkeypatch
+):
+    from adperf.backend import Remote
+
+    plain = Remote.request
+
+    def request(self, *args, **kwargs):
+        status, raw = plain(self, *args, **kwargs)
+        if "/jobs/" in f"/{args[1]}":
+            body = json.loads(raw)
+            if "result" in body["data"]:
+                body["data"]["result"]["command"] = "from-a-newer-service"
+            raw = json.dumps(body).encode()
+        return status, raw
+
+    monkeypatch.setattr(Remote, "request", request)
+    start_service()
+    hold_ledger(monkeypatch)
+
+    result = _cli("track-record")
+
+    assert result.exit_code == 1
+    assert "could not read" in result.stderr
+    assert "Done." not in result.stderr

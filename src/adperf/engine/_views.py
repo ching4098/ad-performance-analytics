@@ -492,18 +492,22 @@ def upload_preview_view(
     )
 
 
-def upload_committed_view(report: UploadReport) -> Envelope[UploadCommitted]:
+def upload_written_view(upload_id: str, known_at: date, written: int) -> Envelope[UploadCommitted]:
     return Envelope[UploadCommitted](
         contract=CONTRACT_VERSION,
         command="upload.commit",
-        as_of=report.known_at,
+        as_of=known_at,
         data=UploadCommitted(
-            upload_id=report.upload_id,
-            rows_written=report.rows,
-            already_loaded=report.rows == 0,
-            say=_say.upload_committed(report.rows),
+            upload_id=upload_id,
+            rows_written=written,
+            already_loaded=written == 0,
+            say=_say.upload_committed(written),
         ),
     )
+
+
+def upload_committed_view(report: UploadReport) -> Envelope[UploadCommitted]:
+    return upload_written_view(report.upload_id, report.known_at, report.rows)
 
 
 def _figure(claim: ForecastClaim) -> Figure:
