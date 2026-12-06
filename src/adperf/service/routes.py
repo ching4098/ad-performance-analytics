@@ -160,8 +160,7 @@ def _require_campaign(svc: Service, campaign: str, as_of: date | None) -> None:
     if len(accounts) > 1:
         raise Refusal(404, "no_such_campaign", f"several campaigns share the id {campaign!r}")
     if not on_day:
-        day = f" as of {as_of}" if as_of else ""
-        raise Refusal(404, "no_such_campaign", f"no campaign {campaign!r} has data{day}")
+        raise Refusal(404, "no_such_campaign", engine.say.no_campaign_data(campaign, as_of))
 
 
 def _answer(svc: Service, command: str, plan: engine.Plan[E], campaign: str | None = None) -> Reply:

@@ -279,6 +279,20 @@ def campaign_estimates(con: duckdb.DuckDBPyConnection, day: date, campaign: str)
     return found
 
 
+def campaign_on(con: duckdb.DuckDBPyConnection, key: str, as_of: date | None) -> bool:
+    day = _ledger.snapshot(con).as_of if as_of is None else as_of
+    current = [str(a.key) for a in ANALYSES]
+    logged, ran, observed = con.execute(
+        "SELECT "
+        "EXISTS (SELECT 1 FROM engine.estimates WHERE level = 'campaign' AND entity_key = ? "
+        "AND as_of = ? AND list_contains(?, analysis)), "
+        "EXISTS (SELECT 1 FROM engine.estimates WHERE as_of = ? AND list_contains(?, analysis)), "
+        "EXISTS (SELECT 1 FROM engine.observations WHERE campaign_key = ? AND known_at <= ?)",
+        [key, day, current, day, current, key, day],
+    ).fetchone()  # type: ignore[misc]
+    return bool(logged or (observed and not ran))
+
+
 def plan_home(
     *, as_of: date | None = None, limit: int = 50, offset: int = 0
 ) -> Plan[Envelope[HomePayload]]:

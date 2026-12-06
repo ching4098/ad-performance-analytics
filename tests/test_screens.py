@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import dataclasses
 import threading
 import time
 
@@ -311,6 +312,31 @@ def test_a_campaign_with_no_data_by_the_asked_day_is_not_found_and_queues_nothin
         assert env.data.code == "service.no_such_campaign"
         assert str(day(-1)) in env.data.text
     assert c.get("/jobs")[1].data.jobs == before
+
+
+class _Older:
+    def __init__(self, inner):
+        self.inner = inner
+
+    @property
+    def key(self):
+        return dataclasses.replace(self.inner.key, version=self.inner.key.version - 1)
+
+    def __getattr__(self, name):
+        return getattr(self.inner, name)
+
+
+def test_a_day_logged_only_by_older_analysis_versions_still_answers_a_campaign_it_has(start):
+    c = start()
+
+    def log_older(con):
+        engine.run(con, as_of=day(7), analyses=tuple(_Older(a) for a in engine.ANALYSES))
+        con.execute("DELETE FROM engine.estimates WHERE entity_key = 'c1' AND as_of = ?", [day(7)])
+        return Done(None)
+
+    assert c.svc.jobs.submit("recompute", log_older, reason="recompute").finished.wait(120)
+
+    assert read(c, f"/campaigns/c1?as_of={day(7)}").data.subject.key == "c1"
 
 
 def test_a_campaign_missing_from_a_day_that_was_run_is_not_found_and_queues_nothing(start):

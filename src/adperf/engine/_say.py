@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Iterable
+from datetime import date
 from statistics import NormalDist
 from typing import TYPE_CHECKING
 
@@ -706,3 +707,8 @@ def upload_committed(written: int) -> Say:
     if written == 0:
         return Say(code="upload.skipped", text="skipped (already loaded)")
     return Say(code="upload.committed", text=f"Wrote {written:,} rows.")
+
+
+def no_campaign_data(campaign: str, as_of: date | None) -> str:
+    day = f" as of {as_of}" if as_of else ""
+    return f"no campaign {campaign!r} has data{day}"
