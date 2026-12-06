@@ -1,7 +1,8 @@
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from datetime import date
+from itertools import groupby
 from typing import TYPE_CHECKING
 
 from adperf import __version__
@@ -10,23 +11,31 @@ from adperf.contract.types import (
     AnalysisRef,
     AvailableGroup,
     BriefPayload,
+    CampaignPayload,
+    CampaignRow,
     CapabilitiesPayload,
     CapabilityRow,
     Change,
     ChangesPayload,
     ChangeTotals,
+    Clear,
     Confidence,
+    DayForecast,
+    DaysGroup,
     Driver,
     Effect,
     Envelope,
     Estimated,
     ExplainPayload,
+    Figure,
     Flag,
     FollowUp,
     ForecastClaim,
     Group,
+    HomePayload,
     InRange,
     Issue,
+    Lead,
     MatchedField,
     MedianError,
     Noise,
@@ -41,7 +50,9 @@ from adperf.contract.types import (
     Say,
     ScopeRef,
     Scored,
+    SegmentCut,
     SegmentRef,
+    SegmentsPayload,
     Settled,
     ShiftChange,
     SteadyChange,
@@ -53,8 +64,10 @@ from adperf.contract.types import (
     TrackRecordRow,
     Unavailable,
     UnavailableGroup,
+    Unclear,
     UploadCommitted,
     UploadPreview,
+    Verdict,
     VersionPayload,
     Volume,
     Window,
@@ -66,10 +79,11 @@ from ._analyses import ANALYSES
 from ._brief import Brief
 from ._brief import FollowUp as EngineFollowUp
 from ._brief import Pick as EnginePick
+from ._capability import Analysis
 from ._change_report import ChangeReport
 from ._ingest import PreparedUpload, UploadReport
 from ._ledger import ensure_schema
-from ._run import RunReport, track_record
+from ._run import RunReport, _recommend, entity_key, lead_of, track_record
 from ._types import (
     AnalysisKey,
     Entity,
@@ -121,24 +135,29 @@ def _flags(est: Estimate) -> list[Flag]:
     return [f.value for f in sorted(est.finding.flags, key=lambda x: x.value)]  # type: ignore[misc]
 
 
-def forecast_claim(est: Estimate) -> ForecastClaim:
-    f, c = est.finding, est.finding.commitment
+def estimated(est: Estimate) -> Estimated:
+    c = est.finding.commitment
     if c is None:
         raise ValueError(f"estimate {est.estimate_id} makes no forecast")
+    return Estimated(
+        state="estimated",
+        estimate_id=est.estimate_id,
+        value=range_of(est.value),
+        so_far=c.baselines["naive"],
+        resolves_on=c.target.resolves_on,
+        flags=_flags(est),
+        say=_say.headline(est),
+    )
+
+
+def forecast_claim(est: Estimate) -> ForecastClaim:
+    f = est.finding
     return ForecastClaim(
         kind="forecast",
         subject=subject(f.subject.entity),
         metric=f.metric.name.lower(),  # type: ignore[arg-type]
         segment=segment_ref(f.subject.segment),
-        number=Estimated(
-            state="estimated",
-            estimate_id=est.estimate_id,
-            value=range_of(est.value),
-            so_far=c.baselines["naive"],
-            resolves_on=c.target.resolves_on,
-            flags=_flags(est),
-            say=_say.headline(est),
-        ),
+        number=estimated(est),
     )
 
 
@@ -485,3 +504,160 @@ def upload_committed_view(report: UploadReport) -> Envelope[UploadCommitted]:
             say=_say.upload_committed(report.rows),
         ),
     )
+
+
+def _figure(claim: ForecastClaim) -> Figure:
+    if not isinstance(claim.number, Estimated):
+        raise ValueError(f"total {claim.subject.key} is not an estimate")
+    return Figure(metric=claim.metric, number=claim.number)
+
+
+def _unavailable(run: Envelope[RunPayload], analysis: str | None = None) -> list[UnavailableGroup]:
+    return [
+        g
+        for g in run.data.groups
+        if isinstance(g, UnavailableGroup) and analysis in (None, g.analysis.name)
+    ]
+
+
+def home_view(run: Envelope[RunPayload], *, limit: int, offset: int) -> Envelope[HomePayload]:
+    rows: dict[Subject, list[ForecastClaim]] = {}
+    for claim in run.data.totals:
+        rows.setdefault(claim.subject, []).append(claim)
+    campaigns = [
+        CampaignRow(subject=who, figures=[_figure(c) for c in claims])
+        for who, claims in rows.items()
+    ]
+    return Envelope[HomePayload](
+        contract=CONTRACT_VERSION,
+        command="home",
+        as_of=run.as_of,
+        data=HomePayload(
+            campaigns=campaigns[offset : offset + limit],
+            total=len(campaigns),
+            waiting=sum(r.verdict == "pending" for r in run.data.recommendations),
+            unavailable=_unavailable(run),
+        ),
+    )
+
+
+def _current(name: str) -> list[Analysis]:
+    return [a for a in ANALYSES if a.key.name == name]
+
+
+def _entity_of(estimates: list[Estimate]) -> Subject:
+    return subject(estimates[0].finding.subject.entity)
+
+
+def campaign_view(
+    run: Envelope[RunPayload], estimates: list[Estimate]
+) -> Envelope[CampaignPayload]:
+    totals = sorted(
+        (e for e in estimates if e.analysis.name == "campaign_total"),
+        key=lambda e: e.finding.metric is Metric.CPA,
+    )
+    horizons = []
+    for analysis in _current("delay_forecast"):
+        days = sorted(
+            (e for e in estimates if e.analysis == analysis.key),
+            key=lambda e: e.finding.evidence.date_to,
+        )
+        if days:
+            horizons.append(
+                DaysGroup(
+                    analysis=analysis_ref(analysis.key),
+                    title=analysis.title,
+                    days=[
+                        DayForecast(day=e.finding.evidence.date_to, number=estimated(e))
+                        for e in days
+                    ],
+                )
+            )
+    return Envelope[CampaignPayload](
+        contract=CONTRACT_VERSION,
+        command="campaign",
+        as_of=run.as_of,
+        data=CampaignPayload(
+            subject=_entity_of(estimates),
+            figures=[
+                Figure(metric=e.finding.metric.name.lower(), number=estimated(e))  # type: ignore[arg-type]
+                for e in totals
+            ],
+            horizons=horizons,
+            unavailable=_unavailable(run, "delay_forecast"),
+        ),
+    )
+
+
+def _lead(cut: list[Estimate]) -> Lead:
+    first = cut[0]
+    second = cut[1] if len(cut) > 1 else None
+    if second is None:
+        return Unclear(state="unclear", why="alone", say=_say.lead_unclear("alone", first, None))
+    why = lead_of(first, second)
+    if why == "clear":
+        (recommendation,) = _recommend(cut)
+        return Clear(state="clear", rec=rec(recommendation))
+    return Unclear(state="unclear", why=why, say=_say.lead_unclear(why, first, second))
+
+
+def segments_view(
+    run: Envelope[RunPayload], estimates: list[Estimate]
+) -> Envelope[SegmentsPayload]:
+    ranked = sorted(
+        (e for e in estimates if e.finding.rank is not None),
+        key=lambda e: (entity_key(e), e.finding.rank),
+    )
+    titles = {str(a.key): a.title for a in ANALYSES}
+    order = {str(a.key): i for i, a in enumerate(ANALYSES)}
+    cuts = []
+    for _, group in groupby(ranked, key=entity_key):
+        cut = list(group)
+        first = cut[0]
+        cuts.append(
+            (
+                order[str(first.analysis)],
+                SegmentCut(
+                    analysis=analysis_ref(first.analysis),
+                    title=titles[str(first.analysis)],
+                    breakdown=first.finding.subject.segment.breakdown.key,
+                    metric=first.finding.metric.name.lower(),  # type: ignore[arg-type]
+                    ranked=[ranked_claim(e) for e in cut],
+                    lead=_lead(cut),
+                ),
+            )
+        )
+    return Envelope[SegmentsPayload](
+        contract=CONTRACT_VERSION,
+        command="segments",
+        as_of=run.as_of,
+        data=SegmentsPayload(
+            subject=_entity_of(estimates),
+            cuts=[c for _, c in sorted(cuts, key=lambda t: t[0])],
+            unavailable=_unavailable(run, "segment_ranking"),
+        ),
+    )
+
+
+def with_verdicts(
+    env: Envelope[SegmentsPayload], verdicts: Mapping[str, Verdict]
+) -> Envelope[SegmentsPayload]:
+    cuts = [
+        c.model_copy(
+            update={
+                "lead": c.lead.model_copy(
+                    update={
+                        "rec": c.lead.rec.model_copy(
+                            update={
+                                "verdict": verdicts.get(c.lead.rec.recommendation_id, "pending")
+                            }
+                        )
+                    }
+                )
+            }
+        )
+        if isinstance(c.lead, Clear)
+        else c
+        for c in env.data.cuts
+    ]
+    return env.model_copy(update={"data": env.data.model_copy(update={"cuts": cuts})})

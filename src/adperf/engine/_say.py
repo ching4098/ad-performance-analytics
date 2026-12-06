@@ -461,6 +461,28 @@ def favour(first: Estimate, second: Estimate) -> Say:
     )
 
 
+def lead_unclear(why: str, first: Estimate, second: Estimate | None) -> Say:
+    metric = first.finding.metric
+    who = first.finding.subject.entity.label()
+    a = first.finding.subject.segment.label()
+    if second is None:
+        text = (
+            f'For "{who}", only {a} was ranked on {metric.words}, so there is nothing to compare.'
+        )
+    else:
+        b = second.finding.subject.segment.label()
+        if why == "thin":
+            text = (
+                f'For "{who}", there is too little data to call {metric.words} between {a} and {b}.'
+            )
+        else:
+            text = (
+                f'For "{who}", {a} and {b} are too close to call on {metric.words} '
+                f"({_value(metric, first.value.point)} vs {_value(metric, second.value.point)})."
+            )
+    return Say(code=f"lead.{why}", text=text)
+
+
 def gained(m: Metric) -> str:
     return "conversions" if m is Metric.CPA else m.numerator
 

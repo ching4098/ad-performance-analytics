@@ -174,6 +174,64 @@
       "title": "Calibration",
       "type": "object"
     },
+    "CampaignPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "figures": {
+          "items": {
+            "$ref": "#/$defs/Figure"
+          },
+          "title": "Figures",
+          "type": "array"
+        },
+        "horizons": {
+          "items": {
+            "$ref": "#/$defs/DaysGroup"
+          },
+          "title": "Horizons",
+          "type": "array"
+        },
+        "subject": {
+          "$ref": "#/$defs/Subject"
+        },
+        "unavailable": {
+          "items": {
+            "$ref": "#/$defs/UnavailableGroup"
+          },
+          "title": "Unavailable",
+          "type": "array"
+        }
+      },
+      "required": [
+        "subject",
+        "figures",
+        "horizons",
+        "unavailable"
+      ],
+      "title": "CampaignPayload",
+      "type": "object"
+    },
+    "CampaignRow": {
+      "additionalProperties": false,
+      "properties": {
+        "figures": {
+          "items": {
+            "$ref": "#/$defs/Figure"
+          },
+          "title": "Figures",
+          "type": "array"
+        },
+        "subject": {
+          "$ref": "#/$defs/Subject"
+        }
+      },
+      "required": [
+        "subject",
+        "figures"
+      ],
+      "title": "CampaignRow",
+      "type": "object"
+    },
     "CapabilitiesPayload": {
       "additionalProperties": false,
       "properties": {
@@ -342,6 +400,25 @@
       "title": "ChangesPayload",
       "type": "object"
     },
+    "Clear": {
+      "additionalProperties": false,
+      "properties": {
+        "rec": {
+          "$ref": "#/$defs/Rec"
+        },
+        "state": {
+          "const": "clear",
+          "title": "State",
+          "type": "string"
+        }
+      },
+      "required": [
+        "state",
+        "rec"
+      ],
+      "title": "Clear",
+      "type": "object"
+    },
     "Computing": {
       "additionalProperties": false,
       "properties": {
@@ -377,6 +454,51 @@
         "say"
       ],
       "title": "Confidence",
+      "type": "object"
+    },
+    "DayForecast": {
+      "additionalProperties": false,
+      "properties": {
+        "day": {
+          "format": "date",
+          "title": "Day",
+          "type": "string"
+        },
+        "number": {
+          "$ref": "#/$defs/Estimated"
+        }
+      },
+      "required": [
+        "day",
+        "number"
+      ],
+      "title": "DayForecast",
+      "type": "object"
+    },
+    "DaysGroup": {
+      "additionalProperties": false,
+      "properties": {
+        "analysis": {
+          "$ref": "#/$defs/AnalysisRef"
+        },
+        "days": {
+          "items": {
+            "$ref": "#/$defs/DayForecast"
+          },
+          "title": "Days",
+          "type": "array"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "analysis",
+        "title",
+        "days"
+      ],
+      "title": "DaysGroup",
       "type": "object"
     },
     "Driver": {
@@ -454,6 +576,35 @@
         "data"
       ],
       "title": "Envelope[BriefPayload]",
+      "type": "object"
+    },
+    "Envelope_CampaignPayload_": {
+      "additionalProperties": false,
+      "properties": {
+        "as_of": {
+          "format": "date",
+          "title": "As Of",
+          "type": "string"
+        },
+        "command": {
+          "title": "Command",
+          "type": "string"
+        },
+        "contract": {
+          "title": "Contract",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/CampaignPayload"
+        }
+      },
+      "required": [
+        "contract",
+        "command",
+        "as_of",
+        "data"
+      ],
+      "title": "Envelope[CampaignPayload]",
       "type": "object"
     },
     "Envelope_CapabilitiesPayload_": {
@@ -688,6 +839,35 @@
       "title": "Envelope[HelloPayload]",
       "type": "object"
     },
+    "Envelope_HomePayload_": {
+      "additionalProperties": false,
+      "properties": {
+        "as_of": {
+          "format": "date",
+          "title": "As Of",
+          "type": "string"
+        },
+        "command": {
+          "title": "Command",
+          "type": "string"
+        },
+        "contract": {
+          "title": "Contract",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/HomePayload"
+        }
+      },
+      "required": [
+        "contract",
+        "command",
+        "as_of",
+        "data"
+      ],
+      "title": "Envelope[HomePayload]",
+      "type": "object"
+    },
     "Envelope_Job_": {
       "additionalProperties": false,
       "properties": {
@@ -831,6 +1011,35 @@
         "data"
       ],
       "title": "Envelope[Say]",
+      "type": "object"
+    },
+    "Envelope_SegmentsPayload_": {
+      "additionalProperties": false,
+      "properties": {
+        "as_of": {
+          "format": "date",
+          "title": "As Of",
+          "type": "string"
+        },
+        "command": {
+          "title": "Command",
+          "type": "string"
+        },
+        "contract": {
+          "title": "Contract",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/SegmentsPayload"
+        }
+      },
+      "required": [
+        "contract",
+        "command",
+        "as_of",
+        "data"
+      ],
+      "title": "Envelope[SegmentsPayload]",
       "type": "object"
     },
     "Envelope_StaleAnswer_": {
@@ -1153,6 +1362,31 @@
       "title": "Failed",
       "type": "object"
     },
+    "Figure": {
+      "additionalProperties": false,
+      "properties": {
+        "metric": {
+          "enum": [
+            "conversions",
+            "clicks",
+            "ctr",
+            "cvr",
+            "cpa"
+          ],
+          "title": "Metric",
+          "type": "string"
+        },
+        "number": {
+          "$ref": "#/$defs/Estimated"
+        }
+      },
+      "required": [
+        "metric",
+        "number"
+      ],
+      "title": "Figure",
+      "type": "object"
+    },
     "FinishedJob": {
       "additionalProperties": false,
       "properties": {
@@ -1191,6 +1425,15 @@
             },
             {
               "$ref": "#/$defs/Envelope_CapabilitiesPayload_"
+            },
+            {
+              "$ref": "#/$defs/Envelope_HomePayload_"
+            },
+            {
+              "$ref": "#/$defs/Envelope_CampaignPayload_"
+            },
+            {
+              "$ref": "#/$defs/Envelope_SegmentsPayload_"
             }
           ],
           "title": "Result"
@@ -1330,6 +1573,41 @@
         "service_id"
       ],
       "title": "HelloPayload",
+      "type": "object"
+    },
+    "HomePayload": {
+      "additionalProperties": false,
+      "properties": {
+        "campaigns": {
+          "items": {
+            "$ref": "#/$defs/CampaignRow"
+          },
+          "title": "Campaigns",
+          "type": "array"
+        },
+        "total": {
+          "title": "Total",
+          "type": "integer"
+        },
+        "unavailable": {
+          "items": {
+            "$ref": "#/$defs/UnavailableGroup"
+          },
+          "title": "Unavailable",
+          "type": "array"
+        },
+        "waiting": {
+          "title": "Waiting",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "campaigns",
+        "total",
+        "waiting",
+        "unavailable"
+      ],
+      "title": "HomePayload",
       "type": "object"
     },
     "Honesty": {
@@ -2030,6 +2308,68 @@
       "title": "Scored",
       "type": "object"
     },
+    "SegmentCut": {
+      "additionalProperties": false,
+      "properties": {
+        "analysis": {
+          "$ref": "#/$defs/AnalysisRef"
+        },
+        "breakdown": {
+          "title": "Breakdown",
+          "type": "string"
+        },
+        "lead": {
+          "discriminator": {
+            "mapping": {
+              "clear": "#/$defs/Clear",
+              "unclear": "#/$defs/Unclear"
+            },
+            "propertyName": "state"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Clear"
+            },
+            {
+              "$ref": "#/$defs/Unclear"
+            }
+          ],
+          "title": "Lead"
+        },
+        "metric": {
+          "enum": [
+            "conversions",
+            "clicks",
+            "ctr",
+            "cvr",
+            "cpa"
+          ],
+          "title": "Metric",
+          "type": "string"
+        },
+        "ranked": {
+          "items": {
+            "$ref": "#/$defs/RankedClaim"
+          },
+          "title": "Ranked",
+          "type": "array"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "analysis",
+        "title",
+        "breakdown",
+        "metric",
+        "ranked",
+        "lead"
+      ],
+      "title": "SegmentCut",
+      "type": "object"
+    },
     "SegmentRef": {
       "additionalProperties": false,
       "properties": {
@@ -2050,6 +2390,35 @@
         "values"
       ],
       "title": "SegmentRef",
+      "type": "object"
+    },
+    "SegmentsPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "cuts": {
+          "items": {
+            "$ref": "#/$defs/SegmentCut"
+          },
+          "title": "Cuts",
+          "type": "array"
+        },
+        "subject": {
+          "$ref": "#/$defs/Subject"
+        },
+        "unavailable": {
+          "items": {
+            "$ref": "#/$defs/UnavailableGroup"
+          },
+          "title": "Unavailable",
+          "type": "array"
+        }
+      },
+      "required": [
+        "subject",
+        "cuts",
+        "unavailable"
+      ],
+      "title": "SegmentsPayload",
       "type": "object"
     },
     "Settled": {
@@ -2155,6 +2524,15 @@
             },
             {
               "$ref": "#/$defs/Envelope_TrackRecordPayload_"
+            },
+            {
+              "$ref": "#/$defs/Envelope_HomePayload_"
+            },
+            {
+              "$ref": "#/$defs/Envelope_CampaignPayload_"
+            },
+            {
+              "$ref": "#/$defs/Envelope_SegmentsPayload_"
             }
           ],
           "title": "Answer"
@@ -2466,6 +2844,35 @@
       "title": "UnavailableGroup",
       "type": "object"
     },
+    "Unclear": {
+      "additionalProperties": false,
+      "properties": {
+        "say": {
+          "$ref": "#/$defs/Say"
+        },
+        "state": {
+          "const": "unclear",
+          "title": "State",
+          "type": "string"
+        },
+        "why": {
+          "enum": [
+            "too_close",
+            "thin",
+            "alone"
+          ],
+          "title": "Why",
+          "type": "string"
+        }
+      },
+      "required": [
+        "state",
+        "why",
+        "say"
+      ],
+      "title": "Unclear",
+      "type": "object"
+    },
     "UploadCommitted": {
       "additionalProperties": false,
       "properties": {
@@ -2682,6 +3089,15 @@
     },
     {
       "$ref": "#/$defs/Envelope_TrackRecordPayload_"
+    },
+    {
+      "$ref": "#/$defs/Envelope_HomePayload_"
+    },
+    {
+      "$ref": "#/$defs/Envelope_CampaignPayload_"
+    },
+    {
+      "$ref": "#/$defs/Envelope_SegmentsPayload_"
     },
     {
       "$ref": "#/$defs/Envelope_VersionPayload_"

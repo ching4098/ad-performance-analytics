@@ -62,12 +62,15 @@ Both 202 bodies name a `Job`; the 500 names the failed one. Watch `events` for i
 
 ## Routes
 
-Every response is an `Envelope` of the contract (`1.6.0`). Errors are `Envelope[Say]` with a code `service.<name>`, except auth failures, which have no body.
+Every response is an `Envelope` of the contract (`1.7.0`). Errors are `Envelope[Say]` with a code `service.<name>`, except auth failures, which have no body.
 
 | Route | Verb | Answer |
 |---|---|---|
 | `hello` | GET | `HelloPayload{contract, engine, service_id}`; `service_id` changes each start, so a client resets its state when it does |
 | `run?as_of=&show=` | GET | `RunPayload` (`engine.answer_run`) |
+| `home?as_of=&limit=&offset=` | GET | `HomePayload`: one page (default 50) of campaigns in the run's order, each with its conversions and cost-per-conversion `Figure`s, plus `total`, `waiting` (pending recommendations) and the unavailable groups |
+| `campaigns/{id}?as_of=` | GET | `CampaignPayload`: the campaign's totals and, per delay-forecast horizon, one `DayForecast` per delivery day. 404 `no_such_campaign` for an id the ledger never logged or several campaigns share, before any job is queued |
+| `segments/{campaign}?as_of=` | GET | `SegmentsPayload`: each cut's ranked claims and a `Lead`: `Clear` carries the run's own `Rec` (its verdict follows decisions at once), `Unclear` says `too_close`, `thin` or `alone` in an engine sentence |
 | `readiness?as_of=` | GET | `CapabilitiesPayload` |
 | `recommendations?as_of=&limit=` | GET | `BriefPayload` |
 | `changes?as_of=&since=` | GET | `ChangesPayload` |
@@ -82,7 +85,11 @@ Every response is an `Envelope` of the contract (`1.6.0`). Errors are `Envelope[
 
 `as_of` is `YYYY-MM-DD`. Each distinct `as_of` is its own cached question and costs a recompute the first time.
 
-`home`, `campaigns/{id}`, `segments/{campaign}`, `uploads` (the list) and `replay` from the interface sketch are not served yet. The first four need new payloads and a per-campaign query; `replay` stays a research command.
+`uploads` (the list) and `replay` from the interface sketch are not served yet; `replay` stays a research command.
+
+### The three screens are slices of the run, with their own cache keys
+
+A campaign's numbers cannot be recomputed alone: segment ranking pools its priors and dispersion over every campaign, and the totals share a calibration and a correlation fit. So `home`, `campaigns/{id}` and `segments/{campaign}` never run an analysis. Each is its own question in the answer cache (command, id, `limit`, `offset`, keyed by the same revision as `run`). A miss queues a recompute that first takes the `run` answer (cached or computed once), then builds the screen from it (home) or from the estimates that run logged for the one campaign (`engine.campaign_estimates`, a 5 ms read). A hit costs the revision query and a few KB of JSON. Measured in `docs/findings/2026-12-app-routes.md`.
 
 Events are `JobChanged{job}` on each state change (queued, running, done, failed) and `LedgerChanged{revision, reason}` after a write that changed the ledger (`upload`, `decision`, `recompute`). A repeated upload commit finishes with `upload.skipped` and no `LedgerChanged`. Ids rise by one; the ring keeps the last 1000.
 

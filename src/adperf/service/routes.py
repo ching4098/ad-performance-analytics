@@ -150,11 +150,22 @@ def hello(svc: Service, req: Request) -> Reply:
     )
 
 
-def _answer(svc: Service, command: str, plan: engine.Plan[E]) -> Reply:
+def _require_campaign(svc: Service, campaign: str) -> None:
+    with svc.reader() as cur:
+        accounts = engine.campaign_accounts(cur, campaign)
+    if not accounts:
+        raise Refusal(404, "no_such_campaign", f"no campaign {campaign!r} has been logged")
+    if len(accounts) > 1:
+        raise Refusal(404, "no_such_campaign", f"several campaigns share the id {campaign!r}")
+
+
+def _answer(svc: Service, command: str, plan: engine.Plan[E], campaign: str | None = None) -> Reply:
     with svc.reader() as cur:
         hit = engine.peek(cur, plan)
     if hit is not None and hit.fresh:
         return Reply(200, hit.env)
+    if hit is None and campaign is not None:
+        _require_campaign(svc, campaign)
     failure = svc.jobs.failure(plan.question.identity)
     if failure is not None:
         return Reply(
@@ -219,6 +230,25 @@ def changes(svc: Service, req: Request) -> Reply:
     return _answer(
         svc, "changes", engine.plan_changes(as_of=req.day("as_of"), since=req.day("since"))
     )
+
+
+def home(svc: Service, req: Request) -> Reply:
+    limit, offset = req.number("limit", 50), req.number("offset", 0)
+    if limit < 1 or offset < 0:
+        raise Refusal(400, "bad_number", "limit must be 1 or more and offset 0 or more")
+    return _answer(
+        svc, "home", engine.plan_home(as_of=req.day("as_of"), limit=limit, offset=offset)
+    )
+
+
+def campaign(svc: Service, req: Request) -> Reply:
+    assert req.arg is not None
+    return _answer(svc, "campaign", engine.plan_campaign(req.arg, as_of=req.day("as_of")), req.arg)
+
+
+def segments(svc: Service, req: Request) -> Reply:
+    assert req.arg is not None
+    return _answer(svc, "segments", engine.plan_segments(req.arg, as_of=req.day("as_of")), req.arg)
 
 
 def why(svc: Service, req: Request) -> Reply:
@@ -394,6 +424,9 @@ ROUTES: dict[tuple[str, str], Route] = {
     ("GET", "readiness"): Route(readiness),
     ("GET", "recommendations"): Route(recommendations),
     ("GET", "changes"): Route(changes),
+    ("GET", "home"): Route(home),
+    ("GET", "campaigns/*"): Route(campaign),
+    ("GET", "segments/*"): Route(segments),
     ("GET", "why/*"): Route(why),
     ("GET", "jobs"): Route(jobs),
     ("GET", "jobs/*"): Route(job),
