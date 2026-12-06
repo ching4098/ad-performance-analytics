@@ -177,7 +177,7 @@ class SegmentRanking:
     @property
     def key(self) -> AnalysisKey:
         return AnalysisKey(
-            "segment_ranking", 5, f"metric={self.metric.name.lower()},window={self.window_days}"
+            "segment_ranking", 6, f"metric={self.metric.name.lower()},window={self.window_days}"
         )
 
     @property

@@ -295,3 +295,48 @@ def test_corrected_campaign_totals_are_not_biased_low_on_skewed_small_counts(led
     assert all(bias > 1.0 for bias in fitted.values()), (
         "the fitted bias recovers the total, which a few large campaigns dominate"
     )
+
+
+def _few_campaigns_convert_export(d: int, *, campaigns: int, converting: int):
+    rows = []
+    for t in range(max(0, d - 7), d + 1):
+        share = SHARE_BY_AGE[min(d - t, len(SHARE_BY_AGE) - 1)]
+        for k in range(campaigns):
+            final = 40.0 if k < converting else 0.0
+            rows.append(
+                {
+                    "date": EPOCH + timedelta(days=t),
+                    "campaign_id": f"z{k}",
+                    "campaign_name": f"Z{k}",
+                    "clicks": 60.0,
+                    "impressions": 1500.0,
+                    "spend": 30.0,
+                    "conversions": float(round(final * share)),
+                }
+            )
+    return pd.DataFrame(rows)
+
+
+def test_a_stratum_where_nothing_ever_converted_gets_a_real_bounded_bias(ledger):
+    report = None
+    for d in range(40):
+        engine.ingest_rows(
+            ledger,
+            _few_campaigns_convert_export(d, campaigns=12, converting=3),
+            platform="generic",
+            breakdown=engine.TOTAL,
+            known_at=day(d),
+            source_file=f"zero_{d}.csv",
+        )
+        report = engine.run(ledger, as_of=day(d), analyses=(engine.DelayForecast(),))
+    assert report is not None
+    unseen = [
+        e
+        for e in report.estimates
+        if e.is_prediction and "none_seen" in e.finding.commitment.stratum
+    ]
+    assert unseen
+    assert all(e.calibration.n_scored >= 20 for e in unseen)
+    assert all(0.1 < e.calibration.bias < 1.0 for e in unseen), (
+        "an all-zero stratum is fitted from its zero outcomes, not floored toward zero"
+    )

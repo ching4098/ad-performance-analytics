@@ -1,6 +1,6 @@
 as of 2026-01-21, recent days per campaign once late conversions arrive:
-  1d19ad78  Spring sale, 15 Jan to 21 Jan: about 270 conversions by day 7 (early forecast; 80% range 252 to 290). 173 so far.
-  319a4864  Spring sale, 15 Jan to 21 Jan: cost per conversion about 10.36 once late conversions arrive (80% range 9.66 to 11.11). 16.18 so far.
+  f0b18f4c  Spring sale, 15 Jan to 21 Jan: about 270 conversions by day 7 (early forecast; 80% range 252 to 290). 173 so far.
+  826e0ce9  Spring sale, 15 Jan to 21 Jan: cost per conversion about 10.36 once late conversions arrive (80% range 9.66 to 11.11). 16.18 so far.
 
 as of 2026-01-21   7 forecasts, 0 segment answers, 0 recommendation(s); 9 newly logged
   Which segment is best in each campaign, by click rate: not available yet
@@ -12,15 +12,15 @@ as of 2026-01-21   7 forecasts, 0 segment answers, 0 recommendation(s); 9 newly 
     Upload an export broken down by a segment (device, age, placement, ...); map the column with --dimension name=Header if it is not recognised.
     Only 1 segment(s) in the export; at least 2 are needed.
   Conversions by day 7 after delivery (early forecast): 7 forecast(s)
-    86c2d72c  Spring sale, 21 Jan: about 31 conversions by day 7 (early forecast; 80% range 21 to 45). 5 so far.
-    e3b984ad  Spring sale, 20 Jan: about 41 conversions by day 7 (early forecast; 80% range 32 to 52). 17 so far.
+    5601b1c9  Spring sale, 21 Jan: about 31 conversions by day 7 (early forecast; 80% range 21 to 45). 5 so far.
+    9b702fc1  Spring sale, 20 Jan: about 41 conversions by day 7 (early forecast; 80% range 32 to 52). 17 so far.
     ... 5 more
   Conversions by day 30 after delivery (30-day forecast): not available yet
     Needs the same dates uploaded again 30 or more days after delivery, holding 200+ conversions in all; the engine learns how late conversions arrive from what changed.
 
 as of 2026-02-04, recent days per campaign once late conversions arrive:
-  371301d7  Spring sale, 29 Jan to 04 Feb: about 291 conversions by day 7 (early forecast; 80% range 271 to 312). 190 so far.
-  63c0789c  Spring sale, 29 Jan to 04 Feb: cost per conversion about 9.62 once late conversions arrive (80% range 8.97 to 10.33). 14.74 so far.
+  9bcb7f0c  Spring sale, 29 Jan to 04 Feb: about 291 conversions by day 7 (early forecast; 80% range 271 to 312). 190 so far.
+  bd55a951  Spring sale, 29 Jan to 04 Feb: cost per conversion about 9.62 once late conversions arrive (80% range 8.97 to 10.33). 14.74 so far.
 
 as of 2026-02-04   37 forecasts, 0 segment answers, 0 recommendation(s); 39 newly logged
   Which segment is best in each campaign, by click rate: not available yet
@@ -32,12 +32,12 @@ as of 2026-02-04   37 forecasts, 0 segment answers, 0 recommendation(s); 39 newl
     Upload an export broken down by a segment (device, age, placement, ...); map the column with --dimension name=Header if it is not recognised.
     Only 1 segment(s) in the export; at least 2 are needed.
   Conversions by day 7 after delivery (early forecast): 7 forecast(s)
-    bd8af3a2  Spring sale, 04 Feb: about 40 conversions by day 7 (early forecast; 80% range 28 to 55). 9 so far.
-    17240195  Spring sale, 03 Feb: about 51 conversions by day 7 (early forecast; 80% range 40 to 63). 23 so far.
+    ebefff43  Spring sale, 04 Feb: about 40 conversions by day 7 (early forecast; 80% range 28 to 55). 9 so far.
+    4fd61ecc  Spring sale, 03 Feb: about 51 conversions by day 7 (early forecast; 80% range 40 to 63). 23 so far.
     ... 5 more
   Conversions by day 30 after delivery (30-day forecast): 30 forecast(s)
-    e907bb0b  Spring sale, 04 Feb: about 50 conversions by day 30 (30-day forecast; 80% range 35 to 70). 9 so far.
-    21c60afe  Spring sale, 03 Feb: about 63 conversions by day 30 (30-day forecast; 80% range 48 to 82). 23 so far.
+    69f8aebe  Spring sale, 04 Feb: about 50 conversions by day 30 (30-day forecast; 80% range 35 to 70). 9 so far.
+    7347b962  Spring sale, 03 Feb: about 63 conversions by day 30 (30-day forecast; 80% range 48 to 82). 23 so far.
     ... 28 more
 
 Spring sale, 29 Jan to 04 Feb: about 291 conversions by day 7 (early forecast; 80% range 271 to 312). 190 so far.
