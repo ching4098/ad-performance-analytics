@@ -16,8 +16,10 @@ No field is optional. Absence is a variant (`Estimated`, `Settled`, `Unavailable
 
 `CONTRACT_VERSION` is a semver string and appears in every envelope as `contract`.
 
-- Minor: add a field or a variant that an old reader can ignore.
-- Major: remove, rename or retype a field, or add a required one. The new schema is `v2.schema.json`, kept beside `v1`.
+- Minor: add a field to an existing type, or add a type or a variant. A reader built against an older minor must keep working.
+- Major: remove, rename or retype a field, or add a required field or variant that a reader must understand. The new schema is `v2.schema.json`, kept beside `v1`.
+
+Writers are strict and readers are tolerant. The service and the engine build and validate every type with `extra="forbid"`, so a writer that emits a field the contract does not define fails its tests. Anything that reads an envelope off the wire (`backend.Remote`, `service.client.probe`, and any other Python client) parses with `extra="ignore"` on the validate call, which pydantic (2.12 and later) applies to every nested model, list, plain union and the tagged `FinishedJob.result` union. The models themselves stay strict, so a call without it rejects an unknown field, and it keeps strict types and the JSON leniency for dates. The schema's top-level `description` states the same rule for readers in other languages. A new variant that an old reader cannot parse is still a major change.
 
 ## Regenerate the schema
 
@@ -39,7 +41,7 @@ python -m adperf.contract.schema
 
 ## Versions
 
-- 1.7.0 adds the three app screens, all new types so the bump is minor: `HomePayload` (`home`), `CampaignPayload` (`campaign`) and `SegmentsPayload` (`segments`), with `Figure`, `CampaignRow`, `DayForecast`, `DaysGroup`, `SegmentCut` and the `Lead` variants `Clear{rec}` and `Unclear{why, say}`. No existing type gains a field (open issue #15: under `extra="forbid"` that is not safe for an old strict reader). The three envelopes join the unions `StaleAnswer.answer`, `FinishedJob.result` and `AnyEnvelope`; an old reader meets them only on a route it did not call before. Every number is an `Estimated` or `RankedClaim` the `run` answer also holds, with the same `estimate_id`. A campaign with no cost claim has one `Figure`, not a null. See `docs/design/service.md`.
+- 1.7.0 adds the three app screens, all new types so the bump is minor: `HomePayload` (`home`), `CampaignPayload` (`campaign`) and `SegmentsPayload` (`segments`), with `Figure`, `CampaignRow`, `DayForecast`, `DaysGroup`, `SegmentCut` and the `Lead` variants `Clear{rec}` and `Unclear{why, say}`. No existing type gains a field. The three envelopes join the unions `StaleAnswer.answer`, `FinishedJob.result` and `AnyEnvelope`; an old reader meets them only on a route it did not call before. Every number is an `Estimated` or `RankedClaim` the `run` answer also holds, with the same `estimate_id`. A campaign with no cost claim has one `Figure`, not a null. See `docs/design/service.md`.
 - 1.6.0 adds `FinishedJob`, a `Job` that also holds `result`: the contract envelope its work produced (`decision` for a decide job, `upload.commit` for a commit, the answer envelope for a recompute, with `newly_logged` as that first computation counted it). The `jobs/{id}` route returns it once a job is done; an unfinished or failed job is still a plain `Job`, so no field is nullable. Events and the job list carry plain `Job`s. A client that waited on a job prints `result` and never rebuilds an envelope from what the user typed. Nothing old changes, so the bump is minor.
 - 1.5.0 adds `Failed{job, say}`, a third non-fresh read state: a recompute for this question failed on this ledger, so the service says so (status 500) and does not queue it again until the ledger changes. Nothing old changes, so the bump is minor.
 - 1.4.0 adds the service payloads, all new, so the bump is minor: `HelloPayload` (`hello`), `Job` and `JobsPayload` (`job`, `jobs`), `EventsPayload` with `JobChanged` and `LedgerChanged` (`events`), and the two non-fresh read states `Computing` and `StaleAnswer`. A `Rec` is the `decision` payload and a `Say` is the error and `shutdown` payload. `StaleAnswer.answer` holds the last answer of one of the five answer envelopes. A read that is not fresh is its own typed payload, never a nullable field. See `docs/design/service.md`.
