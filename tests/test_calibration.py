@@ -199,3 +199,47 @@ def test_an_outcome_equal_to_the_count_already_seen_is_never_just_outside_the_co
             "a day that gains nothing ends at the count already seen, so a range cannot start "
             "between that count and the next whole one"
         )
+
+
+def _many_small_campaigns_export(d: int, *, campaigns: int, late: float, late_from: int):
+    rows = []
+    for t in range(max(0, d - 7), d + 1):
+        share = SHARE_BY_AGE[min(d - t, len(SHARE_BY_AGE) - 1)]
+        for k in range(campaigns):
+            final = 2.0 + (t + k) % 3
+            rows.append(
+                {
+                    "date": EPOCH + timedelta(days=t),
+                    "campaign_id": f"s{k}",
+                    "campaign_name": f"S{k}",
+                    "clicks": 60.0,
+                    "impressions": 1500.0,
+                    "spend": 30.0,
+                    "conversions": float(round(final * share ** (late if t >= late_from else 1.0))),
+                }
+            )
+    return pd.DataFrame(rows)
+
+
+def test_a_bias_in_small_counts_is_fitted_not_forgiven_by_the_whole_number_cell(ledger):
+    report = None
+    for d in range(28):
+        engine.ingest_rows(
+            ledger,
+            _many_small_campaigns_export(d, campaigns=12, late=2.0, late_from=10),
+            platform="generic",
+            breakdown=engine.TOTAL,
+            known_at=day(d),
+            source_file=f"small_{d}.csv",
+        )
+        report = engine.run(ledger, as_of=day(d), analyses=(engine.DelayForecast(),))
+    assert report is not None
+    rows = {r.stratum: r for r in engine.track_record(ledger, as_of=day(27))}
+    raw_gap = rows["age=4d"].actual_sum - rows["age=4d"].forecast_sum["raw"]
+    assert raw_gap > 0, "the raw forecast runs low on these small counts"
+    fitted = max(
+        e.calibration.bias
+        for e in report.estimates
+        if e.is_prediction and e.finding.commitment.stratum == "age=4d"
+    )
+    assert fitted > 1.1, "calibration learns the shortfall instead of reading it as within a cell"

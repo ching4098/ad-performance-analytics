@@ -102,10 +102,11 @@ def calibrate(scores: list[Score]) -> Calibration:
         point, lo, hi = (
             np.array([getattr(s.raw, f) for s in group]) for f in ("point", "lo", "hi")
         )
-        actual = _cell_edge(group[0].metric, np.array([s.actual for s in group]), point)
-        r = _h(kind, c, actual) - _h(kind, c, point)
+        observed = np.array([s.actual for s in group])
+        r = _h(kind, c, observed) - _h(kind, c, point)
         bias = 1.0 if _is_rate(group[0].metric) else math.exp(float(r.mean()) * weight)
         down, up = _sides(kind, c, point, lo, hi)
+        actual = _cell_edge(group[0].metric, observed, bias * point)
         gap = _h(kind, c, actual) - _h(kind, c, bias * point)
         z = np.where(gap >= 0, gap / up, -gap / down)
         level[key[0]] = group[0].raw.level
