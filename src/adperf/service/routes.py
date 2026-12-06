@@ -314,9 +314,7 @@ def decision(svc: Service, req: Request) -> Reply:
         return Done(
             engine.decision_view(rec, day),
             Say(code="decision.recorded", text=f"Recorded: {body.verdict}."),
-            reread=lambda cur: engine.decision_view(
-                *engine.recorded_decision(cur, rec.recommendation_id)
-            ),
+            reread=lambda cur: engine.decision_view(rec, day),
         )
 
     record = svc.jobs.submit("decide", work, reason="decision")

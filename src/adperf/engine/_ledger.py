@@ -28,7 +28,6 @@ from ._types import (
     Interval,
     Metric,
     QualityReport,
-    Recommendation,
     Score,
     Segment,
     Step,
@@ -279,25 +278,6 @@ def record_decision(
         "INSERT OR REPLACE INTO engine.decisions "
         "(recommendation_id, verdict, action, basis, note) VALUES (?, ?, ?, ?, ?)",
         [recommendation_id, verdict, action, list(basis), note],
-    )
-
-
-def recorded_decision(
-    con: duckdb.DuckDBPyConnection, recommendation_id: str
-) -> tuple[Recommendation, date]:
-    row = con.execute(
-        "SELECT verdict, action, basis, CAST(decided_at AS DATE) "
-        "FROM engine.decisions WHERE recommendation_id = ?",
-        [recommendation_id],
-    ).fetchone()
-    if row is None:
-        raise ValueError(f"no decision recorded for {recommendation_id!r}")
-    verdict, action, basis, decided = row
-    return (
-        Recommendation(
-            recommendation_id, str(action), tuple(basis), _parse_verdict(recommendation_id, verdict)
-        ),
-        decided,
     )
 
 
