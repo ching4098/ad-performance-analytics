@@ -76,6 +76,21 @@ def test_approved_advice_leaves_the_brief_and_is_scored_once_its_week_is_known(l
     assert abs(up.effect_actual / C4_WEEKLY_GAIN - 1) < 0.02
 
 
+def test_of_two_held_follow_ups_resolving_together_the_larger_effect_is_first(ledger):
+    _ingest(ledger, range(23))
+    engine.run(ledger, as_of=day(8))
+    for pick in engine.brief(ledger, as_of=day(8), limit=2).items:
+        engine.decide(ledger, pick.recommendation.recommendation_id, "approved", as_of=day(8))
+
+    engine.run(ledger, as_of=day(15))
+    ups = engine.brief(ledger, as_of=day(15)).follow_ups
+
+    assert len(ups) == 2
+    assert len({u.pick.resolves_on for u in ups}) == 1
+    assert all((u.effect_actual or 0) > 0 for u in ups)
+    assert [_campaign(u.pick) for u in ups] == ["c4", "c1"]
+
+
 def test_rejected_advice_is_not_shown_again(ledger):
     _ingest(ledger, range(10))
     engine.run(ledger, as_of=day(8))

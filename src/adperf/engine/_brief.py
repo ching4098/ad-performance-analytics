@@ -151,6 +151,8 @@ def brief(con: duckdb.DuckDBPyConnection, *, as_of: date | None = None, limit: i
         key=lambda u: (
             (u.effect_actual or 0.0) > 0,
             -u.pick.resolves_on.toordinal(),
+            -abs(u.effect_actual or 0.0),
+            u.pick.favoured.finding.subject.entity.key,
             u.pick.recommendation.recommendation_id,
         ),
     )

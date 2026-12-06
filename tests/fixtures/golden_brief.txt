@@ -12,4 +12,4 @@ Brief for 2026-01-16
      id r-a4913980ce
   1 more recommendation(s) held back; `adperf run` lists all.
   2 approved recommendation(s) were scored in the last 7 days and 2 held. Showing 1: any that did not hold first, then the latest.
-  Follow-up on r-3a3b2af6ac (approved): for "C1" from 10 Jan to 16 Jan it expected device mobile at 5.00% and device desktop at 3.33%. They came out at 5.00% and 3.33%. It held: the move would have brought about 3,500 more clicks, against 3,499 more expected.
+  Follow-up on r-ffda9ac459 (approved): for "C4" from 10 Jan to 16 Jan it expected device mobile at 5.00% and device desktop at 3.33%. They came out at 5.00% and 3.33%. It held: the move would have brought about 7,350 more clicks, against 7,348 more expected.
