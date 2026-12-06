@@ -168,6 +168,12 @@ def rec(r: Recommendation) -> Rec:
     )
 
 
+def decision_view(recommendation: Recommendation, as_of: date) -> Envelope[Rec]:
+    return Envelope[Rec](
+        contract=CONTRACT_VERSION, command="decision", as_of=as_of, data=rec(recommendation)
+    )
+
+
 def issues(quality: QualityReport) -> list[Issue]:
     return [
         Issue(code=i.code.value, severity=i.severity.value, count=i.count, detail=i.detail)  # type: ignore[arg-type]

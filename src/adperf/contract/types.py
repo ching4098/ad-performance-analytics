@@ -5,7 +5,7 @@ from typing import Annotated, Final, Generic, Literal, TypeVar
 
 from pydantic import BaseModel, ConfigDict, Field
 
-CONTRACT_VERSION: Final = "1.3.0"
+CONTRACT_VERSION: Final = "1.5.0"
 
 Flag = Literal["thin", "immature", "uncalibrated", "no_own_curve", "no_season_precedent", "final"]
 Metric = Literal["conversions", "clicks", "ctr", "cvr", "cpa"]
@@ -37,6 +37,9 @@ Level = Literal["campaign", "ad"]
 Verdict = Literal["pending", "approved", "rejected"]
 Call = Literal["shift", "steady", "too_early"]
 HonestyCode = Literal["about_right", "too_wide", "too_narrow", "too_few_to_judge"]
+JobKind = Literal["commit_upload", "decide", "recompute"]
+JobState = Literal["queued", "running", "done", "failed"]
+LedgerReason = Literal["upload", "decision", "recompute"]
 
 
 class Wire(BaseModel):
@@ -419,6 +422,44 @@ class UploadCommitted(Wire):
     say: Say
 
 
+class HelloPayload(Wire):
+    contract: str
+    engine: str
+    service_id: str
+
+
+class Job(Wire):
+    id: str
+    kind: JobKind
+    state: JobState
+    say: Say
+
+
+class JobsPayload(Wire):
+    jobs: list[Job]
+
+
+class JobChanged(Wire):
+    kind: Literal["job_changed"]
+    id: int
+    job: Job
+
+
+class LedgerChanged(Wire):
+    kind: Literal["ledger_changed"]
+    id: int
+    revision: int
+    reason: LedgerReason
+
+
+Event = Annotated[JobChanged | LedgerChanged, Field(discriminator="kind")]
+
+
+class EventsPayload(Wire):
+    cursor: int
+    events: list[Event]
+
+
 P = TypeVar("P", bound=Wire)
 
 
@@ -427,6 +468,32 @@ class Envelope(Wire, Generic[P]):
     command: str
     as_of: date
     data: P
+
+
+AnswerEnvelope = (
+    Envelope[RunPayload]
+    | Envelope[CapabilitiesPayload]
+    | Envelope[BriefPayload]
+    | Envelope[ChangesPayload]
+    | Envelope[TrackRecordPayload]
+)
+
+
+class Computing(Wire):
+    state: Literal["computing"]
+    job: Job
+
+
+class StaleAnswer(Wire):
+    state: Literal["stale"]
+    job: Job
+    answer: AnswerEnvelope
+
+
+class Failed(Wire):
+    state: Literal["failed"]
+    job: Job
+    say: Say
 
 
 AnyEnvelope = (
@@ -439,4 +506,13 @@ AnyEnvelope = (
     | Envelope[VersionPayload]
     | Envelope[UploadPreview]
     | Envelope[UploadCommitted]
+    | Envelope[HelloPayload]
+    | Envelope[Job]
+    | Envelope[JobsPayload]
+    | Envelope[EventsPayload]
+    | Envelope[Computing]
+    | Envelope[StaleAnswer]
+    | Envelope[Failed]
+    | Envelope[Rec]
+    | Envelope[Say]
 )

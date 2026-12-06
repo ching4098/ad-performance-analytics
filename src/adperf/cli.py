@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 import io
+import subprocess
 import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import date, datetime
 from pathlib import Path
+from typing import NoReturn
 
 import duckdb
 import typer
@@ -16,7 +18,7 @@ from adperf.config import get_settings
 from adperf.contract.render import text_of
 from adperf.contract.types import AnyEnvelope
 from adperf.http import HttpError
-from adperf.ledger import connect_ledger
+from adperf.ledger import LedgerInUse, connect_ledger
 from adperf.loading import LoadResult
 from adperf.mapping import PLATFORMS, MappingError, load_mapping
 from adperf.sources.base import Source, SourceError, all_sources, get_source
@@ -44,6 +46,17 @@ secret_app = typer.Typer(
 app.add_typer(secret_app, name="secret")
 recommend_app = typer.Typer(help="Approve or reject recommendations.", no_args_is_help=True)
 app.add_typer(recommend_app, name="recommend")
+_NOT_ANSWERING: dict[str, str] = {
+    "stale": "service file found but pid {pid} is not answering; it is stale",
+    "foreign": "service file found but port {port} is answered by something else; it is stale",
+    "busy": "service pid {pid} is running but did not answer in time; it is busy",
+}
+_REMOVED: dict[str, str] = {
+    "stale": "removed a stale service file; no service was running",
+    "foreign": "removed a stale service file; port {port} is answered by something else",
+}
+service_app = typer.Typer(help="The local service that owns the ledger.", no_args_is_help=True)
+app.add_typer(service_app, name="service")
 
 OptionsArg = typer.Option(None, "--option", "-o", help="Source option as key=value (repeatable).")
 JsonOpt = typer.Option(False, "--json", help="Print the versioned JSON contract, not text.")
@@ -199,7 +212,16 @@ def _is_loaded(upload_id: str) -> bool:
 
 @contextmanager
 def _ledger() -> Iterator[duckdb.DuckDBPyConnection]:
-    con = connect_ledger(announce=lambda line: typer.echo(line, err=True))
+    try:
+        con = connect_ledger(announce=lambda line: typer.echo(line, err=True))
+    except LedgerInUse:
+        typer.secho(
+            "error: the ledger is in use by the adperf service or another process; "
+            "run `adperf service stop` and try again",
+            fg=typer.colors.RED,
+            err=True,
+        )
+        raise typer.Exit(1) from None
     try:
         yield con
     finally:
@@ -306,6 +328,79 @@ def _decide(recommendation_id: str, verdict: str, note: str | None) -> None:
     with _friendly_errors(), _ledger() as con:
         rec = engine.decide(con, recommendation_id, verdict, note=note)  # type: ignore[arg-type]
     typer.echo(f"{rec.recommendation_id}  {rec.action}  [{rec.verdict}]")
+
+
+@app.command("serve")
+def serve_cmd() -> None:
+    """Run the local service: one process owns the ledger and answers over 127.0.0.1."""
+    import signal
+
+    from adperf.service import state
+    from adperf.service.app import Service
+
+    settings = get_settings()
+    try:
+        service = Service(settings)
+    except LedgerInUse:
+        running = state.read_info(settings)
+        who = f"service pid {running.pid} on port {running.port}" if running else "another process"
+        typer.secho(f"error: the ledger {settings.ledger} is in use by {who}", fg="red", err=True)
+        raise typer.Exit(1) from None
+    except (OSError, duckdb.Error) as exc:
+        _startup_failed(exc)
+    signal.signal(signal.SIGTERM, lambda *_: service.stop_soon())
+    try:
+        service.start()
+    except (OSError, state.StateError, subprocess.CalledProcessError) as exc:
+        _startup_failed(exc)
+    typer.echo(f"serving on 127.0.0.1:{service.port}; details in {state.info_path(settings)}")
+    try:
+        service.wait()
+    except KeyboardInterrupt:
+        service.stop()
+
+
+def _startup_failed(exc: Exception) -> NoReturn:
+    lines = str(exc).strip().splitlines()
+    typer.secho(f"error: {lines[0] if lines else type(exc).__name__}", fg="red", err=True)
+    raise typer.Exit(1) from None
+
+
+@service_app.command("status")
+def service_status(as_json: bool = JsonOpt) -> None:
+    """Say whether the service is running, and which version."""
+    from adperf.service import client, state
+
+    info = state.read_info(get_settings())
+    if info is None:
+        typer.echo("no service is running")
+        raise typer.Exit(1)
+    found = client.probe(info)
+    if found.hello is None:
+        typer.echo(_NOT_ANSWERING[found.verdict].format(pid=info.pid, port=info.port))
+        raise typer.Exit(1)
+    _emit(found.hello, as_json)
+
+
+@service_app.command("stop")
+def service_stop() -> None:
+    """Stop the service after it finishes the writes it has queued."""
+    from adperf.service import client, state
+
+    settings = get_settings()
+    info = state.read_info(settings)
+    if info is None:
+        typer.echo("no service is running")
+        return
+    found = client.probe(info)
+    if found.verdict in ("stale", "foreign"):
+        state.info_path(settings).unlink(missing_ok=True)
+        typer.echo(_REMOVED[found.verdict].format(pid=info.pid, port=info.port))
+        return
+    if not client.stop(settings, info):
+        typer.secho("error: the service did not stop in time", fg="red", err=True)
+        raise typer.Exit(1)
+    typer.echo("stopped")
 
 
 @app.command()

@@ -10,7 +10,11 @@ from adperf.contract.types import (
     ChangesPayload,
     ExplainPayload,
     ForecastClaim,
+    HelloPayload,
+    Job,
+    JobsPayload,
     RunPayload,
+    Say,
     Scored,
     Supported,
     TrackRecordPayload,
@@ -171,6 +175,10 @@ def _upload_preview(p: UploadPreview) -> list[str]:
     return lines
 
 
+def _job(job: Job) -> str:
+    return f"{job.id}  {job.kind}  {job.state}  {job.say.text}"
+
+
 def text_of(env: AnyEnvelope, *, show: int = 10) -> str:
     data = env.data
     if isinstance(data, TrackRecordPayload):
@@ -191,4 +199,12 @@ def text_of(env: AnyEnvelope, *, show: int = 10) -> str:
         return "\n".join(_upload_preview(data))
     if isinstance(data, UploadCommitted):
         return f"upload {data.upload_id[:8]}  {data.say.text}"
+    if isinstance(data, HelloPayload):
+        return f"adperf {data.engine}, contract {data.contract}, service {data.service_id}"
+    if isinstance(data, Job):
+        return _job(data)
+    if isinstance(data, JobsPayload):
+        return "\n".join(_job(j) for j in data.jobs) or "no jobs"
+    if isinstance(data, Say):
+        return data.text
     raise TypeError(f"no text layout for {type(data).__name__}")

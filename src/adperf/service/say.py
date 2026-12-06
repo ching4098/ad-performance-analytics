@@ -1,0 +1,37 @@
+from __future__ import annotations
+
+from adperf.contract.types import JobKind, JobState, Say
+
+_WAITING: dict[JobKind, str] = {
+    "commit_upload": "Waiting to write the upload.",
+    "decide": "Waiting to record your decision.",
+    "recompute": "Waiting to update the answer.",
+}
+_RUNNING: dict[JobKind, str] = {
+    "commit_upload": "Writing the upload.",
+    "decide": "Recording your decision.",
+    "recompute": "Updating the answer.",
+}
+
+
+def job_say(kind: JobKind, state: JobState, detail: Say | None) -> Say:
+    if detail is not None:
+        return detail
+    text = {
+        "queued": _WAITING[kind],
+        "running": _RUNNING[kind],
+        "done": "Done.",
+        "failed": "The job did not finish.",
+    }[state]
+    return Say(code=f"job.{state}", text=text)
+
+
+def failed(reason: str) -> Say:
+    return Say(code="job.failed", text=reason)
+
+
+def refusal(code: str, text: str) -> Say:
+    return Say(code=f"service.{code}", text=text)
+
+
+STOPPING = Say(code="service.stopping", text="The service is stopping.")

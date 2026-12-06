@@ -342,6 +342,25 @@
       "title": "ChangesPayload",
       "type": "object"
     },
+    "Computing": {
+      "additionalProperties": false,
+      "properties": {
+        "job": {
+          "$ref": "#/$defs/Job"
+        },
+        "state": {
+          "const": "computing",
+          "title": "State",
+          "type": "string"
+        }
+      },
+      "required": [
+        "state",
+        "job"
+      ],
+      "title": "Computing",
+      "type": "object"
+    },
     "Confidence": {
       "additionalProperties": false,
       "properties": {
@@ -495,6 +514,64 @@
       "title": "Envelope[ChangesPayload]",
       "type": "object"
     },
+    "Envelope_Computing_": {
+      "additionalProperties": false,
+      "properties": {
+        "as_of": {
+          "format": "date",
+          "title": "As Of",
+          "type": "string"
+        },
+        "command": {
+          "title": "Command",
+          "type": "string"
+        },
+        "contract": {
+          "title": "Contract",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/Computing"
+        }
+      },
+      "required": [
+        "contract",
+        "command",
+        "as_of",
+        "data"
+      ],
+      "title": "Envelope[Computing]",
+      "type": "object"
+    },
+    "Envelope_EventsPayload_": {
+      "additionalProperties": false,
+      "properties": {
+        "as_of": {
+          "format": "date",
+          "title": "As Of",
+          "type": "string"
+        },
+        "command": {
+          "title": "Command",
+          "type": "string"
+        },
+        "contract": {
+          "title": "Contract",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/EventsPayload"
+        }
+      },
+      "required": [
+        "contract",
+        "command",
+        "as_of",
+        "data"
+      ],
+      "title": "Envelope[EventsPayload]",
+      "type": "object"
+    },
     "Envelope_ExplainPayload_": {
       "additionalProperties": false,
       "properties": {
@@ -524,6 +601,151 @@
       "title": "Envelope[ExplainPayload]",
       "type": "object"
     },
+    "Envelope_Failed_": {
+      "additionalProperties": false,
+      "properties": {
+        "as_of": {
+          "format": "date",
+          "title": "As Of",
+          "type": "string"
+        },
+        "command": {
+          "title": "Command",
+          "type": "string"
+        },
+        "contract": {
+          "title": "Contract",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/Failed"
+        }
+      },
+      "required": [
+        "contract",
+        "command",
+        "as_of",
+        "data"
+      ],
+      "title": "Envelope[Failed]",
+      "type": "object"
+    },
+    "Envelope_HelloPayload_": {
+      "additionalProperties": false,
+      "properties": {
+        "as_of": {
+          "format": "date",
+          "title": "As Of",
+          "type": "string"
+        },
+        "command": {
+          "title": "Command",
+          "type": "string"
+        },
+        "contract": {
+          "title": "Contract",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/HelloPayload"
+        }
+      },
+      "required": [
+        "contract",
+        "command",
+        "as_of",
+        "data"
+      ],
+      "title": "Envelope[HelloPayload]",
+      "type": "object"
+    },
+    "Envelope_Job_": {
+      "additionalProperties": false,
+      "properties": {
+        "as_of": {
+          "format": "date",
+          "title": "As Of",
+          "type": "string"
+        },
+        "command": {
+          "title": "Command",
+          "type": "string"
+        },
+        "contract": {
+          "title": "Contract",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/Job"
+        }
+      },
+      "required": [
+        "contract",
+        "command",
+        "as_of",
+        "data"
+      ],
+      "title": "Envelope[Job]",
+      "type": "object"
+    },
+    "Envelope_JobsPayload_": {
+      "additionalProperties": false,
+      "properties": {
+        "as_of": {
+          "format": "date",
+          "title": "As Of",
+          "type": "string"
+        },
+        "command": {
+          "title": "Command",
+          "type": "string"
+        },
+        "contract": {
+          "title": "Contract",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/JobsPayload"
+        }
+      },
+      "required": [
+        "contract",
+        "command",
+        "as_of",
+        "data"
+      ],
+      "title": "Envelope[JobsPayload]",
+      "type": "object"
+    },
+    "Envelope_Rec_": {
+      "additionalProperties": false,
+      "properties": {
+        "as_of": {
+          "format": "date",
+          "title": "As Of",
+          "type": "string"
+        },
+        "command": {
+          "title": "Command",
+          "type": "string"
+        },
+        "contract": {
+          "title": "Contract",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/Rec"
+        }
+      },
+      "required": [
+        "contract",
+        "command",
+        "as_of",
+        "data"
+      ],
+      "title": "Envelope[Rec]",
+      "type": "object"
+    },
     "Envelope_RunPayload_": {
       "additionalProperties": false,
       "properties": {
@@ -551,6 +773,64 @@
         "data"
       ],
       "title": "Envelope[RunPayload]",
+      "type": "object"
+    },
+    "Envelope_Say_": {
+      "additionalProperties": false,
+      "properties": {
+        "as_of": {
+          "format": "date",
+          "title": "As Of",
+          "type": "string"
+        },
+        "command": {
+          "title": "Command",
+          "type": "string"
+        },
+        "contract": {
+          "title": "Contract",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/Say"
+        }
+      },
+      "required": [
+        "contract",
+        "command",
+        "as_of",
+        "data"
+      ],
+      "title": "Envelope[Say]",
+      "type": "object"
+    },
+    "Envelope_StaleAnswer_": {
+      "additionalProperties": false,
+      "properties": {
+        "as_of": {
+          "format": "date",
+          "title": "As Of",
+          "type": "string"
+        },
+        "command": {
+          "title": "Command",
+          "type": "string"
+        },
+        "contract": {
+          "title": "Contract",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/StaleAnswer"
+        }
+      },
+      "required": [
+        "contract",
+        "command",
+        "as_of",
+        "data"
+      ],
+      "title": "Envelope[StaleAnswer]",
       "type": "object"
     },
     "Envelope_TrackRecordPayload_": {
@@ -724,6 +1004,42 @@
       "title": "Estimated",
       "type": "object"
     },
+    "EventsPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "title": "Cursor",
+          "type": "integer"
+        },
+        "events": {
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "job_changed": "#/$defs/JobChanged",
+                "ledger_changed": "#/$defs/LedgerChanged"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/JobChanged"
+              },
+              {
+                "$ref": "#/$defs/LedgerChanged"
+              }
+            ]
+          },
+          "title": "Events",
+          "type": "array"
+        }
+      },
+      "required": [
+        "cursor",
+        "events"
+      ],
+      "title": "EventsPayload",
+      "type": "object"
+    },
     "ExplainPayload": {
       "additionalProperties": false,
       "properties": {
@@ -783,6 +1099,29 @@
         "uploads"
       ],
       "title": "ExplainPayload",
+      "type": "object"
+    },
+    "Failed": {
+      "additionalProperties": false,
+      "properties": {
+        "job": {
+          "$ref": "#/$defs/Job"
+        },
+        "say": {
+          "$ref": "#/$defs/Say"
+        },
+        "state": {
+          "const": "failed",
+          "title": "State",
+          "type": "string"
+        }
+      },
+      "required": [
+        "state",
+        "job",
+        "say"
+      ],
+      "title": "Failed",
       "type": "object"
     },
     "FollowUp": {
@@ -872,6 +1211,30 @@
         "number"
       ],
       "title": "ForecastClaim",
+      "type": "object"
+    },
+    "HelloPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "contract": {
+          "title": "Contract",
+          "type": "string"
+        },
+        "engine": {
+          "title": "Engine",
+          "type": "string"
+        },
+        "service_id": {
+          "title": "Service Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "contract",
+        "engine",
+        "service_id"
+      ],
+      "title": "HelloPayload",
       "type": "object"
     },
     "Honesty": {
@@ -966,6 +1329,121 @@
         "detail"
       ],
       "title": "Issue",
+      "type": "object"
+    },
+    "Job": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "commit_upload",
+            "decide",
+            "recompute"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "say": {
+          "$ref": "#/$defs/Say"
+        },
+        "state": {
+          "enum": [
+            "queued",
+            "running",
+            "done",
+            "failed"
+          ],
+          "title": "State",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "state",
+        "say"
+      ],
+      "title": "Job",
+      "type": "object"
+    },
+    "JobChanged": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "integer"
+        },
+        "job": {
+          "$ref": "#/$defs/Job"
+        },
+        "kind": {
+          "const": "job_changed",
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "id",
+        "job"
+      ],
+      "title": "JobChanged",
+      "type": "object"
+    },
+    "JobsPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "jobs": {
+          "items": {
+            "$ref": "#/$defs/Job"
+          },
+          "title": "Jobs",
+          "type": "array"
+        }
+      },
+      "required": [
+        "jobs"
+      ],
+      "title": "JobsPayload",
+      "type": "object"
+    },
+    "LedgerChanged": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "integer"
+        },
+        "kind": {
+          "const": "ledger_changed",
+          "title": "Kind",
+          "type": "string"
+        },
+        "reason": {
+          "enum": [
+            "upload",
+            "decision",
+            "recompute"
+          ],
+          "title": "Reason",
+          "type": "string"
+        },
+        "revision": {
+          "title": "Revision",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "kind",
+        "id",
+        "revision",
+        "reason"
+      ],
+      "title": "LedgerChanged",
       "type": "object"
     },
     "MatchedField": {
@@ -1563,6 +2041,46 @@
       "title": "ShiftChange",
       "type": "object"
     },
+    "StaleAnswer": {
+      "additionalProperties": false,
+      "properties": {
+        "answer": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Envelope_RunPayload_"
+            },
+            {
+              "$ref": "#/$defs/Envelope_CapabilitiesPayload_"
+            },
+            {
+              "$ref": "#/$defs/Envelope_BriefPayload_"
+            },
+            {
+              "$ref": "#/$defs/Envelope_ChangesPayload_"
+            },
+            {
+              "$ref": "#/$defs/Envelope_TrackRecordPayload_"
+            }
+          ],
+          "title": "Answer"
+        },
+        "job": {
+          "$ref": "#/$defs/Job"
+        },
+        "state": {
+          "const": "stale",
+          "title": "State",
+          "type": "string"
+        }
+      },
+      "required": [
+        "state",
+        "job",
+        "answer"
+      ],
+      "title": "StaleAnswer",
+      "type": "object"
+    },
     "SteadyChange": {
       "additionalProperties": false,
       "properties": {
@@ -2078,6 +2596,33 @@
     },
     {
       "$ref": "#/$defs/Envelope_UploadCommitted_"
+    },
+    {
+      "$ref": "#/$defs/Envelope_HelloPayload_"
+    },
+    {
+      "$ref": "#/$defs/Envelope_Job_"
+    },
+    {
+      "$ref": "#/$defs/Envelope_JobsPayload_"
+    },
+    {
+      "$ref": "#/$defs/Envelope_EventsPayload_"
+    },
+    {
+      "$ref": "#/$defs/Envelope_Computing_"
+    },
+    {
+      "$ref": "#/$defs/Envelope_StaleAnswer_"
+    },
+    {
+      "$ref": "#/$defs/Envelope_Failed_"
+    },
+    {
+      "$ref": "#/$defs/Envelope_Rec_"
+    },
+    {
+      "$ref": "#/$defs/Envelope_Say_"
     }
   ],
   "title": "adperf contract"

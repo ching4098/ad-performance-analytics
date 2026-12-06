@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from datetime import date
 from functools import lru_cache
 from pathlib import Path
-from typing import TYPE_CHECKING, TypeVar
+from typing import TYPE_CHECKING, Generic, TypeVar
 
 import adperf
 from adperf.contract.types import (
@@ -100,23 +100,47 @@ class Question:
         return _digest(self.identity, rev.data, rev.decisions if self.uses_decisions else "")
 
 
-def _answer(
-    con: duckdb.DuckDBPyConnection,
-    q: Question,
-    model: type[E],
-    compute: Callable[[], E],
-    *,
-    stored: Callable[[E], E] = lambda e: e,
-) -> E:
-    ensure_schema(con)
+@dataclass(frozen=True)
+class Plan(Generic[E]):
+    question: Question
+    model: type[E]
+    compute: Callable[[duckdb.DuckDBPyConnection], E]
+    stored: Callable[[E], E] = lambda e: e
+    finish: Callable[[duckdb.DuckDBPyConnection, E], E] = lambda con, e: e
+
+
+@dataclass(frozen=True)
+class Cached(Generic[E]):
+    env: E
+    fresh: bool
+
+
+def peek(con: duckdb.DuckDBPyConnection, plan: Plan[E]) -> Cached[E] | None:
+    q = plan.question
     row = con.execute(
         "SELECT payload FROM engine.answers WHERE cache_key = ?", [q.key(revision(con, q))]
     ).fetchone()
     if row is not None:
-        return model.model_validate_json(row[0])
-    env = compute()
-    rev = revision(con, q)
-    key = q.key(rev)
+        return Cached(plan.finish(con, plan.model.model_validate_json(row[0])), True)
+    row = con.execute(
+        "SELECT payload FROM engine.answers WHERE identity = ? AND code = ?",
+        [q.identity, q.code],
+    ).fetchone()
+    if row is not None:
+        return Cached(plan.finish(con, plan.model.model_validate_json(row[0])), False)
+    return None
+
+
+def answer(con: duckdb.DuckDBPyConnection, plan: Plan[E]) -> E:
+    ensure_schema(con)
+    q = plan.question
+    row = con.execute(
+        "SELECT payload FROM engine.answers WHERE cache_key = ?", [q.key(revision(con, q))]
+    ).fetchone()
+    if row is not None:
+        return plan.finish(con, plan.model.model_validate_json(row[0]))
+    env = plan.compute(con)
+    key = q.key(revision(con, q))
     con.execute(
         "DELETE FROM engine.answers WHERE code <> ? OR (identity = ? AND cache_key <> ?)",
         [q.code, q.identity, key],
@@ -124,9 +148,9 @@ def _answer(
     con.execute(
         "INSERT OR REPLACE INTO engine.answers (cache_key, command, identity, code, payload) "
         "VALUES (?, ?, ?, ?, ?)",
-        [key, q.command, q.identity, q.code, stored(env).model_dump_json()],
+        [key, q.command, q.identity, q.code, plan.stored(env).model_dump_json()],
     )
-    return env
+    return plan.finish(con, env)
 
 
 def _analyses() -> tuple[str, ...]:
@@ -137,65 +161,91 @@ def _analysis_names() -> tuple[str, ...]:
     return tuple(dict.fromkeys(a.key.name for a in ANALYSES))
 
 
-def answer_run(
-    con: duckdb.DuckDBPyConnection, *, as_of: date | None = None, show: int = 10
-) -> Envelope[RunPayload]:
-    q = Question("run", as_of, f"show={show}", _analyses(), _analysis_names())
-
-    def compute() -> Envelope[RunPayload]:
+def plan_run(*, as_of: date | None = None, show: int = 10) -> Plan[Envelope[RunPayload]]:
+    def compute(con: duckdb.DuckDBPyConnection) -> Envelope[RunPayload]:
         return run_view(run(con, as_of=as_of), show=show)
 
     def repeat(env: Envelope[RunPayload]) -> Envelope[RunPayload]:
         return env.model_copy(update={"data": env.data.model_copy(update={"newly_logged": 0})})
 
-    env = _answer(con, q, Envelope[RunPayload], compute, stored=repeat)
-    verdicts = _ledger.decisions(con)
-    recs: list[Rec] = [
-        r.model_copy(update={"verdict": verdicts.get(r.recommendation_id, "pending")})
-        for r in env.data.recommendations
-    ]
-    return env.model_copy(update={"data": env.data.model_copy(update={"recommendations": recs})})
+    def finish(con: duckdb.DuckDBPyConnection, env: Envelope[RunPayload]) -> Envelope[RunPayload]:
+        verdicts = _ledger.decisions(con)
+        recs: list[Rec] = [
+            r.model_copy(update={"verdict": verdicts.get(r.recommendation_id, "pending")})
+            for r in env.data.recommendations
+        ]
+        return env.model_copy(
+            update={"data": env.data.model_copy(update={"recommendations": recs})}
+        )
+
+    return Plan(
+        Question("run", as_of, f"show={show}", _analyses(), _analysis_names()),
+        Envelope[RunPayload],
+        compute,
+        repeat,
+        finish,
+    )
+
+
+def plan_track_record(*, as_of: date | None = None) -> Plan[Envelope[TrackRecordPayload]]:
+    return Plan(
+        Question("track-record", as_of, estimates=None),
+        Envelope[TrackRecordPayload],
+        lambda con: track_record_view(con, as_of=as_of),
+    )
+
+
+def plan_capabilities(*, as_of: date | None = None) -> Plan[Envelope[CapabilitiesPayload]]:
+    return Plan(
+        Question("capabilities", as_of, analyses=_analyses()),
+        Envelope[CapabilitiesPayload],
+        lambda con: capabilities_view(con, as_of=as_of),
+    )
+
+
+def plan_brief(*, as_of: date | None = None, limit: int = 5) -> Plan[Envelope[BriefPayload]]:
+    return Plan(
+        Question("brief", as_of, f"limit={limit}", estimates=None, uses_decisions=True),
+        Envelope[BriefPayload],
+        lambda con: brief_view(brief(con, as_of=as_of, limit=limit)),
+    )
+
+
+def plan_changes(
+    *, as_of: date | None = None, since: date | None = None
+) -> Plan[Envelope[ChangesPayload]]:
+    return Plan(
+        Question("changes", as_of, f"since={since}", (str(ChangeDetection().key),), ("change",)),
+        Envelope[ChangesPayload],
+        lambda con: changes_view(changes(con, as_of=as_of, since=since)),
+    )
+
+
+def answer_run(
+    con: duckdb.DuckDBPyConnection, *, as_of: date | None = None, show: int = 10
+) -> Envelope[RunPayload]:
+    return answer(con, plan_run(as_of=as_of, show=show))
 
 
 def answer_track_record(
     con: duckdb.DuckDBPyConnection, *, as_of: date | None = None
 ) -> Envelope[TrackRecordPayload]:
-    return _answer(
-        con,
-        Question("track-record", as_of, estimates=None),
-        Envelope[TrackRecordPayload],
-        lambda: track_record_view(con, as_of=as_of),
-    )
+    return answer(con, plan_track_record(as_of=as_of))
 
 
 def answer_capabilities(
     con: duckdb.DuckDBPyConnection, *, as_of: date | None = None
 ) -> Envelope[CapabilitiesPayload]:
-    return _answer(
-        con,
-        Question("capabilities", as_of, analyses=_analyses()),
-        Envelope[CapabilitiesPayload],
-        lambda: capabilities_view(con, as_of=as_of),
-    )
+    return answer(con, plan_capabilities(as_of=as_of))
 
 
 def answer_brief(
     con: duckdb.DuckDBPyConnection, *, as_of: date | None = None, limit: int = 5
 ) -> Envelope[BriefPayload]:
-    return _answer(
-        con,
-        Question("brief", as_of, f"limit={limit}", estimates=None, uses_decisions=True),
-        Envelope[BriefPayload],
-        lambda: brief_view(brief(con, as_of=as_of, limit=limit)),
-    )
+    return answer(con, plan_brief(as_of=as_of, limit=limit))
 
 
 def answer_changes(
     con: duckdb.DuckDBPyConnection, *, as_of: date | None = None, since: date | None = None
 ) -> Envelope[ChangesPayload]:
-    return _answer(
-        con,
-        Question("changes", as_of, f"since={since}", (str(ChangeDetection().key),), ("change",)),
-        Envelope[ChangesPayload],
-        lambda: changes_view(changes(con, as_of=as_of, since=since)),
-    )
+    return answer(con, plan_changes(as_of=as_of, since=since))

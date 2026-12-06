@@ -228,3 +228,54 @@ def test_the_cli_prints_the_same_text_from_the_cache(settings):
             first = second
         assert first == second
         TypeAdapter(wire.AnyEnvelope).validate_json(third)
+
+
+def test_peek_tells_a_missing_a_fresh_and_a_stale_answer_apart(filled):
+    plan = engine.plan_run(as_of=None)
+    assert engine.peek(filled, plan) is None
+
+    computed = engine.answer(filled, plan)
+    hit = engine.peek(filled, plan)
+    assert hit is not None and hit.fresh
+    assert hit.env.data.totals == computed.data.totals
+
+    ingest_day(filled, 10)
+    stale = engine.peek(filled, plan)
+    assert stale is not None and not stale.fresh
+    assert stale.env.as_of == computed.as_of
+
+
+def test_a_stale_answer_still_shows_the_current_decisions(filled):
+    plan = engine.plan_run()
+    first = engine.answer(filled, plan)
+    rec = first.data.recommendations[0].recommendation_id
+    ingest_day(filled, 10)
+    engine.decide(filled, rec, "approved", as_of=first.as_of)
+
+    stale = engine.peek(filled, plan)
+
+    assert stale is not None and not stale.fresh
+    assert {r.recommendation_id: r.verdict for r in stale.env.data.recommendations}[rec] == (
+        "approved"
+    )
+
+
+def test_a_ledger_with_a_current_schema_needs_no_ddl_to_answer(settings):
+    import duckdb
+
+    from adperf.ledger import connect_ledger
+
+    con = connect_ledger(settings=settings)
+    for d in range(9):
+        ingest_day(con, d)
+    engine.answer_run(con, as_of=day(8))
+    con.close()
+
+    ro = duckdb.connect(str(settings.ledger), read_only=True)
+    try:
+        engine.ensure_schema(ro)
+        hit = engine.peek(ro, engine.plan_run(as_of=day(8)))
+        assert hit is not None and hit.fresh
+        assert engine.explain_view(ro, hit.env.data.totals[0].number.estimate_id).data.estimate_id
+    finally:
+        ro.close()
