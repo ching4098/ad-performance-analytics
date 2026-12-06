@@ -787,3 +787,7 @@ def campaign_on(con: duckdb.DuckDBPyConnection, key: str, as_of: date | None) ->
     ).fetchone()  # type: ignore[misc]
     return bool(logged or (observed and not ran))
 
+
+def latest_estimates_day(con: duckdb.DuckDBPyConnection) -> date | None:
+    row = con.execute("SELECT max(as_of) FROM engine.estimates").fetchone()
+    return row[0] if row else None

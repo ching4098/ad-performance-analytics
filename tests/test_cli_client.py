@@ -309,3 +309,18 @@ def test_the_served_path_never_imports_the_engine(history, start_service, tmp_pa
     assert done.returncode == 0, done.stderr
     assert "LOADED []" in done.stderr
     assert done.stdout.strip()
+
+
+def test_an_in_process_decision_is_dated_the_day_the_ledger_resolved_it_against(settings):
+    from adperf.backend import Local
+
+    con = connect_ledger(settings=settings)
+    for d in range(9):
+        ingest_day(con, d)
+    rec = engine.answer_run(con, as_of=day(8)).data.recommendations[0]
+    con.close()
+
+    env = Local(lambda text: None).decide(rec.recommendation_id, "approved", None)
+
+    assert env.command == "decision"
+    assert env.as_of == day(8)

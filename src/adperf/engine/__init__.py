@@ -44,6 +44,7 @@ from ._ledger import (
     campaign_on,
     ensure_delivery_table,
     ensure_schema,
+    latest_estimates_day,
 )
 from ._run import DatedRows, RunReport, decide, replay, run, track_record
 from ._segments import SegmentRanking
@@ -135,6 +136,7 @@ __all__ = [
     "follow_ups",
     "ingest_rows",
     "is_loaded",
+    "latest_estimates_day",
     "peek",
     "plan_brief",
     "plan_campaign",

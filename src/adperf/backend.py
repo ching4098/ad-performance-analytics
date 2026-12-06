@@ -150,7 +150,8 @@ class Local:
 
         with self.ledger() as con:
             rec = engine.decide(con, recommendation_id, verdict, note=note)
-        return engine.decision_view(rec, date.today())
+            day = engine.latest_estimates_day(con) or date.today()
+        return engine.decision_view(rec, day)
 
     def upload(
         self,

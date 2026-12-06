@@ -309,8 +309,7 @@ def decision(svc: Service, req: Request) -> Reply:
 
     def work(con: duckdb.DuckDBPyConnection) -> Done:
         rec = engine.decide(con, body.id, body.verdict, as_of=body.as_of, note=body.note)
-        row = con.execute("SELECT max(as_of) FROM engine.estimates").fetchone()
-        day = body.as_of or (row[0] if row and row[0] else date.today())
+        day = body.as_of or engine.latest_estimates_day(con) or date.today()
         return Done(
             engine.decision_view(rec, day),
             Say(code="decision.recorded", text=f"Recorded: {body.verdict}."),

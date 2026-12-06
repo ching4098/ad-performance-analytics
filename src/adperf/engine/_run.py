@@ -204,8 +204,7 @@ def decide(
 ) -> Recommendation:
     ensure_schema(con)
     if as_of is None:
-        row = con.execute("SELECT max(as_of) FROM engine.estimates").fetchone()
-        as_of = row[0] if row else None
+        as_of = _ledger.latest_estimates_day(con)
     if as_of is None:
         raise ValueError("nothing has been run yet; run `adperf run` first")
     recs = [
