@@ -149,3 +149,12 @@ def test_a_missing_or_stray_key_is_rejected():
 def test_an_envelope_survives_a_round_trip_through_json():
     envelope = _envelope()
     assert Envelope[RunPayload].model_validate_json(envelope.model_dump_json()) == envelope
+
+
+def test_a_writer_still_rejects_a_field_the_contract_does_not_define():
+    from adperf.contract.types import Job
+
+    raw = '{"id":"j1","kind":"decide","state":"queued","say":{"code":"a","text":"b"},"later":1}'
+
+    with pytest.raises(ValidationError):
+        Job.model_validate_json(raw)

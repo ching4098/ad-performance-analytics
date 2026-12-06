@@ -185,7 +185,7 @@ class Local:
 
 def _refusal_text(raw: bytes) -> str:
     try:
-        env = REFUSED.validate_json(raw)
+        env = REFUSED.validate_json(raw, extra="ignore")
     except ValidationError:
         return "the service sent an answer adperf could not read"
     return env.data.text if isinstance(env.data, Say) else env.data.say.text
@@ -200,7 +200,7 @@ class RemoteUpload:
         raw = self.remote.send(
             "POST", "uploads/commit", {"upload_id": self.preview.data.upload_id}, accept=(202,)
         )
-        job = self.remote.finish(Envelope[Job].model_validate_json(raw).data.id)
+        job = self.remote.finish(Envelope[Job].model_validate_json(raw, extra="ignore").data.id)
         return self.remote.result(job, Envelope[UploadCommitted])
 
 
@@ -246,7 +246,7 @@ class Remote:
         cursor = self._events(0, 0.0)
         while True:
             raw = self.send("GET", f"jobs/{quote(job_id)}")
-            job = OUTCOME.validate_json(raw).data
+            job = OUTCOME.validate_json(raw, extra="ignore").data
             if job.state in ("done", "failed"):
                 return job
             cursor = self._events(cursor, EVENT_WAIT)
@@ -276,7 +276,7 @@ class Remote:
         while True:
             status, raw = self.request("GET", target)
             if status == 200:
-                return model.model_validate_json(raw)
+                return model.model_validate_json(raw, extra="ignore")
             if status != 202:
                 raise ValueError(_refusal_text(raw))
             job = self.finish(json.loads(raw)["data"]["job"]["id"])
@@ -302,17 +302,17 @@ class Remote:
 
     def explain(self, estimate_id: str) -> Envelope[ExplainPayload]:
         raw = self.send("GET", f"why/{quote(estimate_id, safe='')}")
-        return Envelope[ExplainPayload].model_validate_json(raw)
+        return Envelope[ExplainPayload].model_validate_json(raw, extra="ignore")
 
     def decide(self, recommendation_id: str, verdict: Verdict, note: str | None) -> Envelope[Rec]:
         status, raw = self.request(
             "POST", "decision", {"id": recommendation_id, "verdict": verdict, "note": note}
         )
         if status == 200:
-            return Envelope[Rec].model_validate_json(raw)
+            return Envelope[Rec].model_validate_json(raw, extra="ignore")
         if status != 202:
             raise ValueError(_refusal_text(raw))
-        job = self.finish(Envelope[Job].model_validate_json(raw).data.id)
+        job = self.finish(Envelope[Job].model_validate_json(raw, extra="ignore").data.id)
         return self.result(job, Envelope[Rec])
 
     def upload(
@@ -336,7 +336,7 @@ class Remote:
                 "dimensions": dimensions,
             },
         )
-        return RemoteUpload(self, Envelope[UploadPreview].model_validate_json(raw))
+        return RemoteUpload(self, Envelope[UploadPreview].model_validate_json(raw, extra="ignore"))
 
 
 def choose(*, served: bool = True) -> Backend:

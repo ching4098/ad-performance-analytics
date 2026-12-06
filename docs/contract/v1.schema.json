@@ -3139,5 +3139,6 @@
       "$ref": "#/$defs/Envelope_Say_"
     }
   ],
+  "description": "Writers emit exactly the properties listed. A reader ignores any property it does not list, because a minor version may add one.",
   "title": "adperf contract"
 }

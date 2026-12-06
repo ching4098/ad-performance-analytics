@@ -29,6 +29,7 @@ from adperf.contract.types import (
     StaleAnswer,
 )
 from adperf.service import client as service_client
+from adperf.service import jobs as jobs_module
 from adperf.service import routes, state
 from adperf.service.app import Service
 from adperf.service.jobs import Done
@@ -1157,3 +1158,38 @@ def test_a_request_that_reaches_a_stopped_job_queue_is_told_the_service_is_stopp
 
     assert status == 503
     assert env.data.code == "service.stopping"
+
+
+def _finish_one_recompute(c: Client) -> str:
+    status, env = c.get(f"/track-record?as_of={AS_OF}")
+    assert status == 202
+    c.until_job_done(env.data.job.id)
+    return env.data.job.id
+
+
+def test_a_finished_job_keeps_its_result_for_every_reader_until_the_ttl(served, monkeypatch):
+    monkeypatch.setattr(jobs_module, "RESULT_TTL", 30.0)
+    c = Client(served())
+
+    job_id = _finish_one_recompute(c)
+
+    for _ in range(2):
+        _, env = c.get(f"/jobs/{job_id}")
+        assert env.data.result.command == "track-record"
+
+
+def test_a_finished_job_drops_its_result_after_the_ttl_and_keeps_its_record(served, monkeypatch):
+    monkeypatch.setattr(jobs_module, "RESULT_TTL", 0.2)
+    svc = served()
+    c = Client(svc)
+
+    job_id = _finish_one_recompute(c)
+    deadline = time.monotonic() + 10
+    while svc.jobs.get(job_id).value is not None and time.monotonic() < deadline:
+        time.sleep(0.05)
+
+    status, env = c.get(f"/jobs/{job_id}")
+    assert status == 200
+    assert type(env.data) is Job
+    assert (env.data.id, env.data.kind, env.data.state) == (job_id, "recompute", "done")
+    assert [j.id for j in svc.jobs.listing()] == [job_id]

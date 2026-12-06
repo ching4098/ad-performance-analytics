@@ -30,6 +30,7 @@ if TYPE_CHECKING:
 log = logging.getLogger("adperf.service")
 
 KEPT = 200
+RESULT_TTL = 60.0
 
 
 @dataclass(frozen=True)
@@ -56,6 +57,7 @@ class JobRecord:
     state: JobState = "queued"
     detail: Say | None = None
     value: Any = None
+    finished_at: float = 0.0
     error: Exception | None = None
     finished: threading.Event = field(default_factory=threading.Event)
 
@@ -68,9 +70,9 @@ class JobRecord:
         )
 
     def outcome(self) -> Job | FinishedJob:
-        job = self.wire()
-        if self.state == "done" and isinstance(self.value, Envelope):
-            return FinishedJob(**dict(job), result=self.value)
+        job, value = self.wire(), self.value
+        if self.state == "done" and isinstance(value, Envelope):
+            return FinishedJob(**dict(job), result=value)
         return job
 
 
@@ -146,7 +148,7 @@ class Jobs:
         self._events.publish(lambda n: JobChanged(kind="job_changed", id=n, job=job))
 
     def _settle(self, record: JobRecord, state: JobState) -> None:
-        self.last_finished = time.monotonic()
+        self.last_finished = record.finished_at = time.monotonic()
         record.state = state
         if record.key is None or record.kind != "recompute":
             return
@@ -159,8 +161,28 @@ class Jobs:
             else:
                 self._failures.pop(record.key, None)
 
+    def _expire(self) -> float | None:
+        now = time.monotonic()
+        wait: float | None = None
+        with self._lock:
+            for r in self._records.values():
+                if r.value is None or r.state != "done":
+                    continue
+                left = r.finished_at + RESULT_TTL - now
+                if left <= 0:
+                    r.value = None
+                else:
+                    wait = left if wait is None else min(wait, left)
+        return wait
+
     def _loop(self) -> None:
-        while (record := self._queue.get()) is not None:
+        while True:
+            try:
+                record = self._queue.get(timeout=self._expire())
+            except queue.Empty:
+                continue
+            if record is None:
+                return
             self._run(record)
 
     def _run(self, record: JobRecord) -> None:
