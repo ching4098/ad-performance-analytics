@@ -773,3 +773,17 @@ def campaign_accounts(con: duckdb.DuckDBPyConnection, key: str) -> list[tuple[st
         [key],
     ).fetchall()
     return [(platform, account) for platform, account in rows]
+
+
+def campaign_on(con: duckdb.DuckDBPyConnection, key: str, as_of: date | None) -> bool:
+    day = snapshot(con).as_of if as_of is None else as_of
+    logged, ran, observed = con.execute(
+        "SELECT "
+        "EXISTS (SELECT 1 FROM engine.estimates "
+        "WHERE level = 'campaign' AND entity_key = ? AND as_of = ?), "
+        "EXISTS (SELECT 1 FROM engine.estimates WHERE as_of = ?), "
+        "EXISTS (SELECT 1 FROM engine.observations WHERE campaign_key = ? AND known_at <= ?)",
+        [key, day, day, key, day],
+    ).fetchone()  # type: ignore[misc]
+    return bool(logged or (observed and not ran))
+

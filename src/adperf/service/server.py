@@ -99,6 +99,7 @@ class Handler(BaseHTTPRequestHandler):
                 )
             return self._refuse(Refusal(404, "no_route", f"no route {path!r}"), command)
         route, arg = match
+        command = route.command or command
         content_type = self.headers.get("Content-Type", "").partition(";")[0].strip().lower()
         if method == "POST":
             if "Transfer-Encoding" in self.headers:

@@ -39,7 +39,12 @@ from ._ingest import (
     is_loaded,
     prepare_upload,
 )
-from ._ledger import campaign_accounts, ensure_delivery_table, ensure_schema
+from ._ledger import (
+    campaign_accounts,
+    campaign_on,
+    ensure_delivery_table,
+    ensure_schema,
+)
 from ._run import DatedRows, RunReport, decide, replay, run, track_record
 from ._segments import SegmentRanking
 from ._totals import CampaignTotal
@@ -117,6 +122,7 @@ __all__ = [
     "brief",
     "brief_view",
     "campaign_accounts",
+    "campaign_on",
     "capabilities_view",
     "changes",
     "changes_view",

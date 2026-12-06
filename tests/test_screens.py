@@ -300,6 +300,38 @@ def test_a_cached_screen_does_not_wait_on_a_running_write(start):
         gate.set()
 
 
+def test_a_campaign_with_no_data_by_the_asked_day_is_not_found_and_queues_nothing(start):
+    c = start()
+    before = c.get("/jobs")[1].data.jobs
+
+    for path, command in (("campaigns", "campaign"), ("segments", "segments")):
+        status, env = c.get(f"/{path}/c1?as_of={day(-1)}")
+        assert status == 404, path
+        assert env.command == command
+        assert env.data.code == "service.no_such_campaign"
+        assert str(day(-1)) in env.data.text
+    assert c.get("/jobs")[1].data.jobs == before
+
+
+def test_a_campaign_missing_from_a_day_that_was_run_is_not_found_and_queues_nothing(start):
+    c = start()
+
+    def drop(con):
+        engine.answer_run(con, as_of=day(7))
+        con.execute("DELETE FROM engine.estimates WHERE entity_key = 'c1' AND as_of = ?", [day(7)])
+        return Done(None)
+
+    assert c.svc.jobs.submit("recompute", drop, reason="recompute").finished.wait(120)
+    before = c.get("/jobs")[1].data.jobs
+
+    for path in ("campaigns", "segments"):
+        status, env = c.get(f"/{path}/c1?as_of={day(7)}")
+        assert status == 404, path
+        assert env.data.code == "service.no_such_campaign"
+    assert c.get("/jobs")[1].data.jobs == before
+    assert read(c, f"/campaigns/c1?as_of={AS_OF}").data.subject.key == "c1"
+
+
 def test_a_cut_with_one_ranked_segment_has_no_one_to_lead_over(start, monkeypatch):
     real = synthetic.day_exports
 
