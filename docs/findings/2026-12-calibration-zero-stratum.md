@@ -2,7 +2,7 @@
 
 ## Answer
 
-`_total_ratio` floored both sums at 1e-9. A stratum whose outcomes were all zero got a bias from the floor, not a fit. The ratio is now `(sum of outcomes + 1) / (sum of raw points + 1)`, one conversion of prior on each side, `PSEUDO_TOTAL = 1.0`. The shrink weight `n / (n + 30)` is unchanged. Three versions are bumped, because the same inputs now give different output: `delay_forecast` to 5, `campaign_total` to 4 and `change` to 6. `segment_ranking` goes to 6 because its cost-per-conversion ranking fits its bias through the same function; no replay exercises that path, so it has no measured effect here. Nothing-seen strata move a lot. Seen strata, campaign totals and change detection move by tiny biases and a handful of whole-number range flips (counts under Real replays).
+`_total_ratio` floored both sums at 1e-9. A stratum whose outcomes were all zero got a bias from the floor, not a fit. The ratio is now `(sum of outcomes + 1) / (sum of raw points + 1)`, one conversion of prior on each side, `PSEUDO_TOTAL = 1.0`. The shrink weight `n / (n + 30)` is unchanged. Four versions are bumped, because the same inputs can now give different output: `delay_forecast` to 5, `campaign_total` to 4, `change` to 6 and `segment_ranking` to 6. `segment_ranking` is included because its cost-per-conversion ranking fits its bias through the same function; no replay exercises that path, so it has no measured effect here. Nothing-seen strata move a lot. Seen strata, campaign totals and change detection move by tiny biases and a handful of whole-number range flips (counts under Real replays).
 
 ## The defect
 
@@ -46,7 +46,7 @@ GA360 nothing-seen, corrected against the post-totals-fix run (before):
 | 7-day weighted error | 169.5% | 175.4% |
 | 30-day weighted error | 172.1% | 177.0% |
 
-Corrected is worse than the raw forecast on none of these (raw 214.9% and 229.3%). It is worse than the "seen so far" baseline, which scores 100% there because the actual is mostly zero.
+Corrected beats the raw forecast on both (raw 214.9% and 229.3%). It loses to the "seen so far" baseline, which scores 100% there because the actual is mostly zero.
 
 Seen strata, campaign totals and change detection move only slightly. The before and after ledgers were joined on full estimate identity (same platform, entity, dates and as-of day). Counts of estimates whose bias changed, and of estimates whose whole-number range bounds (`lo`, `hi`) flipped:
 
