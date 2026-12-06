@@ -365,3 +365,11 @@ The `engine.*` tables and `raw.upload_delivery` moved out of `warehouse.duckdb` 
 - **Same history, once.** A `Snapshot` keeps each `restatements` result it has read for the rest of the run, which halves those four queries.
 - Numbers, limits and what is not claimed: `docs/findings/2026-12-answer-cache.md`.
 
+### Calibration after the snap (6 Dec 2026)
+
+Evidence is in `docs/findings/2026-12-calibration-after-snap.md`. This supersedes the notes above where they conflict.
+
+- **One rule for raw and corrected ranges.** Calibration fits the bias on the real outcome and the width on the whole-number cell edge taken toward the corrected point (`bias * point`). Fitting both on the edge toward the raw point erased the bias on counts of 2 to 5 (7-day age-0 factor 0.999, now 0.930 on GA360). This resolves the "raw and corrected ranges need one rule" and "bias fit lost" items.
+- **Versions.** `delay_forecast@4`, `campaign_total@3`, `change@5`.
+- **Lattice limit.** With width forced to zero, 44 of 60 GA360 30-day strata, 11 of 14 GA360 7-day strata and 6 of 14 Criteo 7-day strata stay above 85%. Judge those against their lattice floor, not 85%.
+- **Open.** The corrected sum ratio fell below 1 (GA360 7-day 0.972 to 0.996, totals 0.960, Criteo 0.974 to 0.998) and GA360 total weighted error rose from 6.2% to 6.9%. The bias is a mean of log ratios, which small cells dominate. A ratio-of-sums bias fixes Criteo (0.99) and is worse on GA360. The GA360 change band of 5 to 25 expected conversions covers 74.5%, 0.5 points under the line. The corrected forecast still loses to "seen so far" at 7-day ages 3 to 6.
