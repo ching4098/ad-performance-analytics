@@ -22,7 +22,16 @@ Settings (environment `ADPERF_*` or `.env`):
 
 `service.json` is in a per-user state directory, never in `data_dir` (which may sit in a repository or a shared folder): `%LOCALAPPDATA%\adperf\<8 hex of sha1(ledger path)>\` on Windows, `~/Library/Application Support/adperf/<same>/` on macOS, `$XDG_STATE_HOME/adperf/<same>/` elsewhere. It holds `{pid, port, token, service_id, engine, contract}`. It is replaced atomically, removed on clean exit only if it still names this service, and left behind by a crash. A stale file is harmless, and `adperf service stop` removes it. `status` and `stop` call a file stale only when its recorded pid is gone, its port refuses the connection, or something that is not this service answers there (not HTTP, not a `hello`, or a non-200). A service that is alive but slow to answer is reported as busy, and its file is kept.
 
-`stop` is the last step of a drain, in this order: stop accepting requests, finish the queued and running jobs, close the ledger, remove `service.json`, exit. `service stop` returns when the file is gone, so the ledger is free by then and an immediate `adperf serve` starts.
+`stop` is the last step of a drain, in this order: stop accepting requests, wait for the requests already running, finish the queued and running jobs, close the ledger, remove `service.json`, exit. `service stop` returns when the file is gone, so the ledger is free by then and an immediate `adperf serve` starts.
+
+How the request wait works, and why. A handler reads through a cursor taken from the ledger's one parent connection, and DuckDB refuses to close that connection while another thread is inside a call on it (`ResourceInUseException`, measured: 5 of 12 stops with ten clients polling). So once stop begins:
+
+- A new request, or a read that has not yet taken its cursor, gets `503` with `service.stopping`. Connections already open (keep-alive) can still deliver one, so the refusal is typed, not a dropped socket or a 500.
+- A long poll on `events` is released at once.
+- Stop waits up to 5 seconds for the requests in flight. A read still running after that has its cursor interrupted and answers 503 `service.stopping`; stop waits 2 more seconds.
+- The ledger is then closed under the lock that hands out cursors. If the close still fails, the failure is logged and stop carries on: `service.json` is removed and the process exits, so a failed close never leaves a service that looks alive.
+
+Handler threads stay daemon threads. They are idle in a keep-alive read when stop finishes, and joining them would hold the exit for the 10 second header timeout of every idle client. They hold no cursor by then. They still reference the closed connection at interpreter exit, so a stop under traffic prints DuckDB's `nanobind: leaked ...` lines to stderr (measured on every one of 20 stops with ten clients polling; the exit code is 0). Closing the open sockets to end those threads first was tried and replaced the lines with `BrokenPipeError` tracebacks from handlers cut off mid-reply, so it was not kept.
 
 ## Auth model
 

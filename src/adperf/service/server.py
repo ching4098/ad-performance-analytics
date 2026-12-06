@@ -70,6 +70,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._dispatch(svc, method)
         except (ConnectionError, TimeoutError):
             self.close_connection = True
+        except Refusal as refusal:
+            self._refuse(refusal, "error")
         except Exception:
             log.exception("request failed")
             self._refuse(Refusal(500, "error", "The service could not answer that."), "error")

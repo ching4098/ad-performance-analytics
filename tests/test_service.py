@@ -931,15 +931,22 @@ class Traffic:
         ]
 
     def _poll(self, path: str) -> None:
+        conn: http.client.HTTPConnection | None = None
         while not self.over.is_set():
-            conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=8)
             try:
+                if conn is None:
+                    conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=0.5)
+                    conn.connect()
+                    conn.sock.settimeout(8)
                 conn.request("GET", path, headers={"Authorization": f"Bearer {self.token}"})
                 conn.getresponse().read()
+            except ConnectionRefusedError:
+                return
             except (OSError, http.client.HTTPException):
+                if conn is not None:
+                    conn.close()
+                conn = None
                 time.sleep(0.01)
-            finally:
-                conn.close()
 
     def __enter__(self) -> Traffic:
         for t in self.threads:
@@ -1025,3 +1032,44 @@ def test_serve_stops_cleanly_and_frees_the_ledger_every_time_under_traffic(setti
             other_pid = info.pid
         finally:
             proc.kill()
+
+
+def test_a_read_that_outlasts_the_drain_is_interrupted_and_the_ledger_still_closes(
+    served, settings, monkeypatch
+):
+    from adperf.service import app as service_app
+    from adperf.service.routes import Refusal
+
+    monkeypatch.setattr(service_app, "DRAIN_SECONDS", 0.3)
+    svc = served()
+    outcome: list[BaseException | None] = []
+    reading = threading.Event()
+
+    def slow_read() -> None:
+        try:
+            with svc.working(), svc.reader() as cur:
+                reading.set()
+                cur.execute(
+                    "SELECT sum(a.range * b.range) FROM range(100000000) a, range(100000000) b"
+                ).fetchall()
+            outcome.append(None)
+        except BaseException as exc:
+            outcome.append(exc)
+
+    worker = threading.Thread(target=slow_read, daemon=True)
+    worker.start()
+    assert reading.wait(10)
+    time.sleep(0.2)
+
+    began = time.monotonic()
+    svc.stop()
+
+    assert time.monotonic() - began < 8
+    worker.join(10)
+    assert not worker.is_alive()
+    assert len(outcome) == 1
+    assert isinstance(outcome[0], Refusal)
+    assert outcome[0].status == 503
+    assert svc.stopped.is_set()
+    assert state.read_info(svc.settings) is None
+    engine_ledger(settings).close()

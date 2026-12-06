@@ -8,7 +8,8 @@ import time
 from collections import OrderedDict
 from collections.abc import Iterator
 from contextlib import contextmanager
-from typing import TYPE_CHECKING
+
+import duckdb
 
 from adperf import __version__
 from adperf.config import Settings
@@ -16,17 +17,21 @@ from adperf.contract.types import CONTRACT_VERSION
 from adperf.engine import PreparedUpload
 from adperf.ledger import connect_ledger
 
-from . import state
+from . import say, state
 from .events import EventLog
 from .jobs import Jobs
+from .routes import Refusal
 from .server import ServiceHTTPServer
-
-if TYPE_CHECKING:
-    import duckdb
 
 log = logging.getLogger("adperf.service")
 
 PREPARED_KEPT = 4
+DRAIN_SECONDS = 5.0
+INTERRUPT_SECONDS = 2.0
+
+
+def _refuse_stopping() -> Refusal:
+    return Refusal(503, "stopping", say.STOPPING.text)
 
 
 class Service:
@@ -46,11 +51,13 @@ class Service:
         self.port: int = self._http.server_address[1]
         self.stopped = threading.Event()
         self._cursors = threading.Lock()
+        self._open: set[duckdb.DuckDBPyConnection] = set()
         self._prepared: OrderedDict[str, PreparedUpload] = OrderedDict()
         self._busy = 0
         self._last = time.monotonic()
         self._stopping = False
         self._guard = threading.Lock()
+        self._drained = threading.Condition(self._guard)
         self._serving: threading.Thread | None = None
 
     def start(self) -> None:
@@ -82,10 +89,17 @@ class Service:
     @contextmanager
     def reader(self) -> Iterator[duckdb.DuckDBPyConnection]:
         with self._cursors:
+            if self._stopping:
+                raise _refuse_stopping()
             cursor = self.ledger.cursor()
+            self._open.add(cursor)
         try:
             yield cursor
+        except duckdb.InterruptException:
+            raise _refuse_stopping() from None
         finally:
+            with self._cursors:
+                self._open.discard(cursor)
             cursor.close()
 
     def keep(self, prepared: PreparedUpload) -> None:
@@ -102,6 +116,8 @@ class Service:
     @contextmanager
     def working(self) -> Iterator[None]:
         with self._guard:
+            if self._stopping:
+                raise _refuse_stopping()
             self._busy += 1
             self._last = time.monotonic()
         try:
@@ -110,6 +126,7 @@ class Service:
             with self._guard:
                 self._busy -= 1
                 self._last = time.monotonic()
+                self._drained.notify_all()
 
     def stop_soon(self) -> None:
         threading.Thread(target=self.stop, name="adperf-stop").start()
@@ -124,14 +141,36 @@ class Service:
                 self._http.shutdown()
                 self._serving.join()
             self.events.close()
+            self._drain_requests()
             self.jobs.stop()
             self._http.server_close()
-            self.ledger.close()
+            self._close_ledger()
         finally:
             try:
                 state.remove_info(self.settings, self.service_id)
             finally:
                 self.stopped.set()
+
+    def _requests_done(self, wait: float) -> bool:
+        with self._guard:
+            return self._drained.wait_for(lambda: self._busy == 0, wait)
+
+    def _drain_requests(self) -> None:
+        if self._requests_done(DRAIN_SECONDS):
+            return
+        log.warning("requests still running after %.0f s; interrupting their reads", DRAIN_SECONDS)
+        with self._cursors:
+            for cursor in self._open:
+                cursor.interrupt()
+        if not self._requests_done(INTERRUPT_SECONDS):
+            log.warning("requests still running after their reads were interrupted")
+
+    def _close_ledger(self) -> None:
+        with self._cursors:
+            try:
+                self.ledger.close()
+            except Exception:
+                log.exception("the ledger did not close cleanly")
 
     def _idle_for(self) -> float:
         with self._guard:
