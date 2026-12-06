@@ -105,7 +105,7 @@ def run(
         quality=QualityReport(issues),
         capabilities=tuple(caps),
         estimates=tuple(estimates),
-        recommendations=tuple(_with_verdicts(con, _recommend(estimates))),
+        recommendations=tuple(_with_verdicts(con, recommend(estimates))),
         newly_logged=added,
     )
 
@@ -145,7 +145,7 @@ def lead_of(first: Estimate, second: Estimate) -> Lead:
     return "clear"
 
 
-def _recommend(estimates: list[Estimate]) -> list[Recommendation]:
+def recommend(estimates: list[Estimate]) -> list[Recommendation]:
     ranked = sorted(
         (e for e in estimates if e.finding.rank in (1, 2)),
         key=lambda e: (entity_key(e), e.finding.rank),
@@ -204,13 +204,12 @@ def decide(
 ) -> Recommendation:
     ensure_schema(con)
     if as_of is None:
-        row = con.execute("SELECT max(as_of) FROM engine.estimates").fetchone()
-        as_of = row[0] if row else None
+        as_of = _ledger.latest_estimates_day(con)
     if as_of is None:
         raise ValueError("nothing has been run yet; run `adperf run` first")
     recs = [
         r
-        for r in _recommend(_ledger.current_estimates(con, as_of))
+        for r in recommend(_ledger.current_estimates(con, as_of))
         if r.recommendation_id.startswith(recommendation_id)
     ]
     if len(recs) != 1:

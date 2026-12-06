@@ -773,3 +773,8 @@ def campaign_accounts(con: duckdb.DuckDBPyConnection, key: str) -> list[tuple[st
         [key],
     ).fetchall()
     return [(platform, account) for platform, account in rows]
+
+
+def latest_estimates_day(con: duckdb.DuckDBPyConnection) -> date | None:
+    row = con.execute("SELECT max(as_of) FROM engine.estimates").fetchone()
+    return row[0] if row else None

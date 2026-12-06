@@ -28,6 +28,7 @@ log = logging.getLogger("adperf.service")
 PREPARED_KEPT = 4
 DRAIN_SECONDS = 5.0
 INTERRUPT_SECONDS = 2.0
+INTERRUPT_POLL_SECONDS = 0.05
 
 
 def _refuse_stopping() -> Refusal:
@@ -159,11 +160,14 @@ class Service:
         if self._requests_done(DRAIN_SECONDS):
             return
         log.warning("requests still running after %.0f s; interrupting their reads", DRAIN_SECONDS)
-        with self._cursors:
-            for cursor in self._open:
-                cursor.interrupt()
-        if not self._requests_done(INTERRUPT_SECONDS):
-            log.warning("requests still running after their reads were interrupted")
+        deadline = time.monotonic() + INTERRUPT_SECONDS
+        while time.monotonic() < deadline:
+            with self._cursors:
+                for cursor in self._open:
+                    cursor.interrupt()
+            if self._requests_done(INTERRUPT_POLL_SECONDS):
+                return
+        log.warning("requests still running after their reads were interrupted")
 
     def _close_ledger(self) -> None:
         with self._cursors:

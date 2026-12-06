@@ -118,6 +118,7 @@ class Route:
     handler: Handler
     accepts: tuple[str, ...] = ()
     max_body: int = MAX_BODY
+    command: str | None = None
 
 
 def _today(command: str, data: Say) -> Envelope[Say]:
@@ -150,13 +151,16 @@ def hello(svc: Service, req: Request) -> Reply:
     )
 
 
-def _require_campaign(svc: Service, campaign: str) -> None:
+def _require_campaign(svc: Service, campaign: str, as_of: date | None) -> None:
     with svc.reader() as cur:
         accounts = engine.campaign_accounts(cur, campaign)
+        on_day = bool(accounts) and engine.campaign_on(cur, campaign, as_of)
     if not accounts:
         raise Refusal(404, "no_such_campaign", f"no campaign {campaign!r} has been logged")
     if len(accounts) > 1:
         raise Refusal(404, "no_such_campaign", f"several campaigns share the id {campaign!r}")
+    if not on_day:
+        raise Refusal(404, "no_such_campaign", engine.say.no_campaign_data(campaign, as_of))
 
 
 def _answer(svc: Service, command: str, plan: engine.Plan[E], campaign: str | None = None) -> Reply:
@@ -165,7 +169,7 @@ def _answer(svc: Service, command: str, plan: engine.Plan[E], campaign: str | No
     if hit is not None and hit.fresh:
         return Reply(200, hit.env)
     if hit is None and campaign is not None:
-        _require_campaign(svc, campaign)
+        _require_campaign(svc, campaign, plan.question.as_of)
     failure = svc.jobs.failure(plan.question.identity)
     if failure is not None:
         return Reply(
@@ -304,8 +308,7 @@ def decision(svc: Service, req: Request) -> Reply:
 
     def work(con: duckdb.DuckDBPyConnection) -> Done:
         rec = engine.decide(con, body.id, body.verdict, as_of=body.as_of, note=body.note)
-        row = con.execute("SELECT max(as_of) FROM engine.estimates").fetchone()
-        day = body.as_of or (row[0] if row and row[0] else date.today())
+        day = body.as_of or engine.latest_estimates_day(con) or date.today()
         return Done(
             engine.decision_view(rec, day),
             Say(code="decision.recorded", text=f"Recorded: {body.verdict}."),
@@ -425,7 +428,7 @@ ROUTES: dict[tuple[str, str], Route] = {
     ("GET", "recommendations"): Route(recommendations),
     ("GET", "changes"): Route(changes),
     ("GET", "home"): Route(home),
-    ("GET", "campaigns/*"): Route(campaign),
+    ("GET", "campaigns/*"): Route(campaign, command="campaign"),
     ("GET", "segments/*"): Route(segments),
     ("GET", "why/*"): Route(why),
     ("GET", "jobs"): Route(jobs),

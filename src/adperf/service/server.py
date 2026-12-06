@@ -8,7 +8,8 @@ from typing import TYPE_CHECKING
 
 from adperf.contract.types import CONTRACT_VERSION, Envelope, Say
 
-from . import routes
+from . import routes, say
+from .jobs import Stopping
 from .routes import Refusal, Reply, Request
 
 if TYPE_CHECKING:
@@ -99,6 +100,7 @@ class Handler(BaseHTTPRequestHandler):
                 )
             return self._refuse(Refusal(404, "no_route", f"no route {path!r}"), command)
         route, arg = match
+        command = route.command or command
         content_type = self.headers.get("Content-Type", "").partition(";")[0].strip().lower()
         if method == "POST":
             if "Transfer-Encoding" in self.headers:
@@ -122,6 +124,8 @@ class Handler(BaseHTTPRequestHandler):
             reply = route.handler(svc, request)
         except Refusal as refusal:
             return self._refuse(refusal, command)
+        except Stopping:
+            return self._refuse(Refusal(503, "stopping", say.STOPPING.text), command)
         self._reply(reply)
 
     def _refuse(self, refusal: Refusal, command: str) -> None:

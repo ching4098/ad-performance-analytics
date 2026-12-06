@@ -83,7 +83,7 @@ from ._capability import Analysis
 from ._change_report import ChangeReport
 from ._ingest import PreparedUpload, UploadReport
 from ._ledger import ensure_schema
-from ._run import RunReport, _recommend, entity_key, lead_of, track_record
+from ._run import RunReport, entity_key, lead_of, recommend, track_record
 from ._types import (
     AnalysisKey,
     Entity,
@@ -596,7 +596,7 @@ def _lead(cut: list[Estimate]) -> Lead:
         return Unclear(state="unclear", why="alone", say=_say.lead_unclear("alone", first, None))
     why = lead_of(first, second)
     if why == "clear":
-        (recommendation,) = _recommend(cut)
+        (recommendation,) = recommend(cut)
         return Clear(state="clear", rec=rec(recommendation))
     return Unclear(state="unclear", why=why, say=_say.lead_unclear(why, first, second))
 

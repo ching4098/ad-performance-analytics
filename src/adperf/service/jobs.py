@@ -39,6 +39,10 @@ class Done:
     changed: bool = True
 
 
+class Stopping(RuntimeError):
+    pass
+
+
 Work = Callable[["duckdb.DuckDBPyConnection"], Done]
 
 
@@ -107,7 +111,7 @@ class Jobs:
                     if r.key == key and r.state in ("queued", "running"):
                         return r
             if self._stopped:
-                raise RuntimeError("the service is stopping")
+                raise Stopping("the service is stopping")
             self._next += 1
             record = JobRecord(f"j{self._next}", kind, work, reason, key)
             self._records[record.id] = record
