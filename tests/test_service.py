@@ -1106,3 +1106,54 @@ def test_a_read_that_outlasts_the_drain_is_interrupted_and_the_ledger_still_clos
     assert svc.stopped.is_set()
     assert state.read_info(svc.settings) is None
     engine_ledger(settings).close()
+
+
+def test_a_handler_that_starts_new_queries_after_the_drain_cannot_stop_the_ledger_closing(
+    served, monkeypatch, caplog
+):
+    from adperf.service import app as service_app
+    from adperf.service.routes import Refusal
+
+    monkeypatch.setattr(service_app, "DRAIN_SECONDS", 0.3)
+    monkeypatch.setattr(service_app, "INTERRUPT_SECONDS", 0.5)
+    svc = served()
+    outcome: list[BaseException | None] = []
+    reading = threading.Event()
+
+    def between_queries() -> None:
+        try:
+            with svc.working(), svc.reader() as cur:
+                reading.set()
+                time.sleep(0.45)
+                for _ in range(30):
+                    cur.execute(
+                        "SELECT sum(a.range * b.range) FROM range(30000000) a, range(5) b"
+                    ).fetchall()
+            outcome.append(None)
+        except BaseException as exc:
+            outcome.append(exc)
+
+    worker = threading.Thread(target=between_queries, daemon=True)
+    worker.start()
+    assert reading.wait(10)
+
+    with caplog.at_level("ERROR", logger="adperf.service"):
+        svc.stop()
+
+    worker.join(10)
+    assert not worker.is_alive()
+    assert "did not close cleanly" not in caplog.text
+    assert len(outcome) == 1
+    assert isinstance(outcome[0], Refusal)
+    assert outcome[0].status == 503
+
+
+def test_a_request_that_reaches_a_stopped_job_queue_is_told_the_service_is_stopping(served):
+    svc = served()
+    c = Client(svc)
+    svc.jobs.stop()
+
+    status, env = c.get("/changes")
+
+    assert status == 503
+    assert env.data.code == "service.stopping"
