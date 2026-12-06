@@ -97,7 +97,9 @@ Calibration factors on the last day, by stratum. The width is the stamped `widen
 
 The width reaches its floor of 0.05 in most settled strata. The bias moves to the November values at the strata where November is known. Raw bias is unchanged, so calibration is again removing the raw forecast's over-forecast.
 
-Campaign totals (7-day conversions, 2,436 forecasts): corrected coverage 87.2% to 85.4% (raw 97.4%), weighted error 6.2% to 6.13% (raw 6.14%), sum ratio 0.997 to 0.988 (raw 0.983). The "seen so far" error is 13.9%. By month, corrected error is above raw in 5 of 12 months (Aug 7.3 against 7.0, Sep 5.5 against 5.3, Nov 7.6 against 7.5, Dec 7.1 against 6.7, Jan 7.6 against 7.3) and below it in the others (Oct 5.7 against 5.8, Apr to Jul). Corrected sum ratio is below the raw one in 3 months (Sep 0.996 against 1.001, Oct 1.015 against 1.018, Nov 0.979 against 0.986). Segment ranking is unchanged.
+Campaign totals (7-day conversions, 2,436 forecasts): corrected coverage 87.2% to 85.4% (raw 97.4%), weighted error 6.2% to 6.13% (raw 6.14%), sum ratio 0.997 to 0.988 (raw 0.983). The "seen so far" error is 13.9%. By month, corrected error is above raw in 7 of 12 months (Aug 6.3 against 6.1, Sep 5.5 against 5.3, Nov 7.6 against 7.5, Dec 7.1 against 6.7, Jan 7.6 against 7.3, Feb 6.39 against 6.35, Mar 5.21 against 5.18) and below it in the other 5 (Oct 5.7 against 5.8, Apr 5.1 against 5.3, May 4.5 against 4.7, Jun 5.4 against 5.8, Jul 7.2 against 7.7). Corrected sum ratio is below the raw one in 3 months (Sep 0.996 against 1.001, Oct 1.015 against 1.018, Nov 0.979 against 0.986). Segment ranking is unchanged.
+
+The nothing-seen bias is partly not a fit. When every outcome in a stratum is zero, the total ratio is zero, and the code's 1e-9 floor sets the bias instead. In the GA360 replay this happened in 26 nothing-seen strata with at least 20 scored forecasts (3,813 estimates: 3,162 at 30 days, 651 at 7 days). Their bias is below 0.01, down to 1.75e-9, so the corrected point is effectively zero. One conversion in such a stratum moves the bias by about six orders of magnitude. A further 405 estimates at the 30-day age 29 nothing-seen stratum have a bias from 3.0 to 4.6. Part of the nothing-seen gain in the tables above comes from this floor. The coverage of those strata stays at 99.5% to 99.7%.
 
 ### Real numbers against the offline ones
 
@@ -145,7 +147,7 @@ Replay with `scripts/replay_criteo.py` defaults. Seven delay strata have at leas
 | All delay and total strata in band (of 18) | 2 | 6 |
 | Corrected coverage, ages 0 to 6 | 86.0 to 95.5 | 82.1 to 89.4 |
 | Corrected weighted error, age 0 to 6 | 13.0 to 3.1 | 12.9 to 2.8 |
-| Corrected sum ratio, ages 0 to 6 | 1.001 to 1.008 | 0.990 to 0.999 |
+| Corrected sum ratio, ages 0 to 6 | 1.001 to 1.009 | 0.990 to 0.999 |
 | Total conversions coverage, error | 86.1, 5.8 | 86.1, 5.8 |
 | Total conversions, short history | 80.8, 6.1 | 80.2, 6.2 |
 | Total cost per conversion coverage, error | 85.8, 24.2 | 85.8, 24.2 |
@@ -156,9 +158,9 @@ The raw error at ages 0 to 6 is 12.9, 11.0, 9.5, 8.1, 6.4, 4.7, 2.9 in both runs
 ## Where corrected is worse than raw
 
 - Criteo delay forecasts, age 4: error 6.5 against raw 6.4. Age 0 ties at 12.9, so "better at every age" does not hold on Criteo.
-- Criteo delay forecasts, nothing seen: weighted error 122.1 against raw 117.7 (before 118.9). The sum ratio is 0.936 against a raw ratio near 1.
+- Criteo delay forecasts, nothing seen: weighted error 122.1 against raw 117.7 (before 118.9). The sum ratio is 0.936 against raw 0.853, so corrected is closer to 1.
 - Criteo totals with short history: conversions 6.17 against 6.07, cost per conversion 23.34 against 23.31. Corrected sum ratio 0.990 and 0.987 against raw 0.996 and 0.990.
-- GA360 campaign totals in 5 of 12 months, by up to 0.4 points (Dec 7.1 against 6.7). Over the year the two tie at 6.13% and 6.14%.
+- GA360 campaign totals in 7 of 12 months, by up to 0.4 points (Dec 7.1 against 6.7); Feb and Mar by 0.04 and 0.03 points. Over the year the two tie at 6.13% and 6.14%.
 - GA360 change detection: the corrected range covers 79.2% (79.9% before) and the shift group 73.9% (78.2%).
 - Every set above: corrected coverage is below the raw coverage, because the corrected range is narrower. That is the aim at an 80% level, and the raw ranges cover 89% to 99%.
 
