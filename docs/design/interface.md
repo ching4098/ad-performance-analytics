@@ -24,7 +24,7 @@ One local engine service owns the data. The CLI and the app are both clients of 
 ```
 
 - **Why a service.** Starting Python and importing the engine takes 1.5 to 5.7 seconds on the development machine (measured, five runs). An app that started a process per click would stall on every click. A service pays that once.
-- **One writer.** Only the service opens the ledger file. Writes go through one queue. Reads use cursors and never wait. DuckDB's file lock is the guard, so two services never race: the second `adperf serve` exits. The service is built and documented in [service.md](service.md) (loopback HTTP, bearer token, long-poll events). The CLI is not a client of it yet.
+- **One writer.** Only the service opens the ledger file. Writes go through one queue. Reads use cursors and never wait. DuckDB's file lock is the guard, so two services never race: the second `adperf serve` exits. The service is built and documented in [service.md](service.md) (loopback HTTP, bearer token, long-poll events). The CLI is a client of it: when a service answers, `run`, `brief`, `changes`, `track-record`, `capabilities`, `explain`, `recommend approve|reject` and `ingest upload` go through it and never import the engine. With no live service they run in process as before.
 - **Bundling.** The Mac app carries a relocatable Python with the engine (an estimated 200 to 300 MB, not yet measured). It is signed, notarised and distributed outside the Mac App Store, so the CLI and the app share one data folder.
 
 ## The contract

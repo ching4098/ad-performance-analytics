@@ -1,6 +1,6 @@
 # The local service
 
-`adperf serve` runs one process that owns the product ledger (`data/ledger.duckdb`) and answers over loopback HTTP. A desktop app gets answers in milliseconds, and exactly one process writes the ledger. The CLI is not a client of it yet; that is the next step. Until then a product command (`recommend approve`, `ingest upload`, and the rest) that finds the ledger held by the service prints one line naming `adperf service stop`.
+`adperf serve` runs one process that owns the product ledger (`data/ledger.duckdb`) and answers over loopback HTTP. A desktop app gets answers in milliseconds, and exactly one process writes the ledger. The CLI is a client of it. `adperf/backend.py` picks the service when `service.json` names a process that answers `/hello`, and otherwise runs in process. A 202 is waited on (events cursor, then the job route), then the same route is asked again; a 500 failed prints the failure and exits 1. A product command with no route (`ingest upload --mapping`) runs in process, so while the service holds the ledger it prints one line naming `adperf service stop`. A decision or commit job that is still running after the route's wait has no envelope to fetch, so the CLI prints the job's own sentence.
 
 ## Run it
 

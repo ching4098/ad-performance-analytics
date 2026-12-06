@@ -13,7 +13,7 @@ import pandas as pd
 import yaml
 from pydantic import BaseModel, Field
 
-PLATFORMS = ("google_ads", "meta", "tiktok", "amazon", "generic")
+from adperf.platforms import PLATFORMS as PLATFORMS
 
 UNIFIED_COLUMNS = (
     "date",

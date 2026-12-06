@@ -7,22 +7,19 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import date, datetime
 from pathlib import Path
-from typing import NoReturn
+from typing import TYPE_CHECKING, NoReturn
 
-import duckdb
 import typer
 
-from adperf import engine
-from adperf.build import run_build
+from adperf import backend
 from adperf.config import get_settings
 from adperf.contract.render import text_of
 from adperf.contract.types import AnyEnvelope
-from adperf.http import HttpError
-from adperf.ledger import LedgerInUse, connect_ledger
-from adperf.loading import LoadResult
-from adperf.mapping import PLATFORMS, MappingError, load_mapping
-from adperf.sources.base import Source, SourceError, all_sources, get_source
-from adperf.warehouse import connect
+from adperf.platforms import PLATFORMS
+
+if TYPE_CHECKING:
+    from adperf.loading import LoadResult
+    from adperf.sources.base import Source
 
 app = typer.Typer(help="Local-first ad performance analytics.", no_args_is_help=True)
 sources_app = typer.Typer(help="Inspect registered data sources.", no_args_is_help=True)
@@ -66,9 +63,36 @@ JsonOpt = typer.Option(False, "--json", help="Print the versioned JSON contract,
 def _friendly_errors() -> Iterator[None]:
     try:
         yield
-    except (SourceError, HttpError, MappingError, ValueError) as exc:
-        typer.secho(f"error: {exc}", fg=typer.colors.RED, err=True)
+    except Exception as exc:
+        if not _reportable(exc):
+            raise
+        if _ledger_held(exc):
+            typer.secho(
+                "error: the ledger is in use by the adperf service or another process; "
+                "run `adperf service stop` and try again",
+                fg=typer.colors.RED,
+                err=True,
+            )
+        else:
+            typer.secho(f"error: {exc}", fg=typer.colors.RED, err=True)
         raise typer.Exit(1) from exc
+
+
+def _ledger_held(exc: Exception) -> bool:
+    from adperf.ledger import LedgerInUse
+
+    return isinstance(exc, LedgerInUse)
+
+
+def _reportable(exc: Exception) -> bool:
+    if isinstance(exc, ValueError):
+        return True
+    from adperf.http import HttpError
+    from adperf.ledger import LedgerInUse
+    from adperf.mapping import MappingError
+    from adperf.sources.base import SourceError
+
+    return isinstance(exc, SourceError | HttpError | MappingError | LedgerInUse)
 
 
 def _parse_options(options: list[str] | None) -> dict[str, str]:
@@ -90,6 +114,8 @@ def _report_loads(results: list[LoadResult]) -> None:
 @app.command()
 def init() -> None:
     """Create the data directories and the DuckDB warehouse."""
+    from adperf.warehouse import connect
+
     s = get_settings()
     for d in (s.raw_dir, s.cache_dir):
         d.mkdir(parents=True, exist_ok=True)
@@ -101,6 +127,8 @@ def init() -> None:
 @sources_app.command("list")
 def sources_list() -> None:
     """List every registered source with its licence and capabilities."""
+    from adperf.sources.base import all_sources
+
     for cls in all_sources():
         caps = ", ".join(sorted(c.value for c in cls.capabilities))
         typer.echo(f"{cls.name:<22} {cls.route.value:<15} {caps}")
@@ -109,6 +137,8 @@ def sources_list() -> None:
 
 
 def _source(name: str, options: list[str] | None) -> Source:
+    from adperf.sources.base import get_source
+
     return get_source(name, **_parse_options(options))
 
 
@@ -130,6 +160,9 @@ def load(
     option: list[str] | None = OptionsArg,
 ) -> None:
     """Load every landed file of one or more sources into raw.* (loaded files are skipped)."""
+    from adperf.sources.base import SourceError
+    from adperf.warehouse import connect
+
     for name in names:
         typer.echo(f"loading {name}...")
         with _friendly_errors():
@@ -162,22 +195,21 @@ def ingest_upload(
 ) -> None:
     """Show how an ad platform export is read, then (after you confirm) append it to the ledger."""
     with _friendly_errors():
-        prepared = engine.prepare_upload(
+        up = backend.choose(served=mapping is None).upload(
             file,
             platform=platform,
-            known_at=known_at.date() if known_at else date.today(),
+            known_at=known_at.date() if known_at else None,
             currency=currency,
-            mapping=load_mapping(platform, mapping) if mapping else None,
+            mapping=mapping,
             dimensions=_parse_options(dimension),
         )
-        loaded = _is_loaded(prepared.upload_id)
-        preview = engine.upload_preview_view(prepared, already_loaded=loaded)
-        if as_json and (prepared.blocked or not yes):
-            _emit(preview, True)
-            raise typer.Exit(1 if prepared.blocked else 0)
+        blocked, loaded = up.preview.data.blocked, up.preview.data.already_loaded
+        if as_json and (blocked or not yes):
+            _emit(up.preview, True)
+            raise typer.Exit(1 if blocked else 0)
         if not as_json:
-            _emit(preview, False)
-        if prepared.blocked:
+            _emit(up.preview, False)
+        if blocked:
             raise typer.Exit(1)
         if not (yes or loaded):
             if not _interactive():
@@ -186,9 +218,8 @@ def ingest_upload(
             if not _confirmed("Write them?"):
                 typer.secho("not written", err=True)
                 raise typer.Exit(2)
-        with _ledger() as con:
-            report = engine.commit_upload(con, prepared)
-    _emit(engine.upload_committed_view(report), as_json)
+        committed = up.commit()
+    _emit(committed, as_json)
 
 
 def _interactive() -> bool:
@@ -200,32 +231,6 @@ def _confirmed(question: str) -> bool:
         return typer.confirm(question, default=False)
     except typer.Abort:
         return False
-
-
-def _is_loaded(upload_id: str) -> bool:
-    s = get_settings()
-    if not (s.ledger.exists() or s.warehouse.exists()):
-        return False
-    with _ledger() as con:
-        return engine.is_loaded(con, upload_id)
-
-
-@contextmanager
-def _ledger() -> Iterator[duckdb.DuckDBPyConnection]:
-    try:
-        con = connect_ledger(announce=lambda line: typer.echo(line, err=True))
-    except LedgerInUse:
-        typer.secho(
-            "error: the ledger is in use by the adperf service or another process; "
-            "run `adperf service stop` and try again",
-            fg=typer.colors.RED,
-            err=True,
-        )
-        raise typer.Exit(1) from None
-    try:
-        yield con
-    finally:
-        con.close()
 
 
 def _day(value: datetime | None) -> date | None:
@@ -242,14 +247,16 @@ def _emit(env: AnyEnvelope, as_json: bool, *, show: int = 10) -> None:
 @app.command("capabilities")
 def capabilities_cmd(as_of: datetime | None = AsOf, as_json: bool = JsonOpt) -> None:
     """What the uploaded data supports, and what to upload for the rest."""
-    with _friendly_errors(), _ledger() as con:
-        env = engine.answer_capabilities(con, as_of=_day(as_of))
+    with _friendly_errors():
+        env = backend.choose().capabilities(_day(as_of))
     _emit(env, as_json)
 
 
 @app.command("version")
 def version_cmd(as_json: bool = JsonOpt) -> None:
     """The engine version, the contract version and the analyses the engine runs."""
+    from adperf import engine
+
     _emit(engine.version_view(date.today()), as_json)
 
 
@@ -260,24 +267,24 @@ def run_cmd(
     as_json: bool = JsonOpt,
 ) -> None:
     """Answer everything the data supports, log it, and list recommendations."""
-    with _friendly_errors(), _ledger() as con:
-        env = engine.answer_run(con, as_of=_day(as_of), show=show)
+    with _friendly_errors():
+        env = backend.choose().run(_day(as_of), show)
     _emit(env, as_json, show=show)
 
 
 @app.command("explain")
 def explain_cmd(estimate_id: str, as_json: bool = JsonOpt) -> None:
     """Explain one logged answer in plain language."""
-    with _friendly_errors(), _ledger() as con:
-        env = engine.explain_view(con, estimate_id)
+    with _friendly_errors():
+        env = backend.choose().explain(estimate_id)
     _emit(env, as_json)
 
 
 @app.command("track-record")
 def track_record_cmd(as_of: datetime | None = AsOf, as_json: bool = JsonOpt) -> None:
     """How earlier forecasts did once their outcome was known."""
-    with _friendly_errors(), _ledger() as con:
-        env = engine.answer_track_record(con, as_of=_day(as_of))
+    with _friendly_errors():
+        env = backend.choose().track_record(_day(as_of))
     _emit(env, as_json)
 
 
@@ -288,8 +295,8 @@ def brief_cmd(
     as_json: bool = JsonOpt,
 ) -> None:
     """The day's recommendations, best first, and how approved ones turned out."""
-    with _friendly_errors(), _ledger() as con:
-        env = engine.answer_brief(con, as_of=_day(as_of), limit=limit)
+    with _friendly_errors():
+        env = backend.choose().brief(_day(as_of), limit)
     _emit(env, as_json)
 
 
@@ -307,8 +314,8 @@ def changes_cmd(
     as_json: bool = JsonOpt,
 ) -> None:
     """What changed against the period before, whether it is real, and where it came from."""
-    with _friendly_errors(), _ledger() as con:
-        env = engine.answer_changes(con, as_of=_day(as_of), since=_day(since))
+    with _friendly_errors():
+        env = backend.choose().changes(_day(as_of), _day(since))
     _emit(env, as_json, show=show)
 
 
@@ -325,9 +332,9 @@ def recommend_reject(recommendation_id: str, note: str | None = typer.Option(Non
 
 
 def _decide(recommendation_id: str, verdict: str, note: str | None) -> None:
-    with _friendly_errors(), _ledger() as con:
-        rec = engine.decide(con, recommendation_id, verdict, note=note)  # type: ignore[arg-type]
-    typer.echo(f"{rec.recommendation_id}  {rec.action}  [{rec.verdict}]")
+    with _friendly_errors():
+        rec = backend.choose().decide(recommendation_id, verdict, note)  # type: ignore[arg-type]
+    typer.echo(f"{rec.data.recommendation_id}  {rec.data.say.text}  [{rec.data.verdict}]")
 
 
 @app.command("serve")
@@ -335,6 +342,9 @@ def serve_cmd() -> None:
     """Run the local service: one process owns the ledger and answers over 127.0.0.1."""
     import signal
 
+    import duckdb
+
+    from adperf.ledger import LedgerInUse
     from adperf.service import state
     from adperf.service.app import Service
 
@@ -406,6 +416,9 @@ def service_stop() -> None:
 @app.command()
 def build() -> None:
     """Create staging views and mart tables from whatever raw data is loaded."""
+    from adperf.build import run_build
+    from adperf.warehouse import connect
+
     con = connect()
     try:
         results = run_build(con)
@@ -421,6 +434,8 @@ def build() -> None:
 @app.command()
 def query(sql: str, max_rows: int = typer.Option(50, help="Rows to print.")) -> None:
     """Run SQL against the warehouse and print the result."""
+    from adperf.warehouse import connect
+
     con = connect()
     try:
         rel = con.sql(sql)
@@ -442,6 +457,7 @@ def analyze_ctr(
 ) -> None:
     """Hashed logistic-regression CTR baseline on marts.fct_ctr_events."""
     from adperf.analysis.ctr_baseline import run_on_warehouse
+    from adperf.warehouse import connect
 
     with _friendly_errors():
         con = connect()
@@ -462,6 +478,7 @@ def analyze_uplift(
 ) -> None:
     """Two-model or S-learner uplift baseline, scored by the Qini coefficient."""
     from adperf.analysis.uplift_qini import evaluate_uplift, load_uplift_frame
+    from adperf.warehouse import connect
 
     if method not in ("two_model", "s_learner"):
         raise typer.BadParameter("method must be two_model or s_learner")

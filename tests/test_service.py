@@ -908,7 +908,8 @@ def test_product_commands_name_the_stop_command_when_the_service_holds_the_ledge
     proc = _serve(env)
     try:
         _wait_for_info(config, proc)
-        result = _adperf(env, "recommend", "approve", "abcd")
+        mapping = Path(__file__).parents[1] / "src" / "adperf" / "mappings" / "meta.yaml"
+        result = _adperf(env, "ingest", "upload", str(META), "--mapping", str(mapping))
     finally:
         _stop_and_reap(env, proc)
 
