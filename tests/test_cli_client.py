@@ -324,3 +324,88 @@ def test_an_in_process_decision_is_dated_the_day_the_ledger_resolved_it_against(
 
     assert env.command == "decision"
     assert env.as_of == day(8)
+
+
+GROWN = "added_by_a_later_minor"
+
+
+def _grown(node):
+    if isinstance(node, dict):
+        return {**{k: _grown(v) for k, v in node.items()}, GROWN: 1}
+    if isinstance(node, list):
+        return [_grown(v) for v in node]
+    return node
+
+
+@pytest.fixture
+def later_minor(monkeypatch):
+    from adperf.backend import Remote
+
+    plain = Remote.request
+
+    def request(self, *args, **kwargs):
+        status, raw = plain(self, *args, **kwargs)
+        if "/events" in args[1]:
+            return status, raw
+        return status, json.dumps(_grown(json.loads(raw))).encode()
+
+    monkeypatch.setattr(Remote, "request", request)
+
+
+@pytest.mark.parametrize("flag", [[], ["--json"]])
+def test_a_reader_prints_the_same_when_a_later_minor_adds_fields_at_every_depth(
+    history, start_service, later_minor, flag, monkeypatch
+):
+    expected = {tuple(a): _twice(*a, *flag) for a in ANSWERS}
+
+    start_service()
+    hold_ledger(monkeypatch)
+    for a in ANSWERS:
+        result = _cli(*a, *flag)
+        assert (result.exit_code, result.stdout) == expected[tuple(a)][:2], a
+
+
+def test_a_reader_prints_the_same_when_a_later_minor_adds_fields_to_a_finished_job(
+    history, start_service, later_minor, monkeypatch
+):
+    svc = start_service()
+    with monkeypatch.context() as held:
+        hold_ledger(held)
+        served = _cli("track-record", "--json")
+    svc.stop()
+    local = _cli("track-record", "--json")
+
+    assert served.exit_code == 0, served.stderr
+    assert served.stdout == local.stdout
+    assert GROWN not in served.stdout
+
+
+def test_a_decision_through_the_service_prints_the_same_when_a_later_minor_adds_fields(
+    history, start_service, later_minor, monkeypatch
+):
+    start_service()
+    hold_ledger(monkeypatch)
+    shown = _cli("run", "--json")
+    rec = json.loads(shown.stdout)["data"]["recommendations"][0]["recommendation_id"]
+
+    result = _cli("recommend", "approve", rec)
+
+    assert result.exit_code == 0, result.stdout + result.stderr
+    assert GROWN not in result.stdout
+
+
+def test_a_cold_answer_still_prints_when_the_service_has_already_dropped_the_job_result(
+    history, start_service, monkeypatch
+):
+    from adperf.service import jobs
+
+    monkeypatch.setattr(jobs, "RESULT_TTL", 0.0)
+    svc = start_service()
+    with monkeypatch.context() as held:
+        hold_ledger(held)
+        served = _cli("track-record", "--json")
+    svc.stop()
+    local = _cli("track-record", "--json")
+
+    assert served.exit_code == 0, served.stderr
+    assert served.stdout == local.stdout

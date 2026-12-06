@@ -58,7 +58,7 @@ When a read misses the cache it never blocks for the seconds a recompute takes:
 | 202 | `computing` (`Computing{job}`) | No answer exists yet; wait for the job |
 | 500 | `failed` (`Failed{job, say}`) | The recompute for this question failed on this ledger. The service remembers the failure per question and ledger revision and returns it on every read instead of queuing the same job again. A write that changes the ledger (an upload, a decision) moves the revision, and the next read tries again |
 
-Both 202 bodies name a `Job`; the 500 names the failed one. Watch `events` for its `JobChanged` and read again. `LedgerChanged` says a newer answer exists.
+A finished job keeps its `result` for `RESULT_TTL` (60 s) and then drops it; the record (`id`, `kind`, `state`, `say`) stays under the `KEPT` cap of 200, and `jobs/{id}` then returns a plain `Job` in state `done`. The result is not dropped when a reader takes it: two clients can wait on one recompute job (the service reuses a job for the same question), and each must read the same `result`, because only the job's result holds the first computation's `newly_logged` (a re-read of the route says 0). A client that finds a done job without a result asks the route again, which is the cached answer. Both 202 bodies name a `Job`; the 500 names the failed one. Watch `events` for its `JobChanged` and read again. `LedgerChanged` says a newer answer exists.
 
 ## Routes
 

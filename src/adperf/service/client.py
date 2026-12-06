@@ -44,7 +44,7 @@ def probe(info: state.ServiceInfo, timeout: float = 2.0) -> Probe:
     if response.status != 200:
         return Probe("foreign")
     try:
-        return Probe("up", Envelope[HelloPayload].model_validate_json(body))
+        return Probe("up", Envelope[HelloPayload].model_validate_json(body, extra="ignore"))
     except ValidationError:
         return Probe("foreign")
 
