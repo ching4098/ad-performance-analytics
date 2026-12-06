@@ -1,0 +1,311 @@
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+from collections.abc import Callable
+from pathlib import Path
+
+import pytest
+from typer.testing import CliRunner
+
+from adperf import engine
+from adperf.cli import app
+from adperf.config import get_settings
+from adperf.ledger import LedgerInUse, connect_ledger
+from adperf.service import routes, state
+from adperf.service.app import Service
+from tests.conftest import FIXTURES
+from tests.synthetic import day, ingest_day
+
+runner = CliRunner()
+META = FIXTURES / "meta_export.csv"
+
+ANSWERS = [
+    ["run"],
+    ["run", "--show", "3"],
+    ["brief"],
+    ["brief", "--limit", "2"],
+    ["changes"],
+    ["changes", "--since", day(2).isoformat()],
+    ["track-record"],
+    ["capabilities"],
+    ["capabilities", "--as-of", day(8).isoformat()],
+]
+
+
+def _cli(*args: str):
+    return runner.invoke(app, list(args))
+
+
+@pytest.fixture
+def history(settings):
+    con = connect_ledger(settings=settings)
+    for d in range(9):
+        ingest_day(con, d)
+    con.close()
+    return settings
+
+
+@pytest.fixture
+def start_service(monkeypatch, tmp_path) -> Callable[[], Service]:
+    monkeypatch.setenv("ADPERF_SERVICE_DIR", str(tmp_path / "state"))
+    get_settings.cache_clear()
+    started: list[Service] = []
+
+    def start() -> Service:
+        svc = Service(get_settings())
+        svc.start()
+        started.append(svc)
+        return svc
+
+    yield start
+    for svc in started:
+        if not svc.stopped.is_set():
+            svc.stop()
+
+
+def hold_ledger(monkeypatch) -> None:
+    def held(*args, **kwargs):
+        raise LedgerInUse("held by the service")
+
+    monkeypatch.setattr("adperf.ledger.connect_ledger", held)
+
+
+def _twice(*args: str) -> tuple[int, str, str]:
+    _cli(*args)
+    result = _cli(*args)
+    return result.exit_code, result.stdout, result.stderr
+
+
+@pytest.mark.parametrize("flag", [[], ["--json"]])
+def test_a_served_answer_prints_exactly_what_the_in_process_cli_prints(
+    history, start_service, flag, monkeypatch
+):
+    expected = {tuple(a): _twice(*a, *flag) for a in ANSWERS}
+    assert all(code == 0 and out for code, out, _ in expected.values())
+
+    start_service()
+    hold_ledger(monkeypatch)
+    for a in ANSWERS:
+        result = _cli(*a, *flag)
+        assert (result.exit_code, result.stdout) == expected[tuple(a)][:2], a
+
+
+def test_a_question_with_no_answer_yet_is_waited_on_and_the_answer_printed(
+    history, start_service, monkeypatch
+):
+    svc = start_service()
+
+    with monkeypatch.context() as held:
+        hold_ledger(held)
+        served = _cli("track-record", "--json")
+    svc.stop()
+    local = _cli("track-record", "--json")
+
+    assert served.exit_code == 0, served.stderr
+    assert served.stdout == local.stdout
+    assert json.loads(served.stdout)["command"] == "track-record"
+
+
+def test_a_failed_recompute_is_printed_and_exits_non_zero(history, start_service, monkeypatch):
+    start_service()
+    hold_ledger(monkeypatch)
+
+    def failing(con, plan):
+        raise RuntimeError("the model broke")
+
+    monkeypatch.setattr(engine, "answer", failing)
+    result = _cli("track-record")
+
+    assert result.exit_code != 0
+    assert "the model broke" in result.stderr
+    assert "Traceback" not in result.stderr
+
+
+def test_with_no_service_the_cli_answers_in_process(history):
+    result = _cli("track-record")
+
+    assert result.exit_code == 0
+    assert result.stdout.strip()
+
+
+def test_a_stale_service_file_is_ignored(history, tmp_path, monkeypatch):
+    monkeypatch.setenv("ADPERF_SERVICE_DIR", str(tmp_path / "state"))
+    get_settings.cache_clear()
+    gone = subprocess.Popen([sys.executable, "-c", "pass"])
+    gone.wait()
+    state.write_info(
+        get_settings(),
+        state.ServiceInfo(
+            pid=gone.pid, port=9, token="t", service_id="s", engine="0", contract="1.4.0"
+        ),
+    )
+
+    result = _cli("track-record")
+
+    assert result.exit_code == 0, result.stderr
+    assert result.stdout.strip()
+
+
+def test_explain_through_the_service_matches_in_process_and_refuses_the_same_way(
+    history, start_service, monkeypatch
+):
+    _twice("run")
+    con = connect_ledger(settings=history)
+    row = con.execute("SELECT estimate_id FROM engine.estimates LIMIT 1").fetchone()
+    con.close()
+    assert row is not None
+    known = [("explain", row[0]), ("explain", row[0], "--json"), ("explain", "nope")]
+    local = {a: _cli(*a) for a in known}
+    assert local[known[0]].exit_code == 0 and local[known[2]].exit_code == 1
+
+    start_service()
+    hold_ledger(monkeypatch)
+    for a in known:
+        served = _cli(*a)
+        assert (served.exit_code, served.stdout, served.stderr) == (
+            local[a].exit_code,
+            local[a].stdout,
+            local[a].stderr,
+        ), a
+
+
+def test_decisions_through_the_service_print_what_the_in_process_cli_prints(
+    history, start_service, monkeypatch
+):
+    _twice("run")
+    rec_id = json.loads(_cli("run", "--json").stdout)["data"]["recommendations"][0][
+        "recommendation_id"
+    ]
+    local = {v: _cli("recommend", v, rec_id) for v in ("approve", "reject")}
+    unknown = _cli("recommend", "approve", "zzzz")
+    assert all(r.exit_code == 0 for r in local.values()) and unknown.exit_code == 1
+
+    start_service()
+    hold_ledger(monkeypatch)
+    for verb, expected in local.items():
+        served = _cli("recommend", verb, rec_id)
+        assert (served.exit_code, served.stdout) == (0, expected.stdout)
+    refused = _cli("recommend", "approve", "zzzz")
+    assert (refused.exit_code, refused.stderr) == (1, unknown.stderr)
+
+
+def test_a_decision_that_outlives_the_wait_prints_the_recommendation_as_recorded(
+    history, start_service, monkeypatch
+):
+    _twice("run")
+    rec_id = json.loads(_cli("run", "--json").stdout)["data"]["recommendations"][0][
+        "recommendation_id"
+    ]
+    prefix = rec_id[:6]
+    local = [_cli("recommend", "approve", prefix), _cli("recommend", "reject", prefix)]
+    assert all(r.exit_code == 0 for r in local)
+    assert rec_id in local[0].stdout
+
+    start_service()
+    hold_ledger(monkeypatch)
+    monkeypatch.setattr(routes, "DECISION_WAIT", 0.0)
+    served = [_cli("recommend", "approve", prefix), _cli("recommend", "reject", prefix)]
+
+    assert [(r.exit_code, r.stdout) for r in served] == [(r.exit_code, r.stdout) for r in local]
+
+
+@pytest.mark.parametrize("flag", [[], ["--json"]])
+@pytest.mark.parametrize("answer", ANSWERS, ids=lambda a: " ".join(a))
+def test_a_first_served_answer_on_a_cold_ledger_prints_what_a_first_in_process_answer_prints(
+    history, start_service, monkeypatch, tmp_path, answer, flag
+):
+    if answer[0] == "brief":
+        _cli("run")
+        con = connect_ledger(settings=history)
+        con.execute("DELETE FROM engine.answers")
+        con.close()
+    cold = tmp_path / "cold.duckdb"
+    shutil.copy(history.ledger, cold)
+    local = _cli(*answer, *flag)
+    assert local.exit_code == 0 and local.stdout
+    shutil.copy(cold, history.ledger)
+
+    start_service()
+    hold_ledger(monkeypatch)
+    served = _cli(*answer, *flag)
+
+    assert (served.exit_code, served.stdout) == (local.exit_code, local.stdout)
+
+
+def _fresh_ledger(monkeypatch, tmp_path: Path, name: str) -> None:
+    monkeypatch.setenv("ADPERF_DATA_DIR", str(tmp_path / name / "data"))
+    monkeypatch.setenv("ADPERF_SERVICE_DIR", str(tmp_path / name / "state"))
+    get_settings.cache_clear()
+
+
+UPLOADS = [
+    ["--yes"],
+    ["--yes", "--json"],
+    ["--json"],
+]
+
+
+@pytest.mark.parametrize("flags", UPLOADS)
+def test_an_upload_through_the_service_prints_what_the_in_process_cli_prints(
+    settings, monkeypatch, tmp_path, flags
+):
+    args = ["ingest", "upload", str(META), "--platform", "meta", *flags]
+    _fresh_ledger(monkeypatch, tmp_path, "local")
+    local = [_cli(*args), _cli(*args)]
+    assert local[0].exit_code == 0
+
+    _fresh_ledger(monkeypatch, tmp_path, "served")
+    svc = Service(get_settings())
+    svc.start()
+    try:
+        hold_ledger(monkeypatch)
+        served = [_cli(*args), _cli(*args)]
+    finally:
+        svc.stop()
+
+    assert [(r.exit_code, r.stdout) for r in served] == [(r.exit_code, r.stdout) for r in local]
+
+
+def test_an_upload_with_a_custom_mapping_still_names_the_stop_command(
+    history, start_service, tmp_path, monkeypatch
+):
+    mapping = tmp_path / "map.yaml"
+    bundled = Path(__file__).parents[1] / "src" / "adperf" / "mappings" / "meta.yaml"
+    mapping.write_text(bundled.read_text(encoding="utf-8"), encoding="utf-8")
+    start_service()
+    hold_ledger(monkeypatch)
+
+    result = _cli("ingest", "upload", str(META), "--platform", "meta", "--mapping", str(mapping))
+
+    assert result.exit_code == 1
+    assert "adperf service stop" in result.stderr
+
+
+def test_the_served_path_never_imports_the_engine(history, start_service, tmp_path):
+    _twice("capabilities")
+    start_service()
+    code = (
+        "import sys\n"
+        "from adperf.cli import app\n"
+        "try:\n"
+        "    app(['capabilities'])\n"
+        "finally:\n"
+        "    names = ('pandas', 'numpy', 'duckdb', 'adperf.engine')\n"
+        "    loaded = [m for m in names if m in sys.modules]\n"
+        "    print('LOADED', loaded, file=sys.stderr)\n"
+    )
+    done = subprocess.run(
+        [sys.executable, "-c", code],
+        env={**os.environ},
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+
+    assert done.returncode == 0, done.stderr
+    assert "LOADED []" in done.stderr
+    assert done.stdout.strip()

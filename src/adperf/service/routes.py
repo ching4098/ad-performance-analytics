@@ -19,6 +19,7 @@ from adperf.contract.types import (
     Envelope,
     EventsPayload,
     Failed,
+    FinishedJob,
     HelloPayload,
     Job,
     JobsPayload,
@@ -125,6 +126,14 @@ def _today(command: str, data: Say) -> Envelope[Say]:
 
 def _job_envelope(job: Job) -> Envelope[Job]:
     return Envelope[Job](contract=CONTRACT_VERSION, command="job", as_of=date.today(), data=job)
+
+
+def _outcome_envelope(job: Job | FinishedJob) -> Envelope[Job] | Envelope[FinishedJob]:
+    if isinstance(job, FinishedJob):
+        return Envelope[FinishedJob](
+            contract=CONTRACT_VERSION, command="job", as_of=date.today(), data=job
+        )
+    return _job_envelope(job)
 
 
 def hello(svc: Service, req: Request) -> Reply:
@@ -238,10 +247,7 @@ def job(svc: Service, req: Request) -> Reply:
     record = svc.jobs.get(req.arg)
     if record is None:
         raise Refusal(404, "no_such_job", f"no job {req.arg!r}")
-    return Reply(
-        200,
-        _job_envelope(record.wire()),
-    )
+    return Reply(200, _outcome_envelope(record.outcome()))
 
 
 def events(svc: Service, req: Request) -> Reply:
@@ -365,7 +371,11 @@ def commit(svc: Service, req: Request) -> Reply:
 
     def work(con: duckdb.DuckDBPyConnection) -> Done:
         report = engine.commit_upload(con, prepared)
-        return Done(report, engine.say.upload_committed(report.rows), changed=report.rows > 0)
+        return Done(
+            engine.upload_committed_view(report),
+            engine.say.upload_committed(report.rows),
+            changed=report.rows > 0,
+        )
 
     record = svc.jobs.submit(
         "commit_upload", work, reason="upload", key=f"commit:{prepared.upload_id}"

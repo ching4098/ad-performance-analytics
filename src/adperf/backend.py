@@ -1,0 +1,346 @@
+from __future__ import annotations
+
+import http.client
+import json
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass
+from datetime import date
+from pathlib import Path
+from typing import TYPE_CHECKING, Literal, Protocol, TypeVar
+from urllib.parse import quote, urlencode
+
+import typer
+from pydantic import TypeAdapter, ValidationError
+
+from adperf.config import get_settings
+from adperf.contract.types import (
+    BriefPayload,
+    CapabilitiesPayload,
+    ChangesPayload,
+    Envelope,
+    ExplainPayload,
+    Failed,
+    FinishedJob,
+    Job,
+    Rec,
+    RunPayload,
+    Say,
+    TrackRecordPayload,
+    UploadCommitted,
+    UploadPreview,
+)
+from adperf.service import client, state
+
+if TYPE_CHECKING:
+    import duckdb
+
+    from adperf.engine import PreparedUpload
+
+E = TypeVar("E", bound=Envelope)  # type: ignore[type-arg]
+
+Verdict = Literal["approved", "rejected"]
+EVENT_WAIT = 20.0
+REQUEST_TIMEOUT = 60.0
+REFUSED = TypeAdapter(Envelope[Failed] | Envelope[Say])
+OUTCOME = TypeAdapter(Envelope[FinishedJob] | Envelope[Job])
+
+
+class Upload(Protocol):
+    preview: Envelope[UploadPreview]
+
+    def commit(self) -> Envelope[UploadCommitted]: ...
+
+
+class Backend(Protocol):
+    def run(self, as_of: date | None, show: int) -> Envelope[RunPayload]: ...
+
+    def brief(self, as_of: date | None, limit: int) -> Envelope[BriefPayload]: ...
+
+    def changes(self, as_of: date | None, since: date | None) -> Envelope[ChangesPayload]: ...
+
+    def track_record(self, as_of: date | None) -> Envelope[TrackRecordPayload]: ...
+
+    def capabilities(self, as_of: date | None) -> Envelope[CapabilitiesPayload]: ...
+
+    def explain(self, estimate_id: str) -> Envelope[ExplainPayload]: ...
+
+    def decide(
+        self, recommendation_id: str, verdict: Verdict, note: str | None
+    ) -> Envelope[Rec]: ...
+
+    def upload(
+        self,
+        file: Path,
+        *,
+        platform: str,
+        known_at: date | None,
+        currency: str | None,
+        mapping: Path | None,
+        dimensions: dict[str, str],
+    ) -> Upload: ...
+
+
+@dataclass
+class LocalUpload:
+    local: Local
+    prepared: PreparedUpload
+    preview: Envelope[UploadPreview]
+
+    def commit(self) -> Envelope[UploadCommitted]:
+        from adperf import engine
+
+        with self.local.ledger() as con:
+            report = engine.commit_upload(con, self.prepared)
+        return engine.upload_committed_view(report)
+
+
+class Local:
+    def __init__(self, announce: Callable[[str], None]) -> None:
+        self._announce = announce
+
+    @contextmanager
+    def ledger(self) -> Iterator[duckdb.DuckDBPyConnection]:
+        from adperf.ledger import connect_ledger
+
+        con = connect_ledger(announce=self._announce)
+        try:
+            yield con
+        finally:
+            con.close()
+
+    def run(self, as_of: date | None, show: int) -> Envelope[RunPayload]:
+        from adperf import engine
+
+        with self.ledger() as con:
+            return engine.answer_run(con, as_of=as_of, show=show)
+
+    def brief(self, as_of: date | None, limit: int) -> Envelope[BriefPayload]:
+        from adperf import engine
+
+        with self.ledger() as con:
+            return engine.answer_brief(con, as_of=as_of, limit=limit)
+
+    def changes(self, as_of: date | None, since: date | None) -> Envelope[ChangesPayload]:
+        from adperf import engine
+
+        with self.ledger() as con:
+            return engine.answer_changes(con, as_of=as_of, since=since)
+
+    def track_record(self, as_of: date | None) -> Envelope[TrackRecordPayload]:
+        from adperf import engine
+
+        with self.ledger() as con:
+            return engine.answer_track_record(con, as_of=as_of)
+
+    def capabilities(self, as_of: date | None) -> Envelope[CapabilitiesPayload]:
+        from adperf import engine
+
+        with self.ledger() as con:
+            return engine.answer_capabilities(con, as_of=as_of)
+
+    def explain(self, estimate_id: str) -> Envelope[ExplainPayload]:
+        from adperf import engine
+
+        with self.ledger() as con:
+            return engine.explain_view(con, estimate_id)
+
+    def decide(self, recommendation_id: str, verdict: Verdict, note: str | None) -> Envelope[Rec]:
+        from adperf import engine
+
+        with self.ledger() as con:
+            rec = engine.decide(con, recommendation_id, verdict, note=note)
+        return engine.decision_view(rec, date.today())
+
+    def upload(
+        self,
+        file: Path,
+        *,
+        platform: str,
+        known_at: date | None,
+        currency: str | None,
+        mapping: Path | None,
+        dimensions: dict[str, str],
+    ) -> Upload:
+        from adperf import engine
+        from adperf.mapping import load_mapping
+
+        prepared = engine.prepare_upload(
+            file,
+            platform=platform,
+            known_at=known_at or date.today(),
+            currency=currency,
+            mapping=load_mapping(platform, mapping) if mapping else None,
+            dimensions=dimensions,
+        )
+        settings = get_settings()
+        loaded = False
+        if settings.ledger.exists() or settings.warehouse.exists():
+            with self.ledger() as con:
+                loaded = engine.is_loaded(con, prepared.upload_id)
+        preview = engine.upload_preview_view(prepared, already_loaded=loaded)
+        return LocalUpload(self, prepared, preview)
+
+
+def _refusal_text(raw: bytes) -> str:
+    try:
+        env = REFUSED.validate_json(raw)
+    except ValidationError:
+        return "the service sent an answer adperf could not read"
+    return env.data.text if isinstance(env.data, Say) else env.data.say.text
+
+
+@dataclass
+class RemoteUpload:
+    remote: Remote
+    preview: Envelope[UploadPreview]
+
+    def commit(self) -> Envelope[UploadCommitted]:
+        raw = self.remote.send(
+            "POST", "uploads/commit", {"upload_id": self.preview.data.upload_id}, accept=(202,)
+        )
+        job = self.remote.finish(Envelope[Job].model_validate_json(raw).data.id)
+        return self.remote.result(job, Envelope[UploadCommitted])
+
+
+class Remote:
+    def __init__(self, info: state.ServiceInfo) -> None:
+        self._info = info
+
+    def request(
+        self,
+        method: str,
+        path: str,
+        body: dict[str, object] | None = None,
+        timeout: float = REQUEST_TIMEOUT,
+    ) -> tuple[int, bytes]:
+        headers = {"Authorization": f"Bearer {self._info.token}"}
+        payload = None
+        if body is not None:
+            payload = json.dumps(body).encode()
+            headers["Content-Type"] = "application/json"
+        conn = http.client.HTTPConnection("127.0.0.1", self._info.port, timeout=timeout)
+        try:
+            conn.request(method, path, body=payload, headers=headers)
+            response = conn.getresponse()
+            return response.status, response.read()
+        except (OSError, http.client.HTTPException) as exc:
+            raise ValueError(f"the adperf service did not answer: {exc}") from exc
+        finally:
+            conn.close()
+
+    def send(
+        self,
+        method: str,
+        path: str,
+        body: dict[str, object] | None = None,
+        accept: tuple[int, ...] = (200,),
+    ) -> bytes:
+        status, raw = self.request(method, path, body)
+        if status not in accept:
+            raise ValueError(_refusal_text(raw))
+        return raw
+
+    def finish(self, job_id: str) -> Job | FinishedJob:
+        cursor = self._events(0, 0.0)
+        while True:
+            raw = self.send("GET", f"jobs/{quote(job_id)}")
+            job = OUTCOME.validate_json(raw).data
+            if job.state in ("done", "failed"):
+                return job
+            cursor = self._events(cursor, EVENT_WAIT)
+
+    def result(self, job: Job | FinishedJob, model: type[E]) -> E:
+        if not isinstance(job, FinishedJob):
+            raise ValueError(job.say.text)
+        if not isinstance(job.result, model):
+            raise ValueError("the service finished the job with an answer adperf did not expect")
+        return job.result
+
+    def _events(self, after: int, wait: float) -> int:
+        status, raw = self.request(
+            "GET", f"events?after={after}&wait={wait}", timeout=wait + REQUEST_TIMEOUT
+        )
+        if status != 200:
+            raise ValueError(_refusal_text(raw))
+        return int(json.loads(raw)["data"]["cursor"])
+
+    def _answer(self, path: str, query: dict[str, object], model: type[E]) -> E:
+        wanted = {
+            k: v.isoformat() if isinstance(v, date) else v
+            for k, v in query.items()
+            if v is not None
+        }
+        target = f"{path}?{urlencode(wanted)}" if wanted else path
+        while True:
+            status, raw = self.request("GET", target)
+            if status == 200:
+                return model.model_validate_json(raw)
+            if status != 202:
+                raise ValueError(_refusal_text(raw))
+            job = self.finish(json.loads(raw)["data"]["job"]["id"])
+            if isinstance(job, FinishedJob) and isinstance(job.result, model):
+                return job.result
+
+    def run(self, as_of: date | None, show: int) -> Envelope[RunPayload]:
+        return self._answer("run", {"as_of": as_of, "show": show}, Envelope[RunPayload])
+
+    def brief(self, as_of: date | None, limit: int) -> Envelope[BriefPayload]:
+        return self._answer(
+            "recommendations", {"as_of": as_of, "limit": limit}, Envelope[BriefPayload]
+        )
+
+    def changes(self, as_of: date | None, since: date | None) -> Envelope[ChangesPayload]:
+        return self._answer("changes", {"as_of": as_of, "since": since}, Envelope[ChangesPayload])
+
+    def track_record(self, as_of: date | None) -> Envelope[TrackRecordPayload]:
+        return self._answer("track-record", {"as_of": as_of}, Envelope[TrackRecordPayload])
+
+    def capabilities(self, as_of: date | None) -> Envelope[CapabilitiesPayload]:
+        return self._answer("readiness", {"as_of": as_of}, Envelope[CapabilitiesPayload])
+
+    def explain(self, estimate_id: str) -> Envelope[ExplainPayload]:
+        raw = self.send("GET", f"why/{quote(estimate_id, safe='')}")
+        return Envelope[ExplainPayload].model_validate_json(raw)
+
+    def decide(self, recommendation_id: str, verdict: Verdict, note: str | None) -> Envelope[Rec]:
+        status, raw = self.request(
+            "POST", "decision", {"id": recommendation_id, "verdict": verdict, "note": note}
+        )
+        if status == 200:
+            return Envelope[Rec].model_validate_json(raw)
+        if status != 202:
+            raise ValueError(_refusal_text(raw))
+        job = self.finish(Envelope[Job].model_validate_json(raw).data.id)
+        return self.result(job, Envelope[Rec])
+
+    def upload(
+        self,
+        file: Path,
+        *,
+        platform: str,
+        known_at: date | None,
+        currency: str | None,
+        mapping: Path | None,
+        dimensions: dict[str, str],
+    ) -> Upload:
+        raw = self.send(
+            "POST",
+            "uploads/preview",
+            {
+                "path": str(file.resolve()),
+                "platform": platform,
+                "known_at": known_at.isoformat() if known_at else None,
+                "currency": currency,
+                "dimensions": dimensions,
+            },
+        )
+        return RemoteUpload(self, Envelope[UploadPreview].model_validate_json(raw))
+
+
+def choose(*, served: bool = True) -> Backend:
+    if served:
+        info = state.read_info(get_settings())
+        if info is not None and client.probe(info).verdict == "up":
+            return Remote(info)
+    return Local(lambda line: typer.echo(line, err=True))
