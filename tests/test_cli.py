@@ -105,7 +105,7 @@ def test_engine_commands(settings, tmp_path):
     assert "0 newly logged" in _run("run")
 
     out = _run("track-record")
-    assert "delay_forecast@4[horizon=7]" in out and "age=6d" in out
+    assert "delay_forecast@5[horizon=7]" in out and "age=6d" in out
 
     rec = next(line.split()[0] for line in _run("run").splitlines() if "favour" in line)
     assert "[approved]" in _run("recommend", "approve", rec)

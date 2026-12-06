@@ -21,6 +21,7 @@ from ._types import (
 
 MIN_SCORED = 20
 SHRINK = 30.0
+PSEUDO_TOTAL = 1.0
 SIZE_EDGES = (1.0, 5.0, 25.0, 100.0, 1000.0)
 SIZE_BANDS = ("<1", "1-5", "5-25", "25-100", "100-1000", "1000+")
 UNKNOWN_SIZE = "unsized"
@@ -83,7 +84,7 @@ def _sides(kind, c, point, lo, hi):
 
 
 def _total_ratio(observed: np.ndarray, point: np.ndarray, weight: float) -> float:
-    ratio = max(float(observed.sum()), 1e-9) / max(float(point.sum()), 1e-9)
+    ratio = (float(observed.sum()) + PSEUDO_TOTAL) / (float(point.sum()) + PSEUDO_TOTAL)
     return math.exp(math.log(ratio) * weight)
 
 
