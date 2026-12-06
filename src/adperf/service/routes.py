@@ -25,6 +25,7 @@ from adperf.contract.types import (
     JobsPayload,
     Say,
     StaleAnswer,
+    UploadCommitted,
 )
 
 from . import say
@@ -281,7 +282,8 @@ def job(svc: Service, req: Request) -> Reply:
     record = svc.jobs.get(req.arg)
     if record is None:
         raise Refusal(404, "no_such_job", f"no job {req.arg!r}")
-    return Reply(200, _outcome_envelope(record.outcome()))
+    with svc.reader() as cur:
+        return Reply(200, _outcome_envelope(record.outcome(cur)))
 
 
 def events(svc: Service, req: Request) -> Reply:
@@ -312,6 +314,9 @@ def decision(svc: Service, req: Request) -> Reply:
         return Done(
             engine.decision_view(rec, day),
             Say(code="decision.recorded", text=f"Recorded: {body.verdict}."),
+            reread=lambda cur: engine.decision_view(
+                *engine.recorded_decision(cur, rec.recommendation_id)
+            ),
         )
 
     record = svc.jobs.submit("decide", work, reason="decision")
@@ -394,6 +399,13 @@ class CommitRequest(Body):
     upload_id: str
 
 
+def _committed(
+    cur: duckdb.DuckDBPyConnection, report: engine.UploadReport
+) -> Envelope[UploadCommitted]:
+    known_at, rows = engine.uploaded(cur, report.upload_id)
+    return engine.upload_written_view(report.upload_id, known_at, rows if report.rows else 0)
+
+
 def commit(svc: Service, req: Request) -> Reply:
     body = req.json(CommitRequest)
     prepared = svc.prepared(body.upload_id)
@@ -408,6 +420,7 @@ def commit(svc: Service, req: Request) -> Reply:
             engine.upload_committed_view(report),
             engine.say.upload_committed(report.rows),
             changed=report.rows > 0,
+            reread=lambda cur: _committed(cur, report),
         )
 
     record = svc.jobs.submit(

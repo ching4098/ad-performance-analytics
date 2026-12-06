@@ -33,11 +33,15 @@ KEPT = 200
 RESULT_TTL = 60.0
 
 
+Reread = Callable[["duckdb.DuckDBPyConnection"], Envelope[Any]]
+
+
 @dataclass(frozen=True)
 class Done:
     value: Any
     say: Say | None = None
     changed: bool = True
+    reread: Reread | None = None
 
 
 class Stopping(RuntimeError):
@@ -57,6 +61,7 @@ class JobRecord:
     state: JobState = "queued"
     detail: Say | None = None
     value: Any = None
+    reread: Reread | None = None
     finished_at: float = 0.0
     error: Exception | None = None
     finished: threading.Event = field(default_factory=threading.Event)
@@ -69,8 +74,10 @@ class JobRecord:
             say=say.job_say(self.kind, self.state, self.detail),
         )
 
-    def outcome(self) -> Job | FinishedJob:
+    def outcome(self, con: duckdb.DuckDBPyConnection) -> Job | FinishedJob:
         job, value = self.wire(), self.value
+        if self.state == "done" and value is None and self.reread is not None:
+            value = self.reread(con)
         if self.state == "done" and isinstance(value, Envelope):
             return FinishedJob(**dict(job), result=value)
         return job
@@ -192,6 +199,7 @@ class Jobs:
         try:
             done = record.work(self._cursor)
             record.value, record.detail, changed = done.value, done.say, done.changed
+            record.reread = done.reread
             self._settle(record, "done")
         except Exception as exc:
             log.exception("job %s failed", record.id)
