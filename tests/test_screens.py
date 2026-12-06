@@ -19,6 +19,7 @@ from adperf.contract.types import (
 )
 from adperf.service.app import Service
 from adperf.service.jobs import Done
+from tests import synthetic
 from tests.synthetic import CAMPAIGNS, IMPRESSIONS_PER_CLICK, Campaign, day, ingest_day
 from tests.test_service import AS_OF, Client, engine_ledger
 
@@ -297,3 +298,25 @@ def test_a_cached_screen_does_not_wait_on_a_running_write(start):
         assert time.monotonic() - began < 5
     finally:
         gate.set()
+
+
+def test_a_cut_with_one_ranked_segment_has_no_one_to_lead_over(start, monkeypatch):
+    real = synthetic.day_exports
+
+    def only_mobile_for_c1(d, **kw):
+        exports = real(d, **kw)
+        for s in exports:
+            if s.breakdown == engine.Breakdown(("device",)):
+                keep = ~((s.frame["campaign_id"] == "c1") & (s.frame["device"] == "desktop"))
+                object.__setattr__(s, "frame", s.frame[keep])
+        return exports
+
+    monkeypatch.setattr(synthetic, "day_exports", only_mobile_for_c1)
+    c = start()
+
+    cut = read(c, f"/segments/c1?as_of={AS_OF}").data.cuts[0]
+
+    assert [r.rank for r in cut.ranked] == [1]
+    assert isinstance(cut.lead, Unclear)
+    assert cut.lead.why == "alone"
+    assert cut.lead.say.code == "lead.alone"
