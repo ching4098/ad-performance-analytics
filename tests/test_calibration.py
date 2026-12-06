@@ -243,3 +243,55 @@ def test_a_bias_in_small_counts_is_fitted_not_forgiven_by_the_whole_number_cell(
         if e.is_prediction and e.finding.commitment.stratum == "age=4d"
     )
     assert fitted > 1.1, "calibration learns the shortfall instead of reading it as within a cell"
+
+
+def _skewed_small_campaigns_export(d: int, *, campaigns: int):
+    rows = []
+    for t in range(max(0, d - 7), d + 1):
+        share = SHARE_BY_AGE[min(d - t, len(SHARE_BY_AGE) - 1)]
+        for k in range(campaigns):
+            final = 30.0 if k % 4 == 0 else 1.0
+            rows.append(
+                {
+                    "date": EPOCH + timedelta(days=t),
+                    "campaign_id": f"s{k}",
+                    "campaign_name": f"S{k}",
+                    "clicks": 60.0,
+                    "impressions": 1500.0,
+                    "spend": 30.0,
+                    "conversions": float(round(final * share ** (2.0 if t >= 10 else 1.0))),
+                }
+            )
+    return pd.DataFrame(rows)
+
+
+def test_corrected_campaign_totals_are_not_biased_low_on_skewed_small_counts(ledger):
+    report = None
+    for d in range(26):
+        engine.ingest_rows(
+            ledger,
+            _skewed_small_campaigns_export(d, campaigns=16),
+            platform="generic",
+            breakdown=engine.TOTAL,
+            known_at=day(d),
+            source_file=f"skewed_{d}.csv",
+        )
+        report = engine.run(ledger, as_of=day(d), analyses=(engine.DelayForecast(),))
+    assert report is not None
+    rows = {r.stratum: r for r in engine.track_record(ledger, as_of=day(25))}
+    for age in (2, 3):
+        row = rows[f"age={age}d"]
+        assert row.actual_sum > row.forecast_sum["raw"], (
+            "the raw forecast runs low on these campaigns"
+        )
+    fitted = {
+        age: max(
+            e.calibration.bias
+            for e in report.estimates
+            if e.is_prediction and e.finding.commitment.stratum == f"age={age}d"
+        )
+        for age in (2, 3)
+    }
+    assert all(bias > 1.0 for bias in fitted.values()), (
+        "the fitted bias recovers the total, which a few large campaigns dominate"
+    )
