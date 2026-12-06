@@ -13,11 +13,14 @@ import adperf
 from adperf.contract.types import (
     CONTRACT_VERSION,
     BriefPayload,
+    CampaignPayload,
     CapabilitiesPayload,
     ChangesPayload,
     Envelope,
+    HomePayload,
     Rec,
     RunPayload,
+    SegmentsPayload,
     TrackRecordPayload,
 )
 
@@ -28,7 +31,18 @@ from ._change_report import changes
 from ._changes import ChangeDetection
 from ._ledger import ensure_schema
 from ._run import run
-from ._views import brief_view, capabilities_view, changes_view, run_view, track_record_view
+from ._types import Estimate
+from ._views import (
+    brief_view,
+    campaign_view,
+    capabilities_view,
+    changes_view,
+    home_view,
+    run_view,
+    segments_view,
+    track_record_view,
+    with_verdicts,
+)
 
 if TYPE_CHECKING:
     import duckdb
@@ -249,3 +263,82 @@ def answer_changes(
     con: duckdb.DuckDBPyConnection, *, as_of: date | None = None, since: date | None = None
 ) -> Envelope[ChangesPayload]:
     return answer(con, plan_changes(as_of=as_of, since=since))
+
+
+def campaign_estimates(con: duckdb.DuckDBPyConnection, day: date, campaign: str) -> list[Estimate]:
+    current = {str(a.key) for a in ANALYSES}
+    found = [
+        e
+        for e in _ledger.current_estimates(con, day, [campaign])
+        if str(e.analysis) in current and e.finding.subject.entity.level == "campaign"
+    ]
+    if not found:
+        raise ValueError(f"no campaign {campaign!r} as of {day}")
+    if len({e.finding.subject.entity for e in found}) > 1:
+        raise ValueError(f"several campaigns share the id {campaign!r}")
+    return found
+
+
+def plan_home(
+    *, as_of: date | None = None, limit: int = 50, offset: int = 0
+) -> Plan[Envelope[HomePayload]]:
+    return Plan(
+        Question(
+            "home",
+            as_of,
+            f"limit={limit},offset={offset}",
+            _analyses(),
+            _analysis_names(),
+            uses_decisions=True,
+        ),
+        Envelope[HomePayload],
+        lambda con: home_view(answer_run(con, as_of=as_of), limit=limit, offset=offset),
+    )
+
+
+def plan_campaign(campaign: str, *, as_of: date | None = None) -> Plan[Envelope[CampaignPayload]]:
+    def compute(con: duckdb.DuckDBPyConnection) -> Envelope[CampaignPayload]:
+        run = answer_run(con, as_of=as_of)
+        return campaign_view(run, campaign_estimates(con, run.as_of, campaign))
+
+    return Plan(
+        Question("campaign", as_of, f"campaign={campaign}", _analyses(), _analysis_names()),
+        Envelope[CampaignPayload],
+        compute,
+    )
+
+
+def plan_segments(campaign: str, *, as_of: date | None = None) -> Plan[Envelope[SegmentsPayload]]:
+    def compute(con: duckdb.DuckDBPyConnection) -> Envelope[SegmentsPayload]:
+        run = answer_run(con, as_of=as_of)
+        return segments_view(run, campaign_estimates(con, run.as_of, campaign))
+
+    def finish(
+        con: duckdb.DuckDBPyConnection, env: Envelope[SegmentsPayload]
+    ) -> Envelope[SegmentsPayload]:
+        return with_verdicts(env, _ledger.decisions(con))
+
+    return Plan(
+        Question("segments", as_of, f"campaign={campaign}", _analyses(), _analysis_names()),
+        Envelope[SegmentsPayload],
+        compute,
+        finish=finish,
+    )
+
+
+def answer_home(
+    con: duckdb.DuckDBPyConnection, *, as_of: date | None = None, limit: int = 50, offset: int = 0
+) -> Envelope[HomePayload]:
+    return answer(con, plan_home(as_of=as_of, limit=limit, offset=offset))
+
+
+def answer_campaign(
+    con: duckdb.DuckDBPyConnection, campaign: str, *, as_of: date | None = None
+) -> Envelope[CampaignPayload]:
+    return answer(con, plan_campaign(campaign, as_of=as_of))
+
+
+def answer_segments(
+    con: duckdb.DuckDBPyConnection, campaign: str, *, as_of: date | None = None
+) -> Envelope[SegmentsPayload]:
+    return answer(con, plan_segments(campaign, as_of=as_of))

@@ -764,3 +764,12 @@ def current_estimates(
         return [_from_row(r) for r in rows]
     rows = con.execute(f"{_SELECT} WHERE as_of = ? ORDER BY estimate_key", [as_of]).fetchall()
     return [_from_row(r) for r in rows]
+
+
+def campaign_accounts(con: duckdb.DuckDBPyConnection, key: str) -> list[tuple[str, str]]:
+    rows = con.execute(
+        "SELECT DISTINCT platform, account_key FROM engine.estimates "
+        "WHERE level = 'campaign' AND entity_key = ? ORDER BY ALL",
+        [key],
+    ).fetchall()
+    return [(platform, account) for platform, account in rows]

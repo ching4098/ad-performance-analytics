@@ -36,7 +36,7 @@ Every interface renders from one typed JSON contract (`adperf ... --json`, and t
 - **One id per number.** A campaign's final forecast shown on two screens is one `estimate_id`, so either opens the same explanation.
 - **Versioned.** The contract has a version that `hello` returns, and a JSON Schema generated from the types.
 
-The two runner packages (in the synthesis scratch folder) hold full type sketches. The base is runner A's `contract.py`. Its routes are `hello`, `home`, `campaigns/{id}`, `segments/{campaign}`, `why/{id}`, `recommendations`, `decision`, `track-record`, `readiness`, `uploads`, `uploads/preview`, `uploads/commit`, `jobs`, `events`, and `replay`. The service serves `hello`, `run`, `readiness`, `recommendations`, `changes`, `track-record`, `why`, `decision`, `uploads/preview`, `uploads/commit`, `jobs`, `events` and `shutdown`; `home`, `campaigns`, `segments`, `uploads` and `replay` are not served yet.
+The two runner packages (in the synthesis scratch folder) hold full type sketches. The base is runner A's `contract.py`. Its routes are `hello`, `home`, `campaigns/{id}`, `segments/{campaign}`, `why/{id}`, `recommendations`, `decision`, `track-record`, `readiness`, `uploads`, `uploads/preview`, `uploads/commit`, `jobs`, `events`, and `replay`. The service serves `hello`, `run`, `home`, `campaigns/{id}`, `segments/{campaign}`, `readiness`, `recommendations`, `changes`, `track-record`, `why`, `decision`, `uploads/preview`, `uploads/commit`, `jobs`, `events` and `shutdown`; `uploads` and `replay` are not served yet.
 
 ## CLI
 

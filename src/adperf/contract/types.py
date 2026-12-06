@@ -5,7 +5,7 @@ from typing import Annotated, Any, Final, Generic, Literal, TypeVar
 
 from pydantic import BaseModel, ConfigDict, Discriminator, Field, Tag
 
-CONTRACT_VERSION: Final = "1.6.0"
+CONTRACT_VERSION: Final = "1.7.0"
 
 Flag = Literal["thin", "immature", "uncalibrated", "no_own_curve", "no_season_precedent", "final"]
 Metric = Literal["conversions", "clicks", "ctr", "cvr", "cpa"]
@@ -180,6 +180,70 @@ class RunPayload(Wire):
     groups: list[Group]
     recommendations: list[Rec]
     newly_logged: int
+
+
+class Figure(Wire):
+    metric: Metric
+    number: Estimated
+
+
+class CampaignRow(Wire):
+    subject: Subject
+    figures: list[Figure]
+
+
+class HomePayload(Wire):
+    campaigns: list[CampaignRow]
+    total: int
+    waiting: int
+    unavailable: list[UnavailableGroup]
+
+
+class DayForecast(Wire):
+    day: date
+    number: Estimated
+
+
+class DaysGroup(Wire):
+    analysis: AnalysisRef
+    title: str
+    days: list[DayForecast]
+
+
+class CampaignPayload(Wire):
+    subject: Subject
+    figures: list[Figure]
+    horizons: list[DaysGroup]
+    unavailable: list[UnavailableGroup]
+
+
+class Clear(Wire):
+    state: Literal["clear"]
+    rec: Rec
+
+
+class Unclear(Wire):
+    state: Literal["unclear"]
+    why: Literal["too_close", "thin", "alone"]
+    say: Say
+
+
+Lead = Annotated[Clear | Unclear, Field(discriminator="state")]
+
+
+class SegmentCut(Wire):
+    analysis: AnalysisRef
+    title: str
+    breakdown: str
+    metric: Metric
+    ranked: list[RankedClaim]
+    lead: Lead
+
+
+class SegmentsPayload(Wire):
+    subject: Subject
+    cuts: list[SegmentCut]
+    unavailable: list[UnavailableGroup]
 
 
 class ScopeRef(Wire):
@@ -476,6 +540,9 @@ AnswerEnvelope = (
     | Envelope[BriefPayload]
     | Envelope[ChangesPayload]
     | Envelope[TrackRecordPayload]
+    | Envelope[HomePayload]
+    | Envelope[CampaignPayload]
+    | Envelope[SegmentsPayload]
 )
 
 
@@ -491,7 +558,10 @@ JobResult = Annotated[
     | Annotated[Envelope[BriefPayload], Tag("brief")]
     | Annotated[Envelope[ChangesPayload], Tag("changes")]
     | Annotated[Envelope[TrackRecordPayload], Tag("track-record")]
-    | Annotated[Envelope[CapabilitiesPayload], Tag("capabilities")],
+    | Annotated[Envelope[CapabilitiesPayload], Tag("capabilities")]
+    | Annotated[Envelope[HomePayload], Tag("home")]
+    | Annotated[Envelope[CampaignPayload], Tag("campaign")]
+    | Annotated[Envelope[SegmentsPayload], Tag("segments")],
     Discriminator(_result_command),
 ]
 
@@ -524,6 +594,9 @@ AnyEnvelope = (
     | Envelope[ChangesPayload]
     | Envelope[ExplainPayload]
     | Envelope[TrackRecordPayload]
+    | Envelope[HomePayload]
+    | Envelope[CampaignPayload]
+    | Envelope[SegmentsPayload]
     | Envelope[VersionPayload]
     | Envelope[UploadPreview]
     | Envelope[UploadCommitted]

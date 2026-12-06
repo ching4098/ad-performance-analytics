@@ -133,22 +133,30 @@ def _finalise(
     )
 
 
+Lead = Literal["clear", "thin", "too_close"]
+
+
+def lead_of(first: Estimate, second: Estimate) -> Lead:
+    if Flag.THIN in first.finding.flags or Flag.THIN in second.finding.flags:
+        return "thin"
+    better = Verdict.LOWER if first.finding.metric.lower_is_better else Verdict.HIGHER
+    if Verdict.compare(first.value, second.value) is not better:
+        return "too_close"
+    return "clear"
+
+
 def _recommend(estimates: list[Estimate]) -> list[Recommendation]:
     ranked = sorted(
         (e for e in estimates if e.finding.rank in (1, 2)),
-        key=lambda e: (_entity_key(e), e.finding.rank),
+        key=lambda e: (entity_key(e), e.finding.rank),
     )
     out = []
-    for _, group in groupby(ranked, key=_entity_key):
+    for _, group in groupby(ranked, key=entity_key):
         pair = list(group)
         if len(pair) != 2:
             continue
         first, second = pair
-        if any(Flag.THIN in e.finding.flags for e in pair):
-            continue
-        metric = first.finding.metric
-        better = Verdict.LOWER if metric.lower_is_better else Verdict.HIGHER
-        if Verdict.compare(first.value, second.value) is not better:
+        if lead_of(first, second) != "clear":
             continue
         action = _say.favour(first, second).text
         rid = "r-" + _digest("favour_rank1", first.estimate_key, second.estimate_key)[:10]
@@ -156,7 +164,7 @@ def _recommend(estimates: list[Estimate]) -> list[Recommendation]:
     return out
 
 
-def _entity_key(e: Estimate) -> tuple[str, ...]:
+def entity_key(e: Estimate) -> tuple[str, ...]:
     s = e.finding.subject
     return (
         str(e.analysis),
