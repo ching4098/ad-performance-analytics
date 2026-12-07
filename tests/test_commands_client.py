@@ -486,7 +486,7 @@ def test_a_job_result_the_reader_cannot_understand_fails_loudly(
 
 
 EMPTY_SENTENCE = "Nothing has been uploaded yet. Upload an export to begin."
-EMPTY_ANSWERS = [["run"], ["changes"], ["track-record"], ["capabilities"]]
+EMPTY_ANSWERS = [["run"], ["brief"], ["changes"], ["track-record"], ["capabilities"]]
 
 
 @pytest.mark.parametrize("answer", EMPTY_ANSWERS, ids=lambda a: " ".join(a))
