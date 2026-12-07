@@ -164,15 +164,12 @@ def test_brief_cli_golden(settings):
     assert text == GOLDEN.read_text(encoding="utf-8")
 
 
-def test_picks_from_only_the_ranked_estimates_equal_picks_from_every_estimate(ledger):
-    from adperf.engine import _brief, _ledger, _run
-
+def test_the_brief_covers_every_recommendation_the_run_made(ledger):
     _ingest(ledger, range(9))
-    engine.run(ledger, as_of=day(8))
-    every = _ledger.current_estimates(ledger, day(8))
-    ranked = _ledger.current_estimates(ledger, day(8), ranked_only=True)
-    assert 0 < len(ranked) < len(every)
-    expected = _brief.picks(every, _run.recommend(every))
-    assert expected
-    assert _brief.picks(ranked, _run.recommend(ranked)) == expected
-    assert _brief._picks_on(ledger, day(8)) == expected
+    report = engine.run(ledger, as_of=day(8))
+    brief = engine.brief(ledger, as_of=day(8), limit=100)
+    assert report.recommendations
+    assert brief.held_back == 0
+    assert {p.recommendation.recommendation_id for p in brief.items} == {
+        r.recommendation_id for r in report.recommendations
+    }
