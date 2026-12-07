@@ -18,6 +18,7 @@ from adperf.contract.types import (
     BriefPayload,
     CapabilitiesPayload,
     ChangesPayload,
+    Empty,
     Envelope,
     ExplainPayload,
     Failed,
@@ -30,6 +31,7 @@ from adperf.contract.types import (
     UploadCommitted,
     UploadPreview,
 )
+from adperf.errors import EmptyLedger
 from adperf.service import client, state
 
 if TYPE_CHECKING:
@@ -43,6 +45,12 @@ Verdict = Literal["approved", "rejected"]
 EVENT_WAIT = 20.0
 REQUEST_TIMEOUT = 60.0
 REFUSED = TypeAdapter(Envelope[Failed] | Envelope[Say])
+
+
+def _is_empty(raw: bytes) -> bool:
+    body = json.loads(raw)
+    data = body.get("data") if isinstance(body, dict) else None
+    return isinstance(data, dict) and data.get("state") == "empty"
 
 
 def _has_result(value: Any) -> str:
@@ -290,6 +298,12 @@ class Remote:
         while True:
             status, raw = self.request("GET", target)
             if status == 200:
+                if _is_empty(raw):
+                    raise EmptyLedger(
+                        Envelope[Empty]
+                        .model_validate_json(raw, extra="ignore")
+                        .data.reason.say.text
+                    )
                 return model.model_validate_json(raw, extra="ignore")
             if status != 202:
                 raise ValueError(_refusal_text(raw))

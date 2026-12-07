@@ -63,7 +63,8 @@ def test_the_committed_web_fixtures_are_what_the_real_service_serves_now(built):
     assert built.keys() >= {
         "home_ready",
         "brief_ready",
-        "brief_empty",
+        "home_no_uploads",
+        "home_no_totals",
         "brief_followups",
         "changes_shift",
         "changes_too_early",
@@ -75,7 +76,6 @@ def test_the_committed_web_fixtures_are_what_the_real_service_serves_now(built):
         "track_record_scored",
         "track_record_empty",
         "readiness_early",
-        "readiness_empty",
         "why_uncalibrated",
         "why_calibrated",
     }
@@ -83,12 +83,9 @@ def test_the_committed_web_fixtures_are_what_the_real_service_serves_now(built):
         assert same_payload(committed(name), payload), name
 
 
-def test_the_brief_fixtures_cover_items_follow_ups_and_an_empty_day(built):
-    ready, empty, follow = (
-        built[n]["data"] for n in ("brief_ready", "brief_empty", "brief_followups")
-    )
+def test_the_brief_fixtures_cover_items_and_follow_ups(built):
+    ready, follow = (built[n]["data"] for n in ("brief_ready", "brief_followups"))
     assert ready["items"] and ready["held_back"] > 0 and ready["notes"]
-    assert empty["items"] == [] and empty["follow_ups"] == []
     assert follow["follow_ups"] and all(i["verdict"] == "pending" for i in follow["items"])
 
 
@@ -137,13 +134,64 @@ def test_the_readiness_fixtures_name_what_is_missing_and_its_next_step(built):
     }
     assert states["horizon=7"]["state"] == "supported"
     assert states["horizon=30"]["reasons"][0]["next_steps"]
-    assert all(
-        c["availability"]["state"] == "unavailable"
-        for c in built["readiness_empty"]["data"]["capabilities"]
-    )
+
+
+def test_an_empty_ledger_is_the_typed_first_run_state(built):
+    data = built["home_no_uploads"]["data"]
+    assert data["state"] == "empty"
+    assert data["reason"]["code"] == "no_uploads"
+    assert [s["label"] for s in data["reason"]["next_steps"]] == ["Choose an export"]
+
+
+def test_a_breakdown_only_ledger_answers_home_with_no_campaigns_and_a_no_cut_reason(built):
+    data = built["home_no_totals"]["data"]
+    assert data["campaigns"] == []
+    codes = {r["code"] for g in data["unavailable"] for r in g["reasons"]}
+    assert "no_cut" in codes and "no_uploads" not in codes
 
 
 def test_the_why_fixtures_cover_an_uncalibrated_and_a_calibrated_track_record(built):
     assert built["why_uncalibrated"]["data"]["track_record"]["state"] == "none"
     assert built["why_calibrated"]["data"]["track_record"]["state"] == "calibrated"
     assert built["why_calibrated"]["data"]["uploads"]
+
+
+@pytest.fixture(scope="module")
+def uploads() -> dict[str, dict]:
+    from scripts import app_fixtures
+
+    return app_fixtures.upload_cases()
+
+
+def test_the_committed_upload_fixtures_are_what_the_real_service_serves_now(uploads):
+    assert uploads.keys() == {
+        "upload_preview_clean",
+        "upload_preview_warning",
+        "upload_preview_blocked",
+        "upload_preview_mapped",
+        "upload_preview_already_loaded",
+    }
+    for name, payload in uploads.items():
+        assert same_payload(committed(name), payload), name
+
+
+def test_the_upload_fixtures_cover_each_state_the_sheet_draws(uploads):
+    data = {name: payload["data"] for name, payload in uploads.items()}
+    severities = {name: {i["severity"] for i in d["quality"]} for name, d in data.items()}
+    assert "warn" in severities["upload_preview_warning"]
+    assert not data["upload_preview_warning"]["blocked"]
+    assert data["upload_preview_blocked"]["blocked"]
+    assert "block" in severities["upload_preview_blocked"]
+    assert data["upload_preview_mapped"]["breakdown"] == ["x_audience"]
+    assert not data["upload_preview_mapped"]["blocked"]
+    assert data["upload_preview_already_loaded"]["already_loaded"]
+    assert not data["upload_preview_clean"]["already_loaded"]
+
+
+def test_the_committed_export_csvs_are_what_the_script_writes(tmp_path):
+    from scripts import app_fixtures
+
+    for kind, path in app_fixtures.write_exports(tmp_path).items():
+        assert path.read_text(encoding="utf-8") == (APP_FIXTURES / "exports" / path.name).read_text(
+            encoding="utf-8"
+        ), kind

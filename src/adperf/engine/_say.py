@@ -19,6 +19,7 @@ from adperf.contract.types import (
 from . import _delay
 from ._changes import LEVEL, ChangeDetection, _date
 from ._types import (
+    NO_UPLOADS_TEXT,
     Estimate,
     Finding,
     Flag,
@@ -435,6 +436,9 @@ def unmet(u: Unmet) -> tuple[Say, tuple[NextStep, ...]]:
                 "engine learns how late conversions arrive from what changed."
             )
             steps = _again(v)
+        case Reason.NO_UPLOADS:
+            text = NO_UPLOADS_TEXT
+            steps = (_upload("Choose an export"),)
         case Reason.METRIC_SUBSTITUTED:
             chosen = Metric[str(v["chosen"]).upper()]
             has = "has" if chosen is Metric.CTR else "has no"

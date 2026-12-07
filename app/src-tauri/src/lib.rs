@@ -2,6 +2,7 @@ mod route;
 mod service;
 mod startup;
 mod state;
+mod upload;
 
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -10,12 +11,17 @@ use std::thread;
 use std::time::Duration;
 
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{AppHandle, DragDropEvent, Emitter, Manager, State, WindowEvent};
+use tauri_plugin_dialog::DialogExt;
 
 use route::{Decision, Route};
 use service::{CallError, Reply};
 use startup::{ServeProcess, Settings, Startup, Step};
 use state::{Platform, ServiceInfo, Vars};
+use upload::{
+    COMMIT_TARGET, Chosen, Dropped, EXPORT_EXTENSION, HandleError, HandleId, Overrides,
+    PREVIEW_TARGET, Rejection, UploadPlatform, Uploads, upload_id_of, validate,
+};
 
 const CALL_TIMEOUT: Duration = Duration::from_secs(30);
 const START_TIMEOUT: Duration = Duration::from_secs(45);
@@ -40,6 +46,7 @@ struct Shared {
     material: Material,
     locations: state::Locations,
     vars: Vars,
+    uploads: Mutex<Uploads>,
 }
 
 impl Shared {
@@ -167,6 +174,162 @@ async fn decide(app: AppHandle, decision: Decision) -> Result<Reply, CallError> 
     blocking_fetch(app, Decision::TARGET.into(), Some(decision.body())).await
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum UploadError {
+    Rejected { reason: Rejection },
+    UnknownHandle,
+    NotPreviewed,
+    NotRunning,
+    Unreachable { detail: String, refused: bool },
+    Unreadable { detail: String },
+}
+
+impl From<CallError> for UploadError {
+    fn from(error: CallError) -> Self {
+        match error {
+            CallError::NotRunning => UploadError::NotRunning,
+            CallError::Unreachable { detail, refused } => {
+                UploadError::Unreachable { detail, refused }
+            }
+            CallError::Unreadable { detail } => UploadError::Unreadable { detail },
+        }
+    }
+}
+
+impl From<HandleError> for UploadError {
+    fn from(error: HandleError) -> Self {
+        match error {
+            HandleError::UnknownHandle => UploadError::UnknownHandle,
+            HandleError::NotPreviewed => UploadError::NotPreviewed,
+        }
+    }
+}
+
+fn hold_file(app: &AppHandle, path: &std::path::Path) -> Result<Chosen, Rejection> {
+    let file = validate(path)?;
+    let shared = app.state::<Shared>();
+    let chosen = shared.uploads.lock().expect("uploads lock").hold(file);
+    Ok(chosen)
+}
+
+fn pick_path(app: &AppHandle) -> Option<PathBuf> {
+    #[cfg(debug_assertions)]
+    if let Some(forced) = app.state::<Shared>().vars.get("ADPERF_TEST_PICK") {
+        return Some(PathBuf::from(forced));
+    }
+    let mut dialog = app
+        .dialog()
+        .file()
+        .add_filter("CSV export", &[EXPORT_EXTENSION]);
+    if let Some(window) = app.get_webview_window("main") {
+        dialog = dialog.set_parent(&window);
+    }
+    dialog.blocking_pick_file()?.into_path().ok()
+}
+
+#[tauri::command]
+async fn choose_export(app: AppHandle) -> Result<Option<Chosen>, UploadError> {
+    let picked = tauri::async_runtime::spawn_blocking({
+        let app = app.clone();
+        move || pick_path(&app)
+    })
+    .await
+    .map_err(|e| UploadError::Unreadable {
+        detail: e.to_string(),
+    })?;
+    match picked {
+        None => Ok(None),
+        Some(path) => hold_file(&app, &path)
+            .map(Some)
+            .map_err(|reason| UploadError::Rejected { reason }),
+    }
+}
+
+#[tauri::command]
+async fn preview_upload(
+    app: AppHandle,
+    handle: HandleId,
+    overrides: Overrides,
+    platform: UploadPlatform,
+) -> Result<Reply, UploadError> {
+    let request = app
+        .state::<Shared>()
+        .uploads
+        .lock()
+        .expect("uploads lock")
+        .preview_body(&handle, &overrides, platform)?;
+    let reply = blocking_fetch(app.clone(), PREVIEW_TARGET.into(), Some(request.body)).await?;
+    if reply.status == 200
+        && let Some(upload_id) = upload_id_of(&reply.body)
+    {
+        app.state::<Shared>()
+            .uploads
+            .lock()
+            .expect("uploads lock")
+            .previewed(&handle, request.generation, upload_id);
+    }
+    Ok(reply)
+}
+
+#[tauri::command]
+async fn commit_upload(app: AppHandle, handle: HandleId) -> Result<Reply, UploadError> {
+    let body = app
+        .state::<Shared>()
+        .uploads
+        .lock()
+        .expect("uploads lock")
+        .commit_body(&handle)?;
+    let reply = blocking_fetch(app.clone(), COMMIT_TARGET.into(), Some(body)).await?;
+    if reply.status == 202 {
+        app.state::<Shared>()
+            .uploads
+            .lock()
+            .expect("uploads lock")
+            .release(&handle);
+    }
+    Ok(reply)
+}
+
+#[tauri::command]
+fn discard_upload(shared: State<'_, Shared>, handle: HandleId) {
+    shared
+        .uploads
+        .lock()
+        .expect("uploads lock")
+        .release(&handle);
+}
+
+fn relay_drops(window: &tauri::WebviewWindow) {
+    let app = window.app_handle().clone();
+    window.on_window_event(move |event| {
+        let WindowEvent::DragDrop(drag) = event else {
+            return;
+        };
+        match drag {
+            DragDropEvent::Enter { .. } | DragDropEvent::Over { .. } => {
+                let _ = app.emit("upload_drag", true);
+            }
+            DragDropEvent::Leave => {
+                let _ = app.emit("upload_drag", false);
+            }
+            DragDropEvent::Drop { paths, .. } => {
+                let _ = app.emit("upload_drag", false);
+                let landed = match paths.as_slice() {
+                    [one] => hold_file(&app, one)
+                        .map(Dropped::Chosen)
+                        .unwrap_or_else(|reason| Dropped::Rejected { reason }),
+                    _ => Dropped::Rejected {
+                        reason: Rejection::Several,
+                    },
+                };
+                let _ = app.emit("upload_dropped", landed);
+            }
+            _ => {}
+        }
+    });
+}
+
 #[cfg(target_os = "windows")]
 fn apply_material(window: &tauri::WebviewWindow) -> Material {
     use tauri::window::{Effect, EffectsBuilder};
@@ -200,6 +363,7 @@ fn apply_material(_window: &tauri::WebviewWindow) -> Material {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_os::init())
+        .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let window = app
                 .get_webview_window("main")
@@ -215,7 +379,9 @@ pub fn run() {
                 material: apply_material(&window),
                 locations: state::locate(Platform::host(), &vars, &cwd),
                 vars,
+                uploads: Mutex::new(Uploads::default()),
             });
+            relay_drops(&window);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -223,7 +389,11 @@ pub fn run() {
             begin_startup,
             material,
             call,
-            decide
+            decide,
+            choose_export,
+            preview_upload,
+            commit_upload,
+            discard_upload
         ])
         .run(tauri::generate_context!())
         .expect("error while running the adperf app");

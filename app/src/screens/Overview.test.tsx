@@ -1,8 +1,8 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { EnvelopeHomePayload } from "../../generated/contract";
-import empty from "../../fixtures/home_empty.json";
 import ready from "../../fixtures/home_ready.json";
+import noTotals from "../../fixtures/home_no_totals.json";
 import tooEarly from "../../fixtures/home_too_early.json";
 import { money } from "../format";
 import { type HomeAnswer, type Reply, parseHome } from "../api";
@@ -72,19 +72,22 @@ describe("Overview with a payload from the real engine", () => {
     expect(screen.queryByText("C9")).not.toBeInTheDocument();
   });
 
-  it("shows an honest empty state when nothing has been uploaded", () => {
-    render(<OverviewView answer={fresh(empty)} />);
-    expect(screen.getByTestId("empty")).toHaveTextContent("Nothing uploaded yet");
-    expect(screen.queryByRole("table")).not.toBeInTheDocument();
-    expect(screen.getByText("No export with totals has been uploaded.")).toBeInTheDocument();
-  });
-
   it("shows a too-early state that names what is missing, with no zero rows", () => {
     render(<OverviewView answer={fresh(tooEarly)} />);
     expect(screen.getByTestId("too-early")).toHaveTextContent("Too early to say");
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
     expect(screen.getAllByText(/Needs the same dates uploaded again/)[0]).toBeInTheDocument();
     expect(screen.getAllByText(/Upload the same dates again on or after/)[0]).toBeInTheDocument();
+  });
+
+  it("says the uploads hold no totals, not that nothing was uploaded, when only breakdowns are in the ledger", () => {
+    render(<OverviewView answer={fresh(noTotals)} />);
+    const card = screen.getByTestId("no-totals");
+    expect(card).toHaveTextContent("No totals to forecast");
+    expect(card).toHaveTextContent("Upload an export that includes totals");
+    expect(card).not.toHaveTextContent("Nothing uploaded");
+    expect(card).not.toHaveTextContent("No campaigns have been logged");
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
   });
 
   it("renders a row with no conversions figure as no estimate, not as zero", () => {

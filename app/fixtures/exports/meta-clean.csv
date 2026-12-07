@@ -1,0 +1,17 @@
+Day,Campaign name,Campaign ID,Impressions,Link clicks,Amount spent (JPY),Purchases,Reach
+2026-02-23,Spring Sale,c1,1200,60,3000,3,840
+2026-02-23,Autumn Drive,c2,800,40,2000,3,560
+2026-02-24,Spring Sale,c1,1210,60,3000,4,840
+2026-02-24,Autumn Drive,c2,810,40,2000,4,560
+2026-02-25,Spring Sale,c1,1220,60,3000,3,840
+2026-02-25,Autumn Drive,c2,820,40,2000,3,560
+2026-02-26,Spring Sale,c1,1230,60,3000,4,840
+2026-02-26,Autumn Drive,c2,830,40,2000,4,560
+2026-02-27,Spring Sale,c1,1240,60,3000,3,840
+2026-02-27,Autumn Drive,c2,840,40,2000,3,560
+2026-02-28,Spring Sale,c1,1250,60,3000,4,840
+2026-02-28,Autumn Drive,c2,850,40,2000,4,560
+2026-03-01,Spring Sale,c1,1260,60,3000,3,840
+2026-03-01,Autumn Drive,c2,860,40,2000,3,560
+2026-03-02,Spring Sale,c1,1270,60,3000,4,840
+2026-03-02,Autumn Drive,c2,870,40,2000,4,560

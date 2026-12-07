@@ -1,7 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { EnvelopeCapabilitiesPayload } from "../../generated/contract";
-import emptyLedger from "../../fixtures/readiness_empty.json";
+import noUploads from "../../fixtures/home_no_uploads.json";
 import early from "../../fixtures/readiness_early.json";
 import { type ReadinessAnswer, parseReadiness } from "../api";
 import { DataView } from "./Data";
@@ -34,10 +34,10 @@ describe("Data with a payload from the real engine", () => {
     expect(screen.getByText(/Upload the same dates again on or after/)).toBeInTheDocument();
   });
 
-  it("shows only what is missing when nothing is uploaded", () => {
-    render(<DataView answer={fresh(emptyLedger)} />);
+  it("shows the first-run welcome when nothing is uploaded", () => {
+    render(<DataView answer={fresh(noUploads)} />);
     expect(screen.queryByText("Available")).not.toBeInTheDocument();
-    expect(screen.getAllByText("Not yet").length).toBeGreaterThan(0);
+    expect(screen.getByTestId("welcome")).toBeInTheDocument();
   });
 
   it("leaves a placeholder naming the missing uploads route and invents no file", () => {

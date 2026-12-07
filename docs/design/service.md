@@ -54,6 +54,7 @@ When a read misses the cache it never blocks for the seconds a recompute takes:
 | Status | Body (`data.state`) | Meaning |
 |---|---|---|
 | 200 | the route's payload | Fresh answer for the ledger as it is now |
+| 200 | `empty` (`Empty{reason}`) | Nothing has been uploaded yet, so no job is queued. `reason.code` is `no_uploads` and its next step is "Choose an export". Every answer route above answers this way |
 | 202 | `stale` (`StaleAnswer{job, answer}`) | The last answer for this question, from an older ledger, and the recompute job that will replace it |
 | 202 | `computing` (`Computing{job}`) | No answer exists yet; wait for the job |
 | 500 | `failed` (`Failed{job, say}`) | The recompute for this question failed on this ledger. The service remembers the failure per question and ledger revision and returns it on every read instead of queuing the same job again. A write that changes the ledger (an upload, a decision) moves the revision, and the next read tries again |
@@ -62,7 +63,7 @@ A finished job keeps its `result` for `RESULT_TTL` (60 s) and then drops it; the
 
 ## Routes
 
-Every response is an `Envelope` of the contract (`1.7.0`). Errors are `Envelope[Say]` with a code `service.<name>`, except auth failures, which have no body.
+Every response is an `Envelope` of the contract (`1.8.0`). Errors are `Envelope[Say]` with a code `service.<name>`, except auth failures, which have no body.
 
 | Route | Verb | Answer |
 |---|---|---|
@@ -77,7 +78,7 @@ Every response is an `Envelope` of the contract (`1.7.0`). Errors are `Envelope[
 | `track-record?as_of=` | GET | `TrackRecordPayload` |
 | `why/{estimate_id}` | GET | `ExplainPayload`; 404 for no or several matches |
 | `decision` | POST `{id, verdict, note?, as_of?}` | `Rec`. Waits up to 2 seconds for the write; otherwise 202 and a `Job`. Repeating a decision gives the same answer |
-| `uploads/preview` | POST | `UploadPreview`, nothing written. Body: JSON `{path, platform?, known_at?, currency?, dimensions?}` for a local file, or the file's bytes as `application/octet-stream` with `?name=&platform=&known_at=&currency=&dimension=name=Header` |
+| `uploads/preview` | POST | `UploadPreview`, nothing written. Body: JSON `{path, platform?, known_at?, currency?, dimensions?}` (`platform` is a key from `platforms.PLATFORMS` or `auto`, which scores each platform mapping's own headers against the file and falls back to `generic` on a tie or no match) for a local file, or the file's bytes as `application/octet-stream` with `?name=&platform=&known_at=&currency=&dimension=name=Header` |
 | `uploads/commit` | POST `{upload_id}` | 202 and a `Job`. It writes the object the preview built, kept in memory (the last four). An unknown or blocked upload is 409 |
 | `jobs`, `jobs/{id}` | GET | `JobsPayload`, `Job`; a done job with an envelope is a `FinishedJob` that adds `result` (the decision `Rec`, the `UploadCommitted` built from the commit's report, or the recompute's answer as first computed). Read routes keep returning the cached answer, whose `newly_logged` is 0 |
 | `events?after=N&wait=25` | GET | `EventsPayload{cursor, events}`. Holds up to `wait` seconds (a finite number, 0 or more, else 400; cap 30) until something newer than `after` exists. A `cursor` lower than the `after` you sent means the service restarted |

@@ -6,6 +6,7 @@ import changes from "../fixtures/changes_shift.json";
 import home from "../fixtures/home_ready.json";
 import brief from "../fixtures/brief_ready.json";
 import why from "../fixtures/why_calibrated.json";
+import readiness from "../fixtures/readiness_early.json";
 
 const bodies: Record<string, unknown> = {
   home,
@@ -23,6 +24,8 @@ vi.mock("./api", async (importActual) => {
     startupState: vi.fn(async () => ({ state: "running", engine: "t", contract: "1" })),
     beginStartup: vi.fn(async () => {}),
     onStartup: vi.fn(async () => () => {}),
+    onUploadDrag: vi.fn(async () => () => {}),
+    onUploadDropped: vi.fn(async () => () => {}),
     windowMaterial: vi.fn(async () => "none"),
   };
 });
@@ -60,5 +63,37 @@ describe("App closes the inspector when the screen changes", () => {
     await openInspector();
     fireEvent.click(back);
     await waitFor(() => expect(screen.queryByTestId("inspector")).not.toBeInTheDocument());
+  });
+});
+
+describe("App opens the upload sheet", () => {
+  it("from the toolbar button", async () => {
+    render(<App />);
+    const button = await screen.findByRole("button", { name: "Choose export" });
+    await waitFor(() => expect(button).toBeEnabled());
+    fireEvent.click(button);
+    expect(await screen.findByRole("dialog")).toHaveTextContent("Choose an export");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("from Ctrl+O and Cmd+O", async () => {
+    render(<App />);
+    await screen.findByRole("button", { name: "Refresh" });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Choose export" })).toBeEnabled());
+    fireEvent.keyDown(window, { key: "o", ctrlKey: true });
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    fireEvent.keyDown(window, { key: "o", metaKey: true });
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+  });
+
+  it("from an upload step on the Data screen", async () => {
+    bodies.readiness = readiness;
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Data" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Upload the same dates again/ }));
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
   });
 });

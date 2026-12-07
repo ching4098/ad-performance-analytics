@@ -122,6 +122,28 @@ def load_mapping(platform: str, path: Path | None = None) -> PlatformMapping:
     return PlatformMapping(**data)
 
 
+HEADER_SCAN = 15
+
+
+def _header_keys(platform: str) -> set[str]:
+    data = _read_yaml(platform)
+    groups = (*data["columns"].values(), *data.get("dimensions", {}).values())
+    return {normalise_header(alias)[0] for group in groups for alias in group}
+
+
+def _specific_headers(platform: str) -> set[str]:
+    return _header_keys(platform) - _header_keys("generic")
+
+
+def detect_platform(raw: bytes) -> str:
+    rows = _rows(_decode(raw))
+    cells = {normalise_header(c)[0] for row in rows[:HEADER_SCAN] for c in row}
+    scores = {p: len(_specific_headers(p) & cells) for p in PLATFORMS if p != "generic"}
+    best = max(scores.values())
+    leaders = [p for p, n in scores.items() if n == best]
+    return leaders[0] if best > 0 and len(leaders) == 1 else "generic"
+
+
 def _decode(raw: bytes) -> str:
     if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
         return raw.decode("utf-16")

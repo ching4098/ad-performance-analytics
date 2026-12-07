@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import http.client
 import json
 import os
 import shutil
@@ -482,3 +483,122 @@ def test_a_job_result_the_reader_cannot_understand_fails_loudly(
     assert result.exit_code == 1
     assert "could not read" in result.stderr
     assert "Done." not in result.stderr
+
+
+EMPTY_SENTENCE = "Nothing has been uploaded yet. Upload an export to begin."
+EMPTY_ANSWERS = [["run"], ["changes"], ["track-record"], ["capabilities"]]
+
+
+@pytest.mark.parametrize("answer", EMPTY_ANSWERS, ids=lambda a: " ".join(a))
+def test_an_empty_ledger_in_process_prints_the_sentence_and_exits_non_zero(
+    settings, monkeypatch, tmp_path, answer
+):
+    _fresh_ledger(monkeypatch, tmp_path, "local")
+    result = _cli(*answer)
+
+    assert result.exit_code != 0
+    assert EMPTY_SENTENCE in result.output
+
+
+@pytest.mark.parametrize("answer", EMPTY_ANSWERS, ids=lambda a: " ".join(a))
+def test_an_empty_ledger_through_the_service_prints_the_same_sentence_and_exits_the_same(
+    settings, monkeypatch, tmp_path, answer
+):
+    _fresh_ledger(monkeypatch, tmp_path, "local")
+    local = _cli(*answer)
+    _fresh_ledger(monkeypatch, tmp_path, "served")
+    svc = Service(get_settings())
+    svc.start()
+    try:
+        hold_ledger(monkeypatch)
+        served = _cli(*answer)
+    finally:
+        svc.stop()
+
+    assert served.exit_code != 0
+    assert EMPTY_SENTENCE in served.output
+    assert "validation error" not in served.output.lower()
+    assert (served.exit_code, served.output) == (local.exit_code, local.output)
+
+
+def test_an_empty_ledger_with_json_through_the_service_fails_the_same_way(
+    settings, monkeypatch, tmp_path
+):
+    _fresh_ledger(monkeypatch, tmp_path, "served")
+    svc = Service(get_settings())
+    svc.start()
+    try:
+        served = _cli("run", "--json")
+    finally:
+        svc.stop()
+
+    assert served.exit_code != 0
+    assert EMPTY_SENTENCE in served.output
+
+
+def test_the_remote_client_raises_the_engines_error_for_an_empty_answer():
+    from adperf.backend import Remote
+    from adperf.contract.types import Envelope, RunPayload
+
+    body = json.dumps(
+        {
+            "contract": "1.8.0",
+            "command": "run",
+            "as_of": "2026-03-02",
+            "data": {
+                "state": "empty",
+                "reason": {
+                    "code": "no_uploads",
+                    "say": {"code": "unmet.no_uploads", "text": EMPTY_SENTENCE},
+                    "next_steps": [],
+                },
+            },
+        }
+    ).encode()
+    remote = Remote.__new__(Remote)
+    remote.request = lambda method, target: (200, body)
+
+    with pytest.raises(engine.EmptyLedger, match="Nothing has been uploaded yet"):
+        remote._answer("run", {}, Envelope[RunPayload])
+
+
+def test_the_script_commands_and_the_service_read_the_same_file_as_the_same_platform_and_upload(
+    settings, monkeypatch, tmp_path
+):
+    _fresh_ledger(monkeypatch, tmp_path, "local")
+    command = json.loads(
+        _cli("ingest", "upload", str(META), "--known-at", "2026-03-02", "--json").stdout
+    )["data"]
+
+    _fresh_ledger(monkeypatch, tmp_path, "served")
+    svc = Service(get_settings())
+    svc.start()
+    try:
+        hold_ledger(monkeypatch)
+        served_command = json.loads(
+            _cli("ingest", "upload", str(META), "--known-at", "2026-03-02", "--json").stdout
+        )["data"]
+        conn = http.client.HTTPConnection("127.0.0.1", svc.port, timeout=60)
+        conn.request(
+            "POST",
+            "/uploads/preview?name=meta_export.csv&known_at=2026-03-02",
+            body=META.read_bytes(),
+            headers={
+                "Authorization": f"Bearer {svc.token}",
+                "Content-Type": "application/octet-stream",
+            },
+        )
+        response = conn.getresponse()
+        status, raw = response.status, response.read()
+        conn.close()
+    finally:
+        svc.stop()
+
+    raw_route = json.loads(raw)["data"]
+    assert status == 200
+    assert (command["platform"], command["upload_id"]) == ("meta", raw_route["upload_id"])
+    assert (served_command["platform"], served_command["upload_id"]) == (
+        command["platform"],
+        command["upload_id"],
+    )
+    assert raw_route["platform"] == "meta"

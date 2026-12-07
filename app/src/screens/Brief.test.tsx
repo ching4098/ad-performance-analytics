@@ -2,7 +2,6 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { describe, expect, it, vi } from "vitest";
 import type { EnvelopeBriefPayload } from "../../generated/contract";
 import decisionApproved from "../../fixtures/decision_approved.json";
-import empty from "../../fixtures/brief_empty.json";
 import followups from "../../fixtures/brief_followups.json";
 import ready from "../../fixtures/brief_ready.json";
 import { type BriefAnswer, type Reply, parseBrief, parseDecision } from "../api";
@@ -67,7 +66,7 @@ describe("Brief with a payload from the real engine", () => {
   });
 
   it("says nothing is waiting for an empty brief, with no cards and no held-back line", () => {
-    view(fresh(empty));
+    view(fresh({ ...ready, data: { ...ready.data, items: [], held_back: 0, notes: [], follow_ups: [] } }));
     expect(screen.getByTestId("empty-brief")).toHaveTextContent("Nothing waiting");
     expect(screen.queryByTestId("pick")).not.toBeInTheDocument();
     expect(screen.queryByTestId("held-back")).not.toBeInTheDocument();

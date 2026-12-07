@@ -42,6 +42,7 @@ from adperf.contract.types import (
     NothingScored,
     Pick,
     PickSide,
+    PlatformChoice,
     Range,
     RankedClaim,
     Reason,
@@ -72,6 +73,7 @@ from adperf.contract.types import (
     Volume,
     Window,
 )
+from adperf.platforms import PLATFORM_NAMES, PLATFORMS
 
 from . import _calibration, _capability, _ledger, _say
 from . import _change_report as engine_change
@@ -96,6 +98,7 @@ from ._types import (
     Segment,
     Unmet,
 )
+from ._types import Reason as ReasonKind
 
 if TYPE_CHECKING:
     import duckdb
@@ -129,6 +132,10 @@ def reasons(unmet: Iterable[Unmet]) -> list[Reason]:
         say, steps = _say.unmet(u)
         out.append(Reason(code=u.code.value, say=say, next_steps=list(steps)))
     return out
+
+
+def empty_reason() -> Reason:
+    return reasons([Unmet(ReasonKind.NO_UPLOADS)])[0]
 
 
 def _flags(est: Estimate) -> list[Flag]:
@@ -477,6 +484,8 @@ def upload_preview_view(
             upload_id=prepared.upload_id,
             file=prepared.file_name,
             platform=prepared.platform,
+            platform_detected=prepared.detected,
+            platform_choices=[PlatformChoice(key=k, name=PLATFORM_NAMES[k]) for k in PLATFORMS],
             known_at=prepared.known_at,
             breakdown=list(prepared.breakdown.dims),
             rows=len(prepared.rows),

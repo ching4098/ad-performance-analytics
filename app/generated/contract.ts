@@ -19,6 +19,7 @@ export type AdperfContract =
   | EnvelopeComputing
   | EnvelopeStaleAnswer
   | EnvelopeFailed
+  | EnvelopeEmpty
   | EnvelopeRec
   | EnvelopeSay;
 
@@ -96,7 +97,8 @@ export interface Reason {
     | "too_few_days"
     | "single_upload"
     | "needs_restated_history"
-    | "metric_substituted";
+    | "metric_substituted"
+    | "no_uploads";
   next_steps: NextStep[];
   say: Say;
 }
@@ -455,6 +457,8 @@ export interface UploadPreview {
   matched: MatchedField[];
   next_steps: NextStep[];
   platform: string;
+  platform_choices: PlatformChoice[];
+  platform_detected: boolean;
   quality: Issue[];
   rows: number;
   say: Say;
@@ -463,6 +467,10 @@ export interface UploadPreview {
 export interface MatchedField {
   field: string;
   header: string;
+}
+export interface PlatformChoice {
+  key: string;
+  name: string;
 }
 export interface EnvelopeUploadCommitted {
   as_of: string;
@@ -597,6 +605,16 @@ export interface Failed {
   job: Job;
   say: Say;
   state: "failed";
+}
+export interface EnvelopeEmpty {
+  as_of: string;
+  command: string;
+  contract: string;
+  data: Empty;
+}
+export interface Empty {
+  reason: Reason;
+  state: "empty";
 }
 export interface EnvelopeSay {
   as_of: string;

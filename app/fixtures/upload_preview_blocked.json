@@ -1,0 +1,93 @@
+{
+  "contract": "1.8.0",
+  "command": "upload.preview",
+  "as_of": "2026-03-02",
+  "data": {
+    "upload_id": "6a82b7ee1a5cf2be",
+    "file": "meta-blocked.csv",
+    "platform": "meta",
+    "platform_detected": true,
+    "platform_choices": [
+      {
+        "key": "google_ads",
+        "name": "Google Ads"
+      },
+      {
+        "key": "meta",
+        "name": "Meta"
+      },
+      {
+        "key": "tiktok",
+        "name": "TikTok"
+      },
+      {
+        "key": "amazon",
+        "name": "Amazon Ads"
+      },
+      {
+        "key": "generic",
+        "name": "Generic"
+      }
+    ],
+    "known_at": "2026-03-02",
+    "breakdown": [],
+    "rows": 32,
+    "first_day": "2026-02-23",
+    "last_day": "2026-03-02",
+    "matched": [
+      {
+        "field": "date",
+        "header": "Day"
+      },
+      {
+        "field": "campaign_name",
+        "header": "Campaign name"
+      },
+      {
+        "field": "campaign_id",
+        "header": "Campaign ID"
+      },
+      {
+        "field": "impressions",
+        "header": "Impressions"
+      },
+      {
+        "field": "clicks",
+        "header": "Link clicks"
+      },
+      {
+        "field": "spend",
+        "header": "Amount spent (JPY)"
+      },
+      {
+        "field": "conversions",
+        "header": "Purchases"
+      }
+    ],
+    "ignored_headers": [
+      "Audience",
+      "Reach"
+    ],
+    "quality": [
+      {
+        "code": "unknown_headers",
+        "severity": "info",
+        "count": 2,
+        "detail": "ignored columns: \"Audience\", \"Reach\""
+      },
+      {
+        "code": "unmapped_breakdown",
+        "severity": "block",
+        "count": 32,
+        "detail": "32 rows share a day and an ad with another row. The file is split by a column that was not mapped (\"Audience\"?). Map it with --dimension x_audience=\"Audience\" and upload again."
+      }
+    ],
+    "blocked": true,
+    "already_loaded": false,
+    "say": {
+      "code": "upload.blocked",
+      "text": "Nothing is written. The file has a problem to fix."
+    },
+    "next_steps": []
+  }
+}
