@@ -1,0 +1,225 @@
+use std::cell::Cell;
+use std::env;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::Duration;
+
+use adperf_client::route::Route;
+use adperf_client::service::{self, CallError, Reply};
+use adperf_client::startup::{self, ServeProcess, Settings, Startup};
+use adperf_client::state::{self, Locations, Platform, ServiceInfo, Vars};
+use crossterm::event::{self, Event, KeyEventKind};
+
+use crate::model::{Answer, Effect, Model, Msg, Screen, ServiceState};
+use crate::reading;
+use crate::update::update;
+use crate::view::view;
+
+const START_TIMEOUT: Duration = Duration::from_secs(45);
+const CALL_TIMEOUT: Duration = Duration::from_secs(30);
+const FRAME: Duration = Duration::from_millis(100);
+
+struct Shared {
+    info: Mutex<Option<ServiceInfo>>,
+    locations: Locations,
+    vars: Vars,
+}
+
+pub fn wants_ascii<'a>(get: impl Fn(&str) -> Option<&'a str>) -> bool {
+    let utf8 = |value: &str| {
+        let upper = value.to_ascii_uppercase();
+        upper.contains("UTF-8") || upper.contains("UTF8")
+    };
+    get("ADPERF_ASCII") == Some("1")
+        || get("TERM") == Some("linux")
+        || get("LANG").is_some_and(|lang| !lang.is_empty() && !utf8(lang))
+}
+
+pub fn target(screen: Screen) -> String {
+    match screen {
+        Screen::Overview => Route::Home {
+            as_of: None,
+            limit: None,
+            offset: None,
+        }
+        .target(),
+        Screen::Brief => Route::Recommendations {
+            as_of: None,
+            limit: None,
+        }
+        .target(),
+    }
+}
+
+fn call(shared: &Shared, target: &str) -> Result<Reply, CallError> {
+    let info = shared
+        .info
+        .lock()
+        .expect("info lock")
+        .clone()
+        .ok_or(CallError::NotRunning)?;
+    let reply = service::send(&info, target, None, CALL_TIMEOUT)?;
+    if reply.status != 401 {
+        return Ok(reply);
+    }
+    match state::read_info(&shared.locations.state_dir) {
+        Some(fresh) if fresh != info => {
+            *shared.info.lock().expect("info lock") = Some(fresh.clone());
+            service::send(&fresh, target, None, CALL_TIMEOUT)
+        }
+        _ => Ok(reply),
+    }
+}
+
+fn answer(shared: &Shared, screen: Screen) -> Answer {
+    let reply = call(shared, &target(screen));
+    match screen {
+        Screen::Overview => Answer::Overview(match reply {
+            Ok(reply) => reading::home(reply),
+            Err(error) => reading::failed_call(error),
+        }),
+        Screen::Brief => Answer::Brief(match reply {
+            Ok(reply) => reading::brief(reply),
+            Err(error) => reading::failed_call(error),
+        }),
+    }
+}
+
+fn spawn_fetch(shared: &Arc<Shared>, tx: &Sender<Msg>, screen: Screen, after: Option<Duration>) {
+    let (shared, tx) = (shared.clone(), tx.clone());
+    thread::spawn(move || {
+        if let Some(delay) = after {
+            thread::sleep(delay);
+        }
+        let _ = tx.send(Msg::Answer(answer(&shared, screen)));
+    });
+}
+
+fn spawn_startup(shared: &Arc<Shared>, tx: &Sender<Msg>) {
+    let (shared, tx) = (shared.clone(), tx.clone());
+    thread::spawn(move || {
+        let settings = Settings {
+            state_dir: shared.locations.state_dir.clone(),
+            timeout: START_TIMEOUT,
+            interval: Duration::from_millis(150),
+            probe_timeout: Duration::from_secs(2),
+        };
+        let launcher = ServeProcess {
+            program: startup::default_serve_program(
+                &shared.vars,
+                Path::new(env!("CARGO_MANIFEST_DIR")),
+            ),
+            ledger: shared.locations.ledger.clone(),
+            service_dir: shared.vars.get("ADPERF_SERVICE_DIR").map(PathBuf::from),
+            origins: Vec::new(),
+            log: env::temp_dir().join("adperf-tui-serve.log"),
+        };
+        let port = Cell::new(0u16);
+        let info = startup::run(
+            &settings,
+            &launcher,
+            &mut |info| {
+                port.set(info.port);
+                *shared.info.lock().expect("info lock") = Some(info.clone());
+            },
+            &mut |next| {
+                let state = match next {
+                    Startup::Starting { step } => ServiceState::Starting(step),
+                    Startup::Running { .. } => ServiceState::Running { port: port.get() },
+                    Startup::Failed { failure } => ServiceState::Failed(failure),
+                };
+                let _ = tx.send(Msg::Service(state));
+            },
+        );
+        if info.is_none() {
+            *shared.info.lock().expect("info lock") = None;
+        }
+    });
+}
+
+fn run_effects(effects: Vec<Effect>, shared: &Arc<Shared>, tx: &Sender<Msg>) {
+    for effect in effects {
+        match effect {
+            Effect::Fetch { screen, after } => spawn_fetch(shared, tx, screen, after),
+            Effect::StartService => spawn_startup(shared, tx),
+        }
+    }
+}
+
+fn event_loop(
+    terminal: &mut ratatui::DefaultTerminal,
+    shared: &Arc<Shared>,
+    tx: &Sender<Msg>,
+    rx: &Receiver<Msg>,
+    ascii: bool,
+) -> io::Result<()> {
+    let mut model = Model::new(ascii);
+    spawn_startup(shared, tx);
+    loop {
+        terminal.draw(|frame| view(&model, frame))?;
+        if model.quit {
+            return Ok(());
+        }
+        let mut inbox = Vec::new();
+        if event::poll(FRAME)? {
+            if let Event::Key(key) = event::read()?
+                && key.kind == KeyEventKind::Press
+            {
+                inbox.push(Msg::Key(key));
+            }
+        } else {
+            inbox.push(Msg::Tick);
+        }
+        inbox.extend(rx.try_iter());
+        for msg in inbox {
+            let (next, effects) = update(std::mem::replace(&mut model, Model::new(ascii)), msg);
+            model = next;
+            run_effects(effects, shared, tx);
+        }
+    }
+}
+
+pub fn run() -> io::Result<()> {
+    let vars = Vars::from_process();
+    let cwd = env::current_dir()?;
+    let locations = state::locate(Platform::host(), &vars, &cwd);
+    let ascii = wants_ascii(|key| vars.get(key));
+    let shared = Arc::new(Shared {
+        info: Mutex::new(None),
+        locations,
+        vars,
+    });
+    let (tx, rx) = mpsc::channel();
+    let mut terminal = ratatui::init();
+    let result = event_loop(&mut terminal, &shared, &tx, &rx, ascii);
+    ratatui::restore();
+    result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ascii_with(pairs: &'static [(&str, &str)]) -> bool {
+        wants_ascii(|key| pairs.iter().find(|(k, _)| *k == key).map(|(_, v)| *v))
+    }
+
+    #[test]
+    fn ascii_is_chosen_by_the_switch_the_linux_console_or_a_non_utf8_locale() {
+        assert!(ascii_with(&[("ADPERF_ASCII", "1")]));
+        assert!(ascii_with(&[("TERM", "linux")]));
+        assert!(ascii_with(&[("LANG", "C")]));
+        assert!(!ascii_with(&[("LANG", "en_US.UTF-8")]));
+        assert!(!ascii_with(&[("TERM", "xterm-256color")]));
+        assert!(!ascii_with(&[]));
+    }
+
+    #[test]
+    fn each_screen_reads_its_own_route() {
+        assert_eq!(target(Screen::Overview), "/home");
+        assert_eq!(target(Screen::Brief), "/recommendations");
+    }
+}

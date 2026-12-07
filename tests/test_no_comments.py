@@ -17,6 +17,8 @@ APP_DIRS = (
     "app/src-tauri/src",
     "app/crates/adperf-client/src",
     "app/crates/adperf-client/tests",
+    "app/crates/adperf-tui/src",
+    "app/crates/adperf-tui/tests",
     "app/crates/gen-contract/src",
     "app/scripts",
 )
