@@ -3,15 +3,7 @@ name: App
 on:
   push:
     branches: [main]
-    paths:
-      - "app/**"
-      - "docs/contract/**"
-      - ".github/workflows/app.yml"
   pull_request:
-    paths:
-      - "app/**"
-      - "docs/contract/**"
-      - ".github/workflows/app.yml"
 
 concurrency:
   group: app-${{ github.ref }}
@@ -21,8 +13,35 @@ permissions:
   contents: read
 
 jobs:
+  changes:
+    name: app changes
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      app: ${{ steps.filter.outputs.app }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dorny/paths-filter@v4
+        id: filter
+        with:
+          filters: |
+            app:
+              - "app/**"
+              - "docs/contract/**"
+              - "src/adperf/contract/**"
+              - "src/adperf/service/**"
+              - "scripts/app_fixtures.py"
+              - "scripts/service_dir_fixture.py"
+              - "tests/test_app_fixtures.py"
+              - "tests/test_no_comments.py"
+              - ".github/workflows/app.yml"
+
   app:
     name: app (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     strategy:
@@ -73,3 +92,14 @@ jobs:
         working-directory: app/src-tauri
       - name: Build
         run: pnpm tauri build --debug --no-bundle
+
+  app-checks:
+    name: app checks
+    needs: [changes, app]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every app job passed or was not needed
+        run: |
+          test "${{ needs.changes.result }}" = "success"
+          case "${{ needs.app.result }}" in success|skipped) ;; *) exit 1 ;; esac
