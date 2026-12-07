@@ -16,6 +16,7 @@ pub fn update(mut model: Model, msg: Msg) -> (Model, Vec<Effect>) {
                 for screen in Screen::ALL {
                     if model.is_loading(screen)
                         && (screen == Screen::Overview || screen == model.screen)
+                        && model.ask(screen)
                     {
                         effects.push(fetch(screen));
                     }
@@ -44,11 +45,13 @@ fn take(model: &mut Model, answer: Answer, effects: &mut Vec<Effect>) {
         Answer::Overview(load) => {
             let working = load.is_working();
             model.overview.load = load;
+            model.overview.asked = false;
             (Screen::Overview, working)
         }
         Answer::Brief(load) => {
             let working = load.is_working();
             model.brief.load = load;
+            model.brief.asked = false;
             (Screen::Brief, working)
         }
     };
@@ -85,7 +88,7 @@ fn act(model: &mut Model, action: Action, effects: &mut Vec<Effect>) {
         Action::Help => model.overlay = Some(Overlay::Help),
         Action::Go(screen) => {
             model.screen = screen;
-            if model.is_running() && model.is_loading(screen) {
+            if model.is_running() && model.is_loading(screen) && model.ask(screen) {
                 effects.push(fetch(screen));
             }
         }

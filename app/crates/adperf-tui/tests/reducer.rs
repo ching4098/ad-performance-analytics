@@ -199,6 +199,14 @@ fn refresh_reads_the_current_screen_again() {
 }
 
 #[test]
+fn going_back_to_a_screen_whose_first_read_is_pending_reads_it_once() {
+    let mut session = Session::running();
+    session.effects.clear();
+    session.keys("212");
+    assert_eq!(session.effects, vec![fetch(Screen::Brief)]);
+}
+
+#[test]
 fn refresh_while_an_answer_is_awaited_adds_no_second_read() {
     let mut session = Session::running();
     session.key(KeyCode::F(5));

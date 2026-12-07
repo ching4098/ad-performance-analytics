@@ -75,6 +75,7 @@ impl<T> Load<T> {
 pub struct Pane<T> {
     pub load: Load<T>,
     pub cursor: usize,
+    pub asked: bool,
 }
 
 impl<T> Pane<T> {
@@ -82,6 +83,7 @@ impl<T> Pane<T> {
         Pane {
             load: Load::Loading,
             cursor: 0,
+            asked: false,
         }
     }
 }
@@ -165,6 +167,14 @@ impl Model {
             Screen::Overview => self.overview.load.is_loading(),
             Screen::Brief => self.brief.load.is_loading(),
         }
+    }
+
+    pub fn ask(&mut self, screen: Screen) -> bool {
+        let asked = match screen {
+            Screen::Overview => &mut self.overview.asked,
+            Screen::Brief => &mut self.brief.asked,
+        };
+        !std::mem::replace(asked, true)
     }
 
     pub fn is_awaiting(&self, screen: Screen) -> bool {
