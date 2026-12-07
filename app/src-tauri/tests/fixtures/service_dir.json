@@ -1,0 +1,78 @@
+{
+  "cases": [
+    {
+      "platform": "windows",
+      "input": "C:\\adperf-fixture\\data\\ledger.duckdb",
+      "resolved": "C:\\adperf-fixture\\data\\ledger.duckdb",
+      "digest": "00b12067"
+    },
+    {
+      "platform": "windows",
+      "input": "C:\\adperf-fixture\\data\\..\\ledger.duckdb",
+      "resolved": "C:\\adperf-fixture\\ledger.duckdb",
+      "digest": "a4dbf35b"
+    },
+    {
+      "platform": "windows",
+      "input": "C:\\adperf-fixture\\.\\data\\ledger.duckdb",
+      "resolved": "C:\\adperf-fixture\\data\\ledger.duckdb",
+      "digest": "00b12067"
+    },
+    {
+      "platform": "windows",
+      "input": "C:\\adperf-fixture\\データ\\ledger.duckdb",
+      "resolved": "C:\\adperf-fixture\\データ\\ledger.duckdb",
+      "digest": "a425b96a"
+    },
+    {
+      "platform": "posix",
+      "input": "/srv/adperf/data/ledger.duckdb",
+      "resolved": "/srv/adperf/data/ledger.duckdb",
+      "digest": "e168e862"
+    },
+    {
+      "platform": "posix",
+      "input": "/srv/adperf/data/../ledger.duckdb",
+      "resolved": "/srv/adperf/ledger.duckdb",
+      "digest": "e0fe7d36"
+    },
+    {
+      "platform": "posix",
+      "input": "/srv/adperf/./data/ledger.duckdb",
+      "resolved": "/srv/adperf/data/ledger.duckdb",
+      "digest": "e168e862"
+    },
+    {
+      "platform": "posix",
+      "input": "/srv/adperf/データ/ledger.duckdb",
+      "resolved": "/srv/adperf/データ/ledger.duckdb",
+      "digest": "ba86fd23"
+    }
+  ],
+  "dirs": [
+    {
+      "platform": "windows",
+      "local_app_data": "C:\\Users\\Someone\\AppData\\Local",
+      "home": "C:\\Users\\Someone",
+      "xdg_state_home": "/var/state/someone",
+      "ledger": "C:\\adperf-fixture\\data\\ledger.duckdb",
+      "dir": "C:/Users/Someone/AppData/Local/adperf/00b12067"
+    },
+    {
+      "platform": "mac",
+      "local_app_data": "C:\\Users\\Someone\\AppData\\Local",
+      "home": "/Users/someone",
+      "xdg_state_home": "/var/state/someone",
+      "ledger": "C:\\srv\\adperf\\data\\ledger.duckdb",
+      "dir": "/Users/someone/Library/Application Support/adperf/95570c31"
+    },
+    {
+      "platform": "other",
+      "local_app_data": "C:\\Users\\Someone\\AppData\\Local",
+      "home": "/home/someone",
+      "xdg_state_home": "/var/state/someone",
+      "ledger": "C:\\srv\\adperf\\data\\ledger.duckdb",
+      "dir": "/var/state/someone/adperf/95570c31"
+    }
+  ]
+}

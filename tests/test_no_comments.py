@@ -12,6 +12,12 @@ DIRECTIVE = re.compile(
 )
 SQL_DIRECTIVE = re.compile(r"-- requires(_any)?: \S.*")
 SQL_IN_STRING = re.compile(r"(?:\n[ \t]*| )-- ")
+APP_DIRS = ("app/src", "app/src-tauri/src", "app/scripts")
+APP_SUFFIXES = (".ts", ".tsx", ".mjs", ".rs", ".css")
+TS_DIRECTIVE = re.compile(r"// @ts-expect-error: \S.*")
+RAW_STRING = re.compile(r'b?r(#*)"')
+CHAR_LITERAL = re.compile(r"'(?:\\u\{[0-9a-fA-F]+\}|\\.|[^\\'\n])'")
+LINE_STRING = re.compile(r"'(?:[^'\\\n]|\\.)*'")
 
 
 def _python_files() -> list[Path]:
@@ -64,6 +70,91 @@ def other_violations() -> list[str]:
     return found
 
 
+def c_style_comments(text: str, suffix: str) -> list[tuple[int, str]]:
+    found: list[tuple[int, str]] = []
+    rust, css = suffix == ".rs", suffix == ".css"
+    i, line, n = 0, 1, len(text)
+    while i < n:
+        ch, two = text[i], text[i : i + 2]
+        if ch == "\n":
+            line += 1
+            i += 1
+        elif two == "//" and not css:
+            end = text.find("\n", i)
+            end = n if end == -1 else end
+            found.append((line, text[i:end]))
+            i = end
+        elif two == "/*":
+            end = text.find("*/", i + 2)
+            end = n if end == -1 else end + 2
+            found.append((line, text[i:end]))
+            line += text.count("\n", i, end)
+            i = end
+        elif rust and (raw := RAW_STRING.match(text, i)):
+            closing = '"' + raw.group(1)
+            end = text.find(closing, raw.end())
+            end = n if end == -1 else end + len(closing)
+            line += text.count("\n", i, end)
+            i = end
+        elif ch == '"' or (ch == "`" and not rust):
+            j = i + 1
+            while j < n and text[j] != ch:
+                j += 2 if text[j] == "\\" else 1
+            end = min(j + 1, n)
+            line += text.count("\n", i, end)
+            i = end
+        elif ch == "'":
+            literal = (CHAR_LITERAL if rust else LINE_STRING).match(text, i)
+            i = literal.end() if literal else i + 1
+        else:
+            i += 1
+    return found
+
+
+def app_violations(path: Path) -> list[str]:
+    where = path.relative_to(ROOT).as_posix()
+    text = path.read_text(encoding="utf-8")
+    return [
+        f"{where}:{line}: comment {comment[:60]!r}"
+        for line, comment in c_style_comments(text, path.suffix)
+        if not TS_DIRECTIVE.fullmatch(comment)
+    ]
+
+
+def _app_files() -> list[Path]:
+    return sorted(
+        p
+        for d in APP_DIRS
+        for p in (ROOT / d).rglob("*")
+        if p.is_file() and p.suffix in APP_SUFFIXES
+    )
+
+
 def test_code_carries_no_comments():
     found = [v for p in _python_files() for v in violations(p)] + other_violations()
     assert not found, "\n".join(found)
+
+
+def test_app_code_carries_no_comments():
+    files = _app_files()
+    assert {p.suffix for p in files} >= {".rs", ".ts", ".tsx", ".css"}
+    found = [v for p in files for v in app_violations(p)]
+    assert not found, "\n".join(found)
+
+
+def test_scanner_finds_comments_and_skips_strings():
+    rust = (
+        'let a = "http://x"; // note\n'
+        'let b = r#"/* not */"#;\n'
+        "fn f<'a>(x: &'a str) {}\n"
+        "let c = '\"'; /// doc\n"
+        "/* block\nmore */\n"
+        "let d = 1;\n"
+    )
+    assert [line for line, _ in c_style_comments(rust, ".rs")] == [1, 4, 5]
+    ts = "const u = \"http://x\"; const t = `a // b`; const q = '//';\nconst n = 1; // trailing\n"
+    assert [line for line, _ in c_style_comments(ts, ".ts")] == [2]
+    assert c_style_comments("a { color: red; } /* c */", ".css") == [(1, "/* c */")]
+    assert c_style_comments("// @ts-expect-error: why\n", ".ts") == [
+        (1, "// @ts-expect-error: why")
+    ]
