@@ -12,7 +12,9 @@ from pathlib import Path
 from adperf.config import Settings
 from adperf.service import state
 
-OUT = Path(__file__).resolve().parents[1] / "app" / "src-tauri" / "tests" / "fixtures"
+OUT = (
+    Path(__file__).resolve().parents[1] / "app" / "crates" / "adperf-client" / "tests" / "fixtures"
+)
 WINDOWS_INPUTS = [
     r"C:\adperf-fixture\data\ledger.duckdb",
     r"C:\adperf-fixture\data\..\ledger.duckdb",

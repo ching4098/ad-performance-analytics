@@ -67,9 +67,10 @@ else
     skip "pnpm check:contract, pnpm tsc --noEmit, pnpm vitest run" "pnpm not found on PATH"
   fi
   if command -v cargo >/dev/null 2>&1; then
-    run "cargo fmt --check" app/src-tauri cargo fmt --check
-    run "cargo clippy" app/src-tauri cargo clippy --all-targets -- -D warnings
-    if [ "$full" = 1 ]; then run "cargo test" app/src-tauri cargo test; fi
+    run "cargo run -p gen-contract -- --check" app cargo run -q -p gen-contract -- --check
+    run "cargo fmt --check" app cargo fmt --all --check
+    run "cargo clippy" app cargo clippy --workspace --all-targets -- -D warnings
+    if [ "$full" = 1 ]; then run "cargo test" app cargo test --workspace; fi
   else
     skip "cargo fmt --check, cargo clippy, cargo test" "cargo not found on PATH"
   fi

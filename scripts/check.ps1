@@ -74,9 +74,10 @@ if ($PythonOnly) {
         Skip-Step "pnpm check:contract, pnpm tsc --noEmit, pnpm vitest run" "pnpm not found on PATH"
     }
     if (Get-Command cargo -ErrorAction SilentlyContinue) {
-        Invoke-Step "cargo fmt --check" "app\src-tauri" "cargo" @("fmt", "--check")
-        Invoke-Step "cargo clippy" "app\src-tauri" "cargo" @("clippy", "--all-targets", "--", "-D", "warnings")
-        if ($Full) { Invoke-Step "cargo test" "app\src-tauri" "cargo" @("test") }
+        Invoke-Step "cargo run -p gen-contract -- --check" "app" "cargo" @("run", "-q", "-p", "gen-contract", "--", "--check")
+        Invoke-Step "cargo fmt --check" "app" "cargo" @("fmt", "--all", "--check")
+        Invoke-Step "cargo clippy" "app" "cargo" @("clippy", "--workspace", "--all-targets", "--", "-D", "warnings")
+        if ($Full) { Invoke-Step "cargo test" "app" "cargo" @("test", "--workspace") }
     } else {
         Skip-Step "cargo fmt --check, cargo clippy, cargo test" "cargo not found on PATH"
     }
