@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import math
 import sys
 from pathlib import Path
 
@@ -15,6 +16,22 @@ HOST = "windows" if sys.platform == "win32" else "posix"
 CASES = [
     c for c in json.loads(FIXTURE.read_text(encoding="utf-8"))["cases"] if c["platform"] == HOST
 ]
+
+
+def same_payload(a: object, b: object) -> bool:
+    if isinstance(a, float) and isinstance(b, float):
+        return math.isclose(a, b, rel_tol=1e-12, abs_tol=1e-15)
+    if isinstance(a, dict) and isinstance(b, dict):
+        return a.keys() == b.keys() and all(same_payload(a[k], b[k]) for k in a)
+    if isinstance(a, list) and isinstance(b, list):
+        return len(a) == len(b) and all(same_payload(x, y) for x, y in zip(a, b, strict=True))
+    return type(a) is type(b) and a == b
+
+
+def test_payloads_differing_only_in_the_last_float_digit_are_the_same():
+    assert same_payload({"lo": [0.049336349068414644]}, {"lo": [0.04933634906841463]})
+    assert not same_payload({"lo": 0.0493}, {"lo": 0.0494})
+    assert not same_payload({"n": 1}, {"n": 1.0})
 
 
 def test_the_fixture_has_cases_for_this_platform():
@@ -63,7 +80,7 @@ def test_the_committed_web_fixtures_are_what_the_real_service_serves_now(built):
         "why_calibrated",
     }
     for name, payload in built.items():
-        assert committed(name) == payload, name
+        assert same_payload(committed(name), payload), name
 
 
 def test_the_brief_fixtures_cover_items_follow_ups_and_an_empty_day(built):
