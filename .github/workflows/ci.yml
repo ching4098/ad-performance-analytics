@@ -56,6 +56,6 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
       - name: Test
-        run: docker compose run --rm --no-build test
+        run: docker compose run --rm test
       - name: Serve smoke
-        run: docker compose run --rm --no-build serve-smoke
+        run: docker compose run --rm serve-smoke

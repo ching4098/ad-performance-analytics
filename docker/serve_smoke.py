@@ -13,12 +13,15 @@ from tests.synthetic import day, ingest_day
 
 from adperf import engine
 from adperf.config import get_settings
-from adperf.contract.types import AnyEnvelope
+from adperf.contract.types import AnyEnvelope, Computing, Failed, StaleAnswer
 from adperf.ledger import connect_ledger
 from adperf.service import state
 
 ENDPOINTS = ("hello", "home", "readiness", "track-record", "jobs")
-ACCEPTED = (200, 202)
+ANSWERS = ("home", "readiness", "track-record")
+ANSWER_SECONDS = 90.0
+POLL_SECONDS = 0.5
+UNFINISHED = (Computing, StaleAnswer, Failed)
 START_SECONDS = 60.0
 STOP_SECONDS = 40.0
 ANY = TypeAdapter(AnyEnvelope)
@@ -56,15 +59,43 @@ def fetch(info: state.ServiceInfo, path: str) -> tuple[int, bytes]:
         conn.close()
 
 
+def settle(info: state.ServiceInfo, path: str) -> tuple[int, float]:
+    started = time.monotonic()
+    deadline = started + ANSWER_SECONDS
+    while True:
+        status, raw = fetch(info, path)
+        elapsed = time.monotonic() - started
+        if status == 500:
+            raise SystemExit(f"GET /{path} answered 500: {raw[:200]!r}")
+        if status == 200:
+            envelope = ANY.validate_json(raw)
+            if envelope.contract != info.contract:
+                raise SystemExit(f"GET /{path} spoke contract {envelope.contract}")
+            if isinstance(envelope.data, Failed):
+                raise SystemExit(f"GET /{path} failed: {raw[:200]!r}")
+            if not isinstance(envelope.data, UNFINISHED):
+                return status, elapsed
+        elif status != 202:
+            raise SystemExit(f"GET /{path} answered {status}: {raw[:200]!r}")
+        if time.monotonic() >= deadline:
+            raise SystemExit(f"GET /{path} was still {status} after {elapsed:.1f}s")
+        time.sleep(POLL_SECONDS)
+
+
 def probe(info: state.ServiceInfo) -> None:
     for path in ENDPOINTS:
-        status, raw = fetch(info, path)
-        if status not in ACCEPTED:
-            raise SystemExit(f"GET /{path} answered {status}: {raw[:200]!r}")
-        envelope = ANY.validate_json(raw)
-        if envelope.contract != info.contract:
-            raise SystemExit(f"GET /{path} spoke contract {envelope.contract}")
-        print(f"GET /{path} {status} command={envelope.command} contract={envelope.contract}")
+        if path in ANSWERS:
+            status, elapsed = settle(info, path)
+        else:
+            started = time.monotonic()
+            status, raw = fetch(info, path)
+            elapsed = time.monotonic() - started
+            if status != 200:
+                raise SystemExit(f"GET /{path} answered {status}: {raw[:200]!r}")
+            envelope = ANY.validate_json(raw)
+            if envelope.contract != info.contract:
+                raise SystemExit(f"GET /{path} spoke contract {envelope.contract}")
+        print(f"GET /{path} {status} {elapsed:.1f}s")
     bad = http.client.HTTPConnection("127.0.0.1", info.port, timeout=10)
     bad.request("GET", "/hello", headers={"Authorization": "Bearer wrong"})
     if bad.getresponse().status != 401:

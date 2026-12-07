@@ -17,4 +17,4 @@ notebooks
 .mypy_cache
 *.duckdb
 *.duckdb.wal
-.env
+.env*

@@ -408,8 +408,8 @@ through `adperf service stop`. `scripts/docker-test.sh` builds and runs both. Af
 change, run `docker compose build` first so the image carries it.
 
 GitHub Actions (`.github/workflows/ci.yml`) runs the same four steps on every pull request
-and on pushes to `main`, on Python 3.12 and 3.15, plus a `docker engine` job that runs the two compose services. Dependabot (`.github/dependabot.yml`)
-opens weekly updates for pip dependencies and for the actions the workflow uses.
+and on pushes to `main`, on Python 3.12 and 3.15, plus a `docker engine` job that runs the two compose
+services. Dependabot (`.github/dependabot.yml`) opens weekly updates for pip dependencies and for the actions the workflow uses.
 
 ## Code knowledge graph (graphify)
 
