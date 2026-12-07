@@ -51,6 +51,7 @@ impl Confirm {
                 });
                 Exit::Sent
             }
+            Action::Cancel if self.sending => Exit::Stay,
             Action::Cancel => Exit::Close,
             _ => Exit::Stay,
         }

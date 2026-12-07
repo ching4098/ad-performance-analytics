@@ -294,6 +294,10 @@ fn decide(model: &mut Model, verdict: Verdict) {
     if model.screen != Screen::Brief {
         return;
     }
+    if model.working.is_some() {
+        model.notice = Some("Wait for the update to finish before deciding.".to_owned());
+        return;
+    }
     let Load::Ready(envelope) = &model.brief.load else {
         model.notice = Some("Wait for the update to finish before deciding.".to_owned());
         return;

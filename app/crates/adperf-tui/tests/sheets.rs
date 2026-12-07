@@ -101,6 +101,18 @@ mod decision {
     use super::*;
 
     #[test]
+    fn esc_after_sending_keeps_the_sheet_until_the_service_answers() {
+        let mut session = brief(WIDE);
+        session.keys("a");
+        session.key(KeyCode::Tab);
+        session.key(KeyCode::Enter);
+        assert_eq!(decides(&taken(&mut session)), 1);
+        session.key(KeyCode::Esc);
+        assert!(matches!(session.model.sheet, Some(Sheet::Decide(_))));
+        assert!(squeezed(&session).contains("recording it"));
+    }
+
+    #[test]
     fn a_opens_a_confirm_sheet_naming_the_advice_and_what_the_decision_does() {
         for size in [NARROW, WIDE] {
             let mut session = brief(size);
