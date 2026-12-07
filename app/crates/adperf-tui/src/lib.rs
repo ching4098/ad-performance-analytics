@@ -1,3 +1,4 @@
+pub mod brief;
 pub mod changes;
 pub mod drill;
 pub mod edge;
@@ -5,6 +6,7 @@ pub mod keymap;
 pub mod layout;
 pub mod model;
 pub mod motion;
+pub mod overview;
 pub mod reading;
 pub mod screens;
 pub mod shapes;

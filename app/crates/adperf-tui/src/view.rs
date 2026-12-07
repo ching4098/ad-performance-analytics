@@ -241,8 +241,8 @@ pub fn view(model: &Model, frame: &mut Frame) {
     match arr.body {
         Body::Help => draw_help(model, frame, arr.shell.content),
         Body::Statement => draw_statement(model, frame, arr.shell.content),
-        Body::Overview => screens::draw_overview(model, &arr, frame),
-        Body::Brief => screens::draw_brief(model, &arr, frame),
+        Body::Overview => crate::overview::draw_overview(model, &arr, frame),
+        Body::Brief => crate::brief::draw_brief(model, &arr, frame),
         Body::Changes => changes::draw_changes(model, &arr, frame),
         Body::Campaign => drill::draw_campaign(model, &arr, frame),
         Body::Segments => drill::draw_segments(model, &arr, frame),
