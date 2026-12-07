@@ -25,4 +25,4 @@ cd src-tauri && cargo fmt --check && cargo clippy --all-targets -- -D warnings &
 
 ## Follow-ups
 
-Bundled Python sidecar, the other screens, the events relay, native menus, e2e tests.
+Bundled Python sidecar, Track Record and Data screens, undo for a decision (needs engine work, interface.md gap 3), the events relay, native menus, e2e tests.

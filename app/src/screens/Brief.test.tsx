@@ -1,0 +1,232 @@
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import type { EnvelopeBriefPayload } from "../../generated/contract";
+import decisionApproved from "../../fixtures/decision_approved.json";
+import empty from "../../fixtures/brief_empty.json";
+import followups from "../../fixtures/brief_followups.json";
+import ready from "../../fixtures/brief_ready.json";
+import { type BriefAnswer, type Reply, parseBrief, parseDecision } from "../api";
+import { count } from "../format";
+import { BriefView, waitingCount } from "./Brief";
+
+const fresh = (body: unknown): BriefAnswer => parseBrief({ status: 200, body });
+const readyEnv = ready as unknown as EnvelopeBriefPayload;
+const followEnv = followups as unknown as EnvelopeBriefPayload;
+const job = {
+  id: "j1",
+  kind: "recompute",
+  state: "running",
+  say: { code: "job.recompute", text: "Recomputing the answers for the new upload." },
+};
+
+const view = (answer: BriefAnswer | null, extra: Partial<Parameters<typeof BriefView>[0]> = {}) =>
+  render(<BriefView answer={answer} refreshKey={0} reload={vi.fn()} {...extra} />);
+
+describe("Brief with a payload from the real engine", () => {
+  it("shows each item's advice sentence, volume, gain range on an axis with zero, and confidence", () => {
+    view(fresh(ready));
+    const cards = screen.getAllByTestId("pick");
+    expect(cards).toHaveLength(readyEnv.data.items.length);
+    for (const [i, item] of readyEnv.data.items.entries()) {
+      const card = within(cards[i] as HTMLElement);
+      expect(card.getByText(item.say.text)).toBeInTheDocument();
+      expect(card.getByText(/^Moving volume of/)).toHaveTextContent(
+        `${count(item.volume.amount)} ${item.volume.unit}`,
+      );
+      expect(card.getByText(item.confidence.say.text)).toBeInTheDocument();
+      expect(card.getByText(item.effect.say.text)).toBeInTheDocument();
+      const axis = card.getByRole("img");
+      expect(axis).toHaveAccessibleName(/zero marked/);
+      expect(axis).toHaveAccessibleName(new RegExp(`${count(item.effect.range.lo)} to ${count(item.effect.range.hi)}`));
+    }
+  });
+
+  it("counts the waiting items and the held-back advice", () => {
+    view(fresh(ready));
+    expect(screen.getByText("Today (2 waiting)")).toBeInTheDocument();
+    expect(screen.getByTestId("held-back")).toHaveTextContent("2 more pieces of advice are held back");
+  });
+
+  it("shows the engine's notes", () => {
+    view(fresh(ready));
+    for (const note of readyEnv.data.notes) {
+      expect(screen.getByText(note.text)).toBeInTheDocument();
+    }
+  });
+
+  it("lists how earlier advice went and says each assumes the change was made", () => {
+    view(fresh(followups));
+    expect(screen.getByText("How earlier advice went")).toBeInTheDocument();
+    for (const up of followEnv.data.follow_ups) {
+      expect(screen.getByText(up.say.text)).toBeInTheDocument();
+    }
+    expect(screen.getAllByText(/This assumes you made the change/)).toHaveLength(
+      followEnv.data.follow_ups.length,
+    );
+    expect(screen.getAllByText(/The favoured segment did better/).length).toBeGreaterThan(0);
+  });
+
+  it("says nothing is waiting for an empty brief, with no cards and no held-back line", () => {
+    view(fresh(empty));
+    expect(screen.getByTestId("empty-brief")).toHaveTextContent("Nothing waiting");
+    expect(screen.queryByTestId("pick")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("held-back")).not.toBeInTheDocument();
+    expect(screen.queryByText("How earlier advice went")).not.toBeInTheDocument();
+  });
+});
+
+describe("Brief decisions", () => {
+  const sent = () => vi.fn(async (): Promise<Reply> => ({ status: 200, body: decisionApproved }));
+
+  it("sends the item's id and verdict, shows Recorded and refetches", async () => {
+    const send = sent();
+    const reload = vi.fn();
+    view(fresh(ready), { send, reload });
+    const first = readyEnv.data.items[0];
+    if (!first) throw new Error("fixture has no items");
+    const card = within(screen.getAllByTestId("pick")[0] as HTMLElement);
+    fireEvent.click(card.getByRole("button", { name: "Approve" }));
+    await waitFor(() => expect(card.getByRole("status")).toHaveTextContent("Recorded: approved"));
+    expect(send).toHaveBeenCalledWith({ id: first.recommendation_id, verdict: "approved" });
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(card.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
+  });
+
+  it("sends a rejection", async () => {
+    const send = sent();
+    view(fresh(ready), { send });
+    const card = within(screen.getAllByTestId("pick")[0] as HTMLElement);
+    fireEvent.click(card.getByRole("button", { name: "Reject" }));
+    await waitFor(() => expect(send).toHaveBeenCalled());
+    expect(send.mock.calls[0]).toEqual([
+      { id: readyEnv.data.items[0]?.recommendation_id, verdict: "rejected" },
+    ]);
+  });
+
+  it("keeps a recorded item visible, without an undo, after the refetch drops it", async () => {
+    const reload = vi.fn();
+    const { rerender } = view(fresh(ready), { send: sent(), reload });
+    const card = within(screen.getAllByTestId("pick")[0] as HTMLElement);
+    fireEvent.click(card.getByRole("button", { name: "Approve" }));
+    await waitFor(() => expect(reload).toHaveBeenCalled());
+    const [, ...rest] = readyEnv.data.items;
+    const after = { ...readyEnv, data: { ...readyEnv.data, items: rest } };
+    rerender(<BriefView answer={fresh(after)} refreshKey={0} reload={reload} />);
+    expect(screen.getByText("Recorded this session")).toBeInTheDocument();
+    expect(screen.getByText("Today (1 waiting)")).toBeInTheDocument();
+    expect(screen.getAllByText("Recorded: approved")).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: /undo|change/i })).not.toBeInTheDocument();
+    rerender(<BriefView answer={fresh(after)} refreshKey={1} reload={reload} />);
+    expect(screen.queryByText("Recorded this session")).not.toBeInTheDocument();
+  });
+
+  const queued = { status: 202, body: { data: job } } satisfies Reply;
+  const jobReply = (state: string, extra: object = {}): Reply => ({
+    status: 200,
+    body: { data: { id: "j1", kind: "decide", state, say: job.say, ...extra } },
+  });
+
+  it("treats a queued reply as pending, disables the buttons, polls the job, then shows Recorded", async () => {
+    const send = vi.fn(async () => queued);
+    const reload = vi.fn();
+    const replies = [jobReply("running"), jobReply("done")];
+    const watch = vi.fn(async (_id: string) => replies.shift() as Reply);
+    view(fresh(ready), { send, watch, reload, pollMs: 1 });
+    const card = within(screen.getAllByTestId("pick")[0] as HTMLElement);
+    fireEvent.click(card.getByRole("button", { name: "Approve" }));
+    await waitFor(() => expect(card.getByRole("status")).toHaveTextContent("Recording…"));
+    expect(card.getByRole("button", { name: "Approve" })).toBeDisabled();
+    expect(card.getByRole("button", { name: "Reject" })).toBeDisabled();
+    expect(reload).not.toHaveBeenCalled();
+    await waitFor(() => expect(card.getByRole("status")).toHaveTextContent("Recorded: approved"));
+    expect(watch).toHaveBeenCalledTimes(2);
+    expect(watch).toHaveBeenCalledWith("j1");
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the job's failure sentence when a queued decision fails", async () => {
+    const say = { code: "service.failed", text: "The decision could not be saved." };
+    const watch = vi.fn(async (_id: string) => jobReply("failed", { say }));
+    view(fresh(ready), { send: vi.fn(async () => queued), watch, pollMs: 1 });
+    const card = within(screen.getAllByTestId("pick")[0] as HTMLElement);
+    fireEvent.click(card.getByRole("button", { name: "Approve" }));
+    await waitFor(() => expect(card.getByRole("alert")).toHaveTextContent(say.text));
+    expect(card.queryByText(/Recorded/)).not.toBeInTheDocument();
+    expect(card.getByRole("button", { name: "Approve" })).toBeEnabled();
+  });
+
+  it("excludes items recorded this session from the stale count and reports them for the badge", async () => {
+    const onRecorded = vi.fn();
+    const stale = parseBrief({ status: 202, body: { data: { state: "stale", job, answer: ready } } });
+    view(stale, { send: sent(), onRecorded });
+    expect(screen.getByText("Today (2 waiting)")).toBeInTheDocument();
+    const card = within(screen.getAllByTestId("pick")[0] as HTMLElement);
+    fireEvent.click(card.getByRole("button", { name: "Approve" }));
+    await waitFor(() => expect(screen.getByText("Today (1 waiting)")).toBeInTheDocument());
+    const first = readyEnv.data.items[0]?.recommendation_id as string;
+    expect(onRecorded).toHaveBeenLastCalledWith(new Set([first]));
+    expect(waitingCount(stale, new Set([first]))).toBe(1);
+    expect(waitingCount(stale, new Set())).toBe(2);
+  });
+
+  it("shows the engine's refusal and leaves the buttons so the person can try again", async () => {
+    const send = vi.fn(async (): Promise<Reply> => ({
+      status: 404,
+      body: { data: { code: "no_such_recommendation", text: "no single recommendation 'x'" } },
+    }));
+    const reload = vi.fn();
+    view(fresh(ready), { send, reload });
+    const card = within(screen.getAllByTestId("pick")[0] as HTMLElement);
+    fireEvent.click(card.getByRole("button", { name: "Approve" }));
+    await waitFor(() => expect(card.getByRole("alert")).toHaveTextContent("no single recommendation"));
+    expect(card.getByRole("button", { name: "Approve" })).toBeEnabled();
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it("says nothing was recorded when the engine cannot be reached", async () => {
+    const send = vi.fn(async (): Promise<Reply> => {
+      throw { kind: "unreachable", detail: "gone", refused: true };
+    });
+    view(fresh(ready), { send });
+    const card = within(screen.getAllByTestId("pick")[0] as HTMLElement);
+    fireEvent.click(card.getByRole("button", { name: "Reject" }));
+    await waitFor(() => expect(card.getByRole("alert")).toHaveTextContent("Nothing was recorded"));
+  });
+
+  it("reads the engine's replies to a decision", () => {
+    expect(parseDecision({ status: 200, body: decisionApproved })).toEqual({
+      kind: "recorded",
+      verdict: "approved",
+    });
+    expect(parseDecision({ status: 202, body: { data: job } })).toEqual({ kind: "queued", job });
+    expect(parseDecision({ status: 400, body: { data: { code: "bad_body", text: "no" } } })).toEqual({
+      kind: "refused",
+      status: 400,
+      say: { code: "bad_body", text: "no" },
+    });
+  });
+});
+
+describe("Brief for the service's other states", () => {
+  it("keeps the old list on a stale answer and says it is being updated", () => {
+    view(parseBrief({ status: 202, body: { data: { state: "stale", job, answer: ready } } }));
+    expect(screen.getAllByTestId("pick").length).toBeGreaterThan(0);
+    expect(screen.getByText(/This list is being updated/)).toBeInTheDocument();
+  });
+
+  it("shows the job's sentence while computing", () => {
+    view(parseBrief({ status: 202, body: { data: { state: "computing", job } } }));
+    expect(screen.getByTestId("computing")).toHaveTextContent(job.say.text);
+  });
+
+  it("shows the failure and a refusal", () => {
+    const say = { code: "service.failed", text: "The recompute failed." };
+    view(parseBrief({ status: 500, body: { data: { state: "failed", job, say } } }));
+    expect(screen.getByTestId("failed")).toHaveTextContent(say.text);
+  });
+
+  it("shows a refusal with its status", () => {
+    view(parseBrief({ status: 400, body: { data: { code: "service.bad_number", text: "limit" } } }));
+    expect(screen.getByTestId("refused")).toHaveTextContent("(400)");
+  });
+});

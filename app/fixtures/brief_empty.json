@@ -1,0 +1,16 @@
+{
+  "contract": "1.7.0",
+  "command": "brief",
+  "as_of": "2026-01-01",
+  "data": {
+    "items": [],
+    "held_back": 0,
+    "notes": [
+      {
+        "code": "brief.idle",
+        "text": "Nothing to decide today."
+      }
+    ],
+    "follow_ups": []
+  }
+}
