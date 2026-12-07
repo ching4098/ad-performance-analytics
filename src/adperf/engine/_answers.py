@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from datetime import date
 from functools import lru_cache
 from pathlib import Path
-from typing import TYPE_CHECKING, Generic, TypeVar
+from typing import TYPE_CHECKING
 
 import adperf
 from adperf.contract.types import (
@@ -46,8 +46,6 @@ from ._views import (
 
 if TYPE_CHECKING:
     import duckdb
-
-E = TypeVar("E", bound=Envelope)  # type: ignore[type-arg]
 
 
 @dataclass(frozen=True)
@@ -115,7 +113,7 @@ class Question:
 
 
 @dataclass(frozen=True)
-class Plan(Generic[E]):
+class Plan[E: Envelope]:
     question: Question
     model: type[E]
     compute: Callable[[duckdb.DuckDBPyConnection], E]
@@ -124,12 +122,12 @@ class Plan(Generic[E]):
 
 
 @dataclass(frozen=True)
-class Cached(Generic[E]):
+class Cached[E: Envelope]:
     env: E
     fresh: bool
 
 
-def peek(con: duckdb.DuckDBPyConnection, plan: Plan[E]) -> Cached[E] | None:
+def peek[E: Envelope](con: duckdb.DuckDBPyConnection, plan: Plan[E]) -> Cached[E] | None:
     q = plan.question
     row = con.execute(
         "SELECT payload FROM engine.answers WHERE cache_key = ?", [q.key(revision(con, q))]
@@ -145,7 +143,7 @@ def peek(con: duckdb.DuckDBPyConnection, plan: Plan[E]) -> Cached[E] | None:
     return None
 
 
-def answer(con: duckdb.DuckDBPyConnection, plan: Plan[E]) -> E:
+def answer[E: Envelope](con: duckdb.DuckDBPyConnection, plan: Plan[E]) -> E:
     ensure_schema(con)
     q = plan.question
     row = con.execute(
