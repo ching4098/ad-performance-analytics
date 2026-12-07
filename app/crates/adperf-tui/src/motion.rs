@@ -11,7 +11,7 @@ pub const PULSE_TICKS: u32 = 40;
 #[derive(Clone, Debug)]
 pub struct Motion {
     pub on: bool,
-    pub grow: [Option<u32>; 2],
+    pub grow: [Option<u32>; 5],
     pub sweep: Option<u32>,
 }
 
@@ -19,7 +19,7 @@ impl Motion {
     pub fn new(on: bool) -> Motion {
         Motion {
             on,
-            grow: [None; 2],
+            grow: [None; 5],
             sweep: None,
         }
     }

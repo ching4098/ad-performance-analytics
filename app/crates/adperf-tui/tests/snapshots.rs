@@ -12,14 +12,25 @@ const CASES: &[(Screen, &str)] = &[
     (Screen::Overview, "state_stale"),
     (Screen::Brief, "brief_ready"),
     (Screen::Brief, "brief_followups"),
+    (Screen::Changes, "changes_shift"),
+    (Screen::Changes, "changes_too_early"),
+    (Screen::Changes, "state_computing"),
+    (Screen::Changes, "state_stale_changes"),
+    (Screen::Campaign, "campaign_early"),
+    (Screen::Campaign, "state_failed"),
+    (Screen::Campaign, "state_stale_campaign"),
+    (Screen::Segments, "segments_clear"),
+    (Screen::Segments, "segments_too_close"),
+    (Screen::Segments, "segments_thin"),
+    (Screen::Segments, "segments_alone"),
+    (Screen::Segments, "state_stale_segments"),
 ];
 
 #[test]
 fn every_screen_state_renders_to_a_plain_text_snapshot() {
     for (screen, fixture) in CASES {
         let mut session = Session::running();
-        session.keys(&screen.digit().to_string());
-        session.load(*screen, fixture);
+        session.show(*screen, fixture);
         for (width, height) in [(80, 24), (110, 24), (120, 36), (200, 50)] {
             let path = session.snapshot(&format!("{fixture}_{width}x{height}"), width, height);
             let text = std::fs::read_to_string(path).expect("snapshot");

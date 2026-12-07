@@ -7,14 +7,14 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use adperf_client::route::Route;
+use adperf_client::route::{Route, Segment};
 use adperf_client::service::{self, CallError, Reply};
 use adperf_client::startup::{self, ServeProcess, Settings, Startup};
 use adperf_client::state::{self, Locations, Platform, ServiceInfo, Vars};
 use crossterm::event::{self, DisableMouseCapture, EnableMouseCapture, Event, KeyEventKind};
 use crossterm::execute;
 
-use crate::model::{Answer, Effect, Model, Msg, Screen, ServiceState};
+use crate::model::{Answer, Effect, Load, Model, Msg, Screen, ServiceState};
 use crate::motion::{self, TICK};
 use crate::reading;
 use crate::theme::Theme;
@@ -40,20 +40,35 @@ pub fn wants_ascii<'a>(get: impl Fn(&str) -> Option<&'a str>) -> bool {
         || get("LANG").is_some_and(|lang| !lang.is_empty() && !utf8(lang))
 }
 
-pub fn target(screen: Screen) -> String {
-    match screen {
+fn segment(key: Option<&str>) -> Result<Segment, String> {
+    Segment::try_from(key.ok_or("no campaign is open")?.to_owned())
+}
+
+pub fn target(screen: Screen, key: Option<&str>) -> Result<String, String> {
+    let route = match screen {
         Screen::Overview => Route::Home {
             as_of: None,
             limit: None,
             offset: None,
-        }
-        .target(),
+        },
         Screen::Brief => Route::Recommendations {
             as_of: None,
             limit: None,
-        }
-        .target(),
-    }
+        },
+        Screen::Changes => Route::Changes {
+            as_of: None,
+            since: None,
+        },
+        Screen::Campaign => Route::Campaign {
+            id: segment(key)?,
+            as_of: None,
+        },
+        Screen::Segments => Route::Segments {
+            campaign: segment(key)?,
+            as_of: None,
+        },
+    };
+    Ok(route.target())
 }
 
 fn call(shared: &Shared, target: &str) -> Result<Reply, CallError> {
@@ -76,27 +91,45 @@ fn call(shared: &Shared, target: &str) -> Result<Reply, CallError> {
     }
 }
 
-fn answer(shared: &Shared, screen: Screen) -> Answer {
-    let reply = call(shared, &target(screen));
-    match screen {
-        Screen::Overview => Answer::Overview(match reply {
-            Ok(reply) => reading::home(reply),
-            Err(error) => reading::failed_call(error),
-        }),
-        Screen::Brief => Answer::Brief(match reply {
-            Ok(reply) => reading::brief(reply),
-            Err(error) => reading::failed_call(error),
-        }),
+fn read<T>(sent: Result<Result<Reply, CallError>, String>, parse: fn(Reply) -> Load<T>) -> Load<T> {
+    match sent {
+        Err(message) => Load::Broken(message),
+        Ok(Ok(reply)) => parse(reply),
+        Ok(Err(error)) => reading::failed_call(error),
     }
 }
 
-fn spawn_fetch(shared: &Arc<Shared>, tx: &Sender<Msg>, screen: Screen, after: Option<Duration>) {
+fn answer(shared: &Shared, screen: Screen, key: Option<String>) -> Answer {
+    let sent = target(screen, key.as_deref()).map(|path| call(shared, &path));
+    let held = key.unwrap_or_default();
+    match screen {
+        Screen::Overview => Answer::Overview(read(sent, reading::home)),
+        Screen::Brief => Answer::Brief(read(sent, reading::brief)),
+        Screen::Changes => Answer::Changes(read(sent, reading::changes)),
+        Screen::Campaign => Answer::Campaign {
+            key: held,
+            load: read(sent, reading::campaign),
+        },
+        Screen::Segments => Answer::Segments {
+            key: held,
+            load: read(sent, reading::segments),
+        },
+    }
+}
+
+fn spawn_fetch(
+    shared: &Arc<Shared>,
+    tx: &Sender<Msg>,
+    screen: Screen,
+    key: Option<String>,
+    after: Option<Duration>,
+) {
     let (shared, tx) = (shared.clone(), tx.clone());
     thread::spawn(move || {
         if let Some(delay) = after {
             thread::sleep(delay);
         }
-        let _ = tx.send(Msg::Answer(answer(&shared, screen)));
+        let _ = tx.send(Msg::Answer(Box::new(answer(&shared, screen, key))));
     });
 }
 
@@ -145,7 +178,7 @@ fn spawn_startup(shared: &Arc<Shared>, tx: &Sender<Msg>) {
 fn run_effects(effects: Vec<Effect>, shared: &Arc<Shared>, tx: &Sender<Msg>) {
     for effect in effects {
         match effect {
-            Effect::Fetch { screen, after } => spawn_fetch(shared, tx, screen, after),
+            Effect::Fetch { screen, key, after } => spawn_fetch(shared, tx, screen, key, after),
             Effect::StartService => spawn_startup(shared, tx),
         }
     }
@@ -275,7 +308,25 @@ mod tests {
 
     #[test]
     fn each_screen_reads_its_own_route() {
-        assert_eq!(target(Screen::Overview), "/home");
-        assert_eq!(target(Screen::Brief), "/recommendations");
+        assert_eq!(target(Screen::Overview, None).as_deref(), Ok("/home"));
+        assert_eq!(
+            target(Screen::Brief, None).as_deref(),
+            Ok("/recommendations")
+        );
+        assert_eq!(target(Screen::Changes, None).as_deref(), Ok("/changes"));
+        assert_eq!(
+            target(Screen::Campaign, Some("c1")).as_deref(),
+            Ok("/campaigns/c1")
+        );
+        assert_eq!(
+            target(Screen::Segments, Some("c1")).as_deref(),
+            Ok("/segments/c1")
+        );
+    }
+
+    #[test]
+    fn a_campaign_route_needs_an_open_campaign_with_a_key_a_path_can_hold() {
+        assert!(target(Screen::Campaign, None).is_err());
+        assert!(target(Screen::Segments, Some("a/b")).is_err());
     }
 }

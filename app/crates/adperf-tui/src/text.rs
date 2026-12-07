@@ -34,6 +34,21 @@ pub fn wrap(text: &str, width: usize) -> Vec<String> {
     lines
 }
 
+pub fn ascii_cell(symbol: &str) -> &str {
+    match symbol.chars().next() {
+        _ if symbol.is_ascii() => symbol,
+        Some('±') => "~",
+        Some('…') => ".",
+        Some('–' | '—' | '−' | '·' | '•') => "-",
+        Some('‘' | '’') => "'",
+        Some('“' | '”') => "\"",
+        Some('×') => "x",
+        Some('→') => ">",
+        Some('←') => "<",
+        _ => "?",
+    }
+}
+
 pub fn clip(text: &str, width: usize) -> String {
     text.chars().take(width).collect()
 }

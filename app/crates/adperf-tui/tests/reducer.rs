@@ -11,6 +11,7 @@ use crossterm::event::KeyCode;
 fn fetch(screen: Screen) -> Effect {
     Effect::Fetch {
         screen,
+        key: None,
         after: None,
     }
 }
@@ -76,6 +77,7 @@ fn a_computing_or_stale_answer_is_read_again_after_a_pause_and_a_ready_one_is_no
     session.load(Screen::Overview, "state_stale");
     let again = Effect::Fetch {
         screen: Screen::Overview,
+        key: None,
         after: Some(RECHECK),
     };
     assert_eq!(session.effects, vec![again.clone(), again]);
@@ -218,6 +220,7 @@ fn refresh_while_an_answer_is_awaited_adds_no_second_read() {
         session.effects,
         vec![Effect::Fetch {
             screen: Screen::Overview,
+            key: None,
             after: Some(RECHECK),
         }]
     );

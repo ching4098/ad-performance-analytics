@@ -17,12 +17,16 @@ use crossterm::event::{
 };
 use crossterm::execute;
 
-const USAGE: &str = "usage: cargo run -p adperf-tui --example preview -- <screen: overview|brief> <fixture> [ascii] [plain] [--still]";
+const USAGE: &str = "usage: cargo run -p adperf-tui --example preview -- <screen: overview|brief|changes|campaign|segments> <fixture> [ascii] [plain] [--still]";
 
 fn status_served(name: &str) -> u16 {
     match name {
         "state_failed" => 500,
-        "state_computing" | "state_stale" => 202,
+        "state_computing"
+        | "state_stale"
+        | "state_stale_changes"
+        | "state_stale_campaign"
+        | "state_stale_segments" => 202,
         _ => 200,
     }
 }
@@ -43,7 +47,9 @@ fn pick_screen(name: &str) -> Result<Screen, String> {
     Screen::ALL
         .into_iter()
         .find(|screen| screen.title() == name)
-        .ok_or_else(|| "unknown screen, one of overview or brief".to_owned())
+        .ok_or_else(|| {
+            "unknown screen, one of overview, brief, changes, campaign or segments".to_owned()
+        })
 }
 
 fn build(args: &[String]) -> Result<Model, String> {
@@ -58,13 +64,30 @@ fn build(args: &[String]) -> Result<Model, String> {
         model.theme = Theme::plain();
     }
     model.motion.on = !flag("--still") && !model.theme.is_plain();
+    let subject = &reply.body["data"]["subject"];
+    let key = subject["key"].as_str().unwrap_or("c1").to_owned();
+    let name = subject["name"].as_str().unwrap_or(&key).to_owned();
+    if screen.is_drill() {
+        model.open_campaign(key.clone(), name);
+        model.drill.as_mut().expect("drill is open").view = screen;
+    }
     model.screen = screen;
+    model.focus = screen.list();
     let answer = match screen {
         Screen::Overview => Answer::Overview(reading::home(reply)),
         Screen::Brief => Answer::Brief(reading::brief(reply)),
+        Screen::Changes => Answer::Changes(reading::changes(reply)),
+        Screen::Campaign => Answer::Campaign {
+            key,
+            load: reading::campaign(reply),
+        },
+        Screen::Segments => Answer::Segments {
+            key,
+            load: reading::segments(reply),
+        },
     };
     let (model, _) = update(model, Msg::Service(ServiceState::Running { port: 0 }));
-    let (model, _) = update(model, Msg::Answer(answer));
+    let (model, _) = update(model, Msg::Answer(Box::new(answer)));
     Ok(model)
 }
 

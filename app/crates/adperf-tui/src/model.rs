@@ -1,11 +1,15 @@
 use std::time::Duration;
 
-use adperf_client::contract::{EnvelopeBriefPayload, EnvelopeHomePayload, Job, Reason, Say};
+use adperf_client::contract::{
+    EnvelopeBriefPayload, EnvelopeCampaignPayload, EnvelopeChangesPayload, EnvelopeHomePayload,
+    EnvelopeSegmentsPayload, Job, Reason, Say,
+};
 use adperf_client::startup::{Failure, Step};
 use crossterm::event::{KeyEvent, MouseEvent};
 
 use crate::keymap::Action;
 use crate::motion::{self, Motion};
+use crate::shapes;
 use crate::text::spinner;
 use crate::theme::Theme;
 
@@ -13,15 +17,29 @@ use crate::theme::Theme;
 pub enum Screen {
     Overview,
     Brief,
+    Changes,
+    Campaign,
+    Segments,
 }
 
 impl Screen {
-    pub const ALL: [Screen; 2] = [Screen::Overview, Screen::Brief];
+    pub const ALL: [Screen; 5] = [
+        Screen::Overview,
+        Screen::Brief,
+        Screen::Changes,
+        Screen::Campaign,
+        Screen::Segments,
+    ];
+
+    pub const TABS: [Screen; 3] = [Screen::Overview, Screen::Brief, Screen::Changes];
 
     pub fn title(self) -> &'static str {
         match self {
             Screen::Overview => "overview",
             Screen::Brief => "brief",
+            Screen::Changes => "changes",
+            Screen::Campaign => "campaign",
+            Screen::Segments => "segments",
         }
     }
 
@@ -29,6 +47,9 @@ impl Screen {
         match self {
             Screen::Overview => "where will my campaigns end up, and what needs me?",
             Screen::Brief => "what should I change, and how did the last advice go?",
+            Screen::Changes => "what moved since last week, and is it real?",
+            Screen::Campaign => "how is this campaign landing, day by day?",
+            Screen::Segments => "which segments do best in this campaign, and is it clear?",
         }
     }
 
@@ -36,6 +57,9 @@ impl Screen {
         match self {
             Screen::Overview => 0,
             Screen::Brief => 1,
+            Screen::Changes => 2,
+            Screen::Campaign => 3,
+            Screen::Segments => 4,
         }
     }
 
@@ -43,14 +67,23 @@ impl Screen {
         match self {
             Screen::Overview => Panel::Campaigns,
             Screen::Brief => Panel::Today,
+            Screen::Changes => Panel::Moves,
+            Screen::Campaign => Panel::Days,
+            Screen::Segments => Panel::Ranking,
         }
     }
 
-    pub fn digit(self) -> char {
+    pub fn digit(self) -> Option<char> {
         match self {
-            Screen::Overview => '1',
-            Screen::Brief => '2',
+            Screen::Overview => Some('1'),
+            Screen::Brief => Some('2'),
+            Screen::Changes => Some('3'),
+            Screen::Campaign | Screen::Segments => None,
         }
+    }
+
+    pub fn is_drill(self) -> bool {
+        matches!(self, Screen::Campaign | Screen::Segments)
     }
 }
 
@@ -137,11 +170,18 @@ pub enum Panel {
     Detail,
     FollowUps,
     Notes,
+    Summary,
+    Moves,
+    Days,
+    Ranking,
 }
 
 impl Panel {
     pub fn is_list(self) -> bool {
-        matches!(self, Panel::Campaigns | Panel::Today)
+        matches!(
+            self,
+            Panel::Campaigns | Panel::Today | Panel::Moves | Panel::Days | Panel::Ranking
+        )
     }
 }
 
@@ -151,15 +191,32 @@ pub enum Tile {
     Leading,
     NeedsYou,
     Missing,
+    Now,
+    Before,
+    Arriving,
+    Shifts,
+    SoFar,
+    Estimate,
+    Range,
+    Cost,
 }
 
 impl Tile {
-    pub const ALL: [Tile; 4] = [
+    pub const OVERVIEW: [Tile; 4] = [
         Tile::Campaigns,
         Tile::Leading,
         Tile::NeedsYou,
         Tile::Missing,
     ];
+
+    pub fn of(screen: Screen) -> Option<[Tile; 4]> {
+        match screen {
+            Screen::Overview => Some(Tile::OVERVIEW),
+            Screen::Changes => Some([Tile::Now, Tile::Before, Tile::Arriving, Tile::Shifts]),
+            Screen::Campaign => Some([Tile::SoFar, Tile::Estimate, Tile::Range, Tile::Cost]),
+            Screen::Brief | Screen::Segments => None,
+        }
+    }
 
     pub fn explanation(self) -> &'static str {
         match self {
@@ -175,6 +232,28 @@ impl Tile {
             Tile::Missing => {
                 "missing data: analyses the engine could not run yet, and what each one needs."
             }
+            Tile::Now => {
+                "this window: the total for the latest window, as forecast so far. Late conversions can still change it."
+            }
+            Tile::Before => {
+                "before: the same total for the window just before it, the one this window is compared with."
+            }
+            Tile::Arriving => {
+                "still to arrive: the part of this window's total the engine expects after today."
+            }
+            Tile::Shifts => {
+                "real shifts: campaigns whose change is larger than normal day-to-day variation, out of all compared."
+            }
+            Tile::SoFar => "so far: what has been counted up to the as-of day.",
+            Tile::Estimate => {
+                "best estimate: where the campaign will end up once late conversions arrive. A forecast, not a result."
+            }
+            Tile::Range => {
+                "80% range: the engine expects the final number inside this range four times out of five."
+            }
+            Tile::Cost => {
+                "cost per conversion: the forecast cost for each conversion, against the cost so far."
+            }
         }
     }
 }
@@ -182,6 +261,8 @@ impl Tile {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Hit {
     Tab(Screen),
+    Section(Screen),
+    Horizon(usize),
     Chip(Action),
     Tile(Tile),
     Panel(Panel),
@@ -194,12 +275,81 @@ pub enum Overlay {
     Help,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Drill {
+    pub key: String,
+    pub name: String,
+    pub back: Screen,
+    pub view: Screen,
+    pub horizon: usize,
+}
+
+macro_rules! on_pane {
+    ($model:expr, $screen:expr, $pane:ident => $body:expr) => {
+        match $screen {
+            Screen::Overview => {
+                let $pane = &$model.overview;
+                $body
+            }
+            Screen::Brief => {
+                let $pane = &$model.brief;
+                $body
+            }
+            Screen::Changes => {
+                let $pane = &$model.changes;
+                $body
+            }
+            Screen::Campaign => {
+                let $pane = &$model.campaign;
+                $body
+            }
+            Screen::Segments => {
+                let $pane = &$model.segments;
+                $body
+            }
+        }
+    };
+}
+
+macro_rules! on_pane_mut {
+    ($model:expr, $screen:expr, $pane:ident => $body:expr) => {
+        match $screen {
+            Screen::Overview => {
+                let $pane = &mut $model.overview;
+                $body
+            }
+            Screen::Brief => {
+                let $pane = &mut $model.brief;
+                $body
+            }
+            Screen::Changes => {
+                let $pane = &mut $model.changes;
+                $body
+            }
+            Screen::Campaign => {
+                let $pane = &mut $model.campaign;
+                $body
+            }
+            Screen::Segments => {
+                let $pane = &mut $model.segments;
+                $body
+            }
+        }
+    };
+}
+
+pub(crate) use on_pane_mut;
+
 #[derive(Clone, Debug)]
 pub struct Model {
     pub screen: Screen,
     pub service: ServiceState,
     pub overview: Pane<EnvelopeHomePayload>,
     pub brief: Pane<EnvelopeBriefPayload>,
+    pub changes: Pane<EnvelopeChangesPayload>,
+    pub campaign: Pane<EnvelopeCampaignPayload>,
+    pub segments: Pane<EnvelopeSegmentsPayload>,
+    pub drill: Option<Drill>,
     pub overlay: Option<Overlay>,
     pub tick: u32,
     pub ascii: bool,
@@ -219,6 +369,10 @@ impl Model {
             service: ServiceState::Starting(Step::Looking),
             overview: Pane::new(),
             brief: Pane::new(),
+            changes: Pane::new(),
+            campaign: Pane::new(),
+            segments: Pane::new(),
+            drill: None,
             overlay: None,
             tick: 0,
             ascii,
@@ -304,10 +458,7 @@ impl Model {
     }
 
     pub fn stale_job(&self) -> Option<String> {
-        let job = match self.screen {
-            Screen::Overview => self.overview.load.stale_job(),
-            Screen::Brief => self.brief.load.stale_job(),
-        };
+        let job = on_pane!(self, self.screen, pane => pane.load.stale_job());
         job.filter(|_| self.is_running())
             .map(|job| job.say.text.clone())
     }
@@ -318,6 +469,36 @@ impl Model {
 
     pub fn waiting(&self) -> Option<i64> {
         self.overview.load.answer().map(|home| home.data.waiting)
+    }
+
+    pub fn horizon(&self) -> usize {
+        self.drill.as_ref().map_or(0, |drill| drill.horizon)
+    }
+
+    pub fn drill_key(&self, screen: Screen) -> Option<String> {
+        self.drill
+            .as_ref()
+            .filter(|_| screen.is_drill())
+            .map(|drill| drill.key.clone())
+    }
+
+    pub fn is_open(&self, key: &str) -> bool {
+        self.drill.as_ref().is_some_and(|drill| drill.key == key)
+    }
+
+    pub fn open_campaign(&mut self, key: String, name: String) {
+        let same = self.is_open(&key);
+        if !same {
+            self.campaign = Pane::new();
+            self.segments = Pane::new();
+        }
+        self.drill = Some(Drill {
+            back: self.screen,
+            view: Screen::Campaign,
+            horizon: if same { self.horizon() } else { 0 },
+            key,
+            name,
+        });
     }
 
     pub fn rows(&self, screen: Screen) -> usize {
@@ -332,58 +513,45 @@ impl Model {
                 .load
                 .answer()
                 .map_or(0, |brief| brief.data.items.len()),
+            Screen::Changes => self
+                .changes
+                .load
+                .answer()
+                .map_or(0, |changes| changes.data.campaigns.len()),
+            Screen::Campaign => self.campaign.load.answer().map_or(0, |campaign| {
+                shapes::days(&campaign.data, self.horizon()).len()
+            }),
+            Screen::Segments => self
+                .segments
+                .load
+                .answer()
+                .map_or(0, |segments| shapes::ranking(&segments.data).len()),
         }
     }
 
     pub fn cursor(&self, screen: Screen) -> usize {
-        match screen {
-            Screen::Overview => self.overview.cursor,
-            Screen::Brief => self.brief.cursor,
-        }
+        on_pane!(self, screen, pane => pane.cursor)
     }
 
     pub fn is_loading(&self, screen: Screen) -> bool {
-        match screen {
-            Screen::Overview => self.overview.load.is_loading(),
-            Screen::Brief => self.brief.load.is_loading(),
-        }
+        on_pane!(self, screen, pane => pane.load.is_loading())
     }
 
     pub fn ask(&mut self, screen: Screen) -> bool {
-        let asked = match screen {
-            Screen::Overview => &mut self.overview.asked,
-            Screen::Brief => &mut self.brief.asked,
-        };
+        let asked = on_pane_mut!(self, screen, pane => &mut pane.asked);
         !std::mem::replace(asked, true)
     }
 
     pub fn is_awaiting(&self, screen: Screen) -> bool {
-        match screen {
-            Screen::Overview => self.overview.load.is_loading() || self.overview.load.is_working(),
-            Screen::Brief => self.brief.load.is_loading() || self.brief.load.is_working(),
-        }
+        on_pane!(self, screen, pane => pane.load.is_loading() || pane.load.is_working())
     }
 
     pub fn job(&self) -> Option<&Job> {
-        match self.screen {
-            Screen::Overview => self.overview.load.job(),
-            Screen::Brief => self.brief.load.job(),
-        }
+        on_pane!(self, self.screen, pane => pane.load.job())
     }
 
     pub fn as_of(&self) -> Option<String> {
-        match self.screen {
-            Screen::Overview => self
-                .overview
-                .load
-                .answer()
-                .map(|home| home.as_of.to_string()),
-            Screen::Brief => self
-                .brief
-                .load
-                .answer()
-                .map(|brief| brief.as_of.to_string()),
-        }
+        on_pane!(self, self.screen, pane => pane.load.answer().map(|found| found.as_of.to_string()))
     }
 }
 
@@ -391,6 +559,15 @@ impl Model {
 pub enum Answer {
     Overview(Load<EnvelopeHomePayload>),
     Brief(Load<EnvelopeBriefPayload>),
+    Changes(Load<EnvelopeChangesPayload>),
+    Campaign {
+        key: String,
+        load: Load<EnvelopeCampaignPayload>,
+    },
+    Segments {
+        key: String,
+        load: Load<EnvelopeSegmentsPayload>,
+    },
 }
 
 #[derive(Clone, Debug)]
@@ -399,7 +576,7 @@ pub enum Msg {
     Mouse(MouseEvent),
     Resize(u16, u16),
     Service(ServiceState),
-    Answer(Answer),
+    Answer(Box<Answer>),
     Tick,
 }
 
@@ -407,6 +584,7 @@ pub enum Msg {
 pub enum Effect {
     Fetch {
         screen: Screen,
+        key: Option<String>,
         after: Option<Duration>,
     },
     StartService,

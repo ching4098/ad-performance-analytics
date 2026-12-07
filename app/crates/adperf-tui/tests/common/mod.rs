@@ -23,7 +23,11 @@ pub fn fixture(name: &str) -> serde_json::Value {
 pub fn status_served(name: &str) -> u16 {
     match name {
         "state_failed" => 500,
-        "state_computing" | "state_stale" => 202,
+        "state_computing"
+        | "state_stale"
+        | "state_stale_changes"
+        | "state_stale_campaign"
+        | "state_stale_segments" => 202,
         _ => 200,
     }
 }
@@ -35,10 +39,20 @@ pub fn reply(name: &str) -> Reply {
     }
 }
 
-pub fn answer(screen: Screen, name: &str) -> Answer {
+pub fn answer(screen: Screen, name: &str, key: &str) -> Answer {
+    let key = key.to_owned();
     match screen {
         Screen::Overview => Answer::Overview(reading::home(reply(name))),
         Screen::Brief => Answer::Brief(reading::brief(reply(name))),
+        Screen::Changes => Answer::Changes(reading::changes(reply(name))),
+        Screen::Campaign => Answer::Campaign {
+            key,
+            load: reading::campaign(reply(name)),
+        },
+        Screen::Segments => Answer::Segments {
+            key,
+            load: reading::segments(reply(name)),
+        },
     }
 }
 
@@ -67,13 +81,60 @@ impl Session {
         self.effects.extend(effects);
     }
 
+    pub fn show(&mut self, screen: Screen, name: &str) {
+        match screen {
+            Screen::Overview => {}
+            Screen::Brief => self.keys("2"),
+            Screen::Changes => self.keys("3"),
+            Screen::Campaign | Screen::Segments => {
+                let key = fixture(name)["data"]["subject"]["key"]
+                    .as_str()
+                    .unwrap_or("c1")
+                    .to_owned();
+                self.open(&key);
+                if screen == Screen::Segments {
+                    self.key(KeyCode::Tab);
+                }
+            }
+        }
+        self.load(screen, name);
+    }
+
+    pub fn open(&mut self, key: &str) {
+        if self.model.overview.load.answer().is_none() {
+            self.load(Screen::Overview, "home_ready");
+        }
+        let at = self
+            .model
+            .overview
+            .load
+            .answer()
+            .and_then(|home| {
+                home.data
+                    .campaigns
+                    .iter()
+                    .position(|row| row.subject.key == key)
+            })
+            .unwrap_or_else(|| panic!("no campaign {key} on the overview"));
+        self.keys("g");
+        for _ in 0..at {
+            self.key(KeyCode::Down);
+        }
+        self.key(KeyCode::Enter);
+    }
+
     pub fn load(&mut self, screen: Screen, name: &str) {
         self.load_animating(screen, name);
         self.settle();
     }
 
     pub fn load_animating(&mut self, screen: Screen, name: &str) {
-        self.send(Msg::Answer(answer(screen, name)));
+        let key = self
+            .model
+            .drill
+            .as_ref()
+            .map_or(String::new(), |drill| drill.key.clone());
+        self.send(Msg::Answer(Box::new(answer(screen, name, &key))));
     }
 
     pub fn ticks(&mut self, count: u32) {

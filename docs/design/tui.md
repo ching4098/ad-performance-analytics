@@ -308,7 +308,7 @@ The first frame draws before anything slow. See [Startup](#startup).
 
 ## Visual language
 
-The built Overview and Brief follow one look, set in `theme.rs` as a table of semantic styles. Rendering code names a role and never a colour. The roles are `bg`, `raised`, `text`, `muted`, `accent`, `accent_dim`, `border`, `pill`, `chip`, `chip_hover`, `zebra`, `hover`, `selection`, `good`, `bad`, `warn`, `bar_seen`, `bar_gap`, `bar_span` and `bar_point`. The reference is the terminal.shop interface: near-black ground, one centred column, lowercase chrome, muted labels with bright keys, one accent.
+The built screens follow one look, set in `theme.rs` as a table of semantic styles. Rendering code names a role and never a colour. The roles are `bg`, `raised`, `text`, `muted`, `accent`, `accent_dim`, `border`, `pill`, `chip`, `chip_hover`, `zebra`, `hover`, `selection`, `good`, `bad`, `warn`, `bar_seen`, `bar_gap`, `bar_span` and `bar_point`. The reference is the terminal.shop interface: near-black ground, one centred column, lowercase chrome, muted labels with bright keys, one accent.
 
 One teal palette ships. `NO_COLOR` set to any non-empty value selects `plain`, which sets no colour at all: the same layout, with bold, dim, underline and reverse video in place of colour. `ADPERF_ASCII=1` swaps every box and bar glyph for ASCII.
 
@@ -339,7 +339,7 @@ Colour never carries meaning alone. Good, bad and warn always sit next to a word
 
 Everything in the body is a rounded, titled panel (`╭ title ──╮`; `+` corners in ASCII). The title is in the accent colour. A focused panel has an accent border, the others the border colour. The missing-data panel is always warn coloured with a `⚠` before its title (`!` in ASCII).
 
-Layout comes from one function, `layout::arrange`, which the view draws from and the click map reads. The column is at most 140 cells wide, centred, and fills a narrower terminal down to 80 by 24. From the top: a header bar (wordmark, the two screen pills, the service dot), a title row (the screen's question, and `as of` on the right), one blank row when the terminal is taller than 24 rows, the body, a context line and a row of key chips. The blank row is dropped at 24 rows.
+Layout comes from one function, `layout::arrange`, which the view draws from and the click map reads. The column is at most 140 cells wide, centred, and fills a narrower terminal down to 80 by 24. From the top: a header bar (wordmark, one pill per screen tab, one more pill while a campaign is open, the service dot), a title row (the screen's question, and `as of` on the right), one blank row when the terminal is taller than 24 rows, the body, a context line and a row of key chips. The blank row is dropped at 24 rows.
 
 Overview, at 110 cells or more:
 
@@ -359,6 +359,42 @@ No tile shows a number the payload does not carry. Below 110 cells the tiles go 
 The campaigns panel fills the width and stops at its rows, so a few campaigns leave calm empty space below it, not an empty box. Each row's track is one continuous bar on a scale shared by all rows and spanning the whole flexible column. Only solid glyphs are used, because the shade glyphs dither in Windows Terminal: `█` seen so far in a muted teal-grey, `─` the gap to the range, `▄` the 80% range in the accent colour, `●` the best estimate in bright white (`#`, `.`, `=`, `*` in ASCII). The legend sits on the panel's bottom border. Column heads use the dim accent. Rows are zebra striped. The selected row has a stronger tint and a `▌` marker (`>` in ASCII). The cost column shows `▼` in the good colour where the forecast is below the cost so far, `▲` in the bad colour where above.
 
 Brief: a `today` list panel (two lines per recommendation, as tall as its list) beside a `recommendation N` detail panel (the sentence, the effect sentence, a confidence meter from `confidence.value` with its sentence, `volume`, the favoured and other segment, `verdict`). `how earlier advice went` (one `✓` or `✕` per follow-up from `held`) and `notes` panels appear when the payload has them. Narrow, they stack.
+
+Changes, Campaign and Segments use the same panels, chips, motion and click map. Engine sentences appear as written. In ASCII mode a character outside ASCII in an engine sentence is replaced one for one (`±` becomes `~`), so the layout never moves.
+
+Changes (`3`), at 110 cells or more with four tiles:
+
+| Region | Payload fields |
+|---|---|
+| tile `this window` | `total`, `window.start`, `window.end` |
+| tile `before` | `total_before`, `before.start`, `before.end` |
+| tile `still to arrive` | `still_to_arrive` |
+| tile `real shifts` | the count of `campaigns` whose `call` is `shift`, out of `campaigns.length` |
+| panel `summary` | `summary[].text`, joined |
+| panel `moves` | each change's `call`, `subject.name`, `totals.cur`, `totals.prev`, and the change from `prev` to `cur` only when `prev` is above zero |
+| panel `<campaign>` | `headline.text`, `call`, `check_on` when too early, `totals.cur`, `prev`, `range`, `seen`, `noise.relative_range`, `noise.z`, `path[].text` |
+| panel `missing data` | `unmet[].say.text`, only when there are any |
+
+No row is coloured good or bad. A shift is the accent colour, a steady or too-early call is plain.
+
+Campaign (`Enter` on an Overview or Changes row). Below the strip, the engine's conversions sentence (`figures`), four tiles at 110 cells or more, a `days` list and a detail panel:
+
+| Region | Payload fields |
+|---|---|
+| strip | the campaign's `subject.name` clipped to 14 cells, the Days and Segments tabs, one tab per horizon |
+| horizon tabs | `horizons[]` first, then `unavailable[]`, each named "by day N" from `analysis.params` (`horizon=N`), or by its `title` when there is no `horizon=` |
+| tiles `so far`, `best estimate`, `80% range`, `cost/conv.` | the conversions and cpa `figures`: `so_far`, `value.point`, `value.lo`, `value.hi`, `resolves_on` |
+| panel `days` | the selected horizon's `days[]`: `day`, `number.so_far`, `number.value`, drawn with the same track as the Overview |
+| panel `day <date>` | the day's `number`: `say`, `so_far`, `value`, `resolves_on`, `flags` |
+| an unavailable horizon | its `title` and `reasons[].say.text` in a warn panel, and `reasons[].next_steps[].label` in `what it needs`. The `command` is never printed |
+
+Segments (`Tab` from the Campaign):
+
+| Region | Payload fields |
+|---|---|
+| panel `ranking` | every `cuts[].ranked[]` in payload order: `rank`, `segment.breakdown`, `segment.values`, `metric`, `value`. The bar is the 80% range and the best estimate on a scale per cut, from zero to its highest `value.hi`. Rates (`ctr`, `cvr`) show as percentages, `cpa` with two decimals |
+| panel `<segment>` | the claim's `say`, `value`, `rank` out of the cut's `ranked.length`, `flags`, and the cut's `lead`: `clear` with `rec.say` and `rec.verdict`, or `unclear` with its `say` |
+| panel `missing data` | `unavailable[].title` and `reasons[].say`, only when there are any |
 
 Empty, computing, failed and starting states are one centred block inside a panel: a bright headline, muted detail and one hint. A stale answer keeps its panels under a two-line warn banner. Engine sentences appear as the engine wrote them. Everything else is lowercase.
 
@@ -386,9 +422,10 @@ The interface turns on mouse capture, and turns it off on exit and in a panic ho
 | Target | Hover | Click |
 |---|---|---|
 | footer chip, or the `b brief` chip in the needs-you panel | chip lights; context line says what it does | performs the chip's action |
-| screen pill | context line gives the screen's question | switches screen |
-| table row, brief row | row tint; context line gives the engine sentence | selects it and focuses its list |
-| table head | context line gives the range-bar legend | nothing |
+| screen pill | context line gives the screen's question | switches screen. While a campaign is open its pill (campaign or segments) is last, and goes back to it |
+| Days and Segments tabs, horizon tabs (Campaign strip) | context line gives the screen's question, or the horizon is lit | switches the tab, or the horizon |
+| table row, brief row, change, day, segment | row tint; context line gives the engine sentence | selects it and focuses its list. A second click on the selected Overview or Changes row opens its campaign |
+| table head | context line gives the range-bar legend (on Changes, what shift, steady and too early mean) | nothing |
 | KPI tile | tile border lights | the context line shows what the tile means, until a key or another click |
 | any other panel | border lights | focuses the panel |
 
@@ -396,11 +433,22 @@ The wheel moves the selection of the focused list. A focused panel that is not a
 
 Font. A terminal app cannot set the font, the window or the colour scheme. The terminal does. Use a monospace font with good box-drawing and block glyphs, for example Cascadia Mono.
 
-Previewing. `cargo run -p adperf-tui --example preview -- <a|b|plain> <overview|brief> <fixture> [ascii] [--still]` draws a fixture through the real view in the real terminal and waits for `q`. It animates as the interface does. `--still` renders the settled frame with motion off. It starts no service.
+Previewing. `cargo run -p adperf-tui --example preview -- <overview|brief|changes|campaign|segments> <fixture> [ascii] [plain] [--still]` draws a fixture through the real view in the real terminal and waits for `q`. It animates as the interface does. `--still` renders the settled frame with motion off. It starts no service.
 
 ## Keys
 
-The interface is keyboard first. The mouse works for selection and scrolling and is never required. One keymap table is the single source of the bindings, the Help screen and the hints line, so they cannot disagree. A key means one thing in one context. The tables below are the whole keymap, one per context. A context's table adds to Global and wins over it.
+The interface is keyboard first. The mouse works for selection and scrolling and is never required. One keymap table is the single source of the bindings, the Help screen and the hints line, so they cannot disagree. A key means one thing in one context. The tables below are the whole keymap, one per context. A context's table adds to Global and wins over it. A binding that does not work yet is marked "Not bound yet": the table lists it so its key stays reserved, and the keymap table in `keymap.rs` does not hold it, so no hint, chip or help line offers it.
+
+Conflicts settled while the Changes, Campaign and Segments screens were built:
+
+| Conflict | Choice |
+|---|---|
+| `r` as Refresh or as Remind me | `r` is Remind me only. Refresh is `F5` or `Ctrl+R`, as it was |
+| `h` `l` as pane focus or as horizon tabs | `h` `l` move the horizon tab on the Campaign, with `[` `]` as the same action. No key moves pane focus; panels are focused with the mouse |
+| `Tab` as pane focus or as the Days and Segments switch | `Tab` and `Shift+Tab` switch Days and Segments. Tab in a text input still goes to the input |
+| `Esc` as close-the-help or as back | Both: Esc closes an open help first, and on Campaign and Segments it goes back when no help is open |
+
+The keymap has three scopes: global, a drill-down (Campaign and Segments), and a single screen. The narrowest scope that matches wins, and the help overlay hides a global line a narrower scope replaces. When the key chips are wider than the terminal, the lowest-weight chips go first (refresh, then `j` and `k`), never help, quit or back.
 
 ### Text entry
 
@@ -412,9 +460,8 @@ While the filter, the command palette, the file path prompt or the as-of input i
 |---|---|---|
 | `j` `k` or arrows | Move down, up | lazygit, k9s, htop and vim |
 | `g` `G` | First, last row | k9s and less |
-| `h` `l` | Move focus between panes (table and inspector) | lazygit panels |
-| `1` to `5` | Go to Overview, Brief, Changes, Record, Data | lazygit panel numbers. The app uses Ctrl or Cmd plus the digit; the terminal cannot rely on those |
-| `Enter` | Open the row (a campaign, a change) | All three |
+| `1` to `5` | Go to Overview, Brief, Changes, Record, Data. Built so far: `1` to `3`. Campaign and its Segments tab have no digit: they are opened from a row and left with `Esc` | lazygit panel numbers. The app uses Ctrl or Cmd plus the digit; the terminal cannot rely on those |
+| `Enter` | Open the campaign of the row, on the Overview and on Changes. A second click on the selected row does the same | All three |
 | `Esc`, `Backspace` | Back, close the panel or sheet | k9s and lazygit |
 | `w` | Why: open the Inspector on the selected number | New. Mnemonic |
 | `u` | Upload a file | New. Mnemonic |
@@ -433,11 +480,12 @@ While the filter, the command palette, the file path prompt or the as-of input i
 |---|---|---|
 | Overview | `b` | Jump to the Brief, from the "Waiting on you" line. Same as `2` |
 | Brief | `a`, `x` | Open the approve or reject confirm sheet for the selected advice. Disabled under time travel |
-| Campaign | `Tab`, `Shift+Tab` | Switch between the Days and Segments tabs |
-| Campaign | `[`, `]` | Switch the horizon tab (by day 7, 30-day). `h` and `l` stay pane focus |
-| Campaign, Segments tab | `m` | Cycle the metric filter (`ctr`, `cpa`, `cvr`) |
-| Campaign, Segments tab | `a`, `x` | As on the Brief. Disabled under time travel |
-| Campaign, 30-day unavailable | `r` | Remind me (offers "Copy the date") |
+| Campaign, Segments | `Tab`, `Shift+Tab` | Switch between the Days and Segments tabs of the open campaign |
+| Campaign, Segments | `Esc`, `Backspace` | Back to the screen the campaign was opened from (Overview or Changes). The campaign is forgotten, so opening it again reads it again |
+| Campaign | `h` `l` or `[` `]` | Earlier, later horizon tab (by day 7, by day 30). They wrap. Pane focus has no key: the mouse focuses a panel, and Tab is not used for it |
+| Campaign, Segments tab | `m` | Not bound yet. Cycle the metric filter (`ctr`, `cpa`, `cvr`) |
+| Campaign, Segments tab | `a`, `x` | Not bound yet. As on the Brief. Disabled under time travel |
+| Campaign, 30-day unavailable | `r` | Not bound yet. Remind me (offers "Copy the date"). `r` stays free for it: it is never Refresh and never moves the horizon |
 | Failed state | `s` | Restart the service |
 | Failed state | `c` | Copy details |
 | Confirm sheet (approve, reject, upload) | Left, Right, `Tab` | Move between Cancel and the verdict. Focus starts on the safe choice |

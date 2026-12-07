@@ -1,6 +1,7 @@
 use adperf_client::contract::{
-    EnvelopeBriefPayload, EnvelopeComputing, EnvelopeEmpty, EnvelopeFailed, EnvelopeHomePayload,
-    EnvelopeSay, EnvelopeStaleAnswer, StaleAnswerAnswer,
+    EnvelopeBriefPayload, EnvelopeCampaignPayload, EnvelopeChangesPayload, EnvelopeComputing,
+    EnvelopeEmpty, EnvelopeFailed, EnvelopeHomePayload, EnvelopeSay, EnvelopeSegmentsPayload,
+    EnvelopeStaleAnswer, StaleAnswerAnswer,
 };
 use adperf_client::service::{CallError, Reply};
 use serde::de::DeserializeOwned;
@@ -68,6 +69,27 @@ pub fn home(reply: Reply) -> Load<EnvelopeHomePayload> {
 pub fn brief(reply: Reply) -> Load<EnvelopeBriefPayload> {
     classify(reply, |answer| match answer {
         StaleAnswerAnswer::BriefPayload(brief) => Some(brief),
+        _ => None,
+    })
+}
+
+pub fn changes(reply: Reply) -> Load<EnvelopeChangesPayload> {
+    classify(reply, |answer| match answer {
+        StaleAnswerAnswer::ChangesPayload(changes) => Some(changes),
+        _ => None,
+    })
+}
+
+pub fn campaign(reply: Reply) -> Load<EnvelopeCampaignPayload> {
+    classify(reply, |answer| match answer {
+        StaleAnswerAnswer::CampaignPayload(campaign) => Some(campaign),
+        _ => None,
+    })
+}
+
+pub fn segments(reply: Reply) -> Load<EnvelopeSegmentsPayload> {
+    classify(reply, |answer| match answer {
+        StaleAnswerAnswer::SegmentsPayload(segments) => Some(segments),
         _ => None,
     })
 }

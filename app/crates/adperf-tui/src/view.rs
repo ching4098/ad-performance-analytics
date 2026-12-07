@@ -11,9 +11,10 @@ use crate::layout::{self, Arrangement, Body, inner};
 use crate::model::{Hit, Load, Model, Screen, ServiceState};
 use crate::motion::{blend, mix};
 use crate::screens;
-use crate::text::{Glyphs, ellipsis, wrap};
+use crate::text::{ascii_cell, ellipsis, wrap};
 use crate::theme::Theme;
 use crate::widgets::{Tone, draw_chip, paint, panel};
+use crate::{changes, drill};
 
 pub use crate::layout::{MAX_WIDTH, MIN_HEIGHT, MIN_WIDTH};
 
@@ -33,18 +34,22 @@ fn describe(model: &Model, arr: &Arrangement) -> String {
     }
     if arr.rows.is_empty() {
         return match model.hover {
-            Some(Hit::Tab(screen)) => format!("{}: {}", screen.title(), screen.question()),
+            Some(Hit::Tab(screen) | Hit::Section(screen)) => {
+                format!("{}: {}", screen.title(), screen.question())
+            }
             Some(Hit::Chip(action)) => keymap::describe(action).unwrap_or_default().to_owned(),
             _ => String::new(),
         };
     }
     let row = |screen: Screen, index: usize| screens::tooltip(model, screen, index);
     match model.hover {
-        Some(Hit::Tab(screen)) => format!("{}: {}", screen.title(), screen.question()),
-        Some(Hit::Head) => screens::legend_text(&Glyphs::pick(model.ascii)),
+        Some(Hit::Tab(screen) | Hit::Section(screen)) => {
+            format!("{}: {}", screen.title(), screen.question())
+        }
+        Some(Hit::Head) => screens::head_hint(model),
         Some(Hit::Row(index)) => row(model.screen, index).unwrap_or_default(),
         Some(Hit::Chip(action)) => keymap::describe(action).unwrap_or_default().to_owned(),
-        Some(Hit::Tile(_) | Hit::Panel(_)) | None => resting(model),
+        Some(Hit::Horizon(_) | Hit::Tile(_) | Hit::Panel(_)) | None => resting(model),
     }
 }
 
@@ -64,6 +69,14 @@ fn resting(model: &Model) -> String {
         Screen::Brief => {
             "hover a recommendation for its effect. click one to select it.".to_owned()
         }
+        Screen::Changes => {
+            "hover a campaign for what changed. click one to select it, click it again to open."
+                .to_owned()
+        }
+        Screen::Campaign => {
+            "hover a day for its sentence. click a horizon to switch to it.".to_owned()
+        }
+        Screen::Segments => "hover a segment for its sentence. click one to select it.".to_owned(),
     }
 }
 
@@ -85,7 +98,7 @@ fn pill_spans(model: &Model, screen: Screen, rect: Rect) -> Vec<Span<'static>> {
         .chars()
         .enumerate()
         .map(|(i, c)| {
-            let key = i == 1;
+            let key = i == 1 && screen.digit().is_some();
             let mut style = if active {
                 theme.pill
             } else if hovered {
@@ -230,10 +243,25 @@ pub fn view(model: &Model, frame: &mut Frame) {
         Body::Statement => draw_statement(model, frame, arr.shell.content),
         Body::Overview => screens::draw_overview(model, &arr, frame),
         Body::Brief => screens::draw_brief(model, &arr, frame),
+        Body::Changes => changes::draw_changes(model, &arr, frame),
+        Body::Campaign => drill::draw_campaign(model, &arr, frame),
+        Body::Segments => drill::draw_segments(model, &arr, frame),
     }
     draw_banner(model, frame, &arr);
     draw_footer(model, frame, &arr);
     draw_sweep(model, frame, &arr);
+    if model.ascii {
+        keep_ascii(frame);
+    }
+}
+
+fn keep_ascii(frame: &mut Frame) {
+    for cell in &mut frame.buffer_mut().content {
+        if !cell.symbol().is_ascii() {
+            let plain = ascii_cell(cell.symbol()).to_owned();
+            cell.set_symbol(&plain);
+        }
+    }
 }
 
 fn draw_help(model: &Model, frame: &mut Frame, area: Rect) {
@@ -318,6 +346,9 @@ fn statement(model: &Model, area: Rect) -> Statement {
         ServiceState::Running { .. } => match model.screen {
             Screen::Overview => load_block(model, area, &model.overview.load),
             Screen::Brief => load_block(model, area, &model.brief.load),
+            Screen::Changes => load_block(model, area, &model.changes.load),
+            Screen::Campaign => load_block(model, area, &model.campaign.load),
+            Screen::Segments => load_block(model, area, &model.segments.load),
         },
     }
 }

@@ -1,5 +1,5 @@
 use adperf_client::contract::{
-    CampaignRow, Estimated, FigureMetric, HomePayload, Pick, PickVerdict,
+    CampaignRow, Estimated, Figure, FigureMetric, HomePayload, Pick, PickVerdict, UnavailableGroup,
 };
 use ratatui::Frame;
 use ratatui::layout::Rect;
@@ -9,20 +9,22 @@ use ratatui::widgets::Paragraph;
 
 use crate::layout::{self, Arrangement, inner};
 use crate::model::{Hit, Model, Panel, Screen, Tile};
+use crate::shapes;
 use crate::text::{Glyphs, Seg, Spread, ellipsis, group, left, reveal, right, track, wrap};
 use crate::theme::Theme;
 use crate::widgets::{Tone, paint, panel, row_style, warn_mark};
+use crate::{changes, drill};
 
 pub const MARKER: char = '▌';
 pub const MARKER_ASCII: char = '>';
-const LABEL: usize = 14;
+pub(crate) const LABEL: usize = 14;
 
 pub fn marker(ascii: bool) -> char {
     if ascii { MARKER_ASCII } else { MARKER }
 }
 
-pub fn figure(row: &CampaignRow, metric: FigureMetric) -> Option<&Estimated> {
-    row.figures
+pub fn figure(figures: &[Figure], metric: FigureMetric) -> Option<&Estimated> {
+    figures
         .iter()
         .find(|f| std::mem::discriminant(&f.metric) == std::mem::discriminant(&metric))
         .map(|f| &f.number)
@@ -35,12 +37,26 @@ pub fn legend_text(glyphs: &Glyphs) -> String {
     )
 }
 
-fn legend(theme: &Theme, glyphs: &Glyphs) -> Line<'static> {
+pub(crate) fn legend(theme: &Theme, glyphs: &Glyphs) -> Line<'static> {
     let g = |c: char, style: Style| Span::styled(c.to_string(), style);
-    Line::from(vec![
+    let mut spans = vec![
         Span::raw(" "),
         g(glyphs.seen, theme.bar_seen),
         Span::styled(" seen so far  ", theme.muted),
+    ];
+    spans.extend(range_spans(theme, glyphs));
+    Line::from(spans)
+}
+
+pub(crate) fn range_legend(theme: &Theme, glyphs: &Glyphs) -> Line<'static> {
+    let mut spans = vec![Span::raw(" ")];
+    spans.extend(range_spans(theme, glyphs));
+    Line::from(spans)
+}
+
+fn range_spans(theme: &Theme, glyphs: &Glyphs) -> Vec<Span<'static>> {
+    let g = |c: char, style: Style| Span::styled(c.to_string(), style);
+    vec![
         g(glyphs.span, theme.bar_span),
         g(glyphs.span, theme.bar_span),
         g(glyphs.point, theme.bar_point),
@@ -49,14 +65,14 @@ fn legend(theme: &Theme, glyphs: &Glyphs) -> Line<'static> {
         Span::styled(" 80% range, ", theme.muted),
         g(glyphs.point, theme.bar_point),
         Span::styled(" best estimate ", theme.muted),
-    ])
+    ]
 }
 
 fn arrows(ascii: bool) -> (&'static str, &'static str) {
     if ascii { ("^", "v") } else { ("▲", "▼") }
 }
 
-fn signed(value: f64) -> String {
+pub(crate) fn signed(value: f64) -> String {
     let rounded = value.round() as i64;
     if rounded > 0 {
         format!("+{}", group(value))
@@ -65,11 +81,7 @@ fn signed(value: f64) -> String {
     }
 }
 
-fn percent_change(from: f64, to: f64) -> Option<i64> {
-    (from > 0.0).then(|| ((to - from) / from * 100.0).round() as i64)
-}
-
-fn fit(
+pub(crate) fn fit(
     mut lines: Vec<Line<'static>>,
     height: usize,
     theme: &Theme,
@@ -82,35 +94,35 @@ fn fit(
     lines
 }
 
-fn text_lines(text: &str, width: usize, style: Style) -> Vec<Line<'static>> {
+pub(crate) fn text_lines(text: &str, width: usize, style: Style) -> Vec<Line<'static>> {
     wrap(text, width)
         .into_iter()
         .map(|line| Line::from(Span::styled(line, style)))
         .collect()
 }
 
-fn kv(theme: &Theme, key: &str, mut value: Vec<Span<'static>>) -> Line<'static> {
+pub(crate) fn kv(theme: &Theme, key: &str, mut value: Vec<Span<'static>>) -> Line<'static> {
     let mut spans = vec![Span::styled(left(key, LABEL), theme.muted)];
     spans.append(&mut value);
     Line::from(spans)
 }
 
-fn plain(text: impl Into<String>, style: Style) -> Vec<Span<'static>> {
+pub(crate) fn plain(text: impl Into<String>, style: Style) -> Vec<Span<'static>> {
     vec![Span::styled(text.into(), style)]
 }
 
-fn bold(style: Style) -> Style {
+pub(crate) fn bold(style: Style) -> Style {
     style.add_modifier(Modifier::BOLD)
 }
 
 fn leading(home: &HomePayload) -> Option<(&CampaignRow, &Estimated)> {
     home.campaigns
         .iter()
-        .filter_map(|row| figure(row, FigureMetric::Conversions).map(|f| (row, f)))
+        .filter_map(|row| figure(&row.figures, FigureMetric::Conversions).map(|f| (row, f)))
         .max_by(|a, b| a.1.value.point.total_cmp(&b.1.value.point))
 }
 
-fn draw_panel(
+pub(crate) fn draw_panel(
     model: &Model,
     frame: &mut Frame,
     arr: &Arrangement,
@@ -130,7 +142,7 @@ fn draw_panel(
     frame.render_widget(Paragraph::new(lines), padded(body));
 }
 
-fn padded(body: Rect) -> Rect {
+pub(crate) fn padded(body: Rect) -> Rect {
     Rect::new(
         body.x.saturating_add(1),
         body.y,
@@ -139,7 +151,7 @@ fn padded(body: Rect) -> Rect {
     )
 }
 
-fn width_of(arr: &Arrangement, which: Panel) -> usize {
+pub(crate) fn width_of(arr: &Arrangement, which: Panel) -> usize {
     arr.panel(which)
         .map_or(0, |rect| inner(rect).width.saturating_sub(2) as usize)
 }
@@ -149,7 +161,7 @@ pub fn draw_overview(model: &Model, arr: &Arrangement, frame: &mut Frame) {
         return;
     };
     let home = &envelope.data;
-    draw_tiles(model, home, arr, frame);
+    draw_tiles(model, arr, frame);
     draw_table(model, home, arr, frame);
     let cursor = model
         .overview
@@ -194,23 +206,23 @@ pub fn draw_overview(model: &Model, arr: &Arrangement, frame: &mut Frame) {
             Panel::Missing,
             &format!("missing data ({})", home.unavailable.len()),
             Tone::Warn,
-            missing_lines(model, home, width, height),
+            missing_lines(model, &home.unavailable, width, height),
         );
     }
 }
 
-struct Face {
-    title: &'static str,
-    style: Style,
-    value: String,
-    sub: String,
-    tone: Tone,
+pub(crate) struct Face {
+    pub(crate) title: &'static str,
+    pub(crate) style: Style,
+    pub(crate) value: String,
+    pub(crate) sub: String,
+    pub(crate) tone: Tone,
 }
 
-fn face(model: &Model, home: &HomePayload, tile: Tile) -> Face {
+fn face(model: &Model, home: &HomePayload, tile: Tile) -> Option<Face> {
     let theme = &model.theme;
     let count_style = |n: i64| if n > 0 { theme.warn } else { theme.good };
-    match tile {
+    Some(match tile {
         Tile::Campaigns => Face {
             title: "campaigns",
             style: theme.accent,
@@ -265,13 +277,36 @@ fn face(model: &Model, home: &HomePayload, tile: Tile) -> Face {
                 tone: if n > 0 { Tone::Warn } else { Tone::Normal },
             }
         }
+        _ => return None,
+    })
+}
+
+fn tile_face(model: &Model, tile: Tile) -> Option<Face> {
+    match tile {
+        Tile::Campaigns | Tile::Leading | Tile::NeedsYou | Tile::Missing => model
+            .overview
+            .load
+            .answer()
+            .and_then(|home| face(model, &home.data, tile)),
+        Tile::Now | Tile::Before | Tile::Arriving | Tile::Shifts => model
+            .changes
+            .load
+            .answer()
+            .and_then(|changes| changes::face(model, &changes.data, tile)),
+        Tile::SoFar | Tile::Estimate | Tile::Range | Tile::Cost => model
+            .campaign
+            .load
+            .answer()
+            .and_then(|campaign| drill::face(model, &campaign.data, tile)),
     }
 }
 
-fn draw_tiles(model: &Model, home: &HomePayload, arr: &Arrangement, frame: &mut Frame) {
+pub(crate) fn draw_tiles(model: &Model, arr: &Arrangement, frame: &mut Frame) {
     let theme = &model.theme;
     for (tile, rect) in &arr.tiles {
-        let face = face(model, home, *tile);
+        let Some(face) = tile_face(model, *tile) else {
+            continue;
+        };
         let lit = model.hover == Some(Hit::Tile(*tile)) || model.note == Some(*tile);
         let block = panel(model, face.title, lit, face.tone).style(theme.raised);
         let body = inner(*rect);
@@ -284,15 +319,15 @@ fn draw_tiles(model: &Model, home: &HomePayload, arr: &Arrangement, frame: &mut 
     }
 }
 
-struct Columns {
-    name: usize,
-    bar: usize,
-    cost: bool,
+pub(crate) struct Columns {
+    pub(crate) name: usize,
+    pub(crate) bar: usize,
+    pub(crate) cost: bool,
 }
 
-fn columns(width: usize, name: usize) -> Columns {
+pub(crate) fn columns(width: usize, name: usize, with_cost: bool) -> Columns {
     let fixed = |cost: bool| 2 + name + 1 + 8 + 2 + 2 + 7 + if cost { 11 } else { 0 };
-    let cost = width >= fixed(true) + 16;
+    let cost = with_cost && width >= fixed(true) + 16;
     Columns {
         name,
         bar: width.saturating_sub(fixed(cost)).max(4),
@@ -300,7 +335,7 @@ fn columns(width: usize, name: usize) -> Columns {
     }
 }
 
-fn bar_spans(model: &Model, cells: &[Seg]) -> Vec<Span<'static>> {
+pub(crate) fn bar_spans(model: &Model, cells: &[Seg]) -> Vec<Span<'static>> {
     let theme = &model.theme;
     let glyphs = Glyphs::pick(model.ascii);
     cells
@@ -315,7 +350,7 @@ fn bar_spans(model: &Model, cells: &[Seg]) -> Vec<Span<'static>> {
         .collect()
 }
 
-fn cost_span(model: &Model, cpa: Option<&Estimated>) -> Span<'static> {
+pub(crate) fn cost_span(model: &Model, cpa: Option<&Estimated>) -> Span<'static> {
     let theme = &model.theme;
     let (up, down) = arrows(model.ascii);
     match cpa {
@@ -363,30 +398,22 @@ fn draw_table(model: &Model, home: &HomePayload, arr: &Arrangement, frame: &mut 
         .max()
         .unwrap_or(8)
         .clamp(8, 24);
-    let cols = columns(body.width as usize, name);
-    let scale = home
-        .campaigns
-        .iter()
-        .filter_map(|row| figure(row, FigureMetric::Conversions))
-        .map(|f| f.value.hi.max(f.so_far))
-        .fold(0.0, f64::max);
+    let cols = columns(body.width as usize, name, true);
+    let scale = scale_of(
+        home.campaigns
+            .iter()
+            .filter_map(|row| figure(&row.figures, FigureMetric::Conversions)),
+    );
     if let Some(head) = arr.head {
-        let mut text = format!(
-            "  {} {}  {}  {}",
-            left("campaign", cols.name),
-            right("so far", 8),
-            left("range (80%)", cols.bar),
-            right("conv.", 7)
-        );
-        if cols.cost {
-            text.push_str(&format!(" {}", right("cost/conv.", 10)));
-        }
         let style = if model.hover == Some(Hit::Head) {
             theme.accent
         } else {
             theme.accent_dim
         };
-        frame.render_widget(Paragraph::new(Span::styled(text, style)), head);
+        frame.render_widget(
+            Paragraph::new(Span::styled(head_text("campaign", "conv.", &cols), style)),
+            head,
+        );
     }
     let cursor = model.overview.cursor.min(count.saturating_sub(1));
     let grown = model.grow(Screen::Overview);
@@ -397,53 +424,117 @@ fn draw_table(model: &Model, home: &HomePayload, arr: &Arrangement, frame: &mut 
         let selected = *index == cursor;
         let hovered = model.hover == Some(Hit::Row(*index));
         paint(frame, *rect, row_style(theme, *index, selected, hovered));
-        let conv = figure(row, FigureMetric::Conversions);
-        let mut cells = conv.map_or(vec![Seg::Blank; cols.bar], |f| {
-            track(
-                &Spread {
-                    so_far: f.so_far,
-                    lo: f.value.lo,
-                    point: f.value.point,
-                    hi: f.value.hi,
-                },
+        let line = estimate_line(
+            model,
+            &row.subject.name,
+            &cols,
+            figure(&row.figures, FigureMetric::Conversions),
+            figure(&row.figures, FigureMetric::Cpa),
+            Look {
                 scale,
-                cols.bar,
-            )
-        });
-        reveal(&mut cells, grown);
-        let mark = if selected {
-            Span::styled(marker(model.ascii).to_string(), theme.accent)
-        } else {
-            Span::raw(" ")
-        };
-        let so_far = conv.map_or("-".to_owned(), |f| group(f.so_far));
-        let point = conv.map_or("-".to_owned(), |f| group(f.value.point));
-        let mut spans = vec![
-            mark,
-            Span::raw(" "),
-            Span::styled(left(&row.subject.name, cols.name), bold(theme.text)),
-            Span::styled(format!(" {}  ", right(&so_far, 8)), theme.muted),
-        ];
-        spans.extend(bar_spans(model, &cells));
-        spans.push(Span::styled(format!("  {}", right(&point, 7)), theme.text));
-        if cols.cost {
-            spans.push(Span::raw(" "));
-            spans.push(cost_span(model, figure(row, FigureMetric::Cpa)));
-        }
-        frame.render_widget(Paragraph::new(Line::from(spans)), *rect);
+                grown,
+                selected,
+            },
+        );
+        frame.render_widget(Paragraph::new(line), *rect);
     }
 }
 
-fn selected_lines(model: &Model, row: &CampaignRow, area: Rect) -> Vec<Line<'static>> {
+pub(crate) fn head_text(first: &str, last: &str, cols: &Columns) -> String {
+    let mut text = format!(
+        "  {} {}  {}  {}",
+        left(first, cols.name),
+        right("so far", 8),
+        left("range (80%)", cols.bar),
+        right(last, 7)
+    );
+    if cols.cost {
+        text.push_str(&format!(" {}", right("cost/conv.", 10)));
+    }
+    text
+}
+
+pub(crate) fn scale_of<'a>(numbers: impl Iterator<Item = &'a Estimated>) -> f64 {
+    numbers
+        .map(|f| f.value.hi.max(f.so_far))
+        .fold(0.0, f64::max)
+}
+
+pub(crate) struct Look {
+    pub(crate) scale: f64,
+    pub(crate) grown: f64,
+    pub(crate) selected: bool,
+}
+
+pub(crate) fn estimate_line(
+    model: &Model,
+    label: &str,
+    cols: &Columns,
+    conv: Option<&Estimated>,
+    cpa: Option<&Estimated>,
+    look: Look,
+) -> Line<'static> {
+    let theme = &model.theme;
+    let mut cells = conv.map_or(vec![Seg::Blank; cols.bar], |f| {
+        track(
+            &Spread {
+                so_far: f.so_far,
+                lo: f.value.lo,
+                point: f.value.point,
+                hi: f.value.hi,
+            },
+            look.scale,
+            cols.bar,
+        )
+    });
+    reveal(&mut cells, look.grown);
+    let mark = if look.selected {
+        Span::styled(marker(model.ascii).to_string(), theme.accent)
+    } else {
+        Span::raw(" ")
+    };
+    let so_far = conv.map_or("-".to_owned(), |f| group(f.so_far));
+    let point = conv.map_or("-".to_owned(), |f| group(f.value.point));
+    let mut spans = vec![
+        mark,
+        Span::raw(" "),
+        Span::styled(left(label, cols.name), bold(theme.text)),
+        Span::styled(format!(" {}  ", right(&so_far, 8)), theme.muted),
+    ];
+    spans.extend(bar_spans(model, &cells));
+    spans.push(Span::styled(format!("  {}", right(&point, 7)), theme.text));
+    if cols.cost {
+        spans.push(Span::raw(" "));
+        spans.push(cost_span(model, cpa));
+    }
+    Line::from(spans)
+}
+
+pub(crate) fn selected_lines(model: &Model, row: &CampaignRow, area: Rect) -> Vec<Line<'static>> {
+    let conv = figure(&row.figures, FigureMetric::Conversions);
+    let sentence = conv.map_or_else(|| row.subject.name.clone(), |f| f.say.text.clone());
+    estimate_lines(
+        model,
+        &sentence,
+        conv,
+        figure(&row.figures, FigureMetric::Cpa),
+        area,
+    )
+}
+
+pub(crate) fn estimate_lines(
+    model: &Model,
+    sentence: &str,
+    conv: Option<&Estimated>,
+    cpa: Option<&Estimated>,
+    area: Rect,
+) -> Vec<Line<'static>> {
     let theme = &model.theme;
     let width = area.width.saturating_sub(2) as usize;
     let height = area.height as usize;
     let (up, down) = arrows(model.ascii);
-    let conv = figure(row, FigureMetric::Conversions);
-    let cpa = figure(row, FigureMetric::Cpa);
-    let sentence = conv.map_or_else(|| row.subject.name.clone(), |f| f.say.text.clone());
     let compact = height < 9;
-    let mut lines = text_lines(&sentence, width, theme.text);
+    let mut lines = text_lines(sentence, width, theme.text);
     if compact {
         lines.truncate(height.saturating_sub(3).max(1));
     } else {
@@ -459,7 +550,7 @@ fn selected_lines(model: &Model, row: &CampaignRow, area: Rect) -> Vec<Line<'sta
         (down, theme.bad)
     };
     let cost = cpa.map(|c| {
-        let (mark, style) = match percent_change(c.so_far, c.value.point) {
+        let (mark, style) = match shapes::percent(c.so_far, c.value.point) {
             Some(p) if p < 0 => (format!("{down} {p:+}% "), theme.good),
             Some(p) if p > 0 => (format!("{up} {p:+}% "), theme.bad),
             _ => (String::new(), theme.muted),
@@ -566,16 +657,15 @@ fn needs_lines(model: &Model, waiting: i64) -> Vec<Line<'static>> {
     ]
 }
 
-fn missing_lines(
+pub(crate) fn missing_lines(
     model: &Model,
-    home: &HomePayload,
+    groups: &[UnavailableGroup],
     width: usize,
     height: usize,
 ) -> Vec<Line<'static>> {
     let theme = &model.theme;
     let mut lines = Vec::new();
-    let needed: usize = home
-        .unavailable
+    let needed: usize = groups
         .iter()
         .map(|g| {
             1 + g
@@ -586,7 +676,7 @@ fn missing_lines(
         })
         .sum();
     if needed > height {
-        for group in &home.unavailable {
+        for group in groups {
             let reason = group.reasons.first().map_or("", |r| r.say.text.as_str());
             let text = ellipsis(
                 &format!("{}: {reason}", group.title),
@@ -600,7 +690,7 @@ fn missing_lines(
         }
         return lines;
     }
-    for group in &home.unavailable {
+    for group in groups {
         lines.push(Line::from(vec![
             Span::styled(warn_mark(model.ascii).to_owned(), theme.warn),
             Span::styled(
@@ -813,7 +903,7 @@ pub fn tooltip(model: &Model, screen: Screen, index: usize) -> Option<String> {
             let home = model.overview.load.answer()?;
             let row = home.data.campaigns.get(index)?;
             Some(
-                figure(row, FigureMetric::Conversions)
+                figure(&row.figures, FigureMetric::Conversions)
                     .map_or_else(|| row.subject.name.clone(), |f| f.say.text.clone()),
             )
         }
@@ -821,5 +911,70 @@ pub fn tooltip(model: &Model, screen: Screen, index: usize) -> Option<String> {
             let brief = model.brief.load.answer()?;
             Some(brief.data.items.get(index)?.effect.say.text.clone())
         }
+        Screen::Changes => {
+            let changes = model.changes.load.answer()?;
+            let item = changes.data.campaigns.get(index)?;
+            Some(shapes::change(item).headline.text.clone())
+        }
+        Screen::Campaign => {
+            let campaign = model.campaign.load.answer()?;
+            let day = shapes::days(&campaign.data, model.horizon()).get(index)?;
+            Some(day.number.say.text.clone())
+        }
+        Screen::Segments => {
+            let segments = model.segments.load.answer()?;
+            let (_, claim) = *shapes::ranking(&segments.data).get(index)?;
+            Some(claim.say.text.clone())
+        }
     }
+}
+
+pub fn head_hint(model: &Model) -> String {
+    match model.screen {
+        Screen::Changes => {
+            "shift: a change beyond normal variation. steady: within it. too early: not enough days to call yet."
+                .to_owned()
+        }
+        Screen::Segments => {
+            let glyphs = Glyphs::pick(model.ascii);
+            format!(
+                "{}{}{}{}{} 80% range, {} best estimate",
+                glyphs.span, glyphs.span, glyphs.point, glyphs.span, glyphs.span, glyphs.point
+            )
+        }
+        _ => legend_text(&Glyphs::pick(model.ascii)),
+    }
+}
+
+pub(crate) fn list_block(
+    model: &Model,
+    frame: &mut Frame,
+    arr: &Arrangement,
+    which: Panel,
+    title: &str,
+    count: String,
+    bottom: Option<Line<'static>>,
+) {
+    let Some(rect) = arr.panel(which) else {
+        return;
+    };
+    let lit = model.focus == which || model.hover == Some(Hit::Panel(which));
+    let mut block = panel(model, title, lit, Tone::Normal)
+        .title(Line::from(Span::styled(count, model.theme.muted)).right_aligned());
+    if let Some(line) = bottom {
+        block = block.title_bottom(line);
+    }
+    frame.render_widget(block, rect);
+}
+
+pub(crate) fn head_row(model: &Model, frame: &mut Frame, arr: &Arrangement, text: String) {
+    let Some(head) = arr.head else {
+        return;
+    };
+    let style = if model.hover == Some(Hit::Head) {
+        model.theme.accent
+    } else {
+        model.theme.accent_dim
+    };
+    frame.render_widget(Paragraph::new(Span::styled(text, style)), head);
 }

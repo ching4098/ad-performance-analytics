@@ -356,7 +356,7 @@ fn a_refusal_shows_the_services_sentence() {
     });
     let load = reading::home(Reply { status: 503, body });
     let mut session = Session::running();
-    session.send(Msg::Answer(Answer::Overview(load)));
+    session.send(Msg::Answer(Box::new(Answer::Overview(load))));
     assert!(
         session
             .screen(80, 24)
@@ -371,7 +371,7 @@ fn an_unreadable_answer_says_what_it_could_not_read() {
         body: json!({"data": {"campaigns": "none"}}),
     });
     let mut session = Session::running();
-    session.send(Msg::Answer(Answer::Overview(load)));
+    session.send(Msg::Answer(Box::new(Answer::Overview(load))));
     assert!(
         session
             .screen(80, 24)
@@ -626,10 +626,9 @@ fn overview_with_cost(so_far: f64, point: f64) -> String {
     }
     let mut session = Session::running();
     session.model.motion.on = false;
-    session.send(Msg::Answer(Answer::Overview(reading::home(Reply {
-        status: 200,
-        body,
-    }))));
+    session.send(Msg::Answer(Box::new(Answer::Overview(reading::home(
+        Reply { status: 200, body },
+    )))));
     session.screen(120, 36)
 }
 
