@@ -23,6 +23,7 @@ COPY tests ./tests
 COPY scripts ./scripts
 COPY docs ./docs
 COPY docker ./docker
+COPY app ./app
 RUN chown -R adperf:adperf /app
 USER adperf
 ENV PYTHONPATH=/app \

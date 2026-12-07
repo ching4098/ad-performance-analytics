@@ -7,7 +7,9 @@ logs
 graphify-out
 node_modules
 **/node_modules
-app
+app/src-tauri/target
+app/dist
+app/src-tauri/gen
 archive.zip
 notebooks
 **/__pycache__
