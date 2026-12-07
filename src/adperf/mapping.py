@@ -7,13 +7,15 @@ import unicodedata
 from dataclasses import dataclass, field
 from importlib import resources
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-import pandas as pd
 import yaml
 from pydantic import BaseModel, Field
 
 from adperf.platforms import PLATFORMS as PLATFORMS
+
+if TYPE_CHECKING:
+    import pandas as pd
 
 UNIFIED_COLUMNS = (
     "date",
@@ -195,6 +197,8 @@ def parse_number(value: object) -> float | None:
 
 
 def parse_dates(values: pd.Series, formats: list[str]) -> pd.Series:
+    import pandas as pd
+
     text = values.map(lambda v: unicodedata.normalize("NFKC", str(v)).strip())
     out = pd.Series(pd.NaT, index=values.index, dtype="datetime64[ns]")
     for fmt in formats:
@@ -209,6 +213,12 @@ def normalise_value(value: object) -> str:
     return unicodedata.normalize("NFKC", str(value)).strip().casefold()
 
 
+def _empty_frame() -> pd.DataFrame:
+    import pandas as pd
+
+    return pd.DataFrame()
+
+
 @dataclass
 class MappedExport:
     frame: pd.DataFrame
@@ -216,7 +226,7 @@ class MappedExport:
     dropped_rows: int
     dimensions: tuple[str, ...] = ()
     unparsed: dict[str, tuple[int, str]] = field(default_factory=dict)
-    unmatched: pd.DataFrame = field(default_factory=pd.DataFrame)
+    unmatched: pd.DataFrame = field(default_factory=_empty_frame)
 
 
 def map_export(
@@ -226,6 +236,8 @@ def map_export(
     currency: str | None = None,
     mapping: PlatformMapping | None = None,
 ) -> MappedExport:
+    import pandas as pd
+
     mapping = mapping or load_mapping(platform)
     rows = _rows(_decode(raw))
     header = match_header(rows, mapping)

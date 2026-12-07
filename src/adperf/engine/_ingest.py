@@ -6,14 +6,13 @@ from datetime import date
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-import pandas as pd
-
 from . import _ledger
 from ._ledger import ensure_schema
 from ._types import DIMENSIONS, Breakdown, Issue, IssueCode, QualityReport, Segment, Severity
 
 if TYPE_CHECKING:
     import duckdb
+    import pandas as pd
 
     from adperf.mapping import PlatformMapping
 
@@ -58,6 +57,8 @@ _TEXT = ("account_id", "campaign_id", "campaign_name", "ad_id", "ad_name", "curr
 
 
 def _cell_duplicates(frame: pd.DataFrame) -> pd.Series:
+    import pandas as pd
+
     key = pd.DataFrame(
         {
             "date": frame["date"],
@@ -162,6 +163,8 @@ def _normalise(
     raw: bytes | None = None,
     ignored: pd.DataFrame | None = None,
 ) -> PreparedUpload:
+    import pandas as pd
+
     missing = [d for d in breakdown.dims if d not in frame.columns]
     if missing or "date" not in frame.columns:
         raise ValueError(f"rows need a date column and the breakdown columns {missing}")

@@ -6,8 +6,6 @@ from datetime import date
 from itertools import groupby
 from typing import TYPE_CHECKING, Literal
 
-import pandas as pd
-
 from . import _calibration, _capability, _ledger, _say
 from ._analyses import ANALYSES
 from ._capability import Analysis, Capability
@@ -33,6 +31,7 @@ from ._types import (
 
 if TYPE_CHECKING:
     import duckdb
+    import pandas as pd
 
 
 @dataclass(frozen=True)

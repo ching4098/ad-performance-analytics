@@ -2,9 +2,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import timedelta
+from typing import TYPE_CHECKING
 
 import numpy as np
-import pandas as pd
 
 from ._capability import Z80, DataProfile, Requirement, Scope, has, restated_history
 from ._ledger import Snapshot
@@ -23,6 +23,9 @@ from ._types import (
     Subject,
     Target,
 )
+
+if TYPE_CHECKING:
+    import pandas as pd
 
 EARLY_HORIZON_DAYS = 7
 FINAL_HORIZON_DAYS = 30
@@ -64,6 +67,8 @@ def _pooled_share(known: pd.DataFrame, final: pd.Series, h: int) -> np.ndarray:
 
 
 def _final_platforms(raw: pd.DataFrame, h: int) -> dict[str, float]:
+    import pandas as pd
+
     wide, final = _matured(raw, h)
     first = wide.bfill(axis=1).iloc[:, 0]
     compared = final.notna() & (wide.notna().sum(axis=1) >= 2)
@@ -76,6 +81,8 @@ def _final_platforms(raw: pd.DataFrame, h: int) -> dict[str, float]:
 
 
 def _delay_history(raw: pd.DataFrame, h: int, shrink: float) -> _DelayHistory:
+    import pandas as pd
+
     by_campaign = [0, 1, 2]
     wide, final = _matured(raw, h)
     known = wide.ffill(axis=1)
@@ -131,6 +138,8 @@ def _delay_history(raw: pd.DataFrame, h: int, shrink: float) -> _DelayHistory:
 
 
 def _delay_share(hist: _DelayHistory, keys: pd.Index, a: int) -> np.ndarray:
+    import pandas as pd
+
     col = hist.share[a] if a in hist.share else pd.Series(dtype=float)
     return np.maximum(col.reindex(keys).fillna(hist.pooled_share[a]).to_numpy(dtype=float), 1e-3)
 
@@ -175,6 +184,8 @@ class DelayForecast:
         return [Scope(TOTAL, "campaign")]
 
     def run(self, snap: Snapshot, scope: Scope) -> list[Finding]:
+        import pandas as pd
+
         h = self.horizon_days
         raw = snap.restatements("campaign", max_age_days=2 * h)
         hist = _delay_history(raw, h, self.shrink)
@@ -255,6 +266,8 @@ class DelayForecast:
         rate: float,
         own_curve: float,
     ) -> Finding:
+        import pandas as pd
+
         h = self.horizon_days
         t = r.date.date()
         ckey = (r.platform, r.account_key, r.entity_key)

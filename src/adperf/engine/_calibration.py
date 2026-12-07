@@ -4,10 +4,9 @@ import math
 from bisect import bisect_right
 from collections import defaultdict
 from dataclasses import dataclass, field, replace
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 import numpy as np
-import pandas as pd
 
 from ._types import (
     IDENTITY,
@@ -20,6 +19,9 @@ from ._types import (
     ScorecardRow,
     ScoreTable,
 )
+
+if TYPE_CHECKING:
+    pass
 
 MIN_SCORED = 20
 SHRINK = 30.0
@@ -216,6 +218,8 @@ def _covers(lo: np.ndarray, hi: np.ndarray, x: np.ndarray) -> np.ndarray:
 def scorecard_table(
     table: ScoreTable, *, by: Literal["stratum", "size"] = "stratum"
 ) -> list[ScorecardRow]:
+    import pandas as pd
+
     labels = table.stratum if by == "stratum" else table.size
     if len(labels) == 0:
         return []

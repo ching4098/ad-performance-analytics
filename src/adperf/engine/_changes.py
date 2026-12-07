@@ -5,10 +5,9 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from statistics import NormalDist
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 import numpy as np
-import pandas as pd
 
 from ._capability import Z80, DataProfile, Requirement, Scope, _upload_ids, has, profile
 from ._delay import DelayForecast
@@ -33,6 +32,9 @@ from ._types import (
     Unmet,
 )
 
+if TYPE_CHECKING:
+    import pandas as pd
+
 Call = Literal["shift", "steady", "too_early"]
 LEVEL = 0.9
 Z_FLAG = NormalDist().inv_cdf(0.5 + LEVEL / 2)
@@ -53,6 +55,8 @@ def spans(days: int) -> Requirement:
 def _by_day(
     snap: Snapshot, delay: DelayForecast, date_from: date, date_to: date
 ) -> tuple[pd.DataFrame, float]:
+    import pandas as pd
+
     h = delay.horizon_days
     days = snap.totals("campaign", date_from=date_from, date_to=date_to)
     if days.empty:
@@ -224,6 +228,8 @@ class LastYear:
 
 
 def _last_year(snap: Snapshot, cur_from: date, cur_to: date, n: int) -> dict[tuple, LastYear]:
+    import pandas as pd
+
     turn = cur_to - YEAR_IN_WEEKS
     days = snap.totals(
         "campaign", date_from=cur_from - YEAR_IN_WEEKS, date_to=turn + timedelta(days=n)
@@ -270,6 +276,8 @@ class ChangeDetection:
         return [Scope(TOTAL, "campaign")]
 
     def run(self, snap: Snapshot, scope: Scope) -> list[Finding]:
+        import pandas as pd
+
         n, h = self.window_days, self.delay.horizon_days
         cur_to = snap.as_of - timedelta(days=self.lag_days)
         cur_from = cur_to - timedelta(days=n - 1)
@@ -355,6 +363,8 @@ class ChangeDetection:
         seasonal: bool,
         last_year: LastYear | None,
     ) -> list[Finding]:
+        import pandas as pd
+
         n, h = self.window_days, self.delay.horizon_days
         prev_from, cur_from, cur_to = dates
         windows = {}

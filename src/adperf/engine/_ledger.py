@@ -13,7 +13,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
 import numpy as np
-import pandas as pd
 
 from adperf.loading import LOAD_LOG_DDL, load_parquet
 
@@ -42,6 +41,7 @@ from ._types import (
 
 if TYPE_CHECKING:
     import duckdb
+    import pandas as pd
 
 
 ColumnRole = Literal["key", "label", "time", "measure"]
@@ -223,6 +223,8 @@ def append_upload(
     matched: dict[str, str],
     quality: QualityReport,
 ) -> int:
+    import pandas as pd
+
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / f"upload_delivery__{upload_id}.parquet"
         frame.loc[:, list(COLUMNS)].to_parquet(path, index=False)
@@ -247,6 +249,8 @@ def append_upload(
 
 
 def append_estimates(con: duckdb.DuckDBPyConnection, estimates: list[Estimate]) -> tuple[int, int]:
+    import pandas as pd
+
     if not estimates:
         return 0, 0
     df = pd.DataFrame([_to_row(e) for e in estimates])
@@ -503,6 +507,8 @@ def snapshot(con: duckdb.DuckDBPyConnection, as_of: date | None = None) -> Snaps
 
 
 def _inputs_by_day(con: duckdb.DuckDBPyConnection, as_of: date) -> pd.DataFrame:
+    import pandas as pd
+
     pairs = con.execute(
         "SELECT DISTINCT known_at, upload_id FROM engine.observations WHERE known_at <= ? "
         "ORDER BY ALL",
