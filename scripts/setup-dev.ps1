@@ -28,8 +28,7 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 if (Test-Path $attributes) {
     $text = [IO.File]::ReadAllText($attributes)
-    $kept = ($text -split "(?<=
-)") | Where-Object { $_ -notmatch 'graph\.json merge=graphify' }
+    $kept = ($text -split "(?<=\n)") | Where-Object { $_ -notmatch 'graph\.json merge=graphify' }
     $result = -join $kept
     if ($null -ne $original -and ($original -replace "`r", "") -eq ($result -replace "`r", "")) {
         $result = $original
