@@ -1,0 +1,105 @@
+name: App
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: app-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  changes:
+    name: app changes
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      app: ${{ steps.filter.outputs.app }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dorny/paths-filter@v4
+        id: filter
+        with:
+          filters: |
+            app:
+              - "app/**"
+              - "docs/contract/**"
+              - "src/adperf/contract/**"
+              - "src/adperf/service/**"
+              - "scripts/app_fixtures.py"
+              - "scripts/service_dir_fixture.py"
+              - "tests/test_app_fixtures.py"
+              - "tests/test_no_comments.py"
+              - ".github/workflows/app.yml"
+
+  app:
+    name: app (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v7
+      - name: Linux packages
+        if: runner.os == 'Linux'
+        working-directory: .
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf build-essential
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: app/package.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: app/pnpm-lock.yaml
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app/src-tauri
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Contract types are current
+        run: pnpm check:contract
+      - name: Types
+        run: pnpm tsc --noEmit
+      - name: Web tests
+        run: pnpm vitest run
+      - name: Rust format
+        run: cargo fmt --check
+        working-directory: app/src-tauri
+      - name: Rust lint
+        run: cargo clippy --all-targets -- -D warnings
+        working-directory: app/src-tauri
+      - name: Rust tests
+        run: cargo test
+        working-directory: app/src-tauri
+      - name: Build
+        run: pnpm tauri build --debug --no-bundle
+
+  app-checks:
+    name: app checks
+    needs: [changes, app]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every app job passed or was not needed
+        run: |
+          test "${{ needs.changes.result }}" = "success"
+          case "${{ needs.app.result }}" in success|skipped) ;; *) exit 1 ;; esac

@@ -1,0 +1,284 @@
+{
+  "contract": "1.7.0",
+  "command": "home",
+  "as_of": "2026-01-09",
+  "data": {
+    "campaigns": [
+      {
+        "subject": {
+          "platform": "generic",
+          "account_key": "",
+          "level": "campaign",
+          "key": "c1",
+          "name": "C1"
+        },
+        "figures": [
+          {
+            "metric": "conversions",
+            "number": {
+              "state": "estimated",
+              "estimate_id": "58e2fbd37daf38d6",
+              "value": {
+                "point": 637.1167203781098,
+                "lo": 585.0,
+                "hi": 694.0,
+                "level": 0.8
+              },
+              "so_far": 474.0,
+              "resolves_on": "2026-01-16",
+              "flags": [
+                "immature",
+                "uncalibrated"
+              ],
+              "say": {
+                "code": "headline.total.conversions",
+                "text": "C1, 03 Jan to 09 Jan: about 637 conversions by day 7 (early forecast; 80% range 585 to 694). 474 so far."
+              }
+            }
+          },
+          {
+            "metric": "cpa",
+            "number": {
+              "state": "estimated",
+              "estimate_id": "7c2a33d4c6656737",
+              "value": {
+                "point": 10.986997791936316,
+                "lo": 10.086455331412104,
+                "hi": 11.965811965811966,
+                "level": 0.8
+              },
+              "so_far": 14.767932489451477,
+              "resolves_on": "2026-01-16",
+              "flags": [
+                "immature",
+                "uncalibrated"
+              ],
+              "say": {
+                "code": "headline.total.cpa",
+                "text": "C1, 03 Jan to 09 Jan: cost per conversion about 10.99 once late conversions arrive (80% range 10.09 to 11.97). 14.77 so far."
+              }
+            }
+          }
+        ]
+      },
+      {
+        "subject": {
+          "platform": "generic",
+          "account_key": "",
+          "level": "campaign",
+          "key": "c2",
+          "name": "C2"
+        },
+        "figures": [
+          {
+            "metric": "conversions",
+            "number": {
+              "state": "estimated",
+              "estimate_id": "46e7e248e6dfff7f",
+              "value": {
+                "point": 621.9534591894874,
+                "lo": 571.0,
+                "hi": 677.0,
+                "level": 0.8
+              },
+              "so_far": 472.0,
+              "resolves_on": "2026-01-16",
+              "flags": [
+                "immature",
+                "uncalibrated"
+              ],
+              "say": {
+                "code": "headline.total.conversions",
+                "text": "C2, 03 Jan to 09 Jan: about 622 conversions by day 7 (early forecast; 80% range 571 to 677). 472 so far."
+              }
+            }
+          },
+          {
+            "metric": "cpa",
+            "number": {
+              "state": "estimated",
+              "estimate_id": "aa6b59d50e968565",
+              "value": {
+                "point": 10.129375288321391,
+                "lo": 9.30576070901034,
+                "hi": 11.033274956217163,
+                "level": 0.8
+              },
+              "so_far": 13.347457627118644,
+              "resolves_on": "2026-01-16",
+              "flags": [
+                "immature",
+                "uncalibrated"
+              ],
+              "say": {
+                "code": "headline.total.cpa",
+                "text": "C2, 03 Jan to 09 Jan: cost per conversion about 10.13 once late conversions arrive (80% range 9.31 to 11.03). 13.35 so far."
+              }
+            }
+          }
+        ]
+      },
+      {
+        "subject": {
+          "platform": "generic",
+          "account_key": "",
+          "level": "campaign",
+          "key": "c3",
+          "name": "C3"
+        },
+        "figures": [
+          {
+            "metric": "conversions",
+            "number": {
+              "state": "estimated",
+              "estimate_id": "74ae7c07e1b887b8",
+              "value": {
+                "point": 553.8923742151575,
+                "lo": 508.0,
+                "hi": 603.0,
+                "level": 0.8
+              },
+              "so_far": 421.0,
+              "resolves_on": "2026-01-16",
+              "flags": [
+                "immature",
+                "uncalibrated"
+              ],
+              "say": {
+                "code": "headline.total.conversions",
+                "text": "C3, 03 Jan to 09 Jan: about 554 conversions by day 7 (early forecast; 80% range 508 to 603). 421 so far."
+              }
+            }
+          },
+          {
+            "metric": "cpa",
+            "number": {
+              "state": "estimated",
+              "estimate_id": "ed51900299de6c8a",
+              "value": {
+                "point": 10.110267374478603,
+                "lo": 9.286898839137645,
+                "hi": 11.023622047244094,
+                "level": 0.8
+              },
+              "so_far": 13.30166270783848,
+              "resolves_on": "2026-01-16",
+              "flags": [
+                "immature",
+                "uncalibrated"
+              ],
+              "say": {
+                "code": "headline.total.cpa",
+                "text": "C3, 03 Jan to 09 Jan: cost per conversion about 10.11 once late conversions arrive (80% range 9.29 to 11.02). 13.30 so far."
+              }
+            }
+          }
+        ]
+      },
+      {
+        "subject": {
+          "platform": "generic",
+          "account_key": "",
+          "level": "campaign",
+          "key": "c4",
+          "name": "C4"
+        },
+        "figures": [
+          {
+            "metric": "conversions",
+            "number": {
+              "state": "estimated",
+              "estimate_id": "49d5fa661458c835",
+              "value": {
+                "point": 404.551091183529,
+                "lo": 370.0,
+                "hi": 442.0,
+                "level": 0.8
+              },
+              "so_far": 294.0,
+              "resolves_on": "2026-01-16",
+              "flags": [
+                "immature",
+                "uncalibrated"
+              ],
+              "say": {
+                "code": "headline.total.conversions",
+                "text": "C4, 03 Jan to 09 Jan: about 405 conversions by day 7 (early forecast; 80% range 370 to 442). 294 so far."
+              }
+            }
+          },
+          {
+            "metric": "cpa",
+            "number": {
+              "state": "estimated",
+              "estimate_id": "0ff83fd50ed8dfd2",
+              "value": {
+                "point": 12.112190788226206,
+                "lo": 11.085972850678733,
+                "hi": 13.243243243243244,
+                "level": 0.8
+              },
+              "so_far": 16.666666666666668,
+              "resolves_on": "2026-01-16",
+              "flags": [
+                "immature",
+                "uncalibrated"
+              ],
+              "say": {
+                "code": "headline.total.cpa",
+                "text": "C4, 03 Jan to 09 Jan: cost per conversion about 12.11 once late conversions arrive (80% range 11.09 to 13.24). 16.67 so far."
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "total": 4,
+    "waiting": 4,
+    "unavailable": [
+      {
+        "kind": "unavailable",
+        "analysis": {
+          "name": "segment_ranking",
+          "version": 6,
+          "params": "metric=cvr,window=28"
+        },
+        "title": "Which segment is best in each campaign, by conversion rate",
+        "reasons": [
+          {
+            "code": "metric_substituted",
+            "say": {
+              "code": "unmet.metric_substituted",
+              "text": "Segments are ranked by click rate instead: the export has impressions."
+            },
+            "next_steps": []
+          }
+        ]
+      },
+      {
+        "kind": "unavailable",
+        "analysis": {
+          "name": "delay_forecast",
+          "version": 5,
+          "params": "horizon=30"
+        },
+        "title": "Conversions by day 30 after delivery (30-day forecast)",
+        "reasons": [
+          {
+            "code": "needs_restated_history",
+            "say": {
+              "code": "unmet.needs_restated_history",
+              "text": "Needs the same dates uploaded again 30 or more days after delivery, holding 200+ conversions in all; the engine learns how late conversions arrive from what changed."
+            },
+            "next_steps": [
+              {
+                "label": "Upload the same dates again on or after 2026-02-08",
+                "command": "adperf ingest upload FILE --known-at 2026-02-08"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}
