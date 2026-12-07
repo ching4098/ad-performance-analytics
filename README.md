@@ -388,9 +388,28 @@ quick fix instead of making it. So put each kind of note in the place that does 
 - Why something was chosen, and what the data showed: `docs/` (findings, design, data
   sources), which is free text and is meant to track the research.
 
+### Run the tests in Docker
+
+The engine, the CLI and `adperf serve` run in a container built from
+`docker/engine.Dockerfile` (Python 3.12 slim, installed with uv, non-root user, no secrets).
+Nothing is mounted from the host, so `data/` is never touched; the ledger the smoke test
+builds lives in a tmpfs that disappears with the container.
+
+```bash
+docker compose run --rm test
+docker compose run --rm serve-smoke
+```
+
+`test` runs `ruff check`, `ruff format --check`, `mypy src` and the full `pytest`, and exits
+non-zero on any failure. `serve-smoke` builds a ledger from the synthetic test fixtures, starts
+`adperf serve`, reads `service.json`, calls `hello`, `home`, `readiness`, `track-record` and
+`jobs` with the token, checks each answer is a valid contract envelope, and stops the service
+through `adperf service stop`. `scripts/docker-test.sh` builds and runs both. After a source
+change, run `docker compose build` first so the image carries it.
+
 GitHub Actions (`.github/workflows/ci.yml`) runs the same four steps on every pull request
-and on pushes to `main`, on Python 3.12 and 3.15. Dependabot (`.github/dependabot.yml`)
-opens weekly updates for pip dependencies and for the actions the workflow uses.
+and on pushes to `main`, on Python 3.12 and 3.15, plus a `docker engine` job that runs the two compose
+services. Dependabot (`.github/dependabot.yml`) opens weekly updates for pip dependencies and for the actions the workflow uses.
 
 ## Code knowledge graph (graphify)
 

@@ -1,0 +1,31 @@
+x-engine: &engine
+  image: adperf-engine:local
+  build:
+    context: .
+    dockerfile: docker/engine.Dockerfile
+    target: engine
+  working_dir: /app
+  read_only: true
+
+services:
+  test:
+    <<: *engine
+    tmpfs:
+      - /tmp
+      - /home/adperf/.cache:uid=10001,gid=10001
+      - /app/.pytest_cache:uid=10001,gid=10001
+      - /app/.ruff_cache:uid=10001,gid=10001
+      - /app/.mypy_cache:uid=10001,gid=10001
+      - /work:uid=10001,gid=10001
+    command:
+      - sh
+      - -ec
+      - ruff check . && ruff format --check . && mypy src && pytest -o addopts= -q
+
+  serve-smoke:
+    <<: *engine
+    tmpfs:
+      - /tmp
+      - /home/adperf/.cache:uid=10001,gid=10001
+      - /work:uid=10001,gid=10001,mode=700
+    command: ["python", "docker/serve_smoke.py"]
