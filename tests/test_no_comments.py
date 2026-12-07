@@ -17,6 +17,7 @@ APP_SUFFIXES = (".ts", ".tsx", ".mjs", ".rs", ".css")
 TS_DIRECTIVE = re.compile(r"// @ts-expect-error: \S.*")
 RAW_STRING = re.compile(r'b?r(#*)"')
 CHAR_LITERAL = re.compile(r"'(?:\\u\{[0-9a-fA-F]+\}|\\.|[^\\'\n])'")
+REQUIRES = re.compile(r"\s*#requires\b", re.IGNORECASE)
 LINE_STRING = re.compile(r"'(?:[^'\\\n]|\\.)*'")
 
 
@@ -28,6 +29,8 @@ def shell_comments(text: str, powershell: bool) -> list[tuple[int, str]]:
             continue
         quote = ""
         i = 0
+        if powershell and REQUIRES.match(line):
+            continue
         while i < len(line):
             ch = line[i]
             if block_open:
@@ -46,7 +49,7 @@ def shell_comments(text: str, powershell: bool) -> list[tuple[int, str]]:
             elif powershell and line.startswith("<#", i):
                 block_open = True
                 continue
-            elif ch == "#" and (i == 0 or line[i - 1].isspace()):
+            elif ch == "#" and (i == 0 or line[i - 1].isspace() or line[i - 1] in ";}"):
                 found.append((number, line[i:]))
                 break
             i += 1
@@ -194,8 +197,14 @@ def test_shell_scanner_finds_comments_and_skips_strings():
         + 'echo "x\\" # y"\n'
     )
     assert [line for line, _ in shell_comments(sh, False)] == [3, 4]
+    sh_tight = "x=1;# c\na#b\necho ${x#pre}\n"
+    assert [line for line, _ in shell_comments(sh_tight, False)] == [1]
     ps = 'Write-Host "a `" # b"\n<# block\nmore #>\n$x = 1 # tail\n'
     assert [line for line, _ in shell_comments(ps, True)] == [2, 3, 4]
+    requires = "#requires -Version 5\n  #REQUIRES -Modules x\n"
+    assert shell_comments(requires, True) == []
+    ps_tight = "$x=1;# c\n@{a=1}#c\n$y = $a#b\n"
+    assert [line for line, _ in shell_comments(ps_tight, True)] == [1, 2]
 
 
 def test_scanner_finds_comments_and_skips_strings():

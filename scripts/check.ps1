@@ -10,13 +10,15 @@ Set-Location $root
 $cargoBin = Join-Path $env:USERPROFILE ".cargo\bin"
 if (Test-Path $cargoBin) { $env:PATH = "$cargoBin;$env:PATH" }
 
-$venvPython = Join-Path $root ".venv\Scripts\python.exe"
-if (Test-Path $venvPython) {
-    $py = $venvPython
-} elseif (Get-Command python -ErrorAction SilentlyContinue) {
-    $py = "python"
-} else {
-    Write-Error "check: no python found in .venv or on PATH"
+$candidates = @((Join-Path $root ".venv\Scripts\python.exe"), "python", "python3", "py")
+$py = $null
+foreach ($c in $candidates) {
+    if (-not (Get-Command $c -ErrorAction SilentlyContinue)) { continue }
+    & $c -c "pass" 2>$null | Out-Null
+    if ($LASTEXITCODE -eq 0) { $py = $c; break }
+}
+if (-not $py) {
+    [Console]::Error.WriteLine("check: no python found in .venv or on PATH")
     exit 2
 }
 
@@ -27,6 +29,7 @@ function Invoke-Step {
     param([string]$Name, [string]$Dir, [string]$Exe, [string[]]$StepArgs)
     $n = $script:passed + $script:skipped + 1
     Write-Host "check: step ${n}: $Name"
+    $ErrorActionPreference = "Continue"
     Push-Location (Join-Path $root $Dir)
     try {
         & $Exe @StepArgs
