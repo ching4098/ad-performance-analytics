@@ -312,12 +312,16 @@ def preview_request(file: Path, dimensions: dict[str, str] | None = None) -> dic
     }
 
 
-def wait_for_job(svc: Service, job_id: str) -> None:
+def pinned_to_known_at(reply: dict) -> dict:
+    return {**reply, "as_of": EXPORT_KNOWN_AT.isoformat()}
+
+
+def wait_for_job(svc: Service, job_id: str) -> dict:
     deadline = time.monotonic() + 120
     while time.monotonic() < deadline:
-        state = fetch(svc, f"/jobs/{job_id}")["data"]["state"]
-        if state in ("done", "failed"):
-            return
+        reply = fetch(svc, f"/jobs/{job_id}")
+        if reply["data"]["state"] in ("done", "failed"):
+            return reply
         time.sleep(0.2)
     raise TimeoutError(job_id)
 
@@ -353,7 +357,10 @@ def upload_cases() -> dict[str, dict]:
             clean = post(svc, "/uploads/preview", preview_request(files["clean"]))[1]
             status, queued = post(svc, "/uploads/commit", {"upload_id": clean["data"]["upload_id"]})
             assert status == 202, queued
-            wait_for_job(svc, queued["data"]["id"])
+            built["upload_commit_queued"] = pinned_to_known_at(queued)
+            built["upload_commit_done"] = pinned_to_known_at(
+                wait_for_job(svc, queued["data"]["id"])
+            )
             built["upload_preview_already_loaded"] = post(
                 svc, "/uploads/preview", preview_request(files["clean"])
             )[1]

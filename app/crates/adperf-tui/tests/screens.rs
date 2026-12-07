@@ -162,7 +162,7 @@ fn footer_keys_are_chips_with_a_filled_key_and_a_muted_label() {
         "b  brief",
         "j  down",
         "k  up",
-        "F5  refresh",
+        "u  upload",
         "?  help",
         "q  quit",
     ] {
@@ -566,7 +566,7 @@ fn the_footer_leaves_out_what_has_nothing_to_act_on() {
         let lines = at(120, 36, Screen::Overview, fixture).lines(120, 36);
         let footer = lines[lines.len() - 1].clone();
         assert!(
-            !footer.contains("down") && !footer.contains(" up"),
+            !footer.contains("down") && !footer.contains("k  up"),
             "{footer}"
         );
         assert!(

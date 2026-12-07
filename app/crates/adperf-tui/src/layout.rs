@@ -28,7 +28,7 @@ const MIN_MISSING: u16 = 4;
 pub const BANNER_LINES: usize = 2;
 const DETAIL_HEIGHT: u16 = 8;
 const DATA_DETAIL_HEIGHT: u16 = 6;
-const UPLOADS_HEIGHT: u16 = 4;
+const UPLOADS_HEIGHT: u16 = 5;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Shell {
@@ -73,6 +73,7 @@ pub struct Arrangement {
     pub rows: Vec<(usize, Rect)>,
     pub wide: bool,
     pub collapsed: bool,
+    pub modal: Option<Rect>,
 }
 
 impl Arrangement {
@@ -86,6 +87,13 @@ impl Arrangement {
     pub fn hit(&self, x: u16, y: u16) -> Option<Hit> {
         let point = Position::new(x, y);
         let inside = |rect: &Rect| rect.contains(point);
+        if self.modal.is_some() {
+            return self
+                .chips
+                .iter()
+                .find(|(_, rect)| inside(rect))
+                .map(|(chip, _)| Hit::Chip(chip.action));
+        }
         self.chips
             .iter()
             .find(|(_, rect)| inside(rect))
@@ -313,10 +321,11 @@ fn fit_chips(mut chips: Vec<Chip>, width: u16) -> Vec<Chip> {
 }
 
 fn footer(model: &Model, shell: &Shell, live: Live) -> Vec<(Chip, Rect)> {
-    let chips = fit_chips(
-        keymap::chips(model.screen, model.overlay.is_some(), live),
-        shell.hints.width,
-    );
+    let wanted = match &model.sheet {
+        Some(sheet) => keymap::sheet_chips(sheet.keys()),
+        None => keymap::chips(model.screen, model.overlay.is_some(), live),
+    };
+    let chips = fit_chips(wanted, shell.hints.width);
     let total: u16 =
         chips.iter().map(chip_width).sum::<u16>() + 2 * chips.len().saturating_sub(1) as u16;
     let mut x = shell.hints.x + shell.hints.width.saturating_sub(total) / 2;
@@ -354,6 +363,10 @@ pub fn arrange(model: &Model, area: Rect) -> Option<Arrangement> {
         rows: Vec::new(),
         wide: shell.content.width >= WIDE,
         collapsed,
+        modal: model
+            .sheet
+            .as_ref()
+            .map(|sheet| crate::sheet::modal(shell.content, sheet.height())),
     };
     fill(model, &mut out);
     let live = Live {

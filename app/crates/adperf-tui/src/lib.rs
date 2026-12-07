@@ -1,5 +1,6 @@
 pub mod brief;
 pub mod changes;
+pub mod confirm;
 pub mod data;
 pub mod drill;
 pub mod edge;
@@ -12,8 +13,10 @@ pub mod reading;
 pub mod record;
 pub mod screens;
 pub mod shapes;
+pub mod sheet;
 pub mod text;
 pub mod theme;
 pub mod update;
+pub mod upload;
 pub mod view;
 pub mod widgets;

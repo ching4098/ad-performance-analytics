@@ -17,6 +17,22 @@ pub enum Action {
     Back,
     Quit,
     ForceQuit,
+    Approve,
+    Reject,
+    Upload,
+    Flip,
+    Accept,
+    Cancel,
+    Platform,
+    Mapping,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SheetKeys {
+    Confirm,
+    Path,
+    Review,
+    Working,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -28,7 +44,13 @@ pub struct Live {
 impl Action {
     pub fn is_live(self, live: Live) -> bool {
         match self {
-            Action::Up | Action::Down | Action::First | Action::Last | Action::Open => live.rows,
+            Action::Up
+            | Action::Down
+            | Action::First
+            | Action::Last
+            | Action::Open
+            | Action::Approve
+            | Action::Reject => live.rows,
             Action::PrevHorizon | Action::NextHorizon => live.horizons,
             _ => true,
         }
@@ -40,6 +62,7 @@ pub enum Scope {
     Global,
     Drilled,
     On(Screen),
+    Sheet(SheetKeys),
 }
 
 impl Scope {
@@ -48,6 +71,7 @@ impl Scope {
             Scope::Global => true,
             Scope::Drilled => screen.is_drill(),
             Scope::On(found) => found == screen,
+            Scope::Sheet(_) => false,
         }
     }
 
@@ -55,7 +79,7 @@ impl Scope {
         match self {
             Scope::Global => 0,
             Scope::Drilled => 1,
-            Scope::On(_) => 2,
+            Scope::On(_) | Scope::Sheet(_) => 2,
         }
     }
 }
@@ -117,6 +141,24 @@ pub const BINDINGS: &[Binding] = &[
         action: Action::Open,
         hint: Some("Enter open"),
         weight: 7,
+    },
+    Binding {
+        scope: Scope::On(Screen::Brief),
+        chords: &[Chord::Char('a')],
+        keys: "a",
+        does: "approve the selected advice",
+        action: Action::Approve,
+        hint: Some("a approve"),
+        weight: 6,
+    },
+    Binding {
+        scope: Scope::On(Screen::Brief),
+        chords: &[Chord::Char('x')],
+        keys: "x",
+        does: "reject the selected advice",
+        action: Action::Reject,
+        hint: Some("x reject"),
+        weight: 6,
     },
     Binding {
         scope: Scope::On(Screen::Campaign),
@@ -246,6 +288,15 @@ pub const BINDINGS: &[Binding] = &[
     },
     Binding {
         scope: Scope::Global,
+        chords: &[Chord::Char('u')],
+        keys: "u",
+        does: "upload a file",
+        action: Action::Upload,
+        hint: Some("u upload"),
+        weight: 5,
+    },
+    Binding {
+        scope: Scope::Global,
         chords: &[Chord::Code(KeyCode::F(5)), Chord::Ctrl('r')],
         keys: "F5 or Ctrl+R",
         does: "refresh now",
@@ -290,6 +341,178 @@ pub const BINDINGS: &[Binding] = &[
         weight: 0,
     },
 ];
+
+const FLIP: &[Chord] = &[
+    Chord::Code(KeyCode::Left),
+    Chord::Code(KeyCode::Right),
+    Chord::Code(KeyCode::Tab),
+    Chord::Code(KeyCode::BackTab),
+];
+
+const fn sheet_binding(
+    kind: SheetKeys,
+    chords: &'static [Chord],
+    keys: &'static str,
+    does: &'static str,
+    action: Action,
+    hint: Option<&'static str>,
+    weight: u8,
+) -> Binding {
+    Binding {
+        scope: Scope::Sheet(kind),
+        chords,
+        keys,
+        does,
+        action,
+        hint,
+        weight,
+    }
+}
+
+const ENTER: &[Chord] = &[Chord::Code(KeyCode::Enter)];
+const ESC: &[Chord] = &[Chord::Code(KeyCode::Esc)];
+
+pub const SHEET_BINDINGS: &[Binding] = &[
+    sheet_binding(
+        SheetKeys::Confirm,
+        FLIP,
+        "Left, Right or Tab",
+        "move between cancel and the decision",
+        Action::Flip,
+        Some("Tab choose"),
+        5,
+    ),
+    sheet_binding(
+        SheetKeys::Confirm,
+        ENTER,
+        "Enter",
+        "do the focused choice",
+        Action::Accept,
+        Some("Enter do it"),
+        8,
+    ),
+    sheet_binding(
+        SheetKeys::Confirm,
+        ESC,
+        "Esc",
+        "cancel",
+        Action::Cancel,
+        Some("Esc cancel"),
+        9,
+    ),
+    sheet_binding(
+        SheetKeys::Path,
+        ENTER,
+        "Enter",
+        "preview the file",
+        Action::Accept,
+        Some("Enter preview"),
+        8,
+    ),
+    sheet_binding(
+        SheetKeys::Path,
+        ESC,
+        "Esc",
+        "cancel",
+        Action::Cancel,
+        Some("Esc cancel"),
+        9,
+    ),
+    sheet_binding(
+        SheetKeys::Review,
+        FLIP,
+        "Left, Right or Tab",
+        "move between reject and upload",
+        Action::Flip,
+        Some("Tab choose"),
+        5,
+    ),
+    sheet_binding(
+        SheetKeys::Review,
+        &[Chord::Char('p')],
+        "p",
+        "change the platform",
+        Action::Platform,
+        Some("p platform"),
+        4,
+    ),
+    sheet_binding(
+        SheetKeys::Review,
+        &[Chord::Char('m')],
+        "m",
+        "edit a mapping (script command only)",
+        Action::Mapping,
+        Some("m mapping"),
+        3,
+    ),
+    sheet_binding(
+        SheetKeys::Review,
+        ENTER,
+        "Enter",
+        "do the focused choice",
+        Action::Accept,
+        Some("Enter do it"),
+        8,
+    ),
+    sheet_binding(
+        SheetKeys::Review,
+        ESC,
+        "Esc",
+        "reject the file",
+        Action::Cancel,
+        Some("Esc reject"),
+        9,
+    ),
+    sheet_binding(
+        SheetKeys::Working,
+        ENTER,
+        "Enter",
+        "open the overview when it is done",
+        Action::Accept,
+        Some("Enter overview"),
+        8,
+    ),
+    sheet_binding(
+        SheetKeys::Working,
+        ESC,
+        "Esc",
+        "keep working while it runs",
+        Action::Cancel,
+        Some("Esc close"),
+        9,
+    ),
+];
+
+pub fn resolve_sheet(event: &KeyEvent, kind: SheetKeys) -> Option<Action> {
+    if Chord::Ctrl('c').matches(event) {
+        return Some(Action::ForceQuit);
+    }
+    SHEET_BINDINGS
+        .iter()
+        .filter(|binding| binding.scope == Scope::Sheet(kind))
+        .find(|binding| binding.chords.iter().any(|chord| chord.matches(event)))
+        .map(|binding| binding.action)
+}
+
+pub fn sheet_bindings(kind: SheetKeys) -> impl Iterator<Item = &'static Binding> {
+    SHEET_BINDINGS
+        .iter()
+        .filter(move |binding| binding.scope == Scope::Sheet(kind))
+}
+
+pub fn sheet_chips(kind: SheetKeys) -> Vec<Chip> {
+    sheet_bindings(kind)
+        .filter_map(|binding| {
+            let (key, label) = binding.hint?.split_once(' ')?;
+            Some(Chip {
+                key,
+                label,
+                action: binding.action,
+                weight: binding.weight,
+            })
+        })
+        .collect()
+}
 
 pub fn resolve(event: &KeyEvent, screen: Screen) -> Option<Action> {
     BINDINGS
@@ -345,6 +568,7 @@ pub fn chips(screen: Screen, help_open: bool, live: Live) -> Vec<Chip> {
 pub fn describe(action: Action) -> Option<&'static str> {
     BINDINGS
         .iter()
+        .chain(SHEET_BINDINGS)
         .find(|binding| binding.action == action)
         .map(|binding| binding.does)
 }
@@ -378,20 +602,23 @@ mod tests {
         }
         assert_eq!(
             keys(Screen::Overview, ALL),
-            ["b", "Enter", "j", "k", "F5", "?", "q"]
+            ["b", "Enter", "j", "k", "u", "F5", "?", "q"]
         );
-        assert_eq!(keys(Screen::Brief, ALL), ["j", "k", "F5", "?", "q"]);
+        assert_eq!(
+            keys(Screen::Brief, ALL),
+            ["a", "x", "j", "k", "u", "F5", "?", "q"]
+        );
         assert_eq!(
             keys(Screen::Changes, ALL),
-            ["Enter", "j", "k", "F5", "?", "q"]
+            ["Enter", "j", "k", "u", "F5", "?", "q"]
         );
         assert_eq!(
             keys(Screen::Campaign, ALL),
-            ["Tab", "h/l", "Esc", "j", "k", "F5", "?", "q"]
+            ["Tab", "h/l", "Esc", "j", "k", "u", "F5", "?", "q"]
         );
         assert_eq!(
             keys(Screen::Segments, ALL),
-            ["Tab", "Esc", "j", "k", "F5", "?", "q"]
+            ["Tab", "Esc", "j", "k", "u", "F5", "?", "q"]
         );
     }
 
@@ -404,9 +631,13 @@ mod tests {
 
     #[test]
     fn without_rows_the_chips_that_move_or_open_are_left_out() {
-        assert_eq!(keys(Screen::Overview, NONE), ["b", "F5", "?", "q"]);
-        assert_eq!(keys(Screen::Changes, NONE), ["F5", "?", "q"]);
-        assert_eq!(keys(Screen::Campaign, NONE), ["Tab", "Esc", "F5", "?", "q"]);
+        assert_eq!(keys(Screen::Overview, NONE), ["b", "u", "F5", "?", "q"]);
+        assert_eq!(keys(Screen::Brief, NONE), ["u", "F5", "?", "q"]);
+        assert_eq!(keys(Screen::Changes, NONE), ["u", "F5", "?", "q"]);
+        assert_eq!(
+            keys(Screen::Campaign, NONE),
+            ["Tab", "Esc", "u", "F5", "?", "q"]
+        );
     }
 
     #[test]
@@ -466,5 +697,73 @@ mod tests {
             let event = KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE);
             assert_eq!(resolve(&event, Screen::Overview), None);
         }
+    }
+
+    #[test]
+    fn every_sheet_chip_describes_itself_and_the_sheet_keys_never_reach_a_screen() {
+        for kind in [
+            SheetKeys::Confirm,
+            SheetKeys::Path,
+            SheetKeys::Review,
+            SheetKeys::Working,
+        ] {
+            for chip in sheet_chips(kind) {
+                assert!(describe(chip.action).is_some(), "{chip:?}");
+            }
+        }
+        for binding in SHEET_BINDINGS {
+            for screen in Screen::ALL {
+                assert!(!binding.scope.covers(screen));
+            }
+        }
+        let enter = KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE);
+        assert_eq!(resolve(&enter, Screen::Brief), None);
+    }
+
+    #[test]
+    fn a_confirm_sheet_binds_no_letter_so_a_stray_a_x_or_y_means_nothing() {
+        for c in ['a', 'x', 'y', 'q', 'u', 'j'] {
+            let event = KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE);
+            assert_eq!(resolve_sheet(&event, SheetKeys::Confirm), None, "{c}");
+        }
+        let enter = KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE);
+        assert_eq!(
+            resolve_sheet(&enter, SheetKeys::Confirm),
+            Some(Action::Accept)
+        );
+    }
+
+    #[test]
+    fn the_path_sheet_keeps_only_enter_and_esc_so_everything_else_is_typed() {
+        let bound: Vec<_> = sheet_bindings(SheetKeys::Path)
+            .map(|binding| binding.action)
+            .collect();
+        assert_eq!(bound, [Action::Accept, Action::Cancel]);
+        for code in [
+            KeyCode::Tab,
+            KeyCode::Backspace,
+            KeyCode::Char('p'),
+            KeyCode::Char('q'),
+        ] {
+            let event = KeyEvent::new(code, KeyModifiers::NONE);
+            assert_eq!(resolve_sheet(&event, SheetKeys::Path), None);
+        }
+        let ctrl_c = KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL);
+        assert_eq!(
+            resolve_sheet(&ctrl_c, SheetKeys::Path),
+            Some(Action::ForceQuit)
+        );
+    }
+
+    #[test]
+    fn approve_and_reject_belong_to_the_brief_only() {
+        let press = |c: char| KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE);
+        assert_eq!(resolve(&press('a'), Screen::Brief), Some(Action::Approve));
+        assert_eq!(resolve(&press('x'), Screen::Brief), Some(Action::Reject));
+        for screen in [Screen::Overview, Screen::Changes, Screen::Segments] {
+            assert_eq!(resolve(&press('a'), screen), None);
+            assert_eq!(resolve(&press('x'), screen), None);
+        }
+        assert_eq!(resolve(&press('u'), Screen::Data), Some(Action::Upload));
     }
 }

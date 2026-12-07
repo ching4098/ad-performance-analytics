@@ -4,10 +4,12 @@ use adperf_client::contract::{
     EnvelopeSay, EnvelopeSegmentsPayload, EnvelopeStaleAnswer, EnvelopeTrackRecordPayload,
     StaleAnswerAnswer,
 };
+use adperf_client::contract::{EnvelopeJob, EnvelopeRec, EnvelopeUploadPreview, Job, JobState};
 use adperf_client::service::{CallError, Reply};
 use serde::de::DeserializeOwned;
 
 use crate::model::Load;
+use crate::sheet::Decided;
 
 pub fn classify<T: DeserializeOwned>(
     reply: Reply,
@@ -107,4 +109,57 @@ pub fn data(reply: Reply) -> Load<EnvelopeCapabilitiesPayload> {
         StaleAnswerAnswer::CapabilitiesPayload(data) => Some(data),
         _ => None,
     })
+}
+
+fn refusal<T>(reply: Reply) -> Load<T> {
+    match serde_json::from_value::<EnvelopeSay>(reply.body) {
+        Ok(envelope) => Load::Refused(envelope.data),
+        Err(error) => Load::Broken(format!("the service answered {}: {error}", reply.status)),
+    }
+}
+
+pub fn upload_preview(reply: Reply) -> Load<EnvelopeUploadPreview> {
+    if reply.status >= 400 {
+        return refusal(reply);
+    }
+    serde_json::from_value::<EnvelopeUploadPreview>(reply.body)
+        .map(Load::Ready)
+        .unwrap_or_else(|error| Load::Broken(error.to_string()))
+}
+
+pub fn job(reply: Reply) -> Load<Job> {
+    if reply.status >= 400 {
+        return refusal(reply);
+    }
+    match serde_json::from_value::<EnvelopeJob>(reply.body) {
+        Ok(envelope) => match envelope.data.state {
+            JobState::Queued | JobState::Running => Load::Computing(envelope.data),
+            JobState::Done => Load::Ready(envelope.data),
+            JobState::Failed => Load::Failed {
+                say: envelope.data.say.clone(),
+                job: envelope.data,
+            },
+        },
+        Err(error) => Load::Broken(error.to_string()),
+    }
+}
+
+pub fn decision(reply: Reply) -> Decided {
+    match reply.status {
+        200 => match serde_json::from_value::<EnvelopeRec>(reply.body) {
+            Ok(envelope) => Decided::Recorded(envelope.data),
+            Err(error) => Decided::Broken(error.to_string()),
+        },
+        202 => match job(reply) {
+            Load::Broken(text) => Decided::Broken(text),
+            Load::Refused(say) | Load::Failed { say, .. } => Decided::Refused(say),
+            Load::Computing(job) | Load::Ready(job) => Decided::Queued(job),
+            _ => Decided::Broken("the service answered something unexpected".to_owned()),
+        },
+        _ => match refusal::<Job>(reply) {
+            Load::Refused(say) => Decided::Refused(say),
+            Load::Broken(text) => Decided::Broken(text),
+            _ => Decided::Broken("the service answered something unexpected".to_owned()),
+        },
+    }
 }

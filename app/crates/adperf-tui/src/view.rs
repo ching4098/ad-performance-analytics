@@ -32,6 +32,12 @@ fn describe(model: &Model, arr: &Arrangement) -> String {
     if model.overlay.is_some() || !model.is_running() {
         return String::new();
     }
+    if let Some(notice) = &model.notice {
+        return notice.clone();
+    }
+    if model.sheet.is_some() && !matches!(model.hover, Some(Hit::Chip(_))) {
+        return String::new();
+    }
     if arr.rows.is_empty() {
         return match model.hover {
             Some(Hit::Tab(screen) | Hit::Section(screen)) => {
@@ -56,6 +62,11 @@ fn describe(model: &Model, arr: &Arrangement) -> String {
 fn resting(model: &Model) -> String {
     if let Some(tile) = model.note {
         return tile.explanation().to_owned();
+    }
+    if let Some(working) = &model.working
+        && let Load::Computing(job) = &working.load
+    {
+        return format!("{} {}", model.spin(), job.say.text);
     }
     if let Some(job) = model.job()
         && model.is_awaiting(model.screen)
@@ -257,6 +268,11 @@ pub fn view(model: &Model, frame: &mut Frame) {
     draw_banner(model, frame, &arr);
     draw_footer(model, frame, &arr);
     draw_sweep(model, frame, &arr);
+    if let Some(rect) = arr.modal {
+        frame.render_widget(ratatui::widgets::Clear, arr.shell.content);
+        frame.render_widget(Block::new().style(model.theme.bg), arr.shell.content);
+        crate::sheet::draw(model, frame, rect);
+    }
     if model.ascii {
         keep_ascii(frame);
     }
@@ -510,10 +526,20 @@ fn empty_block(model: &Model, area: Rect, reason: &Reason) -> Statement {
         model.screen.question()
     };
     let mut detail = wrapped(&reason.say.text, area);
+    let hint = if reason.code == ReasonCode::NoUploads {
+        ("u", "choose an export")
+    } else {
+        ("F5", "refresh")
+    };
     for step in &reason.next_steps {
         detail.push(String::new());
         detail.push("next step".to_owned());
-        detail.extend(wrapped(&format!("{}: {}", step.label, step.command), area));
+        let text = if reason.code == ReasonCode::NoUploads {
+            step.label.clone()
+        } else {
+            format!("{}: {}", step.label, step.command)
+        };
+        detail.extend(wrapped(&text, area));
     }
     Statement {
         title: model.screen.title(),
@@ -521,6 +547,6 @@ fn empty_block(model: &Model, area: Rect, reason: &Reason) -> Statement {
         headline: headline.to_owned(),
         headline_style: model.theme.text,
         detail,
-        hint: Some(("F5", "refresh")),
+        hint: Some(hint),
     }
 }

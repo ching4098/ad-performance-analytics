@@ -11,8 +11,12 @@ use crossterm::event::{KeyEvent, MouseEvent};
 use crate::keymap::Action;
 use crate::motion::{self, Motion};
 use crate::shapes;
+use crate::sheet::{Decided, Purpose, Sheet, Working};
 use crate::text::spinner;
 use crate::theme::Theme;
+use crate::upload::UploadMsg;
+use adperf_client::route::Verdict;
+use adperf_client::upload::{HandleId, UploadPlatform};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Screen {
@@ -409,6 +413,9 @@ pub struct Model {
     pub focus: Panel,
     pub note: Option<Tile>,
     pub motion: Motion,
+    pub sheet: Option<Sheet>,
+    pub working: Option<Working>,
+    pub notice: Option<String>,
     pub quit: bool,
 }
 
@@ -434,6 +441,9 @@ impl Model {
             focus: Panel::Campaigns,
             note: None,
             motion: Motion::new(true),
+            sheet: None,
+            working: None,
+            notice: None,
             quit: false,
         }
     }
@@ -473,7 +483,7 @@ impl Model {
             return None;
         }
         let working = matches!(self.service, ServiceState::Starting(_))
-            || (self.is_running() && self.is_awaiting(self.screen));
+            || (self.is_running() && (self.is_awaiting(self.screen) || self.is_busy()));
         let settling = self.motion.grow.iter().any(Option::is_some) || self.motion.sweep.is_some();
         if working || settling {
             Some(motion::TICK)
@@ -513,6 +523,13 @@ impl Model {
         let job = on_pane!(self, self.screen, pane => pane.load.stale_job());
         job.filter(|_| self.is_running())
             .map(|job| job.say.text.clone())
+    }
+
+    pub fn is_busy(&self) -> bool {
+        self.working
+            .as_ref()
+            .is_some_and(|w| matches!(w.load, Load::Loading | Load::Computing(_)))
+            || matches!(&self.sheet, Some(Sheet::Upload(u)) if !u.is_entering())
     }
 
     pub fn is_running(&self) -> bool {
@@ -641,6 +658,12 @@ pub enum Msg {
     Resize(u16, u16),
     Service(ServiceState),
     Answer(Box<Answer>),
+    Upload(Box<UploadMsg>),
+    Decided(Box<Decided>),
+    Job {
+        purpose: Purpose,
+        load: Box<Load<Job>>,
+    },
     Tick,
 }
 
@@ -652,4 +675,26 @@ pub enum Effect {
         after: Option<Duration>,
     },
     StartService,
+    Choose {
+        path: String,
+    },
+    Preview {
+        handle: HandleId,
+        platform: UploadPlatform,
+    },
+    Commit {
+        handle: HandleId,
+    },
+    Release {
+        handle: HandleId,
+    },
+    Decide {
+        id: String,
+        verdict: Verdict,
+    },
+    PollJob {
+        id: String,
+        purpose: Purpose,
+        after: Duration,
+    },
 }
