@@ -1,0 +1,225 @@
+{
+  "contract": "1.7.0",
+  "command": "changes",
+  "as_of": "2026-01-07",
+  "data": {
+    "window": {
+      "start": "2026-01-05",
+      "end": "2026-01-07"
+    },
+    "before": {
+      "start": "2026-01-02",
+      "end": "2026-01-04"
+    },
+    "total_before": 800.0,
+    "total": 542.0,
+    "still_to_arrive": 0.0,
+    "drivers": [
+      {
+        "name": "C1",
+        "part": -69.89333333333333
+      },
+      {
+        "name": "C2",
+        "part": -65.6056338028169
+      },
+      {
+        "name": "C3",
+        "part": -60.878787878787875
+      },
+      {
+        "name": "C4",
+        "part": -40.82608695652174
+      }
+    ],
+    "summary": [
+      {
+        "code": "change.summary.window",
+        "text": "as of 2026-01-07: 05 Jan to 07 Jan against 02 Jan to 04 Jan, conversions by day 7 after delivery"
+      },
+      {
+        "code": "change.summary.total",
+        "text": "All campaigns: 542 against 800 (-32%)."
+      },
+      {
+        "code": "change.summary.drivers",
+        "text": "Most of the change came from C1 (-70), C2 (-66), C3 (-61)."
+      },
+      {
+        "code": "change.summary.counts",
+        "text": "0 real shift(s), 4 too early to tell, 0 within normal variation."
+      }
+    ],
+    "campaigns": [
+      {
+        "estimate_id": "c3bc2d09a56992e9",
+        "subject": {
+          "platform": "generic",
+          "account_key": "",
+          "level": "campaign",
+          "key": "c1",
+          "name": "C1"
+        },
+        "totals": {
+          "cur": 154.0,
+          "prev": 229.0,
+          "seen": 154.0,
+          "range": {
+            "point": 154.0,
+            "lo": 154.0,
+            "hi": 154.0,
+            "level": 0.8
+          }
+        },
+        "noise": {
+          "model": "day",
+          "relative_range": 0.18279131984158492,
+          "z": -3.877139891639807
+        },
+        "headline": {
+          "code": "headline.change.too_early",
+          "text": "C1, 05 Jan to 07 Jan: 154 conversions by day 7 against 229 in the 3 days before (-33%). Too early to tell: late conversions could still decide it. Check again on 07 Jan."
+        },
+        "path": [
+          {
+            "code": "step.change.day",
+            "text": "The day that moved most: Wed 07 Jan, 75 to 33 against the same weekday before (-39 beyond noise; the campaign moved -75 in all)."
+          },
+          {
+            "code": "step.change.segment",
+            "text": "By device, it came mostly from device mobile: 154 to 101 (-48 beyond noise; the campaign moved -75 in all)."
+          }
+        ],
+        "call": "too_early",
+        "check_on": "2026-01-07"
+      },
+      {
+        "estimate_id": "8ed8f9b4f8496ee7",
+        "subject": {
+          "platform": "generic",
+          "account_key": "",
+          "level": "campaign",
+          "key": "c2",
+          "name": "C2"
+        },
+        "totals": {
+          "cur": 156.0,
+          "prev": 227.0,
+          "seen": 156.0,
+          "range": {
+            "point": 156.0,
+            "lo": 156.0,
+            "hi": 156.0,
+            "level": 0.8
+          }
+        },
+        "noise": {
+          "model": "day",
+          "relative_range": 0.18279131984158492,
+          "z": -3.6653599013065405
+        },
+        "headline": {
+          "code": "headline.change.too_early",
+          "text": "C2, 05 Jan to 07 Jan: 156 conversions by day 7 against 227 in the 3 days before (-31%). Too early to tell: late conversions could still decide it. Check again on 07 Jan."
+        },
+        "path": [
+          {
+            "code": "step.change.day",
+            "text": "The day that moved most: Wed 07 Jan, 70 to 34 against the same weekday before (-33 beyond noise; the campaign moved -71 in all)."
+          },
+          {
+            "code": "step.change.segment",
+            "text": "By device, it came mostly from device desktop: 158 to 110 (-42 beyond noise; the campaign moved -71 in all)."
+          }
+        ],
+        "call": "too_early",
+        "check_on": "2026-01-07"
+      },
+      {
+        "estimate_id": "d3f9acbd1f59f72d",
+        "subject": {
+          "platform": "generic",
+          "account_key": "",
+          "level": "campaign",
+          "key": "c3",
+          "name": "C3"
+        },
+        "totals": {
+          "cur": 136.0,
+          "prev": 202.0,
+          "seen": 136.0,
+          "range": {
+            "point": 136.0,
+            "lo": 136.0,
+            "hi": 136.0,
+            "level": 0.8
+          }
+        },
+        "noise": {
+          "model": "day",
+          "relative_range": 0.19562895863894858,
+          "z": -3.63097765346215
+        },
+        "headline": {
+          "code": "headline.change.too_early",
+          "text": "C3, 05 Jan to 07 Jan: 136 conversions by day 7 against 202 in the 3 days before (-33%). Too early to tell: late conversions could still decide it. Check again on 07 Jan."
+        },
+        "path": [
+          {
+            "code": "step.change.day",
+            "text": "The day that moved most: Wed 07 Jan, 64 to 29 against the same weekday before (-32 beyond noise; the campaign moved -66 in all)."
+          },
+          {
+            "code": "step.change.segment",
+            "text": "By device, it came mostly from device mobile: 102 to 66 (-31 beyond noise; the campaign moved -66 in all)."
+          }
+        ],
+        "call": "too_early",
+        "check_on": "2026-01-07"
+      },
+      {
+        "estimate_id": "2c71cff4c24341b1",
+        "subject": {
+          "platform": "generic",
+          "account_key": "",
+          "level": "campaign",
+          "key": "c4",
+          "name": "C4"
+        },
+        "totals": {
+          "cur": 96.0,
+          "prev": 142.0,
+          "seen": 96.0,
+          "range": {
+            "point": 96.0,
+            "lo": 96.0,
+            "hi": 96.0,
+            "level": 0.8
+          }
+        },
+        "noise": {
+          "model": "day",
+          "relative_range": 0.23712912383145923,
+          "z": -3.0130730835270927
+        },
+        "headline": {
+          "code": "headline.change.too_early",
+          "text": "C4, 05 Jan to 07 Jan: 96 conversions by day 7 against 142 in the 3 days before (-32%). Too early to tell: late conversions could still decide it. Check again on 07 Jan."
+        },
+        "path": [
+          {
+            "code": "step.change.day",
+            "text": "The day that moved most: Wed 07 Jan, 45 to 21 against the same weekday before (-21 beyond noise; the campaign moved -46 in all)."
+          },
+          {
+            "code": "step.change.segment",
+            "text": "By device, it came mostly from device mobile: 72 to 46 (-21 beyond noise; the campaign moved -46 in all)."
+          }
+        ],
+        "call": "too_early",
+        "check_on": "2026-01-07"
+      }
+    ],
+    "unmet": []
+  }
+}

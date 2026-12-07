@@ -52,9 +52,9 @@ const GROUPS: { title: string; items: { id: ScreenId; label: string; built: bool
   {
     title: "Today",
     items: [
-      { id: "brief", label: "Brief", built: false },
+      { id: "brief", label: "Brief", built: true },
       { id: "overview", label: "Overview", built: true },
-      { id: "changes", label: "Changes", built: false },
+      { id: "changes", label: "Changes", built: true },
     ],
   },
   {
@@ -70,9 +70,10 @@ export interface SidebarProps {
   current: ScreenId;
   onGo: (id: ScreenId) => void;
   footer: string;
+  briefCount: number | null;
 }
 
-export function Sidebar({ current, onGo, footer }: SidebarProps) {
+export function Sidebar({ current, onGo, footer, briefCount }: SidebarProps) {
   return (
     <nav className="side" aria-label="Screens">
       <div className="side-top" data-tauri-drag-region />
@@ -90,6 +91,11 @@ export function Sidebar({ current, onGo, footer }: SidebarProps) {
             >
               <Icon name={item.id} />
               <span>{item.label}</span>
+              {item.id === "brief" && briefCount ? (
+                <span className="badge" aria-label={`${briefCount} waiting`}>
+                  {briefCount}
+                </span>
+              ) : null}
             </button>
           ))}
         </div>

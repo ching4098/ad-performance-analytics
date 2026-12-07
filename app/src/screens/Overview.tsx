@@ -1,4 +1,3 @@
-import { useEffect, useState } from "react";
 import type {
   CampaignRow,
   Estimated,
@@ -6,13 +5,12 @@ import type {
   Reason,
   UnavailableGroup,
 } from "../../generated/contract";
-import { type HomeAnswer, type Reply, call, isCallError, parseHome } from "../api";
+import { type HomeAnswer, type Reply, call, parseHome } from "../api";
 import { count, day, money } from "../format";
 import { RangeBar } from "../RangeBar";
+import { Body, ReasonList, useAnswer } from "../shared";
 
 type Metric = CampaignRow["figures"][number]["metric"];
-
-const POLL_MS = 1500;
 
 function estimate(row: CampaignRow, metric: Metric): Estimated | null {
   return row.figures.find((f) => f.metric === metric)?.number ?? null;
@@ -47,22 +45,7 @@ function Waiting({ waiting }: { waiting: number }) {
 }
 
 function Reasons({ groups }: { groups: UnavailableGroup[] }) {
-  const reasons = uniqueReasons(groups);
-  if (reasons.length === 0) return null;
-  return (
-    <ul className="reasons">
-      {reasons.map((reason) => (
-        <li key={reason.say.text}>
-          <span>{reason.say.text}</span>
-          {reason.next_steps.map((step) => (
-            <span className="muted next" key={step.label}>
-              {step.label}
-            </span>
-          ))}
-        </li>
-      ))}
-    </ul>
-  );
+  return <ReasonList reasons={uniqueReasons(groups)} />;
 }
 
 function Empty({ data }: { data: HomePayload }) {
@@ -211,31 +194,7 @@ export function OverviewView({ answer }: { answer: HomeAnswer | null }) {
   return (
     <>
       <h2 className="page-q">Where will my campaigns end up, and what needs me?</h2>
-      {answer === null ? (
-        <p className="page-sub" role="status">
-          Loading
-        </p>
-      ) : answer.kind === "fresh" ? (
-        <Loaded env={answer.env} stale={false} />
-      ) : answer.kind === "stale" ? (
-        <Loaded env={answer.env} stale />
-      ) : answer.kind === "computing" ? (
-        <div className="card" role="status" data-testid="computing">
-          <div className="eyebrow">Working on it</div>
-          <p>{answer.job.say.text}</p>
-        </div>
-      ) : answer.kind === "failed" ? (
-        <div className="card" role="alert" data-testid="failed">
-          <div className="eyebrow">This answer could not be computed</div>
-          <p>{answer.say.text}</p>
-          <p className="muted">Upload again, or restart adperf.</p>
-        </div>
-      ) : (
-        <div className="card" role="alert" data-testid="refused">
-          <div className="eyebrow">The engine refused the request ({answer.status})</div>
-          {answer.say ? <p>{answer.say.text}</p> : null}
-        </div>
-      )}
+      <Body answer={answer}>{(env, stale) => <Loaded env={env} stale={stale} />}</Body>
     </>
   );
 }
@@ -255,32 +214,6 @@ export function OverviewScreen({
   onLost,
   load = loadHome,
 }: OverviewScreenProps) {
-  const [answer, setAnswer] = useState<HomeAnswer | null>(null);
-
-  useEffect(() => {
-    let live = true;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const pull = async () => {
-      try {
-        const next = parseHome(await load());
-        if (!live) return;
-        setAnswer(next);
-        const job = next.kind === "stale" || next.kind === "computing" ? next.job : null;
-        onActivity(job ? job.say.text : null);
-        if (job) timer = setTimeout(pull, POLL_MS);
-      } catch (error) {
-        if (!live) return;
-        onActivity(null);
-        if (isCallError(error)) onLost();
-      }
-    };
-    void pull();
-    return () => {
-      live = false;
-      if (timer) clearTimeout(timer);
-      onActivity(null);
-    };
-  }, [refreshKey, load, onActivity, onLost]);
-
+  const [answer] = useAnswer({ load, parse: parseHome, refreshKey, onActivity, onLost });
   return <OverviewView answer={answer} />;
 }

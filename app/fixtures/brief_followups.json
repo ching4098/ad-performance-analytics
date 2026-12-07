@@ -1,0 +1,173 @@
+{
+  "contract": "1.7.0",
+  "command": "brief",
+  "as_of": "2026-01-16",
+  "data": {
+    "items": [
+      {
+        "recommendation_id": "r-a4913980ce",
+        "verdict": "pending",
+        "say": {
+          "code": "rec.favour",
+          "text": "For \"C2\", favour device mobile over device desktop (click rate 5.00% vs 3.33%)."
+        },
+        "favoured": {
+          "estimate_id": "e47ff23099e52245",
+          "segment": {
+            "breakdown": "device",
+            "values": [
+              "mobile"
+            ]
+          }
+        },
+        "other": {
+          "estimate_id": "86f76ecaaaf7a68f",
+          "segment": {
+            "breakdown": "device",
+            "values": [
+              "desktop"
+            ]
+          }
+        },
+        "volume": {
+          "amount": 189000.0,
+          "unit": "impressions"
+        },
+        "effect": {
+          "metric": "clicks",
+          "range": {
+            "point": 3149.5699999735934,
+            "lo": 2968.4560855440277,
+            "hi": 3330.683914403159,
+            "level": 0.8
+          },
+          "say": {
+            "code": "brief.effect",
+            "text": "Next week device desktop should get about 189,000 impressions; at device mobile's rate that would bring about 3,150 more clicks (80% range 2,968 to 3,331)."
+          }
+        },
+        "confidence": {
+          "value": 1.0,
+          "say": {
+            "code": "brief.confidence.over_95",
+            "text": "Chance it holds: over 95%."
+          }
+        }
+      },
+      {
+        "recommendation_id": "r-a2b5b28bee",
+        "verdict": "pending",
+        "say": {
+          "code": "rec.favour",
+          "text": "For \"C3\", favour device mobile over device desktop (click rate 5.00% vs 3.33%)."
+        },
+        "favoured": {
+          "estimate_id": "da346fa01d71ddf8",
+          "segment": {
+            "breakdown": "device",
+            "values": [
+              "mobile"
+            ]
+          }
+        },
+        "other": {
+          "estimate_id": "8215b363cc293b56",
+          "segment": {
+            "breakdown": "device",
+            "values": [
+              "desktop"
+            ]
+          }
+        },
+        "volume": {
+          "amount": 168000.0,
+          "unit": "impressions"
+        },
+        "effect": {
+          "metric": "clicks",
+          "range": {
+            "point": 2799.6164101731556,
+            "lo": 2628.697386948706,
+            "hi": 2970.535433397605,
+            "level": 0.8
+          },
+          "say": {
+            "code": "brief.effect",
+            "text": "Next week device desktop should get about 168,000 impressions; at device mobile's rate that would bring about 2,800 more clicks (80% range 2,629 to 2,971)."
+          }
+        },
+        "confidence": {
+          "value": 1.0,
+          "say": {
+            "code": "brief.confidence.over_95",
+            "text": "Chance it holds: over 95%."
+          }
+        }
+      }
+    ],
+    "held_back": 0,
+    "notes": [],
+    "follow_ups": [
+      {
+        "recommendation_id": "r-ffda9ac459",
+        "say": {
+          "code": "brief.followup.held",
+          "text": "Follow-up on r-ffda9ac459 (approved): for \"C4\" from 10 Jan to 16 Jan it expected device mobile at 5.00% and device desktop at 3.33%. They came out at 5.00% and 3.33%. It held: the move would have brought about 7,350 more clicks, against 7,348 more expected."
+        },
+        "favoured": {
+          "state": "settled",
+          "estimate_id": "5420a6083df778f0",
+          "actual": 0.05,
+          "resolved_on": "2026-01-16",
+          "in_range": true,
+          "say": {
+            "code": "brief.settled",
+            "text": "device mobile came out at 5.00%."
+          }
+        },
+        "other": {
+          "state": "settled",
+          "estimate_id": "0f58aee8f590bcf4",
+          "actual": 0.03333333333333333,
+          "resolved_on": "2026-01-16",
+          "in_range": true,
+          "say": {
+            "code": "brief.settled",
+            "text": "device desktop came out at 3.33%."
+          }
+        },
+        "held": true
+      },
+      {
+        "recommendation_id": "r-3a3b2af6ac",
+        "say": {
+          "code": "brief.followup.held",
+          "text": "Follow-up on r-3a3b2af6ac (approved): for \"C1\" from 10 Jan to 16 Jan it expected device mobile at 5.00% and device desktop at 3.33%. They came out at 5.00% and 3.33%. It held: the move would have brought about 3,500 more clicks, against 3,499 more expected."
+        },
+        "favoured": {
+          "state": "settled",
+          "estimate_id": "8d201520d4bdcd45",
+          "actual": 0.05,
+          "resolved_on": "2026-01-16",
+          "in_range": true,
+          "say": {
+            "code": "brief.settled",
+            "text": "device mobile came out at 5.00%."
+          }
+        },
+        "other": {
+          "state": "settled",
+          "estimate_id": "6c28ebb96f9e8b44",
+          "actual": 0.03333333333333333,
+          "resolved_on": "2026-01-16",
+          "in_range": true,
+          "say": {
+            "code": "brief.settled",
+            "text": "device desktop came out at 3.33%."
+          }
+        },
+        "held": true
+      }
+    ]
+  }
+}
