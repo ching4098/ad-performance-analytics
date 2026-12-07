@@ -12,11 +12,11 @@ Status: design, decided on the points below, with two throwaway spikes (Rust and
 4. Decided: the stack is Rust with ratatui, sharing the desktop shell's client code. The Textual path is rejected. With a service running it took 0.68 s to a frame with data, against 33 ms for Rust, and 0.64 s of that is imports. See [Decision](#decision).
 5. Decided: entry point option A. A Rust front binary owns the name `adperf`. With no arguments it opens the interface. With arguments it passes them to the Python engine, whose console script is `adperf-engine`.
 6. Decided: the interface starts a service when none runs. See [Startup](#startup).
-7. The research commands (`fetch`, `load`, `build`, `query`, `analyze`) stay where the commands module (`cli.py`) has them today. This design moves nothing under a `lab` group.
+7. The research commands (`fetch`, `load`, `build`, `query`, `analyze`) stay where the commands module (`commands.py`) has them today. This design moves nothing under a `lab` group.
 
 ## Command map
 
-Source: the commands module (`cli.py`) on main at 3b4abff. "Script" means the command stays as it is and is what a program calls. "Screen" and "action" mean the terminal interface also does it for a person. Nothing is deleted.
+Source: the commands module (`commands.py`) on main at 3b4abff. "Script" means the command stays as it is and is what a program calls. "Screen" and "action" mean the terminal interface also does it for a person. Nothing is deleted.
 
 | Today | In the terminal interface | Stays as script command | Why |
 |---|---|---|---|
@@ -557,7 +557,7 @@ The Textual spike at 80 by 24 showed the failure: the inspector took a third of 
 Screen readers. A terminal interface is a weak fit, and the desktop app is better for a screen reader user. A terminal screen reader (NVDA with Windows Terminal, VoiceOver with Terminal.app) reads the character grid. It has no table or focus structure to follow, and it announces redraws. ratatui exposes no accessibility tree: it draws a cell buffer. What the design does offer:
 
 - Every claim is the engine's own sentence, so reading a row line by line is meaningful.
-- A plain mode, to be built in the front binary: `adperf --plain`, or `NO_COLOR` set together with `TERM=dumb`. It skips the full screen and prints what `adperf-engine run` prints. That text exists today and is already sentence-based and linear. The plain mode switch does not exist yet. A non-terminal with no arguments prints help, as the command map says, and is not plain mode.
+- A plain mode, built in the front binary: `adperf --plain`, or `NO_COLOR` set together with `TERM=dumb`. It skips the full screen and prints what `adperf-engine run` prints. That text exists today and is already sentence-based and linear. A non-terminal with no arguments prints help, as the command map says, and is not plain mode.
 - The status line is the one place that changes, so a reader can watch one line.
 
 ## Stack decision
@@ -714,7 +714,7 @@ What the front binary parses, and nothing else:
 
 - No arguments, with stdin and stdout both terminals: open the interface. With no terminal: run `adperf-engine` with no arguments (help).
 - `tui [--as-of DAY] [--screen NAME] [--data-dir DIR]`: open the interface. With no terminal it prints "adperf tui needs a terminal." and exits 2.
-- `--plain [--as-of DAY]`: run `adperf-engine run [--as-of DAY]` and pass its text through. `NO_COLOR` set with `TERM=dumb` does the same for a bare `adperf`. To be built.
+- `--plain [--as-of DAY]`: run `adperf-engine run [--as-of DAY]` and pass its text through. `NO_COLOR` set with `TERM=dumb` does the same for a bare `adperf` on a terminal. Built.
 - Anything else: pass every argument to `adperf-engine` unchanged, with its stdio and exit code. `adperf run --json`, `adperf brief` and `adperf ingest upload` behave as they do today.
 
 Who owns which name:
@@ -753,52 +753,62 @@ Things the spikes found that change the build, beyond the numbers.
 ## Not verified
 
 - Every terminal row in [Terminal support](#terminal-support): Windows Terminal, the old console host, Terminal.app, iTerm2, Linux terminals, SSH and tmux, live. Only headless buffers were produced. The user's main monitor was not touched.
-- The `NO_COLOR` and `TERM=dumb` plain mode. It is to be built.
+- The `NO_COLOR` and `TERM=dumb` plain mode against a real engine and a real terminal. The unit tests cover the parsing and a stub engine covers the pass-through; the engine's own colour output was not checked.
 - Cold start after a reboot, with antivirus scanning.
 - ratatui's startup in a real terminal (paint time), and Textual's.
 - Textual on Python 3.15, and ratatui behaviour in tmux.
 - The `insta` workflow was named from its documentation and not run here.
 
-## Retiring the CLI name
+## Retiring the old command-line name
 
-The user's direction: the terminal interface is the human interface, and the non-interactive subcommands are "script commands". Nothing in this unit renames anything. A later unit does the sweep. This is its list. Counts are from a word search for the three letters, case-insensitive, on `3b4abff`. Substring hits are not the name: `clippy` in `.github/workflows/app.yml` and `staticlib` in `app/src-tauri/Cargo.toml`.
+The user's direction: the terminal interface is the human interface, and the non-interactive subcommands are "script commands". The sweep is done. This is the record of what it changed. `tests/test_no_cli_word.py` keeps the old word out: it fails on the three capital letters as a whole word under `src`, `tests`, `scripts`, `docker`, `docs` (except the dated `docs/findings`), `app/crates`, `app/src`, `app/src-tauri/src`, `README.md`, `CLAUDE.md` and `CONTRIBUTING.md`. Its one allowlist entry is a third-party product name, "Google Cloud" followed by the word, in `README.md`. `@tauri-apps/cli` is lowercase and lives in `app/package.json`, outside the scanned paths.
 
-Third-party names are not ours and stay: `@tauri-apps/cli` in `app/package.json` and `pnpm-lock.yaml`, and "Google Cloud CLI" in `README.md:140`.
+| Was | Now |
+|---|---|
+| Module `adperf/cli.py` | `adperf/commands.py` |
+| Console script `adperf = "adperf.cli:app"` | `adperf-engine = "adperf.commands:app"`. The Rust front binary owns `adperf` |
+| `_is_cli_command` in `tests/test_no_comments.py` | `_is_script_command` |
+| `tests/test_cli.py`, `tests/test_cli_client.py` | `tests/test_commands.py`, `tests/test_commands_client.py` |
+| `from adperf.cli import app` in the tests, `-m adperf.cli` in `test_service.py` | `adperf.commands` |
+| `default_serve_program` in `adperf-client` | `engine_program`, which looks for `adperf-engine` |
+| `docker/serve_smoke.py` ran `adperf serve` and `adperf service stop` | Runs `adperf-engine serve` and `adperf-engine service stop` |
+| The word in the README, `CLAUDE.md`, `docs/roadmap.md`, `docs/architecture.md` and the design pages | "script commands" or "terminal interface" |
 
-Where a reader or user sees the name:
+Left as they were: `docs/findings/*.md` (dated records; the cold-run profile gained a one-line pointer from `adperf.cli` to `adperf.commands`), git history, and every message the engine prints. Those messages say `adperf run` and `adperf ingest upload FILE`, which stay correct because the front binary passes them through.
 
-| Place | Mentions | Proposed wording |
+An installed copy of `adperf` (a virtualenv, a Docker image, the app's sidecar) holds the old console script until it is reinstalled: `pip install -e .` writes `adperf-engine`. A stale `adperf` Python script left in a venv can shadow the front binary, so `scripts/setup-dev` replaces it with the front binary. No `adperf/cli.py` re-export was kept, per the repo's rule against compatibility layers.
+
+## The front binary, as built
+
+`adperf` is the `adperf` binary of the `adperf-tui` crate (`src/main.rs`, with the parsing in `src/front.rs`). It is a second name for nothing: the old `adperf-tui` binary was renamed, so there is one program and no new crate.
+
+Arguments parse into one value, `Invocation`:
+
+| Arguments | Invocation | Result |
 |---|---|---|
-| `README.md` | lines 235, 348, 382, 395 (the module list, "not CLI commands", "docstrings of CLI commands", "the CLI and `adperf serve` run in a container") | "script commands", "commands module" |
-| `docs/roadmap.md` | line 22 ("the CLI and the app are both clients") | "the terminal interface, the script commands and the app" |
-| `docs/design/interface.md` | 14 mentions: title "adperf interface: CLI and desktop app", the architecture diagram label `adperf CLI`, "CLI" section heading and its table, the Startup and Decision text | Retitle "adperf interface: terminal, script commands and desktop app". The "CLI" section becomes "Script commands" and points here for the terminal interface |
-| `docs/design/engine-core.md` | 7 mentions, including "The CLI command, in full (`cli.py`)" and the flow `cli -> engine.run` | "the script command", `commands.py` |
-| `docs/design/contract.md` | 2 mentions: `adperf.cli` in the import rule, and "The CLI text prints the head line once" | `adperf.commands`, "The script command's text" |
-| `docs/design/service.md` | 2 mentions ("The CLI is a client of it") | "The terminal interface and the script commands are clients of it" |
-| `docs/design/architecture.html` | 3 mentions: the subtitle, a diagram label, "so the CLI and the app cannot corrupt" | Same wording as `interface.md`. Edit in the same change, as that page's own rule says |
-| `docs/architecture.md` | line 62 (`name`: "CLI identifier and landing folder name") | "script command argument and landing folder name" |
-| `docs/findings/*.md` | 13 mentions in six dated findings (calibration, change-detection, segment-defaults, thin-segments, answer-cache, cold-run-profile) | Leave. They are dated records of measurements. `2026-12-cold-run-profile.md` lines 73 and 74 name the module `adperf.cli` and should get a one-line pointer to the new name |
-| `CLAUDE.md` (repo) | line 17 ("CLI command docstrings" as an allowed docstring form) | "script command docstrings" |
-| `src/adperf` user-facing strings | None say the three letters. They name commands: `engine/_say.py:386`, `engine/_say.py:550`, `engine/_brief.py:139`, `engine/_run.py:208`, `engine/_ledger.py:498`, `analysis/ctr_baseline.py:121` ("run `adperf run` first", "run `adperf ingest upload`") | Keep as script commands in the strings the script commands print. For the interface, add an action code beside `NextStep.command` (finding 4) so the interface shows the action |
-| `src/adperf/cli.py` help text | `typer.Typer(help="Local-first ad performance analytics.")` and each subcommand docstring. No mention of the name | Unchanged. Add a line saying bare `adperf` opens the interface |
-| The app's copy | No mention in `app/src`. The startup view prints `failure.command` and next steps pass through as text | Nothing now. If next steps become actions, the app changes with them |
+| none, stdin and stdout are terminals | `Tui(Launch)` with every field empty | Opens the interface |
+| none, with `NO_COLOR` set and `TERM=dumb`, on a terminal | `Plain { as_of: None }` | Runs `adperf-engine run` with `NO_COLOR=1` |
+| none, no terminal | `PassThrough([])` | Runs `adperf-engine` with no arguments (help) |
+| `tui [--as-of DAY] [--screen NAME] [--data-dir DIR]` | `Tui(Launch { as_of, landing, data_dir })` | Opens the interface. `NAME` is a tab name (`overview`, `brief`, `changes`, `record`, `data`) or `campaign:ID`. `--data-dir` replaces `ADPERF_DATA_DIR` and `ADPERF_LEDGER_PATH` for this run |
+| `--plain [--as-of DAY]` | `Plain { as_of }` | Runs `adperf-engine run [--as-of DAY]` with `NO_COLOR=1` and prints what it prints |
+| anything else | `PassThrough(args)` | Runs `adperf-engine` with the same arguments, stdin, stdout, stderr and environment, and exits with its code |
 
-Code identifiers that carry the name:
+Decisions the design left open:
 
-| Identifier | Where | Proposed |
-|---|---|---|
-| Module `adperf/cli.py` (541 lines) | `src/adperf/cli.py` | `adperf/commands.py`. `typer` stays inside it |
-| Entry point `adperf = "adperf.cli:app"` | `pyproject.toml:36` | `adperf-engine = "adperf.commands:app"`. The Rust front binary takes `adperf` (decided) |
-| `_is_cli_command` | `tests/test_no_comments.py:68`, used at `:90`. It exempts command docstrings, which are `--help` text (`CLAUDE.md` line 17) | `_is_script_command`. Same check, new name |
-| `tests/test_cli.py`, `tests/test_cli_client.py` | tests | `tests/test_commands.py`, `tests/test_commands_client.py` |
-| `from adperf.cli import app` | 11 test files: `test_answers`, `test_brief`, `test_changes`, `test_cli`, `test_cli_client` (two places, one inside a string), `test_ledger_split`, `test_segment_ranking`, `test_service` (and `-m adperf.cli` at lines 543 and 553), `test_upload_preview` (also monkeypatches the string `adperf.cli._interactive`), `test_views` | Same imports from `adperf.commands` |
-| `tests/test_startup_imports.py` | imports `adperf.cli` in `MODULES`, and the test name `test_starting_the_service_or_cli_does_not_load_pandas` | `adperf.commands`, and a name with "script commands" |
-| `docs/design/contract.md` rule "the package imports nothing from `adperf.cli`" | docs | Same wording with the new module name |
-| `scripts/`, `docker/`, `.github/` | None import the module. `docker/serve_smoke.py` runs the console script by name at lines 108 and 113, which the rename of the console script changes | `docker/serve_smoke.py` runs `adperf-engine`. `scripts/docker-test.sh` and `.github/` need no edit |
-| `app/src-tauri/src/startup.rs` | `default_serve_program` looks for `adperf` (lines 285 to 298), and tests at 363 and 535 use `no-such-adperf serve` | `adperf-engine` throughout |
-| Graph and caches | `graphify-out/` mentions `cli.py` | Rebuilt by `graphify update .` after the rename |
+- An option `tui` or `--plain` does not know is a usage error with exit 2, for example `adperf tui: unknown option --bogus`. It is never dropped and never forwarded: the engine has no `tui` command, so forwarding would give a misleading "no such command".
+- `tui` with no terminal prints `adperf tui needs a terminal.` and exits 2, as specified.
+- `--plain` sets `NO_COLOR=1` for the engine. It adds no formatting of its own, so "plain" means exactly the text `run` prints.
+- `--as-of` and `--screen` are honoured by the interface: the day rides on every route that takes one, and `--screen` picks the first screen. `campaign:ID` opens the campaign with its id as the title until the answer arrives.
+- When the engine cannot be started, the front binary prints `adperf: cannot run PATH: REASON` and exits 127 (not found) or 126.
 
-What renaming the entry-point module touches: `src/adperf/cli.py` (the file), `pyproject.toml:36`, `tests/test_no_comments.py`, the 11 test files and their imports, the one monkeypatch string in `test_upload_preview.py`, the two subprocess `-m adperf.cli` calls in `test_service.py`, `tests/test_startup_imports.py`, the doc rule in `contract.md`, and `2026-12-cold-run-profile.md`. An installed copy of `adperf` (a virtualenv, a Docker image, the app's sidecar) holds the old console script until it is reinstalled: `pip install -e .` rewrites it as `adperf-engine`, and the engine image rebuilds on `COPY src`. A stale `adperf` Python script left in a venv can shadow the front binary, so the dev setup removes it. Keep a one-line `adperf/cli.py` that re-exports `app` for one release if an outside script runs `python -m adperf.cli`; delete it after, per the repo's rule against compatibility layers. The sweep is a rename plus import edits with no behaviour change, so one pull request with `check.sh --full` as its gate is enough.
+Engine lookup, shared by the front binary, the interface's service start and the desktop shell (`adperf_client::startup::engine_program`), first match wins:
+
+1. `ADPERF_SERVE_CMD`, when set and not empty.
+2. `adperf-engine` (`adperf-engine.exe` on Windows) in the folder of the running binary. In a dev checkout the front binary sits in `.venv/Scripts` beside it.
+3. `.venv/Scripts/adperf-engine.exe` (`.venv/bin/adperf-engine` off Windows) in the checkout the binary was built from, searched upward from the crate folder.
+4. `adperf-engine` on the path.
+
+Dev setup: `scripts/setup-dev` builds the release binary and copies it over `.venv/Scripts/adperf(.exe)`. See `CONTRIBUTING.md`.
 
 ## Open questions for the owner
 

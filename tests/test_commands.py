@@ -4,7 +4,7 @@ import os
 
 from typer.testing import CliRunner
 
-from adperf.cli import app
+from adperf.commands import app
 from tests.conftest import FIXTURES
 
 runner = CliRunner()
@@ -64,7 +64,7 @@ def test_errors_are_reported_cleanly(settings):
     assert result.exit_code == 1
 
 
-def test_analyze_uplift_cli(settings, monkeypatch):
+def test_analyze_uplift_command(settings, monkeypatch):
     from tests.fakes import install_fake_sklift
 
     install_fake_sklift(monkeypatch)

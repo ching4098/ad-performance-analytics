@@ -9,7 +9,7 @@ import pytest
 from typer.testing import CliRunner
 
 from adperf import engine
-from adperf.cli import app
+from adperf.commands import app
 from adperf.ledger import connect_ledger
 from tests.conftest import explain_data
 from tests.synthetic import EPOCH

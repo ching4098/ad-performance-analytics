@@ -6,7 +6,7 @@
 
 - `types.py` holds every wire type as a frozen pydantic model: `Say`, `Range`, the number states `Estimated`, `Settled` and `Unavailable`, the claims, one payload per command, and the `Envelope` that wraps each payload.
 - `schema.py` builds the JSON Schema from those types and writes it to `docs/contract/v1.schema.json`.
-- The package imports nothing from `adperf.engine`, `adperf.cli` or `adperf.warehouse`. The engine builds contract objects; the contract never reaches back.
+- The package imports nothing from `adperf.engine`, `adperf.commands` or `adperf.warehouse`. The engine builds contract objects; the contract never reaches back.
 
 ## No nulls
 
@@ -33,7 +33,7 @@ python -m adperf.contract.schema
 
 ## One row per analysis, every reason inside
 
-`Unavailable` holds `reasons`, a non-empty list of `Reason{code, say, next_steps}` (the type enforces `min_length=1`). A capability row or a run group with several unmet requirements is still one row or group; its reasons are listed inside. Clients never regroup by analysis. `ChangesPayload.unmet` is a plain `list[Reason]`, since the changes view is one analysis. The CLI text prints the head line once and each reason under it. Next steps carry runnable CLI lines, for example `adperf ingest upload FILE --known-at 2026-03-02`.
+`Unavailable` holds `reasons`, a non-empty list of `Reason{code, say, next_steps}` (the type enforces `min_length=1`). A capability row or a run group with several unmet requirements is still one row or group; its reasons are listed inside. Clients never regroup by analysis. `ChangesPayload.unmet` is a plain `list[Reason]`, since the changes view is one analysis. The script command's text prints the head line once and each reason under it. Next steps carry runnable script command lines, for example `adperf ingest upload FILE --known-at 2026-03-02`.
 
 ## Who writes sentences
 

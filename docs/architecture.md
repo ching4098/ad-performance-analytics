@@ -59,7 +59,7 @@ file is reported and the rest still run; the command exits non-zero.
 Each source is a class in `src/adperf/sources/` that subclasses `Source` and is decorated
 with `@register`. It declares:
 
-- `name`: CLI identifier and landing folder name;
+- `name`: script command argument and landing folder name;
 - `licence`: shown by `adperf sources list`;
 - `capabilities`: a subset of delivery_cost, conversion_attribution, attention_skip,
   audience_segmentation, rewarded_games, competitive_creative;

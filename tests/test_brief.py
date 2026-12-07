@@ -6,7 +6,7 @@ from dataclasses import replace
 from typer.testing import CliRunner
 
 from adperf import engine
-from adperf.cli import app
+from adperf.commands import app
 from adperf.ledger import connect_ledger
 from tests.conftest import FIXTURES
 from tests.synthetic import CAMPAIGNS, IMPRESSIONS_PER_CLICK, day, day_exports
@@ -139,25 +139,25 @@ def test_when_no_gain_is_sure_the_surest_pick_comes_first_not_the_smallest(ledge
 GOLDEN = FIXTURES / "golden_brief.txt"
 
 
-def test_brief_cli_golden(settings):
+def test_brief_script_golden(settings):
     ledger = connect_ledger(settings=settings)
     day_the_approved_week_is_scored = 15
     _ingest(ledger, range(day_the_approved_week_is_scored + 1))
     ledger.close()
     runner = CliRunner()
 
-    def cli(*args: str) -> str:
+    def script(*args: str) -> str:
         result = runner.invoke(app, list(args))
         assert result.exit_code == 0, result.output
         return result.output
 
-    cli("run", "--as-of", day(8).isoformat())
-    first = cli("brief", "--limit", "2")
+    script("run", "--as-of", day(8).isoformat())
+    first = script("brief", "--limit", "2")
     for line in first.splitlines():
         if line.strip().startswith("id "):
-            cli("recommend", "approve", line.split()[1])
-    cli("run")
-    two_follow_ups_capped_to_one = cli("brief", "--limit", "1")
+            script("recommend", "approve", line.split()[1])
+    script("run")
+    two_follow_ups_capped_to_one = script("brief", "--limit", "1")
     text = first + two_follow_ups_capped_to_one
     if os.environ.get("ADPERF_REGOLD"):
         GOLDEN.write_text(text, encoding="utf-8")

@@ -208,9 +208,7 @@ def test_the_committed_export_csvs_are_what_the_script_writes(tmp_path):
 def test_the_committed_state_fixtures_are_what_the_contract_models_write():
     from scripts import app_fixtures
 
-    others = {
-        source: committed(source) for _, _, source in app_fixtures.STALE_SCREENS.values()
-    }
+    others = {source: committed(source) for _, _, source in app_fixtures.STALE_SCREENS.values()}
     cases = app_fixtures.state_cases(committed("home_ready"), others)
     assert cases.keys() == {
         "state_computing",

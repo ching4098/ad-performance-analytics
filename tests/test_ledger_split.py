@@ -10,7 +10,7 @@ import pytest
 from typer.testing import CliRunner
 
 from adperf import engine
-from adperf.cli import app
+from adperf.commands import app
 from adperf.contract.render import text_of
 from adperf.ledger import connect_ledger
 from adperf.warehouse import connect

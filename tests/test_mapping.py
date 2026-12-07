@@ -87,7 +87,7 @@ def test_japanese_meta_cp932_with_total_row():
     assert row["spend"] == 45678.0 and row["currency"] == "JPY"
 
 
-def test_generic_japanese_headers_and_cli_currency():
+def test_generic_japanese_headers_and_given_currency():
     df = _map("generic_ja_export.csv", "generic", currency="jpy").frame
     assert df["date"].tolist() == [dt.date(2024, 1, 15), dt.date(2024, 1, 16)]
     assert df["spend"].tolist() == [3500.0, 4000.0]
@@ -95,7 +95,7 @@ def test_generic_japanese_headers_and_cli_currency():
     assert set(df["currency"]) == {"JPY"}
 
 
-def test_header_currency_beats_cli_currency():
+def test_header_currency_beats_given_currency():
     df = _map("meta_export.csv", "meta", currency="USD").frame
     assert set(df["currency"]) == {"JPY"}
 

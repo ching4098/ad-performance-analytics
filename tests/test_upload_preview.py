@@ -7,7 +7,7 @@ from pydantic import TypeAdapter
 from typer.testing import CliRunner
 
 from adperf import engine
-from adperf.cli import app
+from adperf.commands import app
 from adperf.contract.types import AnyEnvelope
 from adperf.ledger import connect_ledger
 from tests.conftest import FIXTURES
@@ -100,7 +100,7 @@ def test_yes_commits_and_a_repeat_is_skipped(settings, ledger):
 
 
 def test_a_terminal_user_is_asked_once(settings, ledger, monkeypatch):
-    monkeypatch.setattr("adperf.cli._interactive", lambda: True)
+    monkeypatch.setattr("adperf.commands._interactive", lambda: True)
     declined = runner.invoke(app, ["ingest", "upload", META, "--platform", "meta"], input="n\n")
     assert declined.exit_code == 2 and not _upload_rows(ledger)
     no_answer = runner.invoke(app, ["ingest", "upload", META, "--platform", "meta"], input="")

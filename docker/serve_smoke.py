@@ -41,7 +41,7 @@ def wait_for_info(server: subprocess.Popen[bytes]) -> state.ServiceInfo:
     deadline = time.monotonic() + START_SECONDS
     while time.monotonic() < deadline:
         if server.poll() is not None:
-            raise SystemExit(f"adperf serve exited early with {server.returncode}")
+            raise SystemExit(f"adperf-engine serve exited early with {server.returncode}")
         info = state.read_info(settings)
         if info is not None:
             return info
@@ -105,17 +105,17 @@ def probe(info: state.ServiceInfo) -> None:
 
 def main() -> None:
     seed()
-    server = subprocess.Popen(["adperf", "serve"], env=os.environ.copy())
+    server = subprocess.Popen(["adperf-engine", "serve"], env=os.environ.copy())
     try:
         info = wait_for_info(server)
         json.loads(state.info_path(get_settings()).read_text())
         probe(info)
-        stopped = subprocess.run(["adperf", "service", "stop"], check=False)
+        stopped = subprocess.run(["adperf-engine", "service", "stop"], check=False)
         if stopped.returncode != 0:
-            raise SystemExit("adperf service stop failed")
+            raise SystemExit("adperf-engine service stop failed")
         code = server.wait(timeout=STOP_SECONDS)
         if code != 0:
-            raise SystemExit(f"adperf serve exited {code} after stop")
+            raise SystemExit(f"adperf-engine serve exited {code} after stop")
     finally:
         if server.poll() is None:
             server.kill()
