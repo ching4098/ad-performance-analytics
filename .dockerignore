@@ -7,7 +7,7 @@ logs
 graphify-out
 node_modules
 **/node_modules
-app/src-tauri/target
+app/target
 app/dist
 app/src-tauri/gen
 archive.zip

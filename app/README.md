@@ -1,6 +1,6 @@
 # adperf desktop app
 
-Tauri 2 shell (`src-tauri/`) and a React, TypeScript and Vite web view (`src/`). Design: `docs/design/interface.md`, "Desktop app".
+Tauri 2 shell (`src-tauri/`), a Rust workspace in this folder (`Cargo.toml`) with the shared `crates/adperf-client` and the generator `crates/gen-contract`, and a React, TypeScript and Vite web view (`src/`). Design: `docs/design/interface.md`, "Desktop app".
 
 ## Run
 
@@ -20,10 +20,10 @@ Upload: the native dialog and a window drop both give Rust the path. `ADPERF_TES
 pnpm check:contract   # app/generated/contract.ts matches docs/contract/v1.schema.json
 pnpm tsc --noEmit
 pnpm vitest run
-cd src-tauri && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
+cargo run -q -p gen-contract -- --check && cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace
 ```
 
-`pnpm gen:contract` rewrites the generated types. `python scripts/service_dir_fixture.py` and `python scripts/app_fixtures.py app/fixtures` rewrite the committed Rust and web fixtures (run with `PYTHONPATH=src:.`).
+`pnpm gen:contract` rewrites the generated TypeScript types, and `cargo run -p gen-contract` rewrites `crates/adperf-client/src/contract.rs`. `python scripts/service_dir_fixture.py` and `python scripts/app_fixtures.py app/fixtures` rewrite the committed Rust and web fixtures (run with `PYTHONPATH=src:.`).
 
 ## Follow-ups
 

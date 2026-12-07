@@ -108,7 +108,7 @@ pub fn major(contract: &str) -> Option<u32> {
     contract.split('.').next()?.parse().ok()
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 pub mod fake {
     use std::io::{Read, Write};
     use std::net::TcpListener;

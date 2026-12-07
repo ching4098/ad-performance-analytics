@@ -16,8 +16,11 @@ from tests.synthetic import CellScale, day, day_exports, ingest_day
 
 from adperf import engine
 from adperf.config import Settings
+from adperf.contract.types import Computing, Envelope, Failed, HomePayload, StaleAnswer
 from adperf.ledger import connect_ledger
+from adperf.service import say
 from adperf.service.app import Service
+from adperf.service.jobs import JobRecord
 
 C1_MOBILE_FALLS_TO_60_PERCENT = CellScale("c1", "mobile", 21, 0.6)
 C4_VOLUME_MULTIPLIER = 3
@@ -348,12 +351,40 @@ def upload_cases() -> dict[str, dict]:
             svc.stop()
 
 
+def state_cases(home: dict) -> dict[str, dict]:
+    def job(state: str, detail=None):
+        record = JobRecord("j1", "recompute", lambda con: None, "recompute", "home", state=state)
+        record.detail = detail
+        return record.wire()
+
+    def wrap(data) -> dict:
+        envelope = Envelope(
+            contract=home["contract"],
+            command="home",
+            as_of=date.fromisoformat(home["as_of"]),
+            data=data,
+        )
+        return json.loads(envelope.model_dump_json())
+
+    answer = Envelope[HomePayload].model_validate_json(json.dumps(home))
+    failure = job("failed", say.failed("The recompute did not finish."))
+    return {
+        "state_computing": wrap(Computing(state="computing", job=job("running"))),
+        "state_stale": wrap(StaleAnswer(state="stale", job=job("queued"), answer=answer)),
+        "state_failed": wrap(Failed(state="failed", job=failure, say=failure.say)),
+    }
+
+
 def main(out: Path) -> None:
     out.mkdir(parents=True, exist_ok=True)
     for name, payload in build_all().items():
         (out / f"{name}.json").write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
         print(name, file=sys.stderr)
     for name, payload in upload_cases().items():
+        (out / f"{name}.json").write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+        print(name, file=sys.stderr)
+    home = json.loads((out / "home_ready.json").read_text(encoding="utf-8"))
+    for name, payload in state_cases(home).items():
         (out / f"{name}.json").write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
         print(name, file=sys.stderr)
     write_exports(out / "exports")

@@ -1,9 +1,3 @@
-mod route;
-mod service;
-mod startup;
-mod state;
-mod upload;
-
 use std::path::PathBuf;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -14,11 +8,11 @@ use serde::Serialize;
 use tauri::{AppHandle, DragDropEvent, Emitter, Manager, State, WindowEvent};
 use tauri_plugin_dialog::DialogExt;
 
-use route::{Decision, Route};
-use service::{CallError, Reply};
-use startup::{ServeProcess, Settings, Startup, Step};
-use state::{Platform, ServiceInfo, Vars};
-use upload::{
+use adperf_client::route::{Decision, Route};
+use adperf_client::service::{self, CallError, Reply};
+use adperf_client::startup::{self, ServeProcess, Settings, Startup, Step};
+use adperf_client::state::{self, Platform, ServiceInfo, Vars};
+use adperf_client::upload::{
     COMMIT_TARGET, Chosen, Dropped, EXPORT_EXTENSION, HandleError, HandleId, Overrides,
     PREVIEW_TARGET, Rejection, UploadPlatform, Uploads, upload_id_of, validate,
 };

@@ -1,0 +1,17 @@
+{
+  "contract": "1.8.0",
+  "command": "home",
+  "as_of": "2026-01-09",
+  "data": {
+    "state": "computing",
+    "job": {
+      "id": "j1",
+      "kind": "recompute",
+      "state": "running",
+      "say": {
+        "code": "job.running",
+        "text": "Updating the answer."
+      }
+    }
+  }
+}

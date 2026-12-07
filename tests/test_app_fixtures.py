@@ -11,7 +11,7 @@ from adperf.config import Settings
 from adperf.service import state
 
 ROOT = Path(__file__).resolve().parents[1]
-FIXTURE = ROOT / "app" / "src-tauri" / "tests" / "fixtures" / "service_dir.json"
+FIXTURE = ROOT / "app" / "crates" / "adperf-client" / "tests" / "fixtures" / "service_dir.json"
 HOST = "windows" if sys.platform == "win32" else "posix"
 CASES = [
     c for c in json.loads(FIXTURE.read_text(encoding="utf-8"))["cases"] if c["platform"] == HOST
@@ -195,3 +195,13 @@ def test_the_committed_export_csvs_are_what_the_script_writes(tmp_path):
         assert path.read_text(encoding="utf-8") == (APP_FIXTURES / "exports" / path.name).read_text(
             encoding="utf-8"
         ), kind
+
+
+def test_the_committed_state_fixtures_are_what_the_contract_models_write():
+    from scripts import app_fixtures
+
+    cases = app_fixtures.state_cases(committed("home_ready"))
+    assert cases.keys() == {"state_computing", "state_stale", "state_failed"}
+    for name, payload in cases.items():
+        assert same_payload(committed(name), payload), name
+    assert cases["state_stale"]["data"]["answer"] == committed("home_ready")

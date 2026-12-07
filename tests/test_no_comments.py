@@ -12,7 +12,14 @@ DIRECTIVE = re.compile(
 )
 SQL_DIRECTIVE = re.compile(r"-- requires(_any)?: \S.*")
 SQL_IN_STRING = re.compile(r"(?:\n[ \t]*| )-- ")
-APP_DIRS = ("app/src", "app/src-tauri/src", "app/scripts")
+APP_DIRS = (
+    "app/src",
+    "app/src-tauri/src",
+    "app/crates/adperf-client/src",
+    "app/crates/adperf-client/tests",
+    "app/crates/gen-contract/src",
+    "app/scripts",
+)
 APP_SUFFIXES = (".ts", ".tsx", ".mjs", ".rs", ".css")
 TS_DIRECTIVE = re.compile(r"// @ts-expect-error: \S.*")
 RAW_STRING = re.compile(r'b?r(#*)"')
