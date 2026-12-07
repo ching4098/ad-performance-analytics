@@ -26,7 +26,7 @@ graphify hook install
 if [ -f .gitattributes ]; then
   grep -v 'graph\.json merge=graphify' .gitattributes > .gitattributes.tmp || true
   mv .gitattributes.tmp .gitattributes
-  if [ "$had" = 1 ] && [ "$(tr -d '' < "$before")" = "$(tr -d '' < .gitattributes)" ]; then
+  if [ "$had" = 1 ] && [ "$(tr -d '\r' < "$before")" = "$(tr -d '\r' < .gitattributes)" ]; then
     cp "$before" .gitattributes
   elif [ ! -s .gitattributes ]; then
     rm .gitattributes
