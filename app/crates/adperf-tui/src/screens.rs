@@ -69,10 +69,15 @@ fn percent_change(from: f64, to: f64) -> Option<i64> {
     (from > 0.0).then(|| ((to - from) / from * 100.0).round() as i64)
 }
 
-fn fit(mut lines: Vec<Line<'static>>, height: usize, theme: &Theme) -> Vec<Line<'static>> {
+fn fit(
+    mut lines: Vec<Line<'static>>,
+    height: usize,
+    theme: &Theme,
+    ascii: bool,
+) -> Vec<Line<'static>> {
     if lines.len() > height && height > 0 {
         lines.truncate(height);
-        lines[height - 1] = Line::from(Span::styled("…", theme.muted));
+        lines[height - 1] = Line::from(Span::styled(if ascii { "..." } else { "…" }, theme.muted));
     }
     lines
 }
@@ -121,7 +126,7 @@ fn draw_panel(
     let block = panel(model, title, model.focus == which || hovered, tone);
     let body = inner(rect);
     frame.render_widget(block, rect);
-    let lines = fit(lines, body.height as usize, &model.theme);
+    let lines = fit(lines, body.height as usize, &model.theme, model.ascii);
     frame.render_widget(Paragraph::new(lines), padded(body));
 }
 
@@ -454,14 +459,12 @@ fn selected_lines(model: &Model, row: &CampaignRow, area: Rect) -> Vec<Line<'sta
         (down, theme.bad)
     };
     let cost = cpa.map(|c| {
-        let (arrow, style) = if c.value.point < c.so_far {
-            (down, theme.good)
-        } else {
-            (up, theme.bad)
+        let (mark, style) = match percent_change(c.so_far, c.value.point) {
+            Some(p) if p < 0 => (format!("{down} {p:+}% "), theme.good),
+            Some(p) if p > 0 => (format!("{up} {p:+}% "), theme.bad),
+            _ => (String::new(), theme.muted),
         };
-        let change =
-            percent_change(c.so_far, c.value.point).map_or(String::new(), |p| format!("{p:+}%"));
-        (c, arrow, style, change)
+        (c, mark, style)
     });
     let flags = f
         .flags
@@ -487,10 +490,10 @@ fn selected_lines(model: &Model, row: &CampaignRow, area: Rect) -> Vec<Line<'sta
             theme.muted,
         ));
         lines.push(Line::from(first));
-        if let Some((c, arrow, style, change)) = &cost {
+        if let Some((c, mark, style)) = &cost {
             lines.push(Line::from(vec![
                 Span::styled(format!("cost/conv. {:.2} ", c.value.point), theme.text),
-                Span::styled(format!("{arrow} {change} "), *style),
+                Span::styled(mark.clone(), *style),
                 Span::styled(format!("vs {:.2} so far", c.so_far), theme.muted),
             ]));
         }
@@ -521,7 +524,7 @@ fn selected_lines(model: &Model, row: &CampaignRow, area: Rect) -> Vec<Line<'sta
             theme.text,
         ),
     ));
-    if let Some((c, arrow, style, change)) = cost {
+    if let Some((c, mark, style)) = cost {
         lines.push(kv(
             theme,
             "cost/conv.",
@@ -529,8 +532,8 @@ fn selected_lines(model: &Model, row: &CampaignRow, area: Rect) -> Vec<Line<'sta
         ));
         lines.push(Line::from(vec![
             Span::raw(" ".repeat(LABEL)),
-            Span::styled(format!("{arrow} {change}"), style),
-            Span::styled(format!(" vs {:.2} so far", c.so_far), theme.muted),
+            Span::styled(mark, style),
+            Span::styled(format!("vs {:.2} so far", c.so_far), theme.muted),
         ]));
     }
     lines.push(kv(

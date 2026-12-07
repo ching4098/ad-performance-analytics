@@ -594,3 +594,57 @@ fn the_campaigns_panel_stops_at_its_rows_on_a_tall_terminal() {
     let bottom = row_of(&lines, "╰ █ seen so far");
     assert!(bottom - top <= 6, "{lines:?}");
 }
+
+#[test]
+fn ascii_mode_draws_only_ascii_even_when_a_panel_is_cut_short() {
+    for (screen, name) in [
+        (Screen::Overview, "home_too_early"),
+        (Screen::Brief, "brief_ready"),
+        (Screen::Brief, "brief_followups"),
+    ] {
+        let mut session = Session::running();
+        session.model.ascii = true;
+        session.model.motion.on = false;
+        if screen == Screen::Brief {
+            session.keys("2");
+        }
+        session.load(screen, name);
+        let text = session.screen(80, 24);
+        assert!(text.is_ascii(), "{name} drew non-ASCII:\n{text}");
+    }
+}
+
+fn overview_with_cost(so_far: f64, point: f64) -> String {
+    let mut body = common::fixture("home_ready");
+    for campaign in body["data"]["campaigns"].as_array_mut().expect("campaigns") {
+        for figure in campaign["figures"].as_array_mut().expect("figures") {
+            if figure["metric"] == "cpa" {
+                figure["number"]["so_far"] = json!(so_far);
+                figure["number"]["value"]["point"] = json!(point);
+            }
+        }
+    }
+    let mut session = Session::running();
+    session.model.motion.on = false;
+    session.send(Msg::Answer(Answer::Overview(reading::home(Reply {
+        status: 200,
+        body,
+    }))));
+    session.screen(120, 36)
+}
+
+#[test]
+fn the_cost_line_shows_a_direction_only_when_there_is_a_change_to_show() {
+    for (so_far, point) in [(14.7, 14.7), (0.0, 10.9), (-3.0, 5.0)] {
+        let text = overview_with_cost(so_far, point);
+        assert!(
+            !text.contains("+0%"),
+            "zero change drawn as a change:\n{text}"
+        );
+        assert!(
+            !text.contains("▲  vs") && !text.contains("▲ vs"),
+            "arrow without a number:\n{text}"
+        );
+    }
+    assert!(overview_with_cost(14.77, 10.99).contains("▼ -26% vs 14.77 so far"));
+}

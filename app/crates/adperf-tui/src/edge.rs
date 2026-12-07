@@ -211,10 +211,14 @@ fn event_loop(
             None => last_tick = Instant::now(),
         }
         dirty |= !inbox.is_empty();
+        let cadence_before = model.cadence();
         for msg in inbox {
             let (next, effects) = update(std::mem::replace(&mut model, Model::new(ascii)), msg);
             model = next;
             run_effects(effects, shared, tx);
+        }
+        if model.cadence() != cadence_before {
+            last_tick = Instant::now();
         }
     }
 }
