@@ -1,0 +1,21 @@
+{
+  "contract": "1.7.0",
+  "command": "track-record",
+  "as_of": "2026-01-09",
+  "data": {
+    "by_made_at": {
+      "kind": "nothing_scored",
+      "say": {
+        "code": "record.none",
+        "text": "no forecast has been scored yet"
+      }
+    },
+    "by_size": {
+      "kind": "nothing_scored",
+      "say": {
+        "code": "record.none",
+        "text": "no forecast has been scored yet"
+      }
+    }
+  }
+}

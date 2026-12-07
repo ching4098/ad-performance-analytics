@@ -6,7 +6,7 @@ import type {
 } from "../../generated/contract";
 import { type ChangesAnswer, type Reply, call, parseChanges } from "../api";
 import { count, day } from "../format";
-import { Body, ReasonList, useAnswer } from "../shared";
+import { Body, CampaignLink, ReasonList, WhyButton, useAnswer } from "../shared";
 
 type Row = ChangesPayload["campaigns"][number];
 
@@ -112,7 +112,7 @@ const GROUPS: { call: Row["call"]; title: string }[] = [
   { call: "too_early", title: "Too early to tell" },
 ];
 
-function Table({ rows }: { rows: Row[] }) {
+function Table({ rows, onOpen }: { rows: Row[]; onOpen?: (key: string) => void }) {
   const [all, setAll] = useState(false);
   const ordered = GROUPS.flatMap((g) => rows.filter((r) => r.call === g.call));
   const visible = all ? ordered : ordered.slice(0, FIRST_ROWS);
@@ -124,7 +124,7 @@ function Table({ rows }: { rows: Row[] }) {
           .map(({ g, n }) => `${g.title} ${count(n)}`)
           .join(" · ")}
       </p>
-      <RowTable rows={visible} />
+      <RowTable rows={visible} onOpen={onOpen} />
       {visible.length < ordered.length ? (
         <button className="btn" onClick={() => setAll(true)}>
           Show all {count(ordered.length)}
@@ -134,7 +134,7 @@ function Table({ rows }: { rows: Row[] }) {
   );
 }
 
-function RowTable({ rows }: { rows: Row[] }) {
+function RowTable({ rows, onOpen }: { rows: Row[]; onOpen?: (key: string) => void }) {
   return (
     <table>
       <thead>
@@ -152,7 +152,7 @@ function RowTable({ rows }: { rows: Row[] }) {
             data-call={row.call}
           >
             <td>
-              <span className="cname">{row.subject.name}</span>
+              <CampaignLink subject={row.subject} onOpen={onOpen} />
               <span className="fig-sub">{row.subject.platform}</span>
             </td>
             <td>
@@ -167,7 +167,9 @@ function RowTable({ rows }: { rows: Row[] }) {
               </div>
             </td>
             <td className="r">
-              <ThisWeek row={row} />
+              <WhyButton id={row.estimate_id}>
+                <ThisWeek row={row} />
+              </WhyButton>
             </td>
           </tr>
         ))}
@@ -183,9 +185,11 @@ function allTooEarly(rows: Row[]): rows is TooEarlyChange[] {
 function Loaded({
   env,
   stale,
+  onOpen,
 }: {
   env: { as_of: string; data: ChangesPayload };
   stale: boolean;
+  onOpen?: (key: string) => void;
 }) {
   const { data } = env;
   const summary = data.summary.filter((s) => s.code !== WINDOW_CODE);
@@ -224,7 +228,7 @@ function Loaded({
               </p>
             </div>
           ) : null}
-          <Table rows={data.campaigns} />
+          <Table rows={data.campaigns} onOpen={onOpen} />
           {data.unmet.length > 0 ? <ReasonList reasons={data.unmet} /> : null}
         </>
       )}
@@ -232,11 +236,17 @@ function Loaded({
   );
 }
 
-export function ChangesView({ answer }: { answer: ChangesAnswer | null }) {
+export function ChangesView({
+  answer,
+  onOpen,
+}: {
+  answer: ChangesAnswer | null;
+  onOpen?: (key: string) => void;
+}) {
   return (
     <>
       <h2 className="page-q">What moved since last week, and is it real?</h2>
-      <Body answer={answer}>{(env, stale) => <Loaded env={env} stale={stale} />}</Body>
+      <Body answer={answer}>{(env, stale) => <Loaded env={env} stale={stale} onOpen={onOpen} />}</Body>
     </>
   );
 }
@@ -245,6 +255,7 @@ export interface ChangesScreenProps {
   refreshKey: number;
   onActivity: (text: string | null) => void;
   onLost: () => void;
+  onOpen?: (key: string) => void;
   load?: () => Promise<Reply>;
 }
 
@@ -254,8 +265,9 @@ export function ChangesScreen({
   refreshKey,
   onActivity,
   onLost,
+  onOpen,
   load = loadChanges,
 }: ChangesScreenProps) {
   const [answer] = useAnswer({ load, parse: parseChanges, refreshKey, onActivity, onLost });
-  return <ChangesView answer={answer} />;
+  return <ChangesView answer={answer} onOpen={onOpen} />;
 }

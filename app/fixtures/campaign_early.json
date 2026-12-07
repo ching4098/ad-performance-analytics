@@ -1,0 +1,261 @@
+{
+  "contract": "1.7.0",
+  "command": "campaign",
+  "as_of": "2026-01-09",
+  "data": {
+    "subject": {
+      "platform": "generic",
+      "account_key": "",
+      "level": "campaign",
+      "key": "c1",
+      "name": "C1"
+    },
+    "figures": [
+      {
+        "metric": "conversions",
+        "number": {
+          "state": "estimated",
+          "estimate_id": "58e2fbd37daf38d6",
+          "value": {
+            "point": 637.1167203781098,
+            "lo": 585.0,
+            "hi": 694.0,
+            "level": 0.8
+          },
+          "so_far": 474.0,
+          "resolves_on": "2026-01-16",
+          "flags": [
+            "immature",
+            "uncalibrated"
+          ],
+          "say": {
+            "code": "headline.total.conversions",
+            "text": "C1, 03 Jan to 09 Jan: about 637 conversions by day 7 (early forecast; 80% range 585 to 694). 474 so far."
+          }
+        }
+      },
+      {
+        "metric": "cpa",
+        "number": {
+          "state": "estimated",
+          "estimate_id": "7c2a33d4c6656737",
+          "value": {
+            "point": 10.986997791936316,
+            "lo": 10.086455331412104,
+            "hi": 11.965811965811966,
+            "level": 0.8
+          },
+          "so_far": 14.767932489451477,
+          "resolves_on": "2026-01-16",
+          "flags": [
+            "immature",
+            "uncalibrated"
+          ],
+          "say": {
+            "code": "headline.total.cpa",
+            "text": "C1, 03 Jan to 09 Jan: cost per conversion about 10.99 once late conversions arrive (80% range 10.09 to 11.97). 14.77 so far."
+          }
+        }
+      }
+    ],
+    "horizons": [
+      {
+        "analysis": {
+          "name": "delay_forecast",
+          "version": 5,
+          "params": "horizon=7"
+        },
+        "title": "Conversions by day 7 after delivery (early forecast)",
+        "days": [
+          {
+            "day": "2026-01-03",
+            "number": {
+              "state": "estimated",
+              "estimate_id": "c487adc1abe156e9",
+              "value": {
+                "point": 91.58355020458009,
+                "lo": 87.0,
+                "hi": 112.0,
+                "level": 0.8
+              },
+              "so_far": 87.0,
+              "resolves_on": "2026-01-10",
+              "flags": [
+                "immature",
+                "uncalibrated"
+              ],
+              "say": {
+                "code": "headline.total.conversions",
+                "text": "C1, 03 Jan: about 92 conversions by day 7 (early forecast; 80% range 87 to 112). 87 so far."
+              }
+            }
+          },
+          {
+            "day": "2026-01-04",
+            "number": {
+              "state": "estimated",
+              "estimate_id": "eea31418889c2a3d",
+              "value": {
+                "point": 93.6851473141601,
+                "lo": 85.0,
+                "hi": 115.0,
+                "level": 0.8
+              },
+              "so_far": 85.0,
+              "resolves_on": "2026-01-11",
+              "flags": [
+                "immature",
+                "uncalibrated"
+              ],
+              "say": {
+                "code": "headline.total.conversions",
+                "text": "C1, 04 Jan: about 94 conversions by day 7 (early forecast; 80% range 85 to 115). 85 so far."
+              }
+            }
+          },
+          {
+            "day": "2026-01-05",
+            "number": {
+              "state": "estimated",
+              "estimate_id": "b8c09fc624b150b3",
+              "value": {
+                "point": 88.24328258545277,
+                "lo": 75.0,
+                "hi": 108.0,
+                "level": 0.8
+              },
+              "so_far": 75.0,
+              "resolves_on": "2026-01-12",
+              "flags": [
+                "immature",
+                "uncalibrated"
+              ],
+              "say": {
+                "code": "headline.total.conversions",
+                "text": "C1, 05 Jan: about 88 conversions by day 7 (early forecast; 80% range 75 to 108). 75 so far."
+              }
+            }
+          },
+          {
+            "day": "2026-01-06",
+            "number": {
+              "state": "estimated",
+              "estimate_id": "d68493f7c32618c0",
+              "value": {
+                "point": 95.05282150847665,
+                "lo": 77.0,
+                "hi": 117.0,
+                "level": 0.8
+              },
+              "so_far": 76.0,
+              "resolves_on": "2026-01-13",
+              "flags": [
+                "immature",
+                "uncalibrated"
+              ],
+              "say": {
+                "code": "headline.total.conversions",
+                "text": "C1, 06 Jan: about 95 conversions by day 7 (early forecast; 80% range 77 to 117). 76 so far."
+              }
+            }
+          },
+          {
+            "day": "2026-01-07",
+            "number": {
+              "state": "estimated",
+              "estimate_id": "80dcd50ffab9b9c7",
+              "value": {
+                "point": 84.66221228357311,
+                "lo": 68.0,
+                "hi": 105.0,
+                "level": 0.8
+              },
+              "so_far": 59.0,
+              "resolves_on": "2026-01-14",
+              "flags": [
+                "immature",
+                "uncalibrated"
+              ],
+              "say": {
+                "code": "headline.total.conversions",
+                "text": "C1, 07 Jan: about 85 conversions by day 7 (early forecast; 80% range 68 to 105). 59 so far."
+              }
+            }
+          },
+          {
+            "day": "2026-01-08",
+            "number": {
+              "state": "estimated",
+              "estimate_id": "c4d3cf87d5aab635",
+              "value": {
+                "point": 91.68390471528882,
+                "lo": 74.0,
+                "hi": 114.0,
+                "level": 0.8
+              },
+              "so_far": 55.0,
+              "resolves_on": "2026-01-15",
+              "flags": [
+                "immature",
+                "uncalibrated"
+              ],
+              "say": {
+                "code": "headline.total.conversions",
+                "text": "C1, 08 Jan: about 92 conversions by day 7 (early forecast; 80% range 74 to 114). 55 so far."
+              }
+            }
+          },
+          {
+            "day": "2026-01-09",
+            "number": {
+              "state": "estimated",
+              "estimate_id": "1bebdeb608ca5586",
+              "value": {
+                "point": 92.20580176657822,
+                "lo": 73.0,
+                "hi": 115.0,
+                "level": 0.8
+              },
+              "so_far": 37.0,
+              "resolves_on": "2026-01-16",
+              "flags": [
+                "immature",
+                "uncalibrated"
+              ],
+              "say": {
+                "code": "headline.total.conversions",
+                "text": "C1, 09 Jan: about 92 conversions by day 7 (early forecast; 80% range 73 to 115). 37 so far."
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "unavailable": [
+      {
+        "kind": "unavailable",
+        "analysis": {
+          "name": "delay_forecast",
+          "version": 5,
+          "params": "horizon=30"
+        },
+        "title": "Conversions by day 30 after delivery (30-day forecast)",
+        "reasons": [
+          {
+            "code": "needs_restated_history",
+            "say": {
+              "code": "unmet.needs_restated_history",
+              "text": "Needs the same dates uploaded again 30 or more days after delivery, holding 200+ conversions in all; the engine learns how late conversions arrive from what changed."
+            },
+            "next_steps": [
+              {
+                "label": "Upload the same dates again on or after 2026-02-08",
+                "command": "adperf ingest upload FILE --known-at 2026-02-08"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

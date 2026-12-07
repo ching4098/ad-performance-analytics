@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import type { Reason } from "../generated/contract";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import type { Reason, Subject } from "../generated/contract";
 import { type Answer, type Reply, isCallError } from "./api";
 
 const POLL_MS = 1500;
@@ -117,5 +117,33 @@ export function ReasonList({ reasons }: { reasons: Reason[] }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+const Inspect = createContext<(estimateId: string) => void>(() => {});
+
+export const InspectProvider = Inspect.Provider;
+
+export function WhyButton({ id, children }: { id: string; children: React.ReactNode }) {
+  const open = useContext(Inspect);
+  return (
+    <button className="figbtn" title="Why this number" onClick={() => open(id)}>
+      {children}
+    </button>
+  );
+}
+
+export function CampaignLink({
+  subject,
+  onOpen,
+}: {
+  subject: Subject;
+  onOpen?: (key: string) => void;
+}) {
+  if (!onOpen) return <span className="cname">{subject.name}</span>;
+  return (
+    <button className="cname linkbtn" onClick={() => onOpen(subject.key)}>
+      {subject.name}
+    </button>
   );
 }

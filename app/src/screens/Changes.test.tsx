@@ -5,6 +5,7 @@ import shift from "../../fixtures/changes_shift.json";
 import tooEarly from "../../fixtures/changes_too_early.json";
 import { type ChangesAnswer, type Reply, parseChanges } from "../api";
 import { count } from "../format";
+import { InspectProvider } from "../shared";
 import { ChangesScreen, ChangesView } from "./Changes";
 
 const fresh = (body: unknown): ChangesAnswer => parseChanges({ status: 200, body });
@@ -204,5 +205,28 @@ describe("ChangesScreen", () => {
     await waitFor(() => expect(screen.getAllByRole("row").length).toBeGreaterThan(1));
     expect(onActivity).toHaveBeenLastCalledWith(null);
     vi.useRealTimers();
+  });
+});
+
+describe("Changes opens the campaign and the inspector", () => {
+  it("opens a campaign by its key from its name", () => {
+    const onOpen = vi.fn();
+    render(<ChangesView answer={fresh(shift)} onOpen={onOpen} />);
+    const row = shiftEnv.data.campaigns[0];
+    fireEvent.click(screen.getAllByRole("button", { name: row?.subject.name ?? "" })[0] as HTMLElement);
+    expect(onOpen).toHaveBeenCalledWith(row?.subject.key);
+  });
+
+  it("opens the inspector with the row's estimate id", () => {
+    const open = vi.fn();
+    render(
+      <InspectProvider value={open}>
+        <ChangesView answer={fresh(shift)} />
+      </InspectProvider>,
+    );
+    const body = screen.getAllByRole("row")[1] as HTMLElement;
+    fireEvent.click(within(body).getByTitle("Why this number"));
+    const first = shiftEnv.data.campaigns.find((c) => c.call === "shift") ?? shiftEnv.data.campaigns[0];
+    expect(open).toHaveBeenCalledWith(first?.estimate_id);
   });
 });

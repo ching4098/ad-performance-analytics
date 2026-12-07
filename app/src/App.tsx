@@ -1,11 +1,15 @@
-import { useCallback, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { beginStartup, call, onStartup, parseBrief, startupState, windowMaterial } from "./api";
 import { type ScreenId, Sidebar, Toolbar } from "./chrome";
 import { detectSkin } from "./platform";
 import { BriefView, waitingCount } from "./screens/Brief";
+import { CampaignScreen } from "./screens/Campaign";
 import { ChangesScreen } from "./screens/Changes";
+import { DataScreen } from "./screens/Data";
 import { OverviewScreen } from "./screens/Overview";
-import { useAnswer } from "./shared";
+import { RecordScreen } from "./screens/Record";
+import { Inspector } from "./Inspector";
+import { InspectProvider, useAnswer } from "./shared";
 import type { Material, Startup } from "./startup";
 import { StartupView } from "./StartupView";
 
@@ -34,7 +38,38 @@ const TITLES: Partial<Record<ScreenId, string>> = {
   brief: "Brief",
   overview: "Overview",
   changes: "Changes",
+  record: "Track Record",
+  data: "Data",
 };
+
+interface ScreensProps {
+  screen: ScreenId;
+  campaign: string | null;
+  refreshKey: number;
+  onActivity: (text: string | null) => void;
+  onLost: () => void;
+  onOpen: (key: string) => void;
+  onBack: () => void;
+  brief: ReactNode;
+}
+
+function Screens({ screen, campaign, brief, onBack, ...live }: ScreensProps) {
+  if (campaign) {
+    return <CampaignScreen key={campaign} campaign={campaign} onBack={onBack} {...live} />;
+  }
+  switch (screen) {
+    case "brief":
+      return brief;
+    case "changes":
+      return <ChangesScreen {...live} />;
+    case "record":
+      return <RecordScreen {...live} />;
+    case "data":
+      return <DataScreen {...live} />;
+    case "overview":
+      return <OverviewScreen {...live} />;
+  }
+}
 
 const BRIEF_LIMIT = 5;
 const loadBrief = () => call({ route: "recommendations", limit: BRIEF_LIMIT });
@@ -46,6 +81,13 @@ export function App() {
   const [activity, setActivity] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
   const [screen, setScreen] = useState<ScreenId>("overview");
+  const [campaign, setCampaign] = useState<string | null>(null);
+  const [inspecting, setInspecting] = useState<string | null>(null);
+  const closeInspector = useCallback(() => setInspecting(null), []);
+  const go = useCallback((id: ScreenId) => {
+    setCampaign(null);
+    setScreen(id);
+  }, []);
   const running = startup.state === "running";
   const [brief, reloadBrief] = useAnswer({
     load: loadBrief,
@@ -74,34 +116,44 @@ export function App() {
       : "Engine not running";
 
   return (
+    <InspectProvider value={setInspecting}>
     <div className="app">
-      <Sidebar current={screen} onGo={setScreen} footer={footer} briefCount={briefCount} />
+      <Sidebar current={screen} onGo={go} footer={footer} briefCount={briefCount} />
       <div className="content">
         <Toolbar
-          title={TITLES[screen] ?? ""}
+          title={campaign ? "Campaign" : (TITLES[screen] ?? "")}
           skin={skin}
           activity={activity}
           onRefresh={() => setRefreshKey((k) => k + 1)}
         />
         <main className="main">
           {running ? (
-            screen === "brief" ? (
-              <BriefView
-                answer={brief}
-                refreshKey={refreshKey}
-                reload={reloadBrief}
-                onRecorded={setRecorded}
-              />
-            ) : screen === "changes" ? (
-              <ChangesScreen refreshKey={refreshKey} onActivity={setActivity} onLost={retry} />
-            ) : (
-              <OverviewScreen refreshKey={refreshKey} onActivity={setActivity} onLost={retry} />
-            )
+            <Screens
+              screen={screen}
+              campaign={campaign}
+              refreshKey={refreshKey}
+              onActivity={setActivity}
+              onLost={retry}
+              onOpen={setCampaign}
+              onBack={() => setCampaign(null)}
+              brief={
+                <BriefView
+                  answer={brief}
+                  refreshKey={refreshKey}
+                  reload={reloadBrief}
+                  onRecorded={setRecorded}
+                />
+              }
+            />
           ) : (
             <StartupView startup={startup} onRetry={retry} />
           )}
         </main>
       </div>
+      {running && inspecting ? (
+        <Inspector key={inspecting} estimateId={inspecting} onClose={closeInspector} />
+      ) : null}
     </div>
+    </InspectProvider>
   );
 }

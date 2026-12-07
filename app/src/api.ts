@@ -3,8 +3,13 @@ import { listen } from "@tauri-apps/api/event";
 import type {
   Computing,
   EnvelopeBriefPayload,
+  EnvelopeCampaignPayload,
+  EnvelopeCapabilitiesPayload,
   EnvelopeChangesPayload,
+  EnvelopeExplainPayload,
   EnvelopeHomePayload,
+  EnvelopeSegmentsPayload,
+  EnvelopeTrackRecordPayload,
   Failed,
   Job,
   Say,
@@ -61,6 +66,11 @@ export type Answer<E> =
 export type HomeAnswer = Answer<EnvelopeHomePayload>;
 export type BriefAnswer = Answer<EnvelopeBriefPayload>;
 export type ChangesAnswer = Answer<EnvelopeChangesPayload>;
+export type CampaignAnswer = Answer<EnvelopeCampaignPayload>;
+export type SegmentsAnswer = Answer<EnvelopeSegmentsPayload>;
+export type TrackRecordAnswer = Answer<EnvelopeTrackRecordPayload>;
+export type ReadinessAnswer = Answer<EnvelopeCapabilitiesPayload>;
+export type ExplainAnswer = Answer<EnvelopeExplainPayload>;
 
 function dataOf(body: unknown): Record<string, unknown> | null {
   if (typeof body !== "object" || body === null) return null;
@@ -105,6 +115,21 @@ export const parseChanges = (reply: Reply): ChangesAnswer =>
     reply,
     (data) => Array.isArray(data.campaigns) && Array.isArray(data.drivers) && Array.isArray(data.summary),
   );
+
+export const parseCampaign = (reply: Reply): CampaignAnswer =>
+  parseAnswer(reply, (data) => Array.isArray(data.horizons) && Array.isArray(data.figures));
+
+export const parseSegments = (reply: Reply): SegmentsAnswer =>
+  parseAnswer(reply, (data) => Array.isArray(data.cuts));
+
+export const parseTrackRecord = (reply: Reply): TrackRecordAnswer =>
+  parseAnswer(reply, (data) => "by_made_at" in data && "by_size" in data);
+
+export const parseReadiness = (reply: Reply): ReadinessAnswer =>
+  parseAnswer(reply, (data) => Array.isArray(data.capabilities));
+
+export const parseExplain = (reply: Reply): ExplainAnswer =>
+  parseAnswer(reply, (data) => typeof data.headline === "object" && Array.isArray(data.because));
 
 export type Verdict = "approved" | "rejected";
 

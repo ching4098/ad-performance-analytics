@@ -37,7 +37,7 @@ svg text{font-family:'JetBrains Mono',ui-monospace,Consolas,monospace}
 <div class="container">
 <div class="header">
 <div class="header-row"><div class="pulse-dot"></div><h1>adperf Architecture</h1></div>
-<p class="subtitle">Local-first. One Python service owns the DuckDB ledger and answers over loopback HTTP; the Tauri app and the CLI are both its clients. Solid outlines are built today, dashed are planned. The app shell and the Brief, Overview and Changes screens are built; the other screens are not.</p>
+<p class="subtitle">Local-first. One Python service owns the DuckDB ledger and answers over loopback HTTP; the Tauri app and the CLI are both its clients. Solid outlines are built today, dashed are planned. The app shell and every read screen are built with live data: Brief, Overview, Changes, Campaign (By day and Segments tabs, early and 30-day horizons), Track Record, Data, and the Why inspector that opens from any figure. The upload sheet, the jobs popover and a list of uploaded files are not built; the list needs an engine route.</p>
 </div>
 
 <div class="diagram-container">
@@ -73,14 +73,14 @@ svg text{font-family:'JetBrains Mono',ui-monospace,Consolas,monospace}
 <text x="70" y="450" fill="#94a3b8" font-size="10" text-anchor="middle">CSV files</text>
 
 <rect x="175" y="62" width="280" height="398" rx="10" fill="transparent" stroke="#22d3ee" stroke-width="1"/>
-<text x="187" y="78" fill="#22d3ee" font-size="10" font-weight="600">adperf app · Tauri 2 · shell, Brief, Overview, Changes built</text>
+<text x="187" y="78" fill="#22d3ee" font-size="10" font-weight="600">adperf app · Tauri 2 · shell and read screens built</text>
 
 <rect x="195" y="90" width="240" height="130" rx="6" fill="#0f172a"/><rect x="195" y="90" width="240" height="130" rx="6" fill="rgba(8,51,68,0.4)" stroke="#22d3ee" stroke-width="1.5"/>
 <text x="315" y="112" fill="#fff" font-size="12" font-weight="600" text-anchor="middle">Screens</text>
 <text x="315" y="128" fill="#94a3b8" font-size="10" text-anchor="middle">React + TypeScript</text>
-<g fill="#cbd5e1" font-size="10"><text x="209" y="152">WebView2 (Win) · WKWebView (mac)</text><text x="209" y="168">Brief · Overview · Changes · built, live data</text><text x="209" y="214">types from v1.schema.json</text></g>
+<g fill="#cbd5e1" font-size="10"><text x="209" y="152">WebView2 (Win) · WKWebView (mac)</text><text x="209" y="168">Read screens and inspector · live data</text><text x="209" y="214">types from v1.schema.json</text></g>
 <rect x="205" y="172" width="220" height="28" rx="4" fill="none" stroke="#22d3ee" stroke-width="1" stroke-dasharray="4,3"/>
-<g fill="#94a3b8" font-size="9.5"><text x="213" y="184">Brief · Changes · Campaign</text><text x="213" y="196">Track Record · Data · planned</text></g>
+<g fill="#94a3b8" font-size="9.5"><text x="213" y="184">Upload sheet · jobs popover · planned</text><text x="213" y="196">Uploads list: engine gap (no route)</text></g>
 
 <rect x="255" y="234" width="120" height="22" rx="4" fill="rgba(251,146,60,0.3)" stroke="#fb923c" stroke-width="1"/>
 <text x="315" y="249" fill="#fb923c" font-size="9" text-anchor="middle">invoke() · Tauri IPC</text>

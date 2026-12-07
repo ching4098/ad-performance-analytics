@@ -1,0 +1,87 @@
+{
+  "contract": "1.7.0",
+  "command": "segments",
+  "as_of": "2026-01-09",
+  "data": {
+    "subject": {
+      "platform": "generic",
+      "account_key": "",
+      "level": "campaign",
+      "key": "c2",
+      "name": "C2"
+    },
+    "cuts": [
+      {
+        "analysis": {
+          "name": "segment_ranking",
+          "version": 6,
+          "params": "metric=ctr,window=28"
+        },
+        "title": "Which segment is best in each campaign, by click rate",
+        "breakdown": "device",
+        "metric": "ctr",
+        "ranked": [
+          {
+            "kind": "ranked",
+            "subject": {
+              "platform": "generic",
+              "account_key": "",
+              "level": "campaign",
+              "key": "c2",
+              "name": "C2"
+            },
+            "metric": "ctr",
+            "segment": {
+              "breakdown": "device",
+              "values": [
+                "mobile"
+              ]
+            },
+            "estimate_id": "4ef1604c5b59d1fa",
+            "rank": 1,
+            "value": {
+              "point": 0.05005600134860698,
+              "lo": 0.04937023688907099,
+              "hi": 0.05075078271194288,
+              "level": 0.8
+            },
+            "flags": [],
+            "say": {
+              "code": "headline.ranking",
+              "text": "For C2, device mobile ranks 1 on click rate: 5.01% from 01 Jan to 09 Jan (80% range 4.94% to 5.08%)."
+            }
+          }
+        ],
+        "lead": {
+          "state": "unclear",
+          "why": "alone",
+          "say": {
+            "code": "lead.alone",
+            "text": "For \"C2\", only device mobile was ranked on click rate, so there is nothing to compare."
+          }
+        }
+      }
+    ],
+    "unavailable": [
+      {
+        "kind": "unavailable",
+        "analysis": {
+          "name": "segment_ranking",
+          "version": 6,
+          "params": "metric=cvr,window=28"
+        },
+        "title": "Which segment is best in each campaign, by conversion rate",
+        "reasons": [
+          {
+            "code": "metric_substituted",
+            "say": {
+              "code": "unmet.metric_substituted",
+              "text": "Segments are ranked by click rate instead: the export has impressions."
+            },
+            "next_steps": []
+          }
+        ]
+      }
+    ]
+  }
+}
