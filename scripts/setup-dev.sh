@@ -17,12 +17,23 @@ if [ "$git_dir" != "$common_dir" ]; then
   exit 2
 fi
 
+before=$(mktemp)
+had=0
+if [ -f .gitattributes ]; then cp .gitattributes "$before"; had=1; fi
+
 graphify hook install
 
-if [ -f .gitattributes ] && grep -q 'graph\.json merge=graphify' .gitattributes; then
+if [ -f .gitattributes ]; then
   grep -v 'graph\.json merge=graphify' .gitattributes > .gitattributes.tmp || true
   mv .gitattributes.tmp .gitattributes
+  if [ "$had" = 1 ] && [ "$(tr -d '' < "$before")" = "$(tr -d '' < .gitattributes)" ]; then
+    cp "$before" .gitattributes
+  elif [ ! -s .gitattributes ]; then
+    rm .gitattributes
+  fi
 fi
+rm -f "$before"
+git config --local --remove-section merge.graphify 2>/dev/null || true
 
 PYTHONHASHSEED=0 graphify update .
 graphify hook status

@@ -19,16 +19,25 @@ if ($gitDir -ne $commonDir) {
     exit 2
 }
 
+$attributes = Join-Path $root ".gitattributes"
+$original = $null
+if (Test-Path $attributes) { $original = [IO.File]::ReadAllText($attributes) }
+
 graphify hook install
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-$attributes = Join-Path $root ".gitattributes"
 if (Test-Path $attributes) {
     $text = [IO.File]::ReadAllText($attributes)
-    $kept = ($text -split "(?<=\n)") | Where-Object { $_ -notmatch 'graph\.json merge=graphify' }
+    $kept = ($text -split "(?<=
+)") | Where-Object { $_ -notmatch 'graph\.json merge=graphify' }
     $result = -join $kept
-    if ($result -ne $text) { [IO.File]::WriteAllText($attributes, $result) }
+    if ($null -ne $original -and ($original -replace "`r", "") -eq ($result -replace "`r", "")) {
+        $result = $original
+    }
+    if ($result -eq "") { Remove-Item $attributes } elseif ($result -ne $text) { [IO.File]::WriteAllText($attributes, $result) }
 }
+git config --local --remove-section merge.graphify 2>$null
+$global:LASTEXITCODE = 0
 
 $env:PYTHONHASHSEED = "0"
 graphify update .
