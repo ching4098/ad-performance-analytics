@@ -17,7 +17,43 @@ APP_SUFFIXES = (".ts", ".tsx", ".mjs", ".rs", ".css")
 TS_DIRECTIVE = re.compile(r"// @ts-expect-error: \S.*")
 RAW_STRING = re.compile(r'b?r(#*)"')
 CHAR_LITERAL = re.compile(r"'(?:\\u\{[0-9a-fA-F]+\}|\\.|[^\\'\n])'")
+REQUIRES = re.compile(r"\s*#requires\b", re.IGNORECASE)
 LINE_STRING = re.compile(r"'(?:[^'\\\n]|\\.)*'")
+
+
+def shell_comments(text: str, powershell: bool) -> list[tuple[int, str]]:
+    found: list[tuple[int, str]] = []
+    block_open = False
+    for number, line in enumerate(text.splitlines(), 1):
+        if number == 1 and line.startswith("#!"):
+            continue
+        quote = ""
+        i = 0
+        if powershell and REQUIRES.match(line):
+            continue
+        while i < len(line):
+            ch = line[i]
+            if block_open:
+                end = line.find("#>", i)
+                found.append((number, line[i:]))
+                block_open = end == -1
+                i = len(line) if end == -1 else end + 2
+                continue
+            if quote:
+                if ch == ("`" if powershell else "\\") and quote == '"':
+                    i += 1
+                elif ch == quote:
+                    quote = ""
+            elif ch in "\"'":
+                quote = ch
+            elif powershell and line.startswith("<#", i):
+                block_open = True
+                continue
+            elif ch == "#" and (i == 0 or line[i - 1].isspace() or line[i - 1] in ";}"):
+                found.append((number, line[i:]))
+                break
+            i += 1
+    return found
 
 
 def _python_files() -> list[Path]:
@@ -140,6 +176,35 @@ def test_app_code_carries_no_comments():
     assert {p.suffix for p in files} >= {".rs", ".ts", ".tsx", ".css"}
     found = [v for p in files for v in app_violations(p)]
     assert not found, "\n".join(found)
+
+
+def test_shell_scripts_carry_no_comments():
+    scripts = sorted([*(ROOT / "scripts").glob("*.sh"), *(ROOT / "scripts").glob("*.ps1")])
+    assert {p.suffix for p in scripts} >= {".sh", ".ps1"}
+    found = [
+        f"{p.relative_to(ROOT).as_posix()}:{line}: comment {comment[:60]!r}"
+        for p in scripts
+        for line, comment in shell_comments(p.read_text(encoding="utf-8"), p.suffix == ".ps1")
+    ]
+    assert not found, "\n".join(found)
+
+
+def test_shell_scanner_finds_comments_and_skips_strings():
+    sh = (
+        "#!/usr/bin/env sh\n"
+        + "echo \"a # b\" '#' $#\n"
+        + "ls # note\n# whole\n"
+        + 'echo "x\\" # y"\n'
+    )
+    assert [line for line, _ in shell_comments(sh, False)] == [3, 4]
+    sh_tight = "x=1;# c\na#b\necho ${x#pre}\n"
+    assert [line for line, _ in shell_comments(sh_tight, False)] == [1]
+    ps = 'Write-Host "a `" # b"\n<# block\nmore #>\n$x = 1 # tail\n'
+    assert [line for line, _ in shell_comments(ps, True)] == [2, 3, 4]
+    requires = "#requires -Version 5\n  #REQUIRES -Modules x\n"
+    assert shell_comments(requires, True) == []
+    ps_tight = "$x=1;# c\n@{a=1}#c\n$y = $a#b\n"
+    assert [line for line, _ in shell_comments(ps_tight, True)] == [1, 2]
 
 
 def test_scanner_finds_comments_and_skips_strings():
