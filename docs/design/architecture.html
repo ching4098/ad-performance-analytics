@@ -37,7 +37,7 @@ svg text{font-family:'JetBrains Mono',ui-monospace,Consolas,monospace}
 <div class="container">
 <div class="header">
 <div class="header-row"><div class="pulse-dot"></div><h1>adperf Architecture</h1></div>
-<p class="subtitle">Local-first. One Python service owns the DuckDB ledger and answers over loopback HTTP; the Tauri app and the CLI are both its clients. Solid outlines are built today, dashed are planned.</p>
+<p class="subtitle">Local-first. One Python service owns the DuckDB ledger and answers over loopback HTTP; the Tauri app and the CLI are both its clients. Solid outlines are built today, dashed are planned. The app shell and the Overview screen are built; the other screens are not.</p>
 </div>
 
 <div class="diagram-container">
@@ -72,22 +72,24 @@ svg text{font-family:'JetBrains Mono',ui-monospace,Consolas,monospace}
 <text x="70" y="433" fill="#fff" font-size="12" font-weight="600" text-anchor="middle">Exports</text>
 <text x="70" y="450" fill="#94a3b8" font-size="10" text-anchor="middle">CSV files</text>
 
-<rect x="175" y="62" width="280" height="398" rx="10" fill="transparent" stroke="#22d3ee" stroke-width="1" stroke-dasharray="6,4"/>
-<text x="187" y="78" fill="#22d3ee" font-size="10" font-weight="600">adperf app · Tauri 2 · planned</text>
+<rect x="175" y="62" width="280" height="398" rx="10" fill="transparent" stroke="#22d3ee" stroke-width="1"/>
+<text x="187" y="78" fill="#22d3ee" font-size="10" font-weight="600">adperf app · Tauri 2 · shell and Overview built</text>
 
-<rect x="195" y="90" width="240" height="130" rx="6" fill="#0f172a"/><rect x="195" y="90" width="240" height="130" rx="6" fill="rgba(8,51,68,0.4)" stroke="#22d3ee" stroke-width="1.5" stroke-dasharray="5,3"/>
+<rect x="195" y="90" width="240" height="130" rx="6" fill="#0f172a"/><rect x="195" y="90" width="240" height="130" rx="6" fill="rgba(8,51,68,0.4)" stroke="#22d3ee" stroke-width="1.5"/>
 <text x="315" y="112" fill="#fff" font-size="12" font-weight="600" text-anchor="middle">Screens</text>
 <text x="315" y="128" fill="#94a3b8" font-size="10" text-anchor="middle">React + TypeScript</text>
-<g fill="#cbd5e1" font-size="10"><text x="209" y="152">WebView2 (Win) · WKWebView (mac)</text><text x="209" y="168">Brief · Overview · Changes</text><text x="209" y="184">Campaign · Track Record · Data</text><text x="209" y="200">types from v1.schema.json</text></g>
+<g fill="#cbd5e1" font-size="10"><text x="209" y="152">WebView2 (Win) · WKWebView (mac)</text><text x="209" y="168">Overview · built, reads live data</text><text x="209" y="214">types from v1.schema.json</text></g>
+<rect x="205" y="172" width="220" height="28" rx="4" fill="none" stroke="#22d3ee" stroke-width="1" stroke-dasharray="4,3"/>
+<g fill="#94a3b8" font-size="9.5"><text x="213" y="184">Brief · Changes · Campaign</text><text x="213" y="196">Track Record · Data · planned</text></g>
 
 <rect x="255" y="234" width="120" height="22" rx="4" fill="rgba(251,146,60,0.3)" stroke="#fb923c" stroke-width="1"/>
 <text x="315" y="249" fill="#fb923c" font-size="9" text-anchor="middle">invoke() · Tauri IPC</text>
 
-<rect x="195" y="270" width="240" height="170" rx="6" fill="#0f172a"/><rect x="195" y="270" width="240" height="170" rx="6" fill="rgba(6,78,59,0.4)" stroke="#34d399" stroke-width="1.5" stroke-dasharray="5,3"/>
+<rect x="195" y="270" width="240" height="170" rx="6" fill="#0f172a"/><rect x="195" y="270" width="240" height="170" rx="6" fill="rgba(6,78,59,0.4)" stroke="#34d399" stroke-width="1.5"/>
 <text x="315" y="292" fill="#fff" font-size="12" font-weight="600" text-anchor="middle">App shell</text>
 <text x="315" y="308" fill="#94a3b8" font-size="10" text-anchor="middle">Rust 1.100 · Tauri 2</text>
-<g fill="#cbd5e1" font-size="10"><text x="207" y="332">• service.json → GET hello</text><text x="207" y="348">• else spawn sidecar adperf serve</text><text x="207" y="364">• adds the token to every call</text><text x="207" y="380">• long-polls events → refresh</text><text x="207" y="396">• menus · glass/Mica · alerts</text></g>
-<text x="207" y="424" fill="#fb7185" font-size="9">token never reaches the web view</text>
+<g fill="#cbd5e1" font-size="10"><text x="207" y="332">• service.json → GET hello</text><text x="207" y="348">• else spawn adperf serve</text><text x="207" y="364">• adds the token to every call</text><text x="207" y="380">• only allow-listed GET routes</text><text x="207" y="396">• glass/Mica · events, menus: planned</text><text x="207" y="412">• serve is not a bundled sidecar yet</text></g>
+<text x="207" y="430" fill="#fb7185" font-size="9">token never reaches the web view</text>
 
 <rect x="195" y="500" width="240" height="62" rx="6" fill="#0f172a"/><rect x="195" y="500" width="240" height="62" rx="6" fill="rgba(136,19,55,0.4)" stroke="#fb7185" stroke-width="1.5"/>
 <text x="315" y="521" fill="#fff" font-size="12" font-weight="600" text-anchor="middle">service.json</text>
@@ -163,7 +165,7 @@ svg text{font-family:'JetBrains Mono',ui-monospace,Consolas,monospace}
 <div class="cards">
 <div class="card"><div class="card-header"><div class="card-dot cyan"></div><h3>A request, end to end</h3></div>
 <ol>
-<li>The shell reads <code>service.json</code> and calls <code>GET hello</code>. No answer: it starts <code>adperf serve</code> as a sidecar and waits for the file.</li>
+<li>The shell reads <code>service.json</code> and calls <code>GET hello</code>. No answer: it spawns <code>adperf serve</code> and waits for the file. The command is <code>ADPERF_SERVE_CMD</code>, else a <code>.venv</code> <code>adperf</code>, else <code>adperf</code> on PATH. It is not a bundled sidecar yet. The service exits after 10 idle minutes and is not stopped when the app quits.</li>
 <li>A screen calls <code>invoke("home")</code>. The shell adds the token and sends <code>GET home</code>.</li>
 <li>A cached answer returns in milliseconds. A cold one returns 202 "computing" while the old numbers stay on screen.</li>
 <li>Upload: <code>uploads/preview</code> writes nothing; <code>uploads/commit</code> queues a job; the writer recomputes.</li>
@@ -174,6 +176,7 @@ svg text{font-family:'JetBrains Mono',ui-monospace,Consolas,monospace}
 <li>Listens on 127.0.0.1 only. Every request needs the token, a loopback Host and an allowed Origin.</li>
 <li><code>service.json</code> sits in a per-user folder readable only by you. The token changes every start.</li>
 <li>The token lives in Rust; the web-drawn screens never hold it.</li>
+<li>The shell accepts a fixed list of routes, GET only: <code>hello</code>, <code>home</code>, <code>campaign</code>, <code>segments</code>, <code>readiness</code>, <code>recommendations</code>, <code>changes</code>, <code>track_record</code>, <code>why</code>, <code>jobs</code>, <code>job</code>. A <code>Day</code> must look like 2026-03-02. A path <code>Segment</code> allows letters, digits and <code>-_.:~</code>, and never only dots. Anything else is refused before a request is made.</li>
 <li>Exactly one process writes the ledger, so the CLI and the app cannot corrupt it between them.</li>
 </ul></div>
 <div class="card"><div class="card-header"><div class="card-dot emerald"></div><h3>Build and test</h3></div>

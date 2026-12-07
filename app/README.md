@@ -1,0 +1,28 @@
+# adperf desktop app
+
+Tauri 2 shell (`src-tauri/`) and a React, TypeScript and Vite web view (`src/`). Design: `docs/design/interface.md`, "Desktop app".
+
+## Run
+
+```
+cd app
+pnpm install
+pnpm tauri dev
+```
+
+The shell reads `ADPERF_LEDGER_PATH` or `ADPERF_DATA_DIR` (not `.env`) to find the service state directory with the same rule as `src/adperf/service/state.py`. If no service answers, it spawns `ADPERF_SERVE_CMD serve`; the default is the nearest `.venv` above the source tree, then `adperf` on `PATH`.
+
+## Checks
+
+```
+pnpm check:contract   # app/generated/contract.ts matches docs/contract/v1.schema.json
+pnpm tsc --noEmit
+pnpm vitest run
+cd src-tauri && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
+```
+
+`pnpm gen:contract` rewrites the generated types. `python scripts/service_dir_fixture.py` and `python scripts/app_fixtures.py app/fixtures` rewrite the committed Rust and web fixtures (run with `PYTHONPATH=src:.`).
+
+## Follow-ups
+
+Bundled Python sidecar, the other screens, the events relay, native menus, e2e tests.
