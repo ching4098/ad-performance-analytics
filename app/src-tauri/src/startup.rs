@@ -95,10 +95,12 @@ fn live(settings: &Settings) -> Option<(ServiceInfo, service::Hello)> {
 fn running(
     info: ServiceInfo,
     hello: &service::Hello,
+    connected: &mut dyn FnMut(&ServiceInfo),
     report: &mut dyn FnMut(Startup),
 ) -> Option<ServiceInfo> {
     match contract_ok(&hello.contract) {
         Ok(()) => {
+            connected(&info);
             report(Startup::Running {
                 engine: hello.engine.clone(),
                 contract: hello.contract.clone(),
@@ -136,13 +138,14 @@ fn exit_failure(code: Option<i32>, line: String) -> Failure {
 pub fn run(
     settings: &Settings,
     launcher: &dyn Launcher,
+    connected: &mut dyn FnMut(&ServiceInfo),
     report: &mut dyn FnMut(Startup),
 ) -> Option<ServiceInfo> {
     report(Startup::Starting {
         step: Step::Looking,
     });
     if let Some((info, hello)) = live(settings) {
-        return running(info, &hello, report);
+        return running(info, &hello, connected, report);
     }
     report(Startup::Starting {
         step: Step::Launching,
@@ -169,7 +172,7 @@ pub fn run(
             return None;
         }
         if let Some((info, hello)) = live(settings) {
-            return running(info, &hello, report);
+            return running(info, &hello, connected, report);
         }
         if !opening && settings.state_dir.join(state::FILE).exists() {
             opening = true;
@@ -314,9 +317,31 @@ mod tests {
     fn record(settings: &Settings, launcher: &dyn Launcher) -> (Vec<Startup>, Option<ServiceInfo>) {
         let seen = Rc::new(RefCell::new(Vec::new()));
         let sink = seen.clone();
-        let info = run(settings, launcher, &mut |s| sink.borrow_mut().push(s));
+        let info = run(settings, launcher, &mut |_| {}, &mut |s| {
+            sink.borrow_mut().push(s)
+        });
         let steps = seen.borrow().clone();
         (steps, info)
+    }
+
+    #[test]
+    fn the_service_is_stored_before_running_is_published() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let service = FakeService::start("1.7.0");
+        fs::write(dir.path().join(state::FILE), service.json()).expect("write");
+        let order = Rc::new(RefCell::new(Vec::new()));
+        let (stored, published) = (order.clone(), order.clone());
+        run(
+            &settings(dir.path()),
+            &Never,
+            &mut |_| stored.borrow_mut().push("stored"),
+            &mut |s| {
+                if matches!(s, Startup::Running { .. }) {
+                    published.borrow_mut().push("running");
+                }
+            },
+        );
+        assert_eq!(*order.borrow(), vec!["stored", "running"]);
     }
 
     struct Never;

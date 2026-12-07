@@ -32,7 +32,7 @@ impl TryFrom<String> for Segment {
 
     fn try_from(text: String) -> Result<Self, String> {
         let allowed = |c: char| c.is_ascii_alphanumeric() || "-_.:~".contains(c);
-        if !text.is_empty() && text.chars().all(allowed) {
+        if !text.is_empty() && text.chars().all(allowed) && !text.chars().all(|c| c == '.') {
             Ok(Segment(text))
         } else {
             Err(format!("{text:?} cannot be used in a route path"))
@@ -217,7 +217,9 @@ mod tests {
 
     #[test]
     fn path_arguments_cannot_escape_their_segment() {
-        for bad in ["", "a/b", "../hello", "a?b=c", "a b", "a#b", "%2e%2e"] {
+        for bad in [
+            "", ".", "..", "...", "a/b", "../hello", "a?b=c", "a b", "a#b", "%2e%2e",
+        ] {
             assert!(
                 parse(json!({"route": "campaign", "id": bad})).is_err(),
                 "{bad:?}"

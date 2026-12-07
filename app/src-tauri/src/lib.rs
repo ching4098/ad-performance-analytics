@@ -71,6 +71,17 @@ impl Shared {
     }
 }
 
+struct Idle(AppHandle);
+
+impl Drop for Idle {
+    fn drop(&mut self) {
+        self.0
+            .state::<Shared>()
+            .working
+            .store(false, Ordering::SeqCst);
+    }
+}
+
 #[tauri::command]
 fn startup_state(shared: State<'_, Shared>) -> Startup {
     shared.startup.lock().expect("startup lock").clone()
@@ -100,9 +111,16 @@ fn begin_startup(app: AppHandle, retry: bool) {
     thread::spawn(move || {
         let shared = app.state::<Shared>();
         let (settings, launcher) = (shared.settings(), shared.launcher());
-        let info = startup::run(&settings, &launcher, &mut |next| shared.publish(&app, next));
-        *shared.info.lock().expect("info lock") = info;
-        shared.working.store(false, Ordering::SeqCst);
+        let _idle = Idle(app.clone());
+        let info = startup::run(
+            &settings,
+            &launcher,
+            &mut |info| *shared.info.lock().expect("info lock") = Some(info.clone()),
+            &mut |next| shared.publish(&app, next),
+        );
+        if info.is_none() {
+            *shared.info.lock().expect("info lock") = None;
+        }
     });
 }
 

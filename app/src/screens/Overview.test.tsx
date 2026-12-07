@@ -4,6 +4,7 @@ import type { EnvelopeHomePayload } from "../../generated/contract";
 import empty from "../../fixtures/home_empty.json";
 import ready from "../../fixtures/home_ready.json";
 import tooEarly from "../../fixtures/home_too_early.json";
+import { money } from "../format";
 import { type HomeAnswer, type Reply, parseHome } from "../api";
 import { OverviewScreen, OverviewView } from "./Overview";
 
@@ -33,20 +34,27 @@ describe("Overview with a payload from the real engine", () => {
     const first = readyEnv.data.campaigns[0];
     const cpa = first?.figures.find((f) => f.metric === "cpa")?.number;
     expect(cpa).toBeDefined();
-    const formatted = new Intl.NumberFormat(undefined, {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    }).format(cpa?.value.point ?? 0);
+    const formatted = money(cpa?.value.point ?? 0);
     expect(within(rows[0] as HTMLElement).getByText(formatted)).toBeInTheDocument();
   });
 
   it("says how many are waiting and what is not available yet", () => {
     render(<OverviewView answer={fresh(ready)} />);
-    expect(screen.getByText(/pieces of advice/)).toHaveTextContent("4 pieces of advice");
+    expect(screen.getByText(/waiting for a decision/)).toHaveTextContent(
+      "4 recommendations waiting for a decision",
+    );
     expect(screen.getByText("Not available yet")).toBeInTheDocument();
     for (const group of readyEnv.data.unavailable) {
       expect(screen.getByText(group.title)).toBeInTheDocument();
     }
+  });
+
+  it("uses the singular for one recommendation", () => {
+    const one = { ...readyEnv, data: { ...readyEnv.data, waiting: 1 } };
+    render(<OverviewView answer={fresh(one)} />);
+    expect(screen.getByText(/waiting for a decision/)).toHaveTextContent(
+      "1 recommendation waiting for a decision",
+    );
   });
 
   it("states the range level from the payload and never draws a campaign it does not hold", () => {

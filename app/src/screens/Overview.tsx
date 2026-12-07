@@ -38,8 +38,9 @@ function Waiting({ waiting }: { waiting: number }) {
     <div className="card">
       <div className="eyebrow">Waiting on you</div>
       <div>
-        <b>{waiting === 1 ? "1 piece of advice" : `${waiting} pieces of advice`}</b> in today's
-        brief.
+        <b>
+          {waiting === 1 ? "1 recommendation" : `${waiting} recommendations`} waiting for a decision
+        </b>
       </div>
     </div>
   );
