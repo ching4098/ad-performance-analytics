@@ -1,0 +1,195 @@
+{
+  "contract": "1.8.0",
+  "command": "changes",
+  "as_of": "2026-01-28",
+  "data": {
+    "state": "stale",
+    "job": {
+      "id": "j1",
+      "kind": "recompute",
+      "state": "queued",
+      "say": {
+        "code": "job.queued",
+        "text": "Waiting to update the answer."
+      }
+    },
+    "answer": {
+      "contract": "1.8.0",
+      "command": "changes",
+      "as_of": "2026-01-28",
+      "data": {
+        "window": {
+          "start": "2026-01-22",
+          "end": "2026-01-28"
+        },
+        "before": {
+          "start": "2026-01-15",
+          "end": "2026-01-21"
+        },
+        "total_before": 2228.0,
+        "total": 2070.6827326111475,
+        "still_to_arrive": 555.6827326111472,
+        "drivers": [
+          {
+            "name": "C1",
+            "part": -125.10925471090478
+          }
+        ],
+        "summary": [
+          {
+            "code": "change.summary.window",
+            "text": "as of 2026-01-28: 22 Jan to 28 Jan against 15 Jan to 21 Jan, conversions by day 7 after delivery"
+          },
+          {
+            "code": "change.summary.total",
+            "text": "All campaigns: 2,071 against 2,228 (-7%), 556 of them still to arrive."
+          },
+          {
+            "code": "change.summary.drivers",
+            "text": "Most of the change came from C1 (-125)."
+          },
+          {
+            "code": "change.summary.counts",
+            "text": "1 real shift(s), 0 too early to tell, 3 within normal variation."
+          }
+        ],
+        "campaigns": [
+          {
+            "estimate_id": "59ac274cbfa4f7db",
+            "subject": {
+              "platform": "generic",
+              "account_key": "",
+              "level": "campaign",
+              "key": "c1",
+              "name": "C1"
+            },
+            "totals": {
+              "cur": 498.21159600891565,
+              "prev": 633.0,
+              "seen": 341.0,
+              "range": {
+                "point": 498.21159600891565,
+                "lo": 481.6201847668929,
+                "hi": 515.3739746895553,
+                "level": 0.8
+              }
+            },
+            "noise": {
+              "model": "day",
+              "relative_range": 0.10270611371360028,
+              "z": -4.024881868329545
+            },
+            "headline": {
+              "code": "headline.change.shift",
+              "text": "C1, 22 Jan to 28 Jan: 498 conversions by day 7 against 633 in the 7 days before (-21%), 157 of them still to arrive. A real shift: normal variation is \u00b110%."
+            },
+            "path": [
+              {
+                "code": "step.change.segment",
+                "text": "By device, it came mostly from device mobile: 420 to 267 (-146 beyond noise; the campaign moved -135 in all)."
+              }
+            ],
+            "call": "shift"
+          },
+          {
+            "estimate_id": "d1c51d47990f4fcd",
+            "subject": {
+              "platform": "generic",
+              "account_key": "",
+              "level": "campaign",
+              "key": "c2",
+              "name": "C2"
+            },
+            "totals": {
+              "cur": 625.7864965404102,
+              "prev": 636.0,
+              "seen": 468.0,
+              "range": {
+                "point": 625.7864965404102,
+                "lo": 608.911222726021,
+                "hi": 643.1290654351834,
+                "level": 0.8
+              }
+            },
+            "noise": {
+              "model": "day",
+              "relative_range": 0.09699507807798113,
+              "z": -0.28742149637784337
+            },
+            "headline": {
+              "code": "headline.change.steady",
+              "text": "C2, 22 Jan to 28 Jan: 626 conversions by day 7 against 636 in the 7 days before (-2%), 158 of them still to arrive. Within normal variation (\u00b110%)."
+            },
+            "path": [],
+            "call": "steady"
+          },
+          {
+            "estimate_id": "44d8c7f670057295",
+            "subject": {
+              "platform": "generic",
+              "account_key": "",
+              "level": "campaign",
+              "key": "c3",
+              "name": "C3"
+            },
+            "totals": {
+              "cur": 555.4652752801223,
+              "prev": 564.0,
+              "seen": 415.0,
+              "range": {
+                "point": 555.4652752801223,
+                "lo": 539.655163907127,
+                "hi": 571.7381418729674,
+                "level": 0.8
+              }
+            },
+            "noise": {
+              "model": "day",
+              "relative_range": 0.10326988624695832,
+              "z": -0.25497565528101757
+            },
+            "headline": {
+              "code": "headline.change.steady",
+              "text": "C3, 22 Jan to 28 Jan: 555 conversions by day 7 against 564 in the 7 days before (-2%), 140 of them still to arrive. Within normal variation (\u00b110%)."
+            },
+            "path": [],
+            "call": "steady"
+          },
+          {
+            "estimate_id": "06b401c71b46b9d9",
+            "subject": {
+              "platform": "generic",
+              "account_key": "",
+              "level": "campaign",
+              "key": "c4",
+              "name": "C4"
+            },
+            "totals": {
+              "cur": 391.21936478169897,
+              "prev": 395.0,
+              "seen": 291.0,
+              "range": {
+                "point": 391.21936478169897,
+                "lo": 378.10274898208263,
+                "hi": 404.79040308748404,
+                "level": 0.8
+              }
+            },
+            "noise": {
+              "model": "day",
+              "relative_range": 0.12439943728015312,
+              "z": -0.13474734915800055
+            },
+            "headline": {
+              "code": "headline.change.steady",
+              "text": "C4, 22 Jan to 28 Jan: 391 conversions by day 7 against 395 in the 7 days before (-1%), 100 of them still to arrive. Within normal variation (\u00b112%)."
+            },
+            "path": [],
+            "call": "steady"
+          }
+        ],
+        "unmet": []
+      }
+    }
+  }
+}
