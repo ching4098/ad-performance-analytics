@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>adperf Architecture</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;font-family:'JetBrains Mono',ui-monospace,Consolas,monospace;background:#020617;color:#fff;overflow-x:clip}
+.container{max-width:1200px;margin:0 auto;padding-block:2rem;padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px))}
+.header{margin-bottom:1.5rem}
+.header-row{display:flex;align-items:center;gap:1rem;margin-bottom:.5rem}
+.pulse-dot{width:12px;height:12px;background:#22d3ee;border-radius:50%;animation:pulse 2s infinite;flex:none}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.5}}
+@media (prefers-reduced-motion:reduce){.pulse-dot{animation:none}}
+h1{font-size:1.5rem;font-weight:700;letter-spacing:-.025em;margin:0}
+.subtitle{color:#94a3b8;font-size:.875rem;margin:0 0 0 1.75rem;max-width:90ch;line-height:1.5}
+.diagram-container{background:rgba(15,23,42,.5);border-radius:1rem;border:1px solid #1e293b;padding:1.25rem;overflow-x:auto}
+svg{width:100%;min-width:960px;display:block}
+svg text{font-family:'JetBrains Mono',ui-monospace,Consolas,monospace}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:1rem;margin-top:1.5rem}
+.card{background:rgba(15,23,42,.5);border-radius:.75rem;border:1px solid #1e293b;padding:1.25rem}
+.card-header{display:flex;align-items:center;gap:.5rem;margin-bottom:.75rem}
+.card-dot{width:8px;height:8px;border-radius:50%}
+.cyan{background:#22d3ee}.emerald{background:#34d399}.rose{background:#fb7185}
+.card h3{font-size:.875rem;font-weight:600;margin:0}
+.card ol,.card ul{color:#94a3b8;font-size:.78rem;line-height:1.55;margin:0;padding-left:1.2rem}
+.card li{margin-bottom:.4rem}
+.card code{color:#e2e8f0}
+.footer{text-align:center;margin-top:1.5rem;color:#64748b;font-size:.75rem}
+</style>
+</head>
+<body>
+
+<div class="container">
+<div class="header">
+<div class="header-row"><div class="pulse-dot"></div><h1>adperf Architecture</h1></div>
+<p class="subtitle">Local-first. One Python service owns the DuckDB ledger and answers over loopback HTTP; the Tauri app and the CLI are both its clients. Solid outlines are built today, dashed are planned.</p>
+</div>
+
+<div class="diagram-container">
+<svg viewBox="0 0 1100 690" role="img" aria-label="adperf architecture diagram">
+<defs>
+<marker id="ah" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto"><polygon points="0 0, 10 3.5, 0 7" fill="#64748b"/></marker>
+<marker id="ahr" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto"><polygon points="0 0, 10 3.5, 0 7" fill="#fb7185"/></marker>
+<pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M 40 0 L 0 0 0 40" fill="none" stroke="#1e293b" stroke-width="0.5"/></pattern>
+</defs>
+<rect width="100%" height="100%" fill="url(#grid)"/>
+
+<g fill="none" stroke-width="1.5">
+<path d="M120 318 H160 V150 H193" stroke="#64748b" marker-end="url(#ah)"/>
+<path d="M120 438 H160 V410 H193" stroke="#64748b" marker-end="url(#ah)"/>
+<path d="M435 300 H480 V158 H538" stroke="#64748b" marker-end="url(#ah)"/>
+<path d="M540 172 H468 V330 H437" stroke="#64748b" stroke-dasharray="3,3" marker-end="url(#ah)"/>
+<path d="M315 500 V442" stroke="#fb7185" stroke-dasharray="4,4" marker-end="url(#ahr)"/>
+<path d="M520 530 H437" stroke="#fb7185" stroke-dasharray="4,4" marker-end="url(#ahr)"/>
+<path d="M830 157 H762" stroke="#64748b" marker-end="url(#ah)"/>
+<path d="M940 180 V228" stroke="#94a3b8" stroke-dasharray="3,3" marker-end="url(#ah)"/>
+<path d="M760 332 H828" stroke="#64748b" marker-end="url(#ah)"/>
+<path d="M760 382 H828" stroke="#a78bfa" stroke-width="2.5" marker-end="url(#ah)"/>
+</g>
+
+<rect x="150" y="30" width="930" height="585" rx="12" fill="rgba(251,191,36,0.04)" stroke="#fbbf24" stroke-width="1" stroke-dasharray="8,4"/>
+<text x="164" y="48" fill="#fbbf24" font-size="11" font-weight="600">Your computer · Windows 11 or macOS · works offline, nothing is uploaded anywhere</text>
+
+<rect x="20" y="290" width="100" height="56" rx="6" fill="#0f172a"/><rect x="20" y="290" width="100" height="56" rx="6" fill="rgba(30,41,59,0.5)" stroke="#94a3b8" stroke-width="1.5"/>
+<text x="70" y="313" fill="#fff" font-size="12" font-weight="600" text-anchor="middle">You</text>
+<text x="70" y="330" fill="#94a3b8" font-size="10" text-anchor="middle">marketer</text>
+<rect x="20" y="410" width="100" height="56" rx="6" fill="#0f172a"/><rect x="20" y="410" width="100" height="56" rx="6" fill="rgba(30,41,59,0.5)" stroke="#94a3b8" stroke-width="1.5"/>
+<text x="70" y="433" fill="#fff" font-size="12" font-weight="600" text-anchor="middle">Exports</text>
+<text x="70" y="450" fill="#94a3b8" font-size="10" text-anchor="middle">CSV files</text>
+
+<rect x="175" y="62" width="280" height="398" rx="10" fill="transparent" stroke="#22d3ee" stroke-width="1" stroke-dasharray="6,4"/>
+<text x="187" y="78" fill="#22d3ee" font-size="10" font-weight="600">adperf app · Tauri 2 · planned</text>
+
+<rect x="195" y="90" width="240" height="130" rx="6" fill="#0f172a"/><rect x="195" y="90" width="240" height="130" rx="6" fill="rgba(8,51,68,0.4)" stroke="#22d3ee" stroke-width="1.5" stroke-dasharray="5,3"/>
+<text x="315" y="112" fill="#fff" font-size="12" font-weight="600" text-anchor="middle">Screens</text>
+<text x="315" y="128" fill="#94a3b8" font-size="10" text-anchor="middle">React + TypeScript</text>
+<g fill="#cbd5e1" font-size="10"><text x="209" y="152">WebView2 (Win) · WKWebView (mac)</text><text x="209" y="168">Brief · Overview · Changes</text><text x="209" y="184">Campaign · Track Record · Data</text><text x="209" y="200">types from v1.schema.json</text></g>
+
+<rect x="255" y="234" width="120" height="22" rx="4" fill="rgba(251,146,60,0.3)" stroke="#fb923c" stroke-width="1"/>
+<text x="315" y="249" fill="#fb923c" font-size="9" text-anchor="middle">invoke() · Tauri IPC</text>
+
+<rect x="195" y="270" width="240" height="170" rx="6" fill="#0f172a"/><rect x="195" y="270" width="240" height="170" rx="6" fill="rgba(6,78,59,0.4)" stroke="#34d399" stroke-width="1.5" stroke-dasharray="5,3"/>
+<text x="315" y="292" fill="#fff" font-size="12" font-weight="600" text-anchor="middle">App shell</text>
+<text x="315" y="308" fill="#94a3b8" font-size="10" text-anchor="middle">Rust 1.100 · Tauri 2</text>
+<g fill="#cbd5e1" font-size="10"><text x="207" y="332">• service.json → GET hello</text><text x="207" y="348">• else spawn sidecar adperf serve</text><text x="207" y="364">• adds the token to every call</text><text x="207" y="380">• long-polls events → refresh</text><text x="207" y="396">• menus · glass/Mica · alerts</text></g>
+<text x="207" y="424" fill="#fb7185" font-size="9">token never reaches the web view</text>
+
+<rect x="195" y="500" width="240" height="62" rx="6" fill="#0f172a"/><rect x="195" y="500" width="240" height="62" rx="6" fill="rgba(136,19,55,0.4)" stroke="#fb7185" stroke-width="1.5"/>
+<text x="315" y="521" fill="#fff" font-size="12" font-weight="600" text-anchor="middle">service.json</text>
+<text x="315" y="537" fill="#94a3b8" font-size="10" text-anchor="middle">port · token · pid</text>
+<text x="315" y="552" fill="#94a3b8" font-size="9" text-anchor="middle">per-user folder, user-only ACL</text>
+
+<rect x="505" y="62" width="290" height="518" rx="8" fill="transparent" stroke="#fb7185" stroke-width="1" stroke-dasharray="4,4"/>
+<text x="515" y="78" fill="#fb7185" font-size="9">127.0.0.1 only · token rotates each start</text>
+
+<rect x="520" y="90" width="260" height="475" rx="6" fill="#0f172a"/><rect x="520" y="90" width="260" height="475" rx="6" fill="rgba(6,78,59,0.4)" stroke="#34d399" stroke-width="1.5"/>
+<text x="650" y="110" fill="#fff" font-size="12" font-weight="600" text-anchor="middle">adperf serve</text>
+<text x="650" y="125" fill="#94a3b8" font-size="10" text-anchor="middle">Python · loopback HTTP · idle exit 10 min</text>
+
+<rect x="540" y="135" width="220" height="45" rx="5" fill="rgba(136,19,55,0.4)" stroke="#fb7185" stroke-width="1.2"/>
+<text x="650" y="153" fill="#fff" font-size="11" font-weight="600" text-anchor="middle">Gate</text>
+<text x="650" y="169" fill="#cbd5e1" font-size="9.5" text-anchor="middle">Bearer token · Host · Origin</text>
+
+<rect x="540" y="190" width="220" height="110" rx="5" fill="rgba(30,41,59,0.6)" stroke="#94a3b8" stroke-width="1"/>
+<text x="552" y="207" fill="#fff" font-size="11" font-weight="600">Routes</text>
+<g fill="#cbd5e1" font-size="9.5"><text x="552" y="223">GET home · campaigns/{id}</text><text x="552" y="237">GET segments/{id} · why/{id}</text><text x="552" y="251">GET recommendations · changes</text><text x="552" y="265">GET track-record · readiness</text><text x="552" y="279">GET jobs · events · POST decision</text><text x="552" y="293">POST uploads/preview · commit</text></g>
+
+<rect x="540" y="312" width="220" height="40" rx="5" fill="rgba(6,78,59,0.5)" stroke="#34d399" stroke-width="1"/>
+<text x="552" y="329" fill="#fff" font-size="11" font-weight="600">Readers</text>
+<text x="552" y="344" fill="#cbd5e1" font-size="9.5">cursor per request · answer cache</text>
+<rect x="540" y="362" width="220" height="40" rx="5" fill="rgba(251,146,60,0.25)" stroke="#fb923c" stroke-width="1"/>
+<text x="552" y="379" fill="#fff" font-size="11" font-weight="600">Writer thread</text>
+<text x="552" y="394" fill="#cbd5e1" font-size="9.5">job queue · one write at a time</text>
+
+<rect x="540" y="414" width="220" height="100" rx="5" fill="rgba(30,41,59,0.6)" stroke="#94a3b8" stroke-width="1"/>
+<text x="552" y="431" fill="#fff" font-size="11" font-weight="600">Engine</text>
+<g fill="#cbd5e1" font-size="9.5"><text x="552" y="447">delay_forecast@5 · 7 and 30 days</text><text x="552" y="461">campaign_total@4 · change@6</text><text x="552" y="475">segment_ranking@6</text><text x="552" y="489">calibration · brief</text><text x="552" y="503">track record: scored later</text></g>
+
+<rect x="540" y="524" width="220" height="28" rx="5" fill="rgba(30,41,59,0.6)" stroke="#475569" stroke-width="1"/>
+<text x="650" y="542" fill="#94a3b8" font-size="9.5" text-anchor="middle">JSON envelope · contract 1.7</text>
+
+<rect x="830" y="90" width="220" height="90" rx="6" fill="#0f172a"/><rect x="830" y="90" width="220" height="90" rx="6" fill="rgba(30,41,59,0.5)" stroke="#94a3b8" stroke-width="1.5"/>
+<text x="940" y="111" fill="#fff" font-size="12" font-weight="600" text-anchor="middle">adperf CLI</text>
+<text x="940" y="127" fill="#94a3b8" font-size="10" text-anchor="middle">Python · typer</text>
+<g fill="#cbd5e1" font-size="9.5"><text x="842" y="149">service up → HTTP + token</text><text x="842" y="165">no service → engine in-process</text></g>
+
+<rect x="830" y="230" width="220" height="180" rx="6" fill="#0f172a"/><rect x="830" y="230" width="220" height="180" rx="6" fill="rgba(76,29,149,0.4)" stroke="#a78bfa" stroke-width="1.5"/>
+<text x="940" y="252" fill="#fff" font-size="12" font-weight="600" text-anchor="middle">ledger.duckdb</text>
+<text x="940" y="268" fill="#94a3b8" font-size="10" text-anchor="middle">DuckDB · one local file</text>
+<g fill="#cbd5e1" font-size="9.5"><text x="842" y="292">observations · dated uploads</text><text x="842" y="308">estimates · every answer</text><text x="842" y="324">answers · cache by revision</text><text x="842" y="340">decisions · approve/reject</text><text x="842" y="356">scores · how answers landed</text></g>
+<text x="842" y="390" fill="#a78bfa" font-size="9">replay any day with --as-of</text>
+
+<g font-size="9" fill="#94a3b8" style="paint-order:stroke;stroke:#020617;stroke-width:4px">
+<text x="166" y="140">use</text>
+<text x="166" y="402">drop</text>
+<text x="440" y="292">HTTP + token</text>
+<text x="440" y="349">events</text>
+<text x="322" y="476" fill="#fb7185">reads</text>
+<text x="442" y="522" fill="#fb7185">writes on start</text>
+<text x="784" y="150">HTTP</text>
+<text x="948" y="210">in-process</text>
+<text x="766" y="326">read</text>
+<text x="766" y="376" fill="#a78bfa">only writer</text>
+</g>
+
+<g font-size="10" fill="#94a3b8">
+<rect x="150" y="640" width="14" height="10" rx="2" fill="rgba(8,51,68,0.4)" stroke="#22d3ee"/><text x="170" y="649">Frontend</text>
+<rect x="260" y="640" width="14" height="10" rx="2" fill="rgba(6,78,59,0.4)" stroke="#34d399"/><text x="280" y="649">Backend</text>
+<rect x="360" y="640" width="14" height="10" rx="2" fill="rgba(76,29,149,0.4)" stroke="#a78bfa"/><text x="380" y="649">Database</text>
+<rect x="470" y="640" width="14" height="10" rx="2" fill="rgba(136,19,55,0.4)" stroke="#fb7185"/><text x="490" y="649">Security</text>
+<rect x="580" y="640" width="14" height="10" rx="2" fill="rgba(251,146,60,0.3)" stroke="#fb923c"/><text x="600" y="649">Queue / IPC</text>
+<rect x="710" y="640" width="14" height="10" rx="2" fill="rgba(30,41,59,0.5)" stroke="#94a3b8"/><text x="730" y="649">External</text>
+<rect x="820" y="640" width="14" height="10" rx="2" fill="none" stroke="#94a3b8" stroke-dasharray="3,2"/><text x="840" y="649">Planned</text>
+<line x1="920" y1="645" x2="950" y2="645" stroke="#64748b" stroke-dasharray="3,3"/><text x="956" y="649">push / fallback</text>
+</g>
+</svg>
+</div>
+
+<div class="cards">
+<div class="card"><div class="card-header"><div class="card-dot cyan"></div><h3>A request, end to end</h3></div>
+<ol>
+<li>The shell reads <code>service.json</code> and calls <code>GET hello</code>. No answer: it starts <code>adperf serve</code> as a sidecar and waits for the file.</li>
+<li>A screen calls <code>invoke("home")</code>. The shell adds the token and sends <code>GET home</code>.</li>
+<li>A cached answer returns in milliseconds. A cold one returns 202 "computing" while the old numbers stay on screen.</li>
+<li>Upload: <code>uploads/preview</code> writes nothing; <code>uploads/commit</code> queues a job; the writer recomputes.</li>
+<li>The ledger revision changes, <code>events</code> wakes the shell, screens fetch again.</li>
+</ol></div>
+<div class="card"><div class="card-header"><div class="card-dot rose"></div><h3>Security</h3></div>
+<ul>
+<li>Listens on 127.0.0.1 only. Every request needs the token, a loopback Host and an allowed Origin.</li>
+<li><code>service.json</code> sits in a per-user folder readable only by you. The token changes every start.</li>
+<li>The token lives in Rust; the web-drawn screens never hold it.</li>
+<li>Exactly one process writes the ledger, so the CLI and the app cannot corrupt it between them.</li>
+</ul></div>
+<div class="card"><div class="card-header"><div class="card-dot emerald"></div><h3>Build and test</h3></div>
+<ul>
+<li>Docker in WSL Ubuntu: engine lint, types and tests; a real service hit on every route; Rust and screen tests; the Linux app driven end to end.</li>
+<li>GitHub Actions: engine checks required to merge to main; Windows installer with an end-to-end run; macOS app build.</li>
+<li>Engine stays Python: its heavy work is DuckDB queries, already native. Parts move to Rust only where a profile shows Python is the limit.</li>
+</ul></div>
+</div>
+<p class="footer">adperf · architecture as of 7 Dec 2026 · solid = built · dashed = planned</p>
+</div>
+</body>
+</html>
