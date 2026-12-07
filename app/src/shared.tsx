@@ -63,7 +63,31 @@ export function Loading() {
   );
 }
 
-export function NotAnswered<E>({ answer }: { answer: Extract<Answer<E>, { kind: "computing" | "failed" | "refused" }> }) {
+export function Welcome({ reason }: { reason: Reason }) {
+  const choose = useContext(ChooseExport);
+  const reading = useContext(Reading);
+  if (reading) {
+    return (
+      <div className="welcome" role="status" data-testid="reading">
+        <p>Reading your export...</p>
+      </div>
+    );
+  }
+  return (
+    <div className="welcome" data-testid="welcome">
+      <p>{reason.say.text}</p>
+      <button className="btn primary" onClick={choose}>
+        {reason.next_steps[0]?.label ?? "Choose an export"}
+      </button>
+    </div>
+  );
+}
+
+export function NotAnswered<E>({
+  answer,
+}: {
+  answer: Extract<Answer<E>, { kind: "computing" | "failed" | "empty" | "refused" }>;
+}) {
   const choose = useContext(ChooseExport);
   if (answer.kind === "computing") {
     return (
@@ -73,6 +97,7 @@ export function NotAnswered<E>({ answer }: { answer: Extract<Answer<E>, { kind: 
       </div>
     );
   }
+  if (answer.kind === "empty") return <Welcome reason={answer.reason} />;
   if (answer.kind === "failed") {
     return (
       <div className="card" role="alert" data-testid="failed">
@@ -109,6 +134,10 @@ export function Body<E>({
 const UPLOAD_COMMAND = /^adperf ingest upload( |$)/;
 
 const ChooseExport = createContext<() => void>(() => {});
+
+const Reading = createContext(false);
+
+export const ReadingProvider = Reading.Provider;
 
 export const ChooseExportProvider = ChooseExport.Provider;
 

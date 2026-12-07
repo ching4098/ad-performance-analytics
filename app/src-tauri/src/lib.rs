@@ -20,7 +20,7 @@ use startup::{ServeProcess, Settings, Startup, Step};
 use state::{Platform, ServiceInfo, Vars};
 use upload::{
     COMMIT_TARGET, Chosen, Dropped, EXPORT_EXTENSION, HandleError, HandleId, Overrides,
-    PREVIEW_TARGET, Rejection, Uploads, upload_id_of, validate,
+    PREVIEW_TARGET, Rejection, UploadPlatform, Uploads, upload_id_of, validate,
 };
 
 const CALL_TIMEOUT: Duration = Duration::from_secs(30);
@@ -251,14 +251,15 @@ async fn preview_upload(
     app: AppHandle,
     handle: HandleId,
     overrides: Overrides,
+    platform: UploadPlatform,
 ) -> Result<Reply, UploadError> {
-    let body = app
+    let request = app
         .state::<Shared>()
         .uploads
         .lock()
         .expect("uploads lock")
-        .preview_body(&handle, &overrides)?;
-    let reply = blocking_fetch(app.clone(), PREVIEW_TARGET.into(), Some(body)).await?;
+        .preview_body(&handle, &overrides, platform)?;
+    let reply = blocking_fetch(app.clone(), PREVIEW_TARGET.into(), Some(request.body)).await?;
     if reply.status == 200
         && let Some(upload_id) = upload_id_of(&reply.body)
     {
@@ -266,7 +267,7 @@ async fn preview_upload(
             .uploads
             .lock()
             .expect("uploads lock")
-            .previewed(&handle, upload_id);
+            .previewed(&handle, request.generation, upload_id);
     }
     Ok(reply)
 }

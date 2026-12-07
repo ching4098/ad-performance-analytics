@@ -18,7 +18,7 @@ import { DataScreen } from "./screens/Data";
 import { OverviewScreen } from "./screens/Overview";
 import { RecordScreen } from "./screens/Record";
 import { Inspector, useInspector } from "./Inspector";
-import { ChooseExportProvider, InspectProvider, useAnswer } from "./shared";
+import { ChooseExportProvider, InspectProvider, ReadingProvider, useAnswer } from "./shared";
 import type { Material, Startup } from "./startup";
 import { StartupView } from "./StartupView";
 import { UploadSheet } from "./UploadSheet";
@@ -190,6 +190,7 @@ export function App() {
   return (
     <InspectProvider value={openInspector}>
     <ChooseExportProvider value={openSheet}>
+    <ReadingProvider value={job.running !== null}>
     <div className="app" inert={sheet !== null}>
       <Sidebar current={screen} onGo={go} footer={footer} briefCount={briefCount} />
       <div className="content">
@@ -253,6 +254,7 @@ export function App() {
         <b>Drop a CSV export to read it</b>
       </div>
     ) : null}
+    </ReadingProvider>
     </ChooseExportProvider>
     </InspectProvider>
   );

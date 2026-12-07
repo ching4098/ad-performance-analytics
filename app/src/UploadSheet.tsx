@@ -3,6 +3,7 @@ import type { Issue, Job, UploadPreview } from "../generated/contract";
 import {
   type Chosen,
   type Overrides,
+  type UploadPlatform,
   chooseExport,
   commitUpload,
   parseCommit,
@@ -28,6 +29,7 @@ const BREAKDOWNS = [
   "region",
 ];
 const CUSTOM = "custom";
+const TOOLBAR_CHOOSE = "[data-choose-export]";
 
 const words = (field: string) => {
   const text = field.replace(/_/g, " ");
@@ -49,7 +51,11 @@ function useDialog(onClose: () => void, step: string) {
   close.current = onClose;
   useEffect(() => {
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    return () => opener?.focus();
+    return () => {
+      const usable = opener && opener !== document.body && opener.isConnected;
+      const target = usable ? opener : document.querySelector<HTMLElement>(TOOLBAR_CHOOSE);
+      target?.focus();
+    };
   }, []);
   useEffect(() => {
     const start = ref.current?.querySelector<HTMLElement>("[data-autofocus]:not([disabled])");
@@ -89,8 +95,10 @@ function Mapping({
   onChange: (name: string, header: string) => void;
 }) {
   const free = BREAKDOWNS.filter((name) => !data.breakdown.includes(name));
-  const [header, setHeader] = useState(data.ignored_headers[0] ?? "");
-  const [name, setName] = useState(free[0] ?? CUSTOM);
+  const [wantedHeader, setHeader] = useState("");
+  const [wantedName, setName] = useState("");
+  const header = data.ignored_headers.includes(wantedHeader) ? wantedHeader : (data.ignored_headers[0] ?? "");
+  const name = free.includes(wantedName) || wantedName === CUSTOM ? wantedName : (free[0] ?? CUSTOM);
   const target = name === CUSTOM ? customName(header) : name;
   return (
     <>
@@ -141,6 +149,37 @@ function Mapping({
         </>
       ) : null}
     </>
+  );
+}
+
+const platformName = (data: UploadPreview) =>
+  data.platform_choices.find((choice) => choice.key === data.platform)?.name ?? data.platform;
+
+function PlatformPick({
+  data,
+  value,
+  onChange,
+}: {
+  data: UploadPreview;
+  value: string;
+  onChange: (platform: UploadPlatform) => void;
+}) {
+  return (
+    <div className="map">
+      <label htmlFor="platform-pick">{data.platform_detected ? "Platform (detected)" : "Platform"}</label>
+      <select
+        id="platform-pick"
+        className="pop"
+        value={value}
+        onChange={(event) => onChange(event.target.value as UploadPlatform)}
+      >
+        {data.platform_choices.map((choice) => (
+          <option key={choice.key} value={choice.key}>
+            {choice.name}
+          </option>
+        ))}
+      </select>
+    </div>
   );
 }
 
@@ -202,6 +241,7 @@ interface ReadingProps {
 
 function Reading({ file, onClose, onQueued }: ReadingProps) {
   const [overrides, setOverrides] = useState<Overrides>({});
+  const [platform, setPlatform] = useState<UploadPlatform>("auto");
   const [data, setData] = useState<UploadPreview | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -211,7 +251,7 @@ function Reading({ file, onClose, onQueued }: ReadingProps) {
   useEffect(() => {
     let live = true;
     setLoading(true);
-    previewUpload(file.handle, overrides).then(
+    previewUpload(file.handle, overrides, platform).then(
       (reply) => {
         if (!live) return;
         const parsed = parsePreview(reply);
@@ -232,7 +272,7 @@ function Reading({ file, onClose, onQueued }: ReadingProps) {
     return () => {
       live = false;
     };
-  }, [file.handle, overrides]);
+  }, [file.handle, overrides, platform]);
 
   const upload = async () => {
     setSending(true);
@@ -265,7 +305,7 @@ function Reading({ file, onClose, onQueued }: ReadingProps) {
       {data ? (
         <div aria-busy={busy}>
           <p className="muted" data-testid="summary">
-            {data.file} · {data.platform} · known {day(data.known_at)} · {data.rows.toLocaleString("en-US")} rows ·{" "}
+            {data.file} · {platformName(data)} · known {day(data.known_at)} · {data.rows.toLocaleString("en-US")} rows ·{" "}
             {day(data.first_day)} to {day(data.last_day)}
             {data.breakdown.length > 0 ? ` · by ${data.breakdown.join(", ")}` : " · totals"}
           </p>
@@ -274,6 +314,11 @@ function Reading({ file, onClose, onQueued }: ReadingProps) {
               <b>Already loaded.</b> {data.say.text} Uploading it again writes nothing new.
             </p>
           ) : null}
+          <PlatformPick
+            data={data}
+            value={platform === "auto" ? data.platform : platform}
+            onChange={setPlatform}
+          />
           <Mapping
             data={data}
             onChange={(name, header) => setOverrides((now) => ({ ...now, [name]: header }))}

@@ -11,7 +11,6 @@ pub const SIZE_LIMIT: u64 = 256 * 1024 * 1024;
 pub const HANDLE_LIMIT: usize = 8;
 pub const PREVIEW_TARGET: &str = "/uploads/preview";
 pub const COMMIT_TARGET: &str = "/uploads/commit";
-const PLATFORM: &str = "generic";
 const NAME_LIMIT: usize = 40;
 const HEADER_LIMIT: usize = 200;
 
@@ -124,6 +123,27 @@ impl TryFrom<String> for Header {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum UploadPlatform {
+    #[default]
+    Auto,
+    GoogleAds,
+    Meta,
+    Tiktok,
+    Amazon,
+    Generic,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub struct Generation(u64);
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PreviewRequest {
+    pub body: String,
+    pub generation: Generation,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Default)]
 #[serde(transparent)]
 pub struct Overrides(BTreeMap<DimensionName, Header>);
@@ -152,6 +172,7 @@ struct Entry {
     id: HandleId,
     file: ExportFile,
     previewed: Option<String>,
+    generation: Generation,
 }
 
 #[derive(Default)]
@@ -176,6 +197,7 @@ impl Uploads {
             id: id.clone(),
             file,
             previewed: None,
+            generation: Generation::default(),
         });
         Chosen { handle: id, name }
     }
@@ -191,20 +213,26 @@ impl Uploads {
         &mut self,
         id: &HandleId,
         overrides: &Overrides,
-    ) -> Result<String, HandleError> {
+        platform: UploadPlatform,
+    ) -> Result<PreviewRequest, HandleError> {
         let entry = self.entry(id)?;
         entry.previewed = None;
+        entry.generation = Generation(entry.generation.0 + 1);
+        let generation = entry.generation;
         let path = entry.file.path.to_str().ok_or(HandleError::UnknownHandle)?;
-        Ok(serde_json::json!({
+        let body = serde_json::json!({
             "path": path,
-            "platform": PLATFORM,
+            "platform": platform,
             "dimensions": overrides.0.iter().map(|(k, v)| (k.0.clone(), v.0.clone())).collect::<BTreeMap<_, _>>(),
         })
-        .to_string())
+        .to_string();
+        Ok(PreviewRequest { body, generation })
     }
 
-    pub fn previewed(&mut self, id: &HandleId, upload_id: String) {
-        if let Ok(entry) = self.entry(id) {
+    pub fn previewed(&mut self, id: &HandleId, generation: Generation, upload_id: String) {
+        if let Ok(entry) = self.entry(id)
+            && entry.generation == generation
+        {
             entry.previewed = Some(upload_id);
         }
     }
@@ -359,7 +387,7 @@ mod tests {
         let mut uploads = Uploads::default();
         let stranger = HandleId("0123456789abcdef".into());
         assert_eq!(
-            uploads.preview_body(&stranger, &Overrides::default()),
+            uploads.preview_body(&stranger, &Overrides::default(), UploadPlatform::Auto),
             Err(HandleError::UnknownHandle)
         );
         assert_eq!(
@@ -377,11 +405,12 @@ mod tests {
             serde_json::from_value(json!({"audience": "Audience"})).expect("overrides");
         let body: serde_json::Value = serde_json::from_str(
             &uploads
-                .preview_body(&chosen.handle, &overrides)
-                .expect("body"),
+                .preview_body(&chosen.handle, &overrides, UploadPlatform::Auto)
+                .expect("request")
+                .body,
         )
         .expect("json");
-        assert_eq!(body["platform"], "generic");
+        assert_eq!(body["platform"], "auto");
         assert_eq!(body["dimensions"], json!({"audience": "Audience"}));
         let sent = Path::new(body["path"].as_str().expect("path"));
         assert_eq!(
@@ -420,7 +449,15 @@ mod tests {
             Err(HandleError::NotPreviewed)
         );
         let reply = json!({"data": {"upload_id": "u-123"}});
-        uploads.previewed(&chosen.handle, upload_id_of(&reply).expect("id"));
+        let generation = uploads
+            .preview_body(&chosen.handle, &Overrides::default(), UploadPlatform::Auto)
+            .expect("request")
+            .generation;
+        uploads.previewed(
+            &chosen.handle,
+            generation,
+            upload_id_of(&reply).expect("id"),
+        );
         let body: serde_json::Value =
             serde_json::from_str(&uploads.commit_body(&chosen.handle).expect("body"))
                 .expect("json");
@@ -432,14 +469,80 @@ mod tests {
         let dir = tempfile::tempdir().expect("dir");
         let mut uploads = Uploads::default();
         let chosen = held(&mut uploads, dir.path());
-        uploads.previewed(&chosen.handle, "u-1".into());
+        let first = uploads
+            .preview_body(&chosen.handle, &Overrides::default(), UploadPlatform::Auto)
+            .expect("request");
+        uploads.previewed(&chosen.handle, first.generation, "u-1".into());
         uploads
-            .preview_body(&chosen.handle, &Overrides::default())
-            .expect("body");
+            .preview_body(&chosen.handle, &Overrides::default(), UploadPlatform::Auto)
+            .expect("request");
         assert_eq!(
             uploads.commit_body(&chosen.handle),
             Err(HandleError::NotPreviewed)
         );
+    }
+
+    #[test]
+    fn a_late_reply_to_an_older_preview_cannot_replace_the_newer_upload_id() {
+        let dir = tempfile::tempdir().expect("dir");
+        let mut uploads = Uploads::default();
+        let chosen = held(&mut uploads, dir.path());
+        let older = uploads
+            .preview_body(&chosen.handle, &Overrides::default(), UploadPlatform::Meta)
+            .expect("older");
+        let newer = uploads
+            .preview_body(
+                &chosen.handle,
+                &Overrides::default(),
+                UploadPlatform::Generic,
+            )
+            .expect("newer");
+        uploads.previewed(&chosen.handle, newer.generation, "u-new".into());
+        uploads.previewed(&chosen.handle, older.generation, "u-old".into());
+        let body: serde_json::Value =
+            serde_json::from_str(&uploads.commit_body(&chosen.handle).expect("body"))
+                .expect("json");
+        assert_eq!(body, json!({"upload_id": "u-new"}));
+    }
+
+    #[test]
+    fn a_reply_that_lands_while_a_newer_preview_is_pending_is_dropped() {
+        let dir = tempfile::tempdir().expect("dir");
+        let mut uploads = Uploads::default();
+        let chosen = held(&mut uploads, dir.path());
+        let older = uploads
+            .preview_body(&chosen.handle, &Overrides::default(), UploadPlatform::Meta)
+            .expect("older");
+        uploads
+            .preview_body(
+                &chosen.handle,
+                &Overrides::default(),
+                UploadPlatform::Generic,
+            )
+            .expect("newer");
+        uploads.previewed(&chosen.handle, older.generation, "u-old".into());
+        assert_eq!(
+            uploads.commit_body(&chosen.handle),
+            Err(HandleError::NotPreviewed)
+        );
+    }
+
+    #[test]
+    fn the_platform_is_sent_as_its_service_key() {
+        let dir = tempfile::tempdir().expect("dir");
+        let mut uploads = Uploads::default();
+        let chosen = held(&mut uploads, dir.path());
+        for (platform, key) in [
+            (UploadPlatform::GoogleAds, "google_ads"),
+            (UploadPlatform::Tiktok, "tiktok"),
+        ] {
+            let sent = uploads
+                .preview_body(&chosen.handle, &Overrides::default(), platform)
+                .expect("request");
+            let body: serde_json::Value = serde_json::from_str(&sent.body).expect("json");
+            assert_eq!(body["platform"], key);
+        }
+        assert!(serde_json::from_value::<UploadPlatform>(json!("myspace")).is_err());
     }
 
     #[test]

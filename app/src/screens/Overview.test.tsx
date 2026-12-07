@@ -1,7 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { EnvelopeHomePayload } from "../../generated/contract";
-import empty from "../../fixtures/home_empty.json";
 import ready from "../../fixtures/home_ready.json";
 import tooEarly from "../../fixtures/home_too_early.json";
 import { money } from "../format";
@@ -70,13 +69,6 @@ describe("Overview with a payload from the real engine", () => {
     render(<OverviewView answer={fresh(ready)} />);
     expect(screen.getByText(/the 80% range/)).toBeInTheDocument();
     expect(screen.queryByText("C9")).not.toBeInTheDocument();
-  });
-
-  it("shows an honest empty state when nothing has been uploaded", () => {
-    render(<OverviewView answer={fresh(empty)} />);
-    expect(screen.getByTestId("empty")).toHaveTextContent("Nothing uploaded yet");
-    expect(screen.queryByRole("table")).not.toBeInTheDocument();
-    expect(screen.getByText("No export with totals has been uploaded.")).toBeInTheDocument();
   });
 
   it("shows a too-early state that names what is missing, with no zero rows", () => {

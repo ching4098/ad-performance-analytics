@@ -22,14 +22,16 @@ const job: Job = {
 interface Served {
   previews: unknown[];
   overrides: unknown[];
+  platforms: unknown[];
 }
 
 function serve(...previews: unknown[]): Served {
-  const served: Served = { previews: [...previews], overrides: [] };
+  const served: Served = { previews: [...previews], overrides: [], platforms: [] };
   let next = 0;
   invoke.mockImplementation(async (command: string, args: Record<string, unknown>) => {
     if (command === "preview_upload") {
       served.overrides.push(args.overrides);
+      served.platforms.push(args.platform);
       const body = served.previews[Math.min(next, served.previews.length - 1)];
       next += 1;
       return { status: 200, body };
@@ -124,6 +126,48 @@ describe("UploadSheet preview", () => {
     expect(screen.queryByTestId("blocked")).not.toBeInTheDocument();
   });
 
+  it("keeps the unused-column pop-ups valid across two successive uses as a breakdown", async () => {
+    const withData = (extra: Record<string, unknown>) => ({
+      ...blocked,
+      data: { ...blocked.data, ...extra },
+    });
+    const first = withData({ ignored_headers: ["Audience", "Region", "Reach"] });
+    const second = withData({
+      breakdown: ["x_audience"],
+      ignored_headers: ["Region", "Reach"],
+    });
+    const third = withData({
+      breakdown: ["x_audience", "x_region"],
+      ignored_headers: ["Reach"],
+    });
+    const served = serve(first, second, third);
+    open();
+    await screen.findByTestId("blocked");
+    fireEvent.change(screen.getByRole("combobox", { name: "Read it as" }), { target: { value: "custom" } });
+    fireEvent.click(screen.getByRole("button", { name: "Use as breakdown" }));
+    await waitFor(() => expect(served.overrides).toHaveLength(2));
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "Unused column" })).toHaveValue("Region"));
+    fireEvent.click(screen.getByRole("button", { name: "Use as breakdown" }));
+    await waitFor(() => expect(served.overrides).toHaveLength(3));
+    expect(served.overrides).toEqual([
+      {},
+      { x_audience: "Audience" },
+      { x_audience: "Audience", x_region: "Region" },
+    ]);
+  });
+
+  it("shows the detected platform by its display name, and a changed platform previews again", async () => {
+    const served = serve(clean, clean);
+    open();
+    const pick = await screen.findByRole("combobox", { name: "Platform (detected)" });
+    expect(pick).toHaveValue("meta");
+    expect(screen.getByRole("option", { name: "Google Ads" })).toBeInTheDocument();
+    expect(screen.getByTestId("summary")).toHaveTextContent("· Meta ·");
+    expect(screen.getByTestId("summary")).not.toHaveTextContent("google_ads");
+    fireEvent.change(pick, { target: { value: "google_ads" } });
+    await waitFor(() => expect(served.platforms).toEqual(["auto", "google_ads"]));
+  });
+
   it("changes an existing breakdown column in place", async () => {
     const served = serve(mapped, mapped);
     open();
@@ -164,6 +208,33 @@ describe("UploadSheet dialog", () => {
     fireEvent.keyDown(first as HTMLElement, { key: "Tab", shiftKey: true });
     expect(document.activeElement).toBe(last);
     expect(cancel).toBeInTheDocument();
+  });
+
+  it("puts focus back on the toolbar button when the opener is gone", async () => {
+    serve(clean);
+    const toolbar = document.createElement("button");
+    toolbar.setAttribute("data-choose-export", "");
+    document.body.append(toolbar);
+    const view = render(<UploadSheet file={file} notice={null} dragging={false} onFile={vi.fn()} onClose={vi.fn()} onQueued={vi.fn()} />);
+    await screen.findByTestId("summary");
+    view.unmount();
+    expect(document.activeElement).toBe(toolbar);
+    toolbar.remove();
+  });
+
+  it("puts focus back on the opener when it is still there", async () => {
+    serve(clean);
+    const toolbar = document.createElement("button");
+    toolbar.setAttribute("data-choose-export", "");
+    const opener = document.createElement("button");
+    document.body.append(toolbar, opener);
+    opener.focus();
+    const view = render(<UploadSheet file={file} notice={null} dragging={false} onFile={vi.fn()} onClose={vi.fn()} onQueued={vi.fn()} />);
+    await screen.findByTestId("summary");
+    view.unmount();
+    expect(document.activeElement).toBe(opener);
+    toolbar.remove();
+    opener.remove();
   });
 
   it("closes on Escape and on Cancel", async () => {

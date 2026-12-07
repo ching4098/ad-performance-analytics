@@ -129,6 +129,7 @@ export function Toolbar({ title, skin, activity, onRefresh, onChoose }: ToolbarP
         onClick={onChoose}
         disabled={!onChoose}
         aria-label="Choose export"
+        data-choose-export
         aria-keyshortcuts={skin === "mac" ? "Meta+O" : "Control+O"}
         title={skin === "mac" ? "Choose Export (Cmd+O)" : "Choose export (Ctrl+O)"}
       >

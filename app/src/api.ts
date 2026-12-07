@@ -11,8 +11,10 @@ import type {
   EnvelopeSegmentsPayload,
   EnvelopeTrackRecordPayload,
   EnvelopeUploadPreview,
+  Empty,
   Failed,
   Job,
+  Reason,
   Say,
   StaleAnswer,
 } from "../generated/contract";
@@ -62,6 +64,7 @@ export type Answer<E> =
   | { kind: "stale"; env: E; job: Job }
   | { kind: "computing"; job: Job }
   | { kind: "failed"; say: Say; job: Job }
+  | { kind: "empty"; reason: Reason }
   | { kind: "refused"; status: number; say: Say | null };
 
 export type HomeAnswer = Answer<EnvelopeHomePayload>;
@@ -88,6 +91,9 @@ function sayOf(body: unknown): Say | null {
 
 function parseAnswer<E>(reply: Reply, holds: (data: Record<string, unknown>) => boolean): Answer<E> {
   const data = dataOf(reply.body);
+  if (reply.status === 200 && data?.state === "empty") {
+    return { kind: "empty", reason: (data as unknown as Empty).reason };
+  }
   if (reply.status === 200 && data && holds(data)) {
     return { kind: "fresh", env: reply.body as E };
   }
@@ -205,8 +211,10 @@ export type Dropped = ({ kind: "chosen" } & Chosen) | { kind: "rejected"; reason
 export type Overrides = Record<string, string>;
 
 export const chooseExport = () => invoke<Chosen | null>("choose_export");
-export const previewUpload = (handle: string, overrides: Overrides) =>
-  invoke<Reply>("preview_upload", { handle, overrides });
+export type UploadPlatform = "auto" | "google_ads" | "meta" | "tiktok" | "amazon" | "generic";
+
+export const previewUpload = (handle: string, overrides: Overrides, platform: UploadPlatform) =>
+  invoke<Reply>("preview_upload", { handle, overrides, platform });
 export const commitUpload = (handle: string) => invoke<Reply>("commit_upload", { handle });
 export const discardUpload = (handle: string) => invoke<void>("discard_upload", { handle });
 export const onUploadDropped = (handler: (dropped: Dropped) => void) =>
