@@ -126,7 +126,7 @@ class Brief:
 def _picks_on(
     con: duckdb.DuckDBPyConnection, as_of: date, entity_keys: list[str] | None = None
 ) -> list[Pick]:
-    estimates = _ledger.current_estimates(con, as_of, entity_keys)
+    estimates = _ledger.current_estimates(con, as_of, entity_keys, ranked_only=True)
     return picks(estimates, recommend(estimates))
 
 

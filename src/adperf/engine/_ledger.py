@@ -839,16 +839,33 @@ def get_estimate(con: duckdb.DuckDBPyConnection, estimate_id: str) -> Estimate:
     return _from_row(rows[0])
 
 
+_RANKED = (
+    "(rank IN (1, 2) OR EXISTS (SELECT 1 FROM engine.estimates r WHERE r.as_of = estimates.as_of "
+    "AND r.rank IN (1, 2) AND r.analysis = estimates.analysis "
+    "AND r.platform = estimates.platform AND r.account_key = estimates.account_key "
+    "AND r.level = estimates.level AND r.entity_key = estimates.entity_key "
+    "AND r.breakdown = estimates.breakdown AND r.segment = estimates.segment "
+    "AND r.metric = estimates.metric))"
+)
+
+
 def current_estimates(
-    con: duckdb.DuckDBPyConnection, as_of: date, entity_keys: list[str] | None = None
+    con: duckdb.DuckDBPyConnection,
+    as_of: date,
+    entity_keys: list[str] | None = None,
+    *,
+    ranked_only: bool = False,
 ) -> list[Estimate]:
+    where = ["as_of = ?"]
+    params: list[object] = [as_of]
     if entity_keys is not None:
-        rows = con.execute(
-            f"{_SELECT} WHERE as_of = ? AND list_contains(?, entity_key) ORDER BY estimate_key",
-            [as_of, entity_keys],
-        ).fetchall()
-        return [_from_row(r) for r in rows]
-    rows = con.execute(f"{_SELECT} WHERE as_of = ? ORDER BY estimate_key", [as_of]).fetchall()
+        where.append("list_contains(?, entity_key)")
+        params.append(entity_keys)
+    if ranked_only:
+        where.append(_RANKED)
+    rows = con.execute(
+        f"{_SELECT} WHERE {' AND '.join(where)} ORDER BY estimate_key", params
+    ).fetchall()
     return [_from_row(r) for r in rows]
 
 
