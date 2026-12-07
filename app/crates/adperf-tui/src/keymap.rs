@@ -228,6 +228,24 @@ pub const BINDINGS: &[Binding] = &[
     },
     Binding {
         scope: Scope::Global,
+        chords: &[Chord::Char('4')],
+        keys: "4",
+        does: "go to record",
+        action: Action::Go(Screen::Record),
+        hint: None,
+        weight: 0,
+    },
+    Binding {
+        scope: Scope::Global,
+        chords: &[Chord::Char('5')],
+        keys: "5",
+        does: "go to data",
+        action: Action::Go(Screen::Data),
+        hint: None,
+        weight: 0,
+    },
+    Binding {
+        scope: Scope::Global,
         chords: &[Chord::Code(KeyCode::F(5)), Chord::Ctrl('r')],
         keys: "F5 or Ctrl+R",
         does: "refresh now",
@@ -433,16 +451,18 @@ mod tests {
     }
 
     #[test]
-    fn digits_one_to_three_go_to_the_tabs_and_none_go_to_a_drill_screen() {
+    fn digits_one_to_five_go_to_the_tabs_and_none_go_to_a_drill_screen() {
         for (c, screen) in [
             ('1', Screen::Overview),
             ('2', Screen::Brief),
             ('3', Screen::Changes),
+            ('4', Screen::Record),
+            ('5', Screen::Data),
         ] {
             let event = KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE);
             assert_eq!(resolve(&event, Screen::Overview), Some(Action::Go(screen)));
         }
-        for c in ['4', '5'] {
+        for c in ['6', '0'] {
             let event = KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE);
             assert_eq!(resolve(&event, Screen::Overview), None);
         }

@@ -59,6 +59,8 @@ pub fn target(screen: Screen, key: Option<&str>) -> Result<String, String> {
             as_of: None,
             since: None,
         },
+        Screen::Record => Route::TrackRecord { as_of: None },
+        Screen::Data => Route::Readiness { as_of: None },
         Screen::Campaign => Route::Campaign {
             id: segment(key)?,
             as_of: None,
@@ -106,6 +108,8 @@ fn answer(shared: &Shared, screen: Screen, key: Option<String>) -> Answer {
         Screen::Overview => Answer::Overview(read(sent, reading::home)),
         Screen::Brief => Answer::Brief(read(sent, reading::brief)),
         Screen::Changes => Answer::Changes(read(sent, reading::changes)),
+        Screen::Record => Answer::Record(read(sent, reading::record)),
+        Screen::Data => Answer::Data(read(sent, reading::data)),
         Screen::Campaign => Answer::Campaign {
             key: held,
             load: read(sent, reading::campaign),
@@ -314,6 +318,8 @@ mod tests {
             Ok("/recommendations")
         );
         assert_eq!(target(Screen::Changes, None).as_deref(), Ok("/changes"));
+        assert_eq!(target(Screen::Record, None).as_deref(), Ok("/track-record"));
+        assert_eq!(target(Screen::Data, None).as_deref(), Ok("/readiness"));
         assert_eq!(
             target(Screen::Campaign, Some("c1")).as_deref(),
             Ok("/campaigns/c1")

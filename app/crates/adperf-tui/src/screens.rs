@@ -509,6 +509,20 @@ pub fn tooltip(model: &Model, screen: Screen, index: usize) -> Option<String> {
             let item = changes.data.campaigns.get(index)?;
             Some(shapes::change(item).headline.text.clone())
         }
+        Screen::Record => {
+            let record = model.record.load.answer()?;
+            let rows = crate::record::rows(&record.data);
+            Some(rows.get(index)?.say.text.clone())
+        }
+        Screen::Data => {
+            let data = model.data.load.answer()?;
+            let row = data.data.capabilities.get(index)?;
+            Some(
+                crate::data::reasons(row)
+                    .first()
+                    .map_or_else(|| row.title.clone(), |reason| (*reason).to_owned()),
+            )
+        }
         Screen::Campaign => {
             let campaign = model.campaign.load.answer()?;
             let day = shapes::days(&campaign.data, model.horizon()).get(index)?;
@@ -528,6 +542,8 @@ pub fn head_hint(model: &Model) -> String {
             "shift: a change beyond normal variation. steady: within it. too early: not enough days to call yet."
                 .to_owned()
         }
+        Screen::Record => "95% interval of the share that landed, the share, and the aim line".to_owned(),
+        Screen::Data => "each question, and what it needs before it can be answered".to_owned(),
         Screen::Segments => {
             let glyphs = Glyphs::pick(model.ascii);
             format!(

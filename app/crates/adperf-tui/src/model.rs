@@ -1,8 +1,9 @@
 use std::time::Duration;
 
 use adperf_client::contract::{
-    EnvelopeBriefPayload, EnvelopeCampaignPayload, EnvelopeChangesPayload, EnvelopeHomePayload,
-    EnvelopeSegmentsPayload, Job, Reason, Say,
+    EnvelopeBriefPayload, EnvelopeCampaignPayload, EnvelopeCapabilitiesPayload,
+    EnvelopeChangesPayload, EnvelopeHomePayload, EnvelopeSegmentsPayload,
+    EnvelopeTrackRecordPayload, Job, Reason, Say,
 };
 use adperf_client::startup::{Failure, Step};
 use crossterm::event::{KeyEvent, MouseEvent};
@@ -18,26 +19,40 @@ pub enum Screen {
     Overview,
     Brief,
     Changes,
+    Record,
+    Data,
     Campaign,
     Segments,
 }
 
 impl Screen {
-    pub const ALL: [Screen; 5] = [
+    pub const COUNT: usize = 7;
+
+    pub const ALL: [Screen; Screen::COUNT] = [
         Screen::Overview,
         Screen::Brief,
         Screen::Changes,
+        Screen::Record,
+        Screen::Data,
         Screen::Campaign,
         Screen::Segments,
     ];
 
-    pub const TABS: [Screen; 3] = [Screen::Overview, Screen::Brief, Screen::Changes];
+    pub const TABS: [Screen; 5] = [
+        Screen::Overview,
+        Screen::Brief,
+        Screen::Changes,
+        Screen::Record,
+        Screen::Data,
+    ];
 
     pub fn title(self) -> &'static str {
         match self {
             Screen::Overview => "overview",
             Screen::Brief => "brief",
             Screen::Changes => "changes",
+            Screen::Record => "record",
+            Screen::Data => "data",
             Screen::Campaign => "campaign",
             Screen::Segments => "segments",
         }
@@ -48,6 +63,8 @@ impl Screen {
             Screen::Overview => "where will my campaigns end up, and what needs me?",
             Screen::Brief => "what should I change, and how did the last advice go?",
             Screen::Changes => "what moved since last week, and is it real?",
+            Screen::Record => "can I trust these ranges?",
+            Screen::Data => "what have I given it, and what would unlock more?",
             Screen::Campaign => "how is this campaign landing, day by day?",
             Screen::Segments => "which segments do best in this campaign, and is it clear?",
         }
@@ -58,8 +75,10 @@ impl Screen {
             Screen::Overview => 0,
             Screen::Brief => 1,
             Screen::Changes => 2,
-            Screen::Campaign => 3,
-            Screen::Segments => 4,
+            Screen::Record => 3,
+            Screen::Data => 4,
+            Screen::Campaign => 5,
+            Screen::Segments => 6,
         }
     }
 
@@ -68,6 +87,8 @@ impl Screen {
             Screen::Overview => Panel::Campaigns,
             Screen::Brief => Panel::Today,
             Screen::Changes => Panel::Moves,
+            Screen::Record => Panel::Kinds,
+            Screen::Data => Panel::Asks,
             Screen::Campaign => Panel::Days,
             Screen::Segments => Panel::Ranking,
         }
@@ -78,6 +99,8 @@ impl Screen {
             Screen::Overview => Some('1'),
             Screen::Brief => Some('2'),
             Screen::Changes => Some('3'),
+            Screen::Record => Some('4'),
+            Screen::Data => Some('5'),
             Screen::Campaign | Screen::Segments => None,
         }
     }
@@ -174,13 +197,22 @@ pub enum Panel {
     Moves,
     Days,
     Ranking,
+    Kinds,
+    Asks,
+    Uploads,
 }
 
 impl Panel {
     pub fn is_list(self) -> bool {
         matches!(
             self,
-            Panel::Campaigns | Panel::Today | Panel::Moves | Panel::Days | Panel::Ranking
+            Panel::Campaigns
+                | Panel::Today
+                | Panel::Moves
+                | Panel::Days
+                | Panel::Ranking
+                | Panel::Kinds
+                | Panel::Asks
         )
     }
 }
@@ -214,7 +246,7 @@ impl Tile {
             Screen::Overview => Some(Tile::OVERVIEW),
             Screen::Changes => Some([Tile::Now, Tile::Before, Tile::Arriving, Tile::Shifts]),
             Screen::Campaign => Some([Tile::SoFar, Tile::Estimate, Tile::Range, Tile::Cost]),
-            Screen::Brief | Screen::Segments => None,
+            Screen::Brief | Screen::Segments | Screen::Record | Screen::Data => None,
         }
     }
 
@@ -299,6 +331,14 @@ macro_rules! on_pane {
                 let $pane = &$model.changes;
                 $body
             }
+            Screen::Record => {
+                let $pane = &$model.record;
+                $body
+            }
+            Screen::Data => {
+                let $pane = &$model.data;
+                $body
+            }
             Screen::Campaign => {
                 let $pane = &$model.campaign;
                 $body
@@ -326,6 +366,14 @@ macro_rules! on_pane_mut {
                 let $pane = &mut $model.changes;
                 $body
             }
+            Screen::Record => {
+                let $pane = &mut $model.record;
+                $body
+            }
+            Screen::Data => {
+                let $pane = &mut $model.data;
+                $body
+            }
             Screen::Campaign => {
                 let $pane = &mut $model.campaign;
                 $body
@@ -347,6 +395,8 @@ pub struct Model {
     pub overview: Pane<EnvelopeHomePayload>,
     pub brief: Pane<EnvelopeBriefPayload>,
     pub changes: Pane<EnvelopeChangesPayload>,
+    pub record: Pane<EnvelopeTrackRecordPayload>,
+    pub data: Pane<EnvelopeCapabilitiesPayload>,
     pub campaign: Pane<EnvelopeCampaignPayload>,
     pub segments: Pane<EnvelopeSegmentsPayload>,
     pub drill: Option<Drill>,
@@ -370,6 +420,8 @@ impl Model {
             overview: Pane::new(),
             brief: Pane::new(),
             changes: Pane::new(),
+            record: Pane::new(),
+            data: Pane::new(),
             campaign: Pane::new(),
             segments: Pane::new(),
             drill: None,
@@ -518,6 +570,16 @@ impl Model {
                 .load
                 .answer()
                 .map_or(0, |changes| changes.data.campaigns.len()),
+            Screen::Record => self
+                .record
+                .load
+                .answer()
+                .map_or(0, |record| crate::record::rows(&record.data).len()),
+            Screen::Data => self
+                .data
+                .load
+                .answer()
+                .map_or(0, |data| data.data.capabilities.len()),
             Screen::Campaign => self.campaign.load.answer().map_or(0, |campaign| {
                 shapes::days(&campaign.data, self.horizon()).len()
             }),
@@ -560,6 +622,8 @@ pub enum Answer {
     Overview(Load<EnvelopeHomePayload>),
     Brief(Load<EnvelopeBriefPayload>),
     Changes(Load<EnvelopeChangesPayload>),
+    Record(Load<EnvelopeTrackRecordPayload>),
+    Data(Load<EnvelopeCapabilitiesPayload>),
     Campaign {
         key: String,
         load: Load<EnvelopeCampaignPayload>,

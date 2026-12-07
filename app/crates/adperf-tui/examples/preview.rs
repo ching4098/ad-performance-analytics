@@ -17,7 +17,7 @@ use crossterm::event::{
 };
 use crossterm::execute;
 
-const USAGE: &str = "usage: cargo run -p adperf-tui --example preview -- <screen: overview|brief|changes|campaign|segments> <fixture> [ascii] [plain] [--still]";
+const USAGE: &str = "usage: cargo run -p adperf-tui --example preview -- <screen: overview|brief|changes|record|data|campaign|segments> <fixture> [ascii] [plain] [--still]";
 
 fn status_served(name: &str) -> u16 {
     match name {
@@ -26,7 +26,9 @@ fn status_served(name: &str) -> u16 {
         | "state_stale"
         | "state_stale_changes"
         | "state_stale_campaign"
-        | "state_stale_segments" => 202,
+        | "state_stale_segments"
+        | "state_stale_record"
+        | "state_stale_data" => 202,
         _ => 200,
     }
 }
@@ -48,7 +50,8 @@ fn pick_screen(name: &str) -> Result<Screen, String> {
         .into_iter()
         .find(|screen| screen.title() == name)
         .ok_or_else(|| {
-            "unknown screen, one of overview, brief, changes, campaign or segments".to_owned()
+            "unknown screen, one of overview, brief, changes, record, data, campaign or segments"
+                .to_owned()
         })
 }
 
@@ -77,6 +80,8 @@ fn build(args: &[String]) -> Result<Model, String> {
         Screen::Overview => Answer::Overview(reading::home(reply)),
         Screen::Brief => Answer::Brief(reading::brief(reply)),
         Screen::Changes => Answer::Changes(reading::changes(reply)),
+        Screen::Record => Answer::Record(reading::record(reply)),
+        Screen::Data => Answer::Data(reading::data(reply)),
         Screen::Campaign => Answer::Campaign {
             key,
             load: reading::campaign(reply),

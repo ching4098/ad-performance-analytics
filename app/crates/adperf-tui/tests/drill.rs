@@ -125,7 +125,7 @@ fn tab_does_nothing_where_there_is_no_campaign_to_switch_in() {
 }
 
 #[test]
-fn digits_one_to_three_reach_the_tabs_and_four_and_five_are_left_for_later() {
+fn digits_one_to_five_reach_the_tabs_and_six_is_left_alone() {
     let mut session = overview();
     session.keys("3");
     assert_eq!(session.model.screen, Screen::Changes);
@@ -134,8 +134,14 @@ fn digits_one_to_three_reach_the_tabs_and_four_and_five_are_left_for_later() {
     assert_eq!(session.model.screen, Screen::Brief);
     session.keys("1");
     assert_eq!(session.model.screen, Screen::Overview);
-    session.keys("45");
-    assert_eq!(session.model.screen, Screen::Overview);
+    session.keys("4");
+    assert_eq!(session.model.screen, Screen::Record);
+    assert_eq!(fetches(&session).last(), Some(&(Screen::Record, None)));
+    session.keys("5");
+    assert_eq!(session.model.screen, Screen::Data);
+    assert_eq!(fetches(&session).last(), Some(&(Screen::Data, None)));
+    session.keys("6");
+    assert_eq!(session.model.screen, Screen::Data);
 }
 
 #[test]
@@ -279,14 +285,14 @@ fn refresh_reads_the_screen_that_is_open_with_its_key() {
 fn the_header_gains_a_pill_for_the_open_campaign_that_goes_back_to_it() {
     let mut session = campaign();
     let text = session.lines(120, 36);
-    assert!(line_with(&text, "adperf").contains("3 changes   campaign"));
+    assert!(line_with(&text, "adperf").contains("5 data   campaign"));
     session.keys("1");
     assert_eq!(session.model.screen, Screen::Overview);
     let (x, y) = session.find("campaign");
     session.click(x, y);
     assert_eq!(session.model.screen, Screen::Campaign);
     session.key(KeyCode::Tab);
-    assert!(line_with(&session.lines(120, 36), "adperf").contains("3 changes   segments"));
+    assert!(line_with(&session.lines(120, 36), "adperf").contains("5 data   segments"));
 }
 
 mod click_map {
@@ -401,7 +407,13 @@ mod click_map {
                 }
                 for (target, rect) in &arr.tabs {
                     assert_eq!(arr.hit(rect.x, rect.y), Some(Hit::Tab(*target)));
-                    assert!(at(*rect).contains(target.title()));
+                    let word = match target.digit() {
+                        Some(digit) if arr.collapsed && *target != session.model.screen => {
+                            digit.to_string()
+                        }
+                        _ => target.title().to_owned(),
+                    };
+                    assert!(at(*rect).contains(&word), "{word:?} in {:?}", at(*rect));
                 }
                 for (target, rect) in &arr.sections {
                     assert_eq!(arr.hit(rect.x, rect.y), Some(Hit::Section(*target)));

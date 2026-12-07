@@ -134,7 +134,8 @@ mod campaign {
         assert!(strip.contains("C1") && strip.contains("days"));
         assert!(strip.contains("by day 7") && strip.contains("by day 30"));
         let header = line_with(&lines, "adperf");
-        assert!(header.contains("3 changes") && header.contains("campaign"));
+        assert!(header.contains(" 3 ") && header.contains(" 5 ") && header.contains("campaign"));
+        assert!(header.contains("live"));
         let text = squeezed(&session);
         assert!(text.contains("C1, 03 Jan to 09 Jan: about 637 conversions by day 7"));
         assert!(text.contains("Conversions by day 7 after delivery (early forecast)"));

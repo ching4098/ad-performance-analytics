@@ -18,6 +18,7 @@ from adperf import engine
 from adperf.config import Settings
 from adperf.contract.types import (
     CampaignPayload,
+    CapabilitiesPayload,
     ChangesPayload,
     Computing,
     Envelope,
@@ -25,6 +26,7 @@ from adperf.contract.types import (
     HomePayload,
     SegmentsPayload,
     StaleAnswer,
+    TrackRecordPayload,
 )
 from adperf.ledger import connect_ledger
 from adperf.service import say
@@ -364,6 +366,8 @@ STALE_SCREENS = {
     "state_stale_changes": ("changes", ChangesPayload, "changes_shift"),
     "state_stale_campaign": ("campaign", CampaignPayload, "campaign_early"),
     "state_stale_segments": ("segments", SegmentsPayload, "segments_clear"),
+    "state_stale_record": ("track-record", TrackRecordPayload, "track_record_scored"),
+    "state_stale_data": ("capabilities", CapabilitiesPayload, "readiness_early"),
 }
 
 

@@ -63,6 +63,8 @@ fn take(model: &mut Model, answer: Answer, effects: &mut Vec<Effect>) {
         Answer::Overview(load) => (Screen::Overview, settle(&mut model.overview, load)),
         Answer::Brief(load) => (Screen::Brief, settle(&mut model.brief, load)),
         Answer::Changes(load) => (Screen::Changes, settle(&mut model.changes, load)),
+        Answer::Record(load) => (Screen::Record, settle(&mut model.record, load)),
+        Answer::Data(load) => (Screen::Data, settle(&mut model.data, load)),
         Answer::Campaign { key, load } if model.is_open(&key) => {
             (Screen::Campaign, settle(&mut model.campaign, load))
         }

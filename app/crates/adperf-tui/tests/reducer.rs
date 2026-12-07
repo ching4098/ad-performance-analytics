@@ -527,7 +527,13 @@ mod mouse {
             assert_eq!(arr.hit(rect.x, rect.y), Some(Hit::Chip(chip.action)));
         }
         for (screen, rect) in &arr.tabs {
-            assert!(text_at(*rect).contains(screen.title()));
+            let word = match screen.digit() {
+                Some(digit) if arr.collapsed && *screen != session.model.screen => {
+                    digit.to_string()
+                }
+                _ => screen.title().to_owned(),
+            };
+            assert!(text_at(*rect).contains(&word));
             assert_eq!(arr.hit(rect.x, rect.y), Some(Hit::Tab(*screen)));
         }
         for (tile, rect) in &arr.tiles {

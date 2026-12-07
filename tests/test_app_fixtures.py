@@ -211,6 +211,8 @@ def test_the_committed_state_fixtures_are_what_the_contract_models_write():
         "state_stale_changes",
         "state_stale_campaign",
         "state_stale_segments",
+        "state_stale_record",
+        "state_stale_data",
     }
     for name, payload in cases.items():
         assert same_payload(committed(name), payload), name

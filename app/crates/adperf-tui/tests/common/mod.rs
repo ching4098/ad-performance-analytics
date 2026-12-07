@@ -27,7 +27,9 @@ pub fn status_served(name: &str) -> u16 {
         | "state_stale"
         | "state_stale_changes"
         | "state_stale_campaign"
-        | "state_stale_segments" => 202,
+        | "state_stale_segments"
+        | "state_stale_record"
+        | "state_stale_data" => 202,
         _ => 200,
     }
 }
@@ -45,6 +47,8 @@ pub fn answer(screen: Screen, name: &str, key: &str) -> Answer {
         Screen::Overview => Answer::Overview(reading::home(reply(name))),
         Screen::Brief => Answer::Brief(reading::brief(reply(name))),
         Screen::Changes => Answer::Changes(reading::changes(reply(name))),
+        Screen::Record => Answer::Record(reading::record(reply(name))),
+        Screen::Data => Answer::Data(reading::data(reply(name))),
         Screen::Campaign => Answer::Campaign {
             key,
             load: reading::campaign(reply(name)),
@@ -86,6 +90,8 @@ impl Session {
             Screen::Overview => {}
             Screen::Brief => self.keys("2"),
             Screen::Changes => self.keys("3"),
+            Screen::Record => self.keys("4"),
+            Screen::Data => self.keys("5"),
             Screen::Campaign | Screen::Segments => {
                 let key = fixture(name)["data"]["subject"]["key"]
                     .as_str()

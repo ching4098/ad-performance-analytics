@@ -73,6 +73,11 @@ fn resting(model: &Model) -> String {
             "hover a campaign for what changed. click one to select it, click it again to open."
                 .to_owned()
         }
+        Screen::Record => {
+            "hover a kind for how often its forecasts landed in range. click one to select it."
+                .to_owned()
+        }
+        Screen::Data => "hover a question for what it needs. click one to select it.".to_owned(),
         Screen::Campaign => {
             "hover a day for its sentence. click a horizon to switch to it.".to_owned()
         }
@@ -87,9 +92,9 @@ fn sweep_style(style: Style) -> Style {
     }
 }
 
-fn pill_spans(model: &Model, screen: Screen, rect: Rect) -> Vec<Span<'static>> {
+fn pill_spans(model: &Model, arr: &Arrangement, screen: Screen, rect: Rect) -> Vec<Span<'static>> {
     let theme = &model.theme;
-    let label = format!(" {} ", layout::tab_label(model, screen));
+    let label = format!(" {} ", layout::tab_text(model, screen, arr.collapsed));
     let active = screen == model.screen;
     let hovered = model.hover == Some(Hit::Tab(screen));
     let sweep = if active { model.sweep() } else { None };
@@ -131,7 +136,7 @@ fn draw_header(model: &Model, frame: &mut Frame, arr: &Arrangement) {
     );
     for (screen, rect) in &arr.tabs {
         frame.render_widget(
-            Paragraph::new(Line::from(pill_spans(model, *screen, *rect))),
+            Paragraph::new(Line::from(pill_spans(model, arr, *screen, *rect))),
             *rect,
         );
     }
@@ -244,6 +249,8 @@ pub fn view(model: &Model, frame: &mut Frame) {
         Body::Overview => crate::overview::draw_overview(model, &arr, frame),
         Body::Brief => crate::brief::draw_brief(model, &arr, frame),
         Body::Changes => changes::draw_changes(model, &arr, frame),
+        Body::Record => crate::record::draw_record(model, &arr, frame),
+        Body::Data => crate::data::draw_data(model, &arr, frame),
         Body::Campaign => drill::draw_campaign(model, &arr, frame),
         Body::Segments => drill::draw_segments(model, &arr, frame),
     }
@@ -347,6 +354,8 @@ fn statement(model: &Model, area: Rect) -> Statement {
             Screen::Overview => load_block(model, area, &model.overview.load),
             Screen::Brief => load_block(model, area, &model.brief.load),
             Screen::Changes => load_block(model, area, &model.changes.load),
+            Screen::Record => load_block(model, area, &model.record.load),
+            Screen::Data => load_block(model, area, &model.data.load),
             Screen::Campaign => load_block(model, area, &model.campaign.load),
             Screen::Segments => load_block(model, area, &model.segments.load),
         },

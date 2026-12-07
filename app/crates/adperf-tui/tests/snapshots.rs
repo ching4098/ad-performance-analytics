@@ -24,6 +24,11 @@ const CASES: &[(Screen, &str)] = &[
     (Screen::Segments, "segments_thin"),
     (Screen::Segments, "segments_alone"),
     (Screen::Segments, "state_stale_segments"),
+    (Screen::Record, "track_record_scored"),
+    (Screen::Record, "track_record_empty"),
+    (Screen::Record, "state_stale_record"),
+    (Screen::Data, "readiness_early"),
+    (Screen::Data, "state_stale_data"),
 ];
 
 #[test]

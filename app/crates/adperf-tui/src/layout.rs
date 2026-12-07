@@ -1,11 +1,12 @@
 use std::cmp::Reverse;
 
 use adperf_client::contract::{
-    BriefPayload, CampaignPayload, ChangesPayload, FigureMetric, HomePayload, Reason,
-    SegmentsPayload,
+    BriefPayload, CampaignPayload, CapabilitiesPayload, ChangesPayload, FigureMetric, HomePayload,
+    Reason, SegmentsPayload, TrackRecordPayload,
 };
 use ratatui::layout::{Constraint, Flex, Layout, Position, Rect};
 
+use crate::data::ROW_HEIGHT;
 use crate::keymap::{self, Action, Chip, Live};
 use crate::model::{Hit, Model, Panel, Screen, ServiceState, Tile};
 use crate::screens::figure;
@@ -25,6 +26,9 @@ const MIN_TABLE: u16 = 6;
 const SELECTED_HEIGHT: u16 = 14;
 const MIN_MISSING: u16 = 4;
 pub const BANNER_LINES: usize = 2;
+const DETAIL_HEIGHT: u16 = 8;
+const DATA_DETAIL_HEIGHT: u16 = 6;
+const UPLOADS_HEIGHT: u16 = 4;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Shell {
@@ -42,6 +46,8 @@ pub enum Body {
     Overview,
     Brief,
     Changes,
+    Record,
+    Data,
     Campaign,
     Segments,
 }
@@ -66,6 +72,7 @@ pub struct Arrangement {
     pub head: Option<Rect>,
     pub rows: Vec<(usize, Rect)>,
     pub wide: bool,
+    pub collapsed: bool,
 }
 
 impl Arrangement {
@@ -183,6 +190,19 @@ pub fn tab_label(model: &Model, screen: Screen) -> String {
     }
 }
 
+pub fn tab_text(model: &Model, screen: Screen, collapsed: bool) -> String {
+    match screen.digit() {
+        Some(digit) if collapsed && screen != model.screen => {
+            let count = match (screen, model.waiting()) {
+                (Screen::Brief, Some(waiting)) => format!(" ({waiting})"),
+                _ => String::new(),
+            };
+            format!("{digit}{count}")
+        }
+        _ => tab_label(model, screen),
+    }
+}
+
 pub fn strip_name(model: &Model) -> String {
     let name = model.drill.as_ref().map_or("", |drill| drill.name.as_str());
     format!(" {} ", clip(name, STRIP_NAME))
@@ -241,19 +261,37 @@ pub fn first_visible(cursor: usize, visible: usize) -> usize {
     (cursor + 1).saturating_sub(visible)
 }
 
-fn header(model: &Model, shell: &Shell) -> (Rect, Vec<(Screen, Rect)>, Rect) {
-    let bar = shell.bar;
-    let brand = Rect::new(bar.x, bar.y, 8.min(bar.width), 1);
-    let mut x = brand.right() + 1;
+fn place_tabs(
+    model: &Model,
+    bar: Rect,
+    start: u16,
+    collapsed: bool,
+    gap: u16,
+) -> (Vec<(Screen, Rect)>, u16) {
+    let mut x = start;
     let mut tabs = Vec::new();
     for screen in tab_screens(model) {
-        let width = tab_label(model, screen).chars().count() as u16 + 2;
+        let width = tab_text(model, screen, collapsed).chars().count() as u16 + 2;
         tabs.push((screen, Rect::new(x, bar.y, width, 1)));
-        x += width + 1;
+        x += width + gap;
     }
+    (tabs, x)
+}
+
+fn header(model: &Model, shell: &Shell) -> (Rect, Vec<(Screen, Rect)>, Rect, bool) {
+    let bar = shell.bar;
+    let brand = Rect::new(bar.x, bar.y, 8.min(bar.width), 1);
+    let start = brand.right() + 1;
     let width = status_label(model).chars().count() as u16 + 2;
     let status = Rect::new(bar.right().saturating_sub(width), bar.y, width, 1);
-    (brand, tabs, status)
+    for gap in [1, 0] {
+        let (full, end) = place_tabs(model, bar, start, false, gap);
+        if end <= status.x {
+            return (brand, full, status, false);
+        }
+    }
+    let (short, _) = place_tabs(model, bar, start, true, 1);
+    (brand, short, status, true)
 }
 
 fn fit_chips(mut chips: Vec<Chip>, width: u16) -> Vec<Chip> {
@@ -297,7 +335,7 @@ pub fn arrange(model: &Model, area: Rect) -> Option<Arrangement> {
         return None;
     }
     let shell = shell(area);
-    let (brand, tabs, status) = header(model, &shell);
+    let (brand, tabs, status, collapsed) = header(model, &shell);
     let mut out = Arrangement {
         shell,
         brand,
@@ -315,6 +353,7 @@ pub fn arrange(model: &Model, area: Rect) -> Option<Arrangement> {
         head: None,
         rows: Vec::new(),
         wide: shell.content.width >= WIDE,
+        collapsed,
     };
     fill(model, &mut out);
     let live = Live {
@@ -363,6 +402,18 @@ fn fill(model: &Model, out: &mut Arrangement) {
             if let Some(changes) = model.changes.load.answer() {
                 out.body = Body::Changes;
                 changes_screen(model, &changes.data, content, out);
+            }
+        }
+        Screen::Record => {
+            if let Some(record) = model.record.load.answer() {
+                out.body = Body::Record;
+                record_screen(model, &record.data, content, out);
+            }
+        }
+        Screen::Data => {
+            if let Some(data) = model.data.load.answer() {
+                out.body = Body::Data;
+                data_screen(model, &data.data, content, out);
             }
         }
         Screen::Campaign => {
@@ -766,6 +817,73 @@ fn campaign_screen(model: &Model, campaign: &CampaignPayload, area: Rect, out: &
         },
     );
     place_rows(out, list, days, model.campaign.cursor);
+}
+
+fn record_screen(model: &Model, record: &TrackRecordPayload, area: Rect, out: &mut Arrangement) {
+    let scored = !crate::record::rows(record).is_empty();
+    let wanted = (crate::record::entries(record).len() as u16).saturating_add(TABLE_CHROME);
+    let list = if scored {
+        let [list, detail] = Layout::vertical([
+            Constraint::Length(
+                wanted
+                    .min(area.height.saturating_sub(DETAIL_HEIGHT))
+                    .max(MIN_TABLE),
+            ),
+            Constraint::Min(DETAIL_HEIGHT.min(area.height / 2)),
+        ])
+        .flex(Flex::Start)
+        .areas(area);
+        out.panels.push((Panel::Detail, detail));
+        list
+    } else {
+        Rect::new(area.x, area.y, area.width, wanted.min(area.height))
+    };
+    out.panels.insert(0, (Panel::Kinds, list));
+    let body = inner(list);
+    out.head = Some(Rect::new(body.x, body.y, body.width, 1));
+    let height = body.height.saturating_sub(1) as usize;
+    let cursor = model
+        .record
+        .cursor
+        .min(crate::record::rows(record).len().saturating_sub(1));
+    for (offset, entry) in crate::record::window(record, cursor, height) {
+        if let crate::record::Entry::Row(index, _) = entry {
+            out.rows
+                .push((index, Rect::new(body.x, body.y + 1 + offset, body.width, 1)));
+        }
+    }
+}
+
+fn data_screen(model: &Model, data: &CapabilitiesPayload, area: Rect, out: &mut Arrangement) {
+    let uploads = UPLOADS_HEIGHT;
+    let wanted = (data.capabilities.len() as u16 * ROW_HEIGHT).saturating_add(2);
+    let room = area.height.saturating_sub(uploads + DATA_DETAIL_HEIGHT);
+    let [list, detail, gap] = Layout::vertical([
+        Constraint::Length(wanted.min(room).max(4)),
+        Constraint::Min(DATA_DETAIL_HEIGHT),
+        Constraint::Length(uploads),
+    ])
+    .flex(Flex::Start)
+    .areas(area);
+    out.panels.push((Panel::Asks, list));
+    out.panels.push((Panel::Detail, detail));
+    out.panels.push((Panel::Uploads, gap));
+    let body = inner(list);
+    let visible = (body.height / ROW_HEIGHT) as usize;
+    let count = data.capabilities.len();
+    let cursor = model.data.cursor.min(count.saturating_sub(1));
+    let first = first_visible(cursor, visible);
+    for (n, index) in (first..count.min(first + visible)).enumerate() {
+        out.rows.push((
+            index,
+            Rect::new(
+                body.x,
+                body.y + n as u16 * ROW_HEIGHT,
+                body.width,
+                ROW_HEIGHT,
+            ),
+        ));
+    }
 }
 
 fn segments_screen(model: &Model, segments: &SegmentsPayload, area: Rect, out: &mut Arrangement) {
