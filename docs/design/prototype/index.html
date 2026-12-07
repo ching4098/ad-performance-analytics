@@ -150,6 +150,7 @@ html[data-os] .tbtn.primary { background: var(--accent); color: var(--on-accent)
 @keyframes pulse { 50% { opacity: .25; } }
 
 .main { flex: 1; overflow: auto; padding: 18px 24px 80px; }
+html[data-os="mac"] .main { padding-bottom: 96px; } /* clears the floating capsule (18px gap + 38px height + margin) */
 .page-q { font: 600 22px/1.2 var(--font-display); margin-bottom: 4px; }
 .page-sub { color: var(--secondary); margin-bottom: 16px; max-width: 70ch; }
 .src { display: none; font: 11px ui-monospace, Consolas, monospace; color: var(--secondary); border: 1px dashed var(--sep); border-radius: 5px; padding: 1px 6px; margin: 0 6px 6px 0; }
@@ -347,9 +348,9 @@ const W = [.13, .15, .14, .16, .13, .15, .14];
 const ARR = [.38, .60, .75, .86, .93, .97, .98].reverse(); // oldest day first
 const DAYS = ['11 Nov','12 Nov','13 Nov','14 Nov','15 Nov','16 Nov','17 Nov'];
 const C = {
-  spring: { id:'c-2231', name:'Spring Sale', plat:'Meta', target:540, sp:[.92,1.10], cpa:[1240,1130,1370], d30:'wait', d30on:'12 Dec' },
-  brand:  { id:'c-2240', name:'Brand Search', plat:'Google', target:1390, sp:[.96,1.045], cpa:[410,392,431], d30:'wait', d30on:'12 Dec' },
-  retar:  { id:'c-3107', name:'Retargeting', plat:'Google', target:214, sp:[.75,1.41], cpa:[2050,1690,2480], d30:'wait', d30on:'12 Dec' },
+  spring: { id:'c-2231', name:'Spring Sale', plat:'Meta', target:540, sp:[.92,1.10], cpa:[1240,1130,1370], d30:'wait', d30on:'10 Dec' },
+  brand:  { id:'c-2240', name:'Brand Search', plat:'Google', target:1390, sp:[.96,1.045], cpa:[410,392,431], d30:'wait', d30on:'10 Dec' },
+  retar:  { id:'c-3107', name:'Retargeting', plat:'Google', target:214, sp:[.75,1.41], cpa:[2050,1690,2480], d30:'wait', d30on:'10 Dec' },
   gift:   { id:'c-2262', name:'Gift Guide', plat:'Meta', young:true, seen:10, ready:'21 Nov' },
   summer: { id:'c-1904', name:'Summer Clearance', plat:'Meta', target:705, sp:[.94,1.08], cpa:[880,830,950], d30:'ok', t30:980 }
 };
@@ -587,7 +588,7 @@ function renderToolbar() {
 function renderFloat() {
   const wait = BRIEF.filter(b => !S.decided[b.id]).length;
   const el = $('#floatrec');
-  el.className = 'float-rec' + (wait && S.screen !== 'brief' ? ' on' : '');
+  el.className = 'float-rec' + (wait && S.screen !== 'brief' && !S.insp ? ' on' : '');
   el.innerHTML = '<button data-go="brief" style="display:flex;gap:8px;align-items:center">' + ic('bell').replace('<svg', '<svg style="width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.4"') + wait + ' recommendations waiting</button>';
 }
 function renderInsp() {

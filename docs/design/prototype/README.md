@@ -27,7 +27,7 @@ URL parameters set the same things, used for screenshots: `?os=win&theme=dark&sc
 
 ## What it does not test
 
-- Real vibrancy, Mica and Liquid Glass. A web page cannot draw them; the prototype fakes them with translucent or tinted layers, and the macOS skin's blur is a web imitation.
+- Real vibrancy and Mica. A web page cannot draw them; the prototype fakes them with translucent or tinted layers. Window-level Liquid Glass is real on macOS 26 and later (Tauri's `liquidGlassRegular` window effect), but a browser cannot show it, and per-control glass on in-page controls stays a web imitation.
 - Fonts: it names SF Pro and Segoe UI Variable first, but a browser on another OS falls back. On Windows, the macOS skin therefore shows Segoe UI.
 - Safari, WebView2 and WKWebView, a screen reader, real Windows contrast themes (High contrast here is a simulation), and the OS reduce-transparency and reduce-motion settings.
 - Startup against a real `adperf serve`. The steps and failures are scripted.
