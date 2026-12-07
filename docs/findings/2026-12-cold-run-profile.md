@@ -8,10 +8,10 @@ Every number comes from a real run on `data/replay.duckdb` (1,028,506 observatio
 
 | Question | Answer |
 |---|---|
-| Is a cold answer mostly DuckDB? | No. DuckDB (query plus handing rows to Python) is 21% to 46% of a cold `run` or `track-record` answer. Python is 54% to 72%. `brief` is 86% to 90% Python. |
+| Is a cold answer mostly DuckDB? | No. DuckDB (query plus handing rows to Python) is 35% to 46% of a cold `run` or `track-record` answer. Python is 54% to 72%. `brief` is 86% to 90% Python. |
 | Is serialization a cost? | No. Dumping the 839 KB `run` envelope to JSON takes 4.5 ms and validating it back 8 ms (median of 3, best of 3 repeats in-process). The pydantic view build for `run` (`run_view`) is 0.25 s, 4.6% of the answer. |
 | Does the Python time sit in a few functions? | `run`, no (the top 10 hold 40% of Python self time). `track-record`, yes (94% sits in `scores`, `scorecard` and the per-score helpers). `brief`, mostly (72% in row rebuilding and hashing). |
-| What does a Rust port buy? | At most 2.2x to 2.9x on a cache-miss `run` or `track-record` answer, and that assumes the Python share costs nothing. A believable 10x on the Python share gives 1.9x to 2.4x (guess, not measured). A cache hit is already 3 to 15 ms. |
+| What does a Rust port buy? | At most 2.2x to 2.9x on a cache-miss `run` or `track-record` answer, and that assumes the Python share costs nothing. A believable 10x on the Python share gives 2.0x to 2.4x (guess, not measured). A cache hit is already 3 to 15 ms. |
 | What is better? | Cut the Python object churn in three places (below). They are the same Python time a port would remove, reached by deleting work instead of rewriting it. |
 
 ## What was measured
@@ -26,6 +26,9 @@ Environment: Windows 11, 16 logical cores, Python 3.12.7 (anaconda base under th
 Method, per answer kind, 3 repeats each, one fresh process per repeat, medians reported:
 
 1. **Timers** (`prof.py ... time`). The harness wraps the connection in a proxy, not `src`. `execute` is timed as SQL; `fetchall`, `fetchone` and `df` are timed as DuckDB-to-Python hand-off. Total `engine.answer` wall minus those two minus the JSON dump is the Python share. JSON dump and validate are timed on the returned envelope, best of 3 in-process. This is the primary split because it adds almost no overhead (30 proxied calls for `run`).
+
+   The split between the SQL and hand-off columns is not exact. DuckDB's `execute` returns at once for a streaming query and does the work inside `fetchall`, so time can move between those two columns (review probe: a hashing query took 0.005 s to execute and 0.30 s to fetch). Their sum, the DuckDB share, is reliable. Counting all fetch time as unremovable also makes the Rust upper bound lean against the port.
+
 2. **cProfile** (`prof.py ... cprofile`, sort by self time). Used for ranking functions only. It inflates wall time by 1.28x (`run` latest, 6.92 s against 5.40 s), 1.37x (`track-record`) and 1.5x (`brief`). The pybind11 `execute` and fetch calls do not show as C functions, so the harness wrappers hold the DuckDB native self time. I report them as DuckDB and exclude them from the Python rankings.
 3. **py-spy** `record --native -r 50` on the real interpreter (the venv `python.exe` is a launcher, so py-spy needs the base interpreter; the run used `PYTHONPATH` to the venv site-packages). At 50 Hz it slowed `run` by 1.24x. At 250 Hz it slowed it 3x and imports 80x, so that run was discarded. Samples are classified by the native modules in the stack, restricted to samples inside `engine.answer`. This is an independent, coarse cross-check (about 5 points of error at 400 to 900 samples). Python-object construction inside `fetchall` lands in `python312.dll`, so py-spy counts it as interpreter time. Timers count it as hand-off.
 
@@ -150,6 +153,9 @@ Each item is measured as a cost. The saving is a ceiling taken from the Python t
 
 1. **`track-record`: replace the Score object loop with SQL.** `scores()` builds 138,472 `Score` dataclasses from `fetchall`, then `scorecard` walks them with generators that call `forecast` 1.66 million times and `ape` 554,000 times. The inputs already live in `engine.score_memo` joined to `engine.estimates`. An aggregate query for interval coverage and error per analysis and stratum would replace about 1.3 s of the 2.74 s (1.80 s of cProfile self time, scaled by the 1.37x profiler overhead). Ceiling: `track-record` falls to roughly the 0.94 s of SQL and hand-off.
 2. **Stop recomputing estimate hashes.** `estimate_key` is a property that runs `json.dumps` plus sha256 on every access, and `estimate_id` calls it again. `run` makes 42,218 `estimate_key` calls for 14,755 estimates (2.9 each) and 84,183 `dumps` calls; `brief` makes 91,555 `dumps` calls to rebuild keys the ledger already stores in `estimate_id` and `estimate_key` columns. Computing each once per estimate, or reading the stored columns in `_from_row`, removes that JSON work. cProfile puts it at 0.49 s cumulative in `run` (7% of the profiled wall) and 0.82 s cumulative in `brief` (estimate_id alone), about a third of the profiled `brief`.
+
+   `_from_row` (`_ledger.py`) rebuilds each `Estimate` and raises if it does not hash to its stored id. A fix must keep that check, for example by computing the key once per instance, not by trusting the stored columns.
+
 3. **`brief`: rebuild fewer objects.** `current_estimates` turns 22,409 rows into full `Estimate` trees (JSON-decoding the evidence blob of each) and `brief` then keeps 5 picks. Filtering to the recommendable estimates in SQL before building objects would cut most of the 1.34 s. Ceiling: about 0.15 s.
 4. **Lazy imports.** pandas is 0.33 s of the 0.99 s to `hello`. Importing it only on the paths that need it would shorten `serve` start and every short CLI call. Measure before doing it: `append_estimates` and the analyses use it on any `run`.
 
