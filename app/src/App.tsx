@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
-import { beginStartup, onStartup, startupState, windowMaterial } from "./api";
-import { Sidebar, Toolbar } from "./chrome";
+import { beginStartup, call, onStartup, parseBrief, startupState, windowMaterial } from "./api";
+import { type ScreenId, Sidebar, Toolbar } from "./chrome";
 import { detectSkin } from "./platform";
+import { BriefView } from "./screens/Brief";
+import { ChangesScreen } from "./screens/Changes";
 import { OverviewScreen } from "./screens/Overview";
+import { useAnswer } from "./shared";
 import type { Material, Startup } from "./startup";
 import { StartupView } from "./StartupView";
 
@@ -27,12 +30,33 @@ function useStartup(): [Startup, () => void] {
   return [startup, useCallback(() => void beginStartup(true), [])];
 }
 
+const TITLES: Partial<Record<ScreenId, string>> = {
+  brief: "Brief",
+  overview: "Overview",
+  changes: "Changes",
+};
+
+const BRIEF_LIMIT = 5;
+const loadBrief = () => call({ route: "recommendations", limit: BRIEF_LIMIT });
+
 export function App() {
   const skin = detectSkin();
   const [material, setMaterial] = useState<Material>("none");
   const [startup, retry] = useStartup();
   const [activity, setActivity] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [screen, setScreen] = useState<ScreenId>("overview");
+  const running = startup.state === "running";
+  const [brief, reloadBrief] = useAnswer({
+    load: loadBrief,
+    parse: parseBrief,
+    refreshKey,
+    enabled: running,
+    onActivity: screen === "brief" ? setActivity : undefined,
+    onLost: retry,
+  });
+  const briefCount =
+    brief && (brief.kind === "fresh" || brief.kind === "stale") ? brief.env.data.items.length : null;
 
   useEffect(() => {
     document.documentElement.dataset.os = skin;
@@ -51,17 +75,27 @@ export function App() {
 
   return (
     <div className="app">
-      <Sidebar current="overview" onGo={() => undefined} footer={footer} />
+      <Sidebar current={screen} onGo={setScreen} footer={footer} briefCount={briefCount} />
       <div className="content">
         <Toolbar
-          title="Overview"
+          title={TITLES[screen] ?? ""}
           skin={skin}
           activity={activity}
           onRefresh={() => setRefreshKey((k) => k + 1)}
         />
         <main className="main">
-          {startup.state === "running" ? (
-            <OverviewScreen refreshKey={refreshKey} onActivity={setActivity} onLost={retry} />
+          {running ? (
+            screen === "brief" ? (
+              <BriefView
+                answer={brief}
+                refreshKey={refreshKey}
+                reload={reloadBrief}
+              />
+            ) : screen === "changes" ? (
+              <ChangesScreen refreshKey={refreshKey} onActivity={setActivity} onLost={retry} />
+            ) : (
+              <OverviewScreen refreshKey={refreshKey} onActivity={setActivity} onLost={retry} />
+            )
           ) : (
             <StartupView startup={startup} onRetry={retry} />
           )}

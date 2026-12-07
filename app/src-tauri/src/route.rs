@@ -40,6 +40,82 @@ impl TryFrom<String> for Segment {
     }
 }
 
+pub const NOTE_LIMIT: usize = 500;
+pub const ID_LIMIT: usize = 64;
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(try_from = "String")]
+pub struct RecommendationId(String);
+
+impl TryFrom<String> for RecommendationId {
+    type Error = String;
+
+    fn try_from(text: String) -> Result<Self, String> {
+        let allowed = |c: char| c.is_ascii_alphanumeric() || c == '-';
+        if !text.is_empty() && text.len() <= ID_LIMIT && text.chars().all(allowed) {
+            Ok(RecommendationId(text))
+        } else {
+            Err(format!(
+                "{text:?} is not a recommendation id (1 to {ID_LIMIT} letters, digits or dashes)"
+            ))
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Verdict {
+    Approved,
+    Rejected,
+}
+
+impl Verdict {
+    fn word(self) -> &'static str {
+        match self {
+            Verdict::Approved => "approved",
+            Verdict::Rejected => "rejected",
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(try_from = "String")]
+pub struct Note(String);
+
+impl TryFrom<String> for Note {
+    type Error = String;
+
+    fn try_from(text: String) -> Result<Self, String> {
+        if text.chars().count() > NOTE_LIMIT {
+            Err(format!("a note is at most {NOTE_LIMIT} characters"))
+        } else if text.chars().any(|c| c.is_control() && c != '\n') {
+            Err("a note cannot hold control characters".into())
+        } else {
+            Ok(Note(text))
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Decision {
+    id: RecommendationId,
+    verdict: Verdict,
+    note: Option<Note>,
+}
+
+impl Decision {
+    pub const TARGET: &'static str = "/decision";
+
+    pub fn body(&self) -> String {
+        let mut body = serde_json::json!({"id": self.id.0, "verdict": self.verdict.word()});
+        if let Some(note) = &self.note {
+            body["note"] = serde_json::Value::String(note.0.clone());
+        }
+        body.to_string()
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(tag = "route", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Route {
@@ -213,6 +289,72 @@ mod tests {
         assert!(parse(json!({"route": "decision"})).is_err());
         assert!(parse(json!({"path": "/shutdown"})).is_err());
         assert!(parse(json!({"route": "home", "path": "/x"})).is_err());
+    }
+
+    fn decision(value: serde_json::Value) -> Result<Decision, serde_json::Error> {
+        serde_json::from_value(value)
+    }
+
+    #[test]
+    fn a_decision_becomes_the_body_the_service_takes() {
+        let plain = decision(json!({"id": "r-a4913980ce", "verdict": "approved"})).expect("ok");
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&plain.body()).expect("json"),
+            json!({"id": "r-a4913980ce", "verdict": "approved"})
+        );
+        let noted = decision(json!({"id": "r-1", "verdict": "rejected", "note": "later\nplease"}))
+            .expect("ok");
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&noted.body()).expect("json"),
+            json!({"id": "r-1", "verdict": "rejected", "note": "later\nplease"})
+        );
+        assert_eq!(Decision::TARGET, "/decision");
+    }
+
+    #[test]
+    fn a_decision_needs_a_clean_id() {
+        let long = "a".repeat(ID_LIMIT + 1);
+        for bad in ["", "r/1", "r 1", "../x", "r-1?x=1", "r_1", long.as_str()] {
+            assert!(
+                decision(json!({"id": bad, "verdict": "approved"})).is_err(),
+                "{bad:?}"
+            );
+        }
+        let longest = "a".repeat(ID_LIMIT);
+        assert!(decision(json!({"id": longest, "verdict": "approved"})).is_ok());
+    }
+
+    #[test]
+    fn a_decision_takes_only_approved_or_rejected() {
+        for bad in ["pending", "Approved", "approve", "", "undo"] {
+            assert!(
+                decision(json!({"id": "r-1", "verdict": bad})).is_err(),
+                "{bad:?}"
+            );
+        }
+        assert!(decision(json!({"id": "r-1"})).is_err());
+        assert!(decision(json!({"verdict": "approved"})).is_err());
+    }
+
+    #[test]
+    fn a_decision_note_is_capped_and_plain() {
+        let at_cap = "n".repeat(NOTE_LIMIT);
+        let over = "n".repeat(NOTE_LIMIT + 1);
+        assert!(decision(json!({"id": "r-1", "verdict": "approved", "note": at_cap})).is_ok());
+        assert!(decision(json!({"id": "r-1", "verdict": "approved", "note": over})).is_err());
+        assert!(decision(json!({"id": "r-1", "verdict": "approved", "note": "a\u{7}b"})).is_err());
+        let wide = "é".repeat(NOTE_LIMIT);
+        assert!(decision(json!({"id": "r-1", "verdict": "approved", "note": wide})).is_ok());
+    }
+
+    #[test]
+    fn a_decision_cannot_carry_a_path_or_extra_fields() {
+        assert!(
+            decision(json!({"id": "r-1", "verdict": "approved", "path": "/shutdown"})).is_err()
+        );
+        assert!(
+            decision(json!({"id": "r-1", "verdict": "approved", "as_of": "2026-01-01"})).is_err()
+        );
     }
 
     #[test]

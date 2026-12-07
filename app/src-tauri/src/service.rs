@@ -51,15 +51,33 @@ fn agent(timeout: Duration) -> ureq::Agent {
 }
 
 pub fn get(info: &ServiceInfo, target: &str, timeout: Duration) -> Result<Reply, CallError> {
+    send(info, target, None, timeout)
+}
+
+pub fn send(
+    info: &ServiceInfo,
+    target: &str,
+    body: Option<&str>,
+    timeout: Duration,
+) -> Result<Reply, CallError> {
     let url = format!("http://127.0.0.1:{}{}", info.port, target);
-    let mut response = agent(timeout)
-        .get(&url)
-        .header("Authorization", format!("Bearer {}", info.token))
-        .call()
-        .map_err(|e| CallError::Unreachable {
-            refused: matches!(&e, ureq::Error::Io(io) if io.kind() == ErrorKind::ConnectionRefused),
-            detail: e.to_string(),
-        })?;
+    let authorization = format!("Bearer {}", info.token);
+    let agent = agent(timeout);
+    let sent = match body {
+        None => agent
+            .get(&url)
+            .header("Authorization", authorization)
+            .call(),
+        Some(json) => agent
+            .post(&url)
+            .header("Authorization", authorization)
+            .header("Content-Type", "application/json")
+            .send(json),
+    };
+    let mut response = sent.map_err(|e| CallError::Unreachable {
+        refused: matches!(&e, ureq::Error::Io(io) if io.kind() == ErrorKind::ConnectionRefused),
+        detail: e.to_string(),
+    })?;
     let status = response.status().as_u16();
     let text = response
         .body_mut()
@@ -132,7 +150,26 @@ pub mod fake {
                     }
                     let Ok(mut stream) = stream else { continue };
                     let mut raw = [0u8; 4096];
-                    let n = stream.read(&mut raw).unwrap_or(0);
+                    let mut n = stream.read(&mut raw).unwrap_or(0);
+                    loop {
+                        let seen = String::from_utf8_lossy(&raw[..n]).to_lowercase();
+                        let Some((head, body)) = seen.split_once("\r\n\r\n") else {
+                            break;
+                        };
+                        let wanted = head
+                            .lines()
+                            .find_map(|l| l.strip_prefix("content-length: "))
+                            .and_then(|v| v.trim().parse::<usize>().ok())
+                            .unwrap_or(0);
+                        if body.len() >= wanted || n == raw.len() {
+                            break;
+                        }
+                        let more = stream.read(&mut raw[n..]).unwrap_or(0);
+                        if more == 0 {
+                            break;
+                        }
+                        n += more;
+                    }
                     let request = String::from_utf8_lossy(&raw[..n]).to_string();
                     let line = request.lines().next().unwrap_or("").to_string();
                     seen_in.lock().expect("lock").push(request.clone());
@@ -142,6 +179,8 @@ pub mod fake {
                         ("401 Unauthorized", String::new())
                     } else if line.starts_with("GET /hello") {
                         ("200 OK", hello_body(&contract_in, "svc-1"))
+                    } else if line.starts_with("POST /decision") {
+                        ("200 OK", r#"{"data":{"verdict":"approved"}}"#.to_string())
                     } else if line.starts_with("GET /home") {
                         ("200 OK", r#"{"data":{"campaigns":[]}}"#.to_string())
                     } else {
@@ -247,6 +286,25 @@ mod tests {
         };
         assert_eq!(denied.status, 401);
         assert_eq!(denied.body, serde_json::Value::Null);
+    }
+
+    #[test]
+    fn send_posts_a_json_body_with_the_bearer() {
+        let service = FakeService::start("1.7.0");
+        let reply = send(
+            &service.info,
+            "/decision",
+            Some(r#"{"id":"r-1","verdict":"approved"}"#),
+            WAIT,
+        )
+        .expect("replies");
+        assert_eq!(reply.status, 200);
+        assert_eq!(reply.body["data"]["verdict"], "approved");
+        let request = service.seen.lock().expect("lock")[0].to_lowercase();
+        assert!(request.starts_with("post /decision"));
+        assert!(request.contains("content-type: application/json"));
+        assert!(request.contains("bearer t0ken"));
+        assert!(request.contains(r#"{"id":"r-1","verdict":"approved"}"#));
     }
 
     #[test]

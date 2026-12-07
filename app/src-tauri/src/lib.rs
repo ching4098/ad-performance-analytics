@@ -12,7 +12,7 @@ use std::time::Duration;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 
-use route::Route;
+use route::{Decision, Route};
 use service::{CallError, Reply};
 use startup::{ServeProcess, Settings, Startup, Step};
 use state::{Platform, ServiceInfo, Vars};
@@ -124,7 +124,7 @@ fn begin_startup(app: AppHandle, retry: bool) {
     });
 }
 
-fn fetch(app: &AppHandle, target: &str) -> Result<Reply, CallError> {
+fn fetch(app: &AppHandle, target: &str, body: Option<&str>) -> Result<Reply, CallError> {
     let shared = app.state::<Shared>();
     let info = shared
         .info
@@ -132,27 +132,39 @@ fn fetch(app: &AppHandle, target: &str) -> Result<Reply, CallError> {
         .expect("info lock")
         .clone()
         .ok_or(CallError::NotRunning)?;
-    let reply = service::get(&info, target, CALL_TIMEOUT)?;
+    let reply = service::send(&info, target, body, CALL_TIMEOUT)?;
     if reply.status != 401 {
         return Ok(reply);
     }
     match state::read_info(&shared.locations.state_dir) {
         Some(fresh) if fresh != info => {
             *shared.info.lock().expect("info lock") = Some(fresh.clone());
-            service::get(&fresh, target, CALL_TIMEOUT)
+            service::send(&fresh, target, body, CALL_TIMEOUT)
         }
         _ => Ok(reply),
     }
 }
 
-#[tauri::command]
-async fn call(app: AppHandle, route: Route) -> Result<Reply, CallError> {
-    let target = route.target();
-    tauri::async_runtime::spawn_blocking(move || fetch(&app, &target))
+async fn blocking_fetch(
+    app: AppHandle,
+    target: String,
+    body: Option<String>,
+) -> Result<Reply, CallError> {
+    tauri::async_runtime::spawn_blocking(move || fetch(&app, &target, body.as_deref()))
         .await
         .map_err(|e| CallError::Unreadable {
             detail: e.to_string(),
         })?
+}
+
+#[tauri::command]
+async fn call(app: AppHandle, route: Route) -> Result<Reply, CallError> {
+    blocking_fetch(app, route.target(), None).await
+}
+
+#[tauri::command]
+async fn decide(app: AppHandle, decision: Decision) -> Result<Reply, CallError> {
+    blocking_fetch(app, Decision::TARGET.into(), Some(decision.body())).await
 }
 
 #[cfg(target_os = "windows")]
@@ -210,7 +222,8 @@ pub fn run() {
             startup_state,
             begin_startup,
             material,
-            call
+            call,
+            decide
         ])
         .run(tauri::generate_context!())
         .expect("error while running the adperf app");
