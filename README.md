@@ -30,7 +30,7 @@ the questions a dashboard leaves to you and logs each answer so it can be scored
 
 ## Quickstart
 
-Requires Python 3.10+.
+Requires Python 3.12+.
 
 ```bash
 python -m venv .venv && source .venv/bin/activate
@@ -67,7 +67,7 @@ This is the exact sequence used for the first pass in
 [docs/findings/2026-11-first-pass.md](docs/findings/2026-11-first-pass.md).
 
 You need about 20 GB of free disk (8 GB of downloads, 11 GB for the warehouse), 8 GB of RAM,
-and Python 3.10+. Downloads take a few minutes each on a fast connection. Set
+and Python 3.12+. Downloads take a few minutes each on a fast connection. Set
 `ADPERF_CONTACT` in `.env` first, because it goes into the User-Agent header.
 
 ```bash
@@ -389,7 +389,7 @@ quick fix instead of making it. So put each kind of note in the place that does 
   sources), which is free text and is meant to track the research.
 
 GitHub Actions (`.github/workflows/ci.yml`) runs the same four steps on every pull request
-and on pushes to `main`, on Python 3.10 and 3.12. Dependabot (`.github/dependabot.yml`)
+and on pushes to `main`, on Python 3.12 and 3.15. Dependabot (`.github/dependabot.yml`)
 opens weekly updates for pip dependencies and for the actions the workflow uses.
 
 ## Code knowledge graph (graphify)

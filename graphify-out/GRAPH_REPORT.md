@@ -1,17 +1,17 @@
-# Graph Report - brief-tiebreak  (2026-12-07)
+# Graph Report - deps-latest  (2026-12-07)
 
 ## Corpus Check
-- 205 files · ~219,990 words
+- 205 files · ~219,953 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 11 file(s) not represented in the graph (top: .csv 6, (none) 3, .example 1)
 
 ## Summary
-- 2835 nodes · 8574 edges · 152 communities (118 shown, 34 thin omitted)
-- Extraction: 86% EXTRACTED · 14% INFERRED · 0% AMBIGUOUS · INFERRED: 1215 edges (avg confidence: 0.92)
+- 2835 nodes · 8576 edges · 152 communities (118 shown, 34 thin omitted)
+- Extraction: 86% EXTRACTED · 14% INFERRED · 0% AMBIGUOUS · INFERRED: 1219 edges (avg confidence: 0.92)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `50a91e65`
+- Built from commit: `bca26f3c`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -152,7 +152,7 @@
 - test_rules_engine_core.py
 - secrets.py
 - Engine replay: can it answer from export-shaped data and correct itself? (11 Nov 2026)
-- HfHubSource
+- .client
 - schema.py
 - adperf engine core: candidate 2, the two-ledger engine
 - research.py
@@ -166,7 +166,7 @@
 
 ## God Nodes (most connected - your core abstractions)
 1. `day()` - 95 edges
-2. `Envelope` - 88 edges
+2. `Envelope` - 92 edges
 3. `Wire` - 71 edges
 4. `SourceError` - 69 edges
 5. `Service` - 58 edges
@@ -214,7 +214,7 @@
 
 ### Community 0 - "pathlib"
 Cohesion: 0.27
-Nodes (14): all_sources(), Capability, register(), Route, Source, CriteoAttribution, CriteoUplift, Ga4Sample (+6 more)
+Nodes (13): all_sources(), Capability, register(), Route, Source, CriteoUplift, Ga4Sample, KuaiRec (+5 more)
 
 ### Community 1 - "test_sources.py"
 Cohesion: 0.16
@@ -281,8 +281,8 @@ Cohesion: 0.14
 Nodes (13): Answer, Criteo Attribution: display ads, observational, KuaiRec: short videos, no exposure bias, Limits, Method, Method note (27 Nov 2026), Open Bandit: the causal result, Results by dataset (+5 more)
 
 ### Community 17 - "SourceError"
-Cohesion: 0.16
-Nodes (5): SourceError, ConjuraMmm, packages_to_parquet(), _truthy(), Upworthy
+Cohesion: 0.22
+Nodes (5): SourceError, HfReczoo, packages_to_parquet(), _truthy(), Upworthy
 
 ### Community 18 - "Google Merchandise Store, GA4 sample (11 Nov 2026)"
 Cohesion: 0.22
@@ -470,7 +470,7 @@ Nodes (8): CtrBaselineResult, fit_evaluate(), frame_tokens(), map_tokens(), run_
 
 ### Community 89 - "_files.py"
 Cohesion: 0.23
-Nodes (8): safe_part(), csv_to_parquet(), extract_members(), gunzip(), _lit(), md5_of(), hf_headers(), HfReczoo
+Nodes (8): safe_part(), CriteoAttribution, csv_to_parquet(), extract_members(), gunzip(), _lit(), md5_of(), hf_headers()
 
 ### Community 90 - "brief_eval.py"
 Cohesion: 0.32
@@ -692,17 +692,17 @@ Nodes (6): Answer, Calibration's floor on later windows (25 Nov 2026), The cause
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `Envelope` connect `Envelope` to `Estimate`, `_views.py`, `engine/__init__.py`, `state.py`, `_ledger.py`, `app.py`, `_say.py`, `Jobs`, `routes.py`, `commit`, `Handler`, `test_contract.py`?**
-  _High betweenness centrality (0.031) - this node is a cross-community bridge._
-- **Are the 55 inferred relationships involving `Envelope` (e.g. with `Package` and `Routes`) actually correct?**
-  _`Envelope` has 55 INFERRED edges - model-reasoned connections that need verification._
+- **Why does `SourceError` connect `SourceError` to `pathlib`, `OpenBandit`, `install_fake_sklift`, `.client`, `ga360_sample.py`, `cli.py`, `pytest`, `get_source`, `.__init__`, `ctr_baseline.py`, `_files.py`, `SkliftUplift`?**
+  _High betweenness centrality (0.033) - this node is a cross-community bridge._
+- **Are the 59 inferred relationships involving `Envelope` (e.g. with `Package` and `Routes`) actually correct?**
+  _`Envelope` has 59 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `adperf` to the rest of the system?**
   _1 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `uplift_qini.py` be split into smaller, more focused modules?**
   _Cohesion score 0.10853658536585366 - nodes in this community are weakly interconnected._
-- **Why does `SourceError` connect `SourceError` to `pathlib`, `OpenBandit`, `install_fake_sklift`, `HfHubSource`, `ga360_sample.py`, `cli.py`, `pytest`, `get_source`, `.__init__`, `ctr_baseline.py`, `_files.py`, `SkliftUplift`?**
-  _High betweenness centrality (0.023) - this node is a cross-community bridge._
+- **Why does `Envelope` connect `Envelope` to `Estimate`, `_views.py`, `engine/__init__.py`, `state.py`, `_ledger.py`, `app.py`, `_say.py`, `Jobs`, `routes.py`, `commit`, `Handler`, `test_contract.py`?**
+  _High betweenness centrality (0.031) - this node is a cross-community bridge._
 - **Should `mapping.py` be split into smaller, more focused modules?**
   _Cohesion score 0.0655367231638418 - nodes in this community are weakly interconnected._
-- **Why does `DelayForecast` connect `_changes.py` to `engine/__init__.py`, `Delay forecast: zero-so-far days and the horizon (12 Nov 2026)`, `.run`, `_run.py`, `Two delay horizons by default, and scores that are not recomputed (24 Nov 2026)`, `Metric`, `Snapshot`, `test_engine.py`, `_segments.py`?**
-  _High betweenness centrality (0.021) - this node is a cross-community bridge._
+- **Why does `PoliteClient` connect `PoliteClient` to `pathlib`, `Settings`, `conftest.py`, `.client`, `.__init__`, `duckdb`?**
+  _High betweenness centrality (0.024) - this node is a cross-community bridge._
