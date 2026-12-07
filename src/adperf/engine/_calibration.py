@@ -17,11 +17,27 @@ from ._types import (
     Metric,
     Score,
     ScorecardRow,
-    ScoreTable,
 )
 
 if TYPE_CHECKING:
     pass
+
+
+@dataclass(frozen=True)
+class ScoreTable:
+    analysis: np.ndarray
+    stratum: np.ndarray
+    size: np.ndarray
+    actual: np.ndarray
+    level: np.ndarray
+    raw_point: np.ndarray
+    raw_lo: np.ndarray
+    raw_hi: np.ndarray
+    point: np.ndarray
+    lo: np.ndarray
+    hi: np.ndarray
+    baselines: dict[str, np.ndarray]
+
 
 MIN_SCORED = 20
 SHRINK = 30.0

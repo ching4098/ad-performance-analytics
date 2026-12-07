@@ -26,6 +26,7 @@ from ._answers import (
     plan_track_record,
 )
 from ._brief import Brief, FollowUp, Pick, brief, follow_ups
+from ._calibration import scorecard
 from ._capability import Analysis as Analysis
 from ._capability import Capability
 from ._change_report import Change, ChangeReport, changes
@@ -45,6 +46,7 @@ from ._ledger import (
     ensure_delivery_table,
     ensure_schema,
     latest_estimates_day,
+    scores,
     uploaded,
 )
 from ._run import DatedRows, RunReport, decide, replay, run, track_record
@@ -153,6 +155,8 @@ __all__ = [
     "run",
     "run_view",
     "say",
+    "scorecard",
+    "scores",
     "track_record",
     "track_record_view",
     "upload_committed_view",

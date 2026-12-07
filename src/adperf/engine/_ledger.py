@@ -16,7 +16,7 @@ import numpy as np
 
 from adperf.loading import LOAD_LOG_DDL, load_parquet
 
-from ._calibration import SIZE_BANDS, SIZE_EDGES, UNKNOWN_SIZE
+from ._calibration import SIZE_BANDS, SIZE_EDGES, UNKNOWN_SIZE, ScoreTable
 from ._types import (
     AnalysisKey,
     Breakdown,
@@ -32,7 +32,6 @@ from ._types import (
     Metric,
     QualityReport,
     Score,
-    ScoreTable,
     Segment,
     Step,
     Subject,
