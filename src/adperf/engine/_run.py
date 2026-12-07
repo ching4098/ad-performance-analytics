@@ -191,7 +191,7 @@ def track_record(
 ) -> list[ScorecardRow]:
     ensure_schema(con)
     day = as_of or _ledger.snapshot(con).as_of
-    return _calibration.scorecard(_ledger.scores(con, as_of=day), by=by)
+    return _calibration.scorecard_table(_ledger.score_table(con, as_of=day), by=by)
 
 
 def decide(

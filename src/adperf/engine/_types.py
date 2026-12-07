@@ -6,7 +6,10 @@ import json
 import math
 from dataclasses import dataclass, field
 from datetime import date
-from typing import Literal, NewType
+from typing import TYPE_CHECKING, Literal, NewType
+
+if TYPE_CHECKING:
+    import numpy as np
 
 Dimension = NewType("Dimension", str)
 
@@ -350,6 +353,22 @@ class Score:
 
     def ape(self, which: str) -> float:
         return abs(self.forecast(which) - self.actual) / max(self.actual, 1.0)
+
+
+@dataclass(frozen=True)
+class ScoreTable:
+    analysis: np.ndarray
+    stratum: np.ndarray
+    size: np.ndarray
+    actual: np.ndarray
+    level: np.ndarray
+    raw_point: np.ndarray
+    raw_lo: np.ndarray
+    raw_hi: np.ndarray
+    point: np.ndarray
+    lo: np.ndarray
+    hi: np.ndarray
+    baselines: dict[str, np.ndarray]
 
 
 @dataclass(frozen=True)

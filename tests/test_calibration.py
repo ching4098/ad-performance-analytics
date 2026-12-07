@@ -7,6 +7,7 @@ import pandas as pd
 import pytest
 
 from adperf import engine
+from adperf.engine import _calibration, _ledger
 from tests.synthetic import EPOCH, SHARE_BY_AGE, day, ingest_day
 
 SIZES = ("<1", "1-5", "5-25", "25-100", "100-1000", "1000+")
@@ -84,6 +85,33 @@ def test_forecasts_of_different_sizes_in_one_stratum_get_their_own_range(ledger)
     bands = {r.stratum for r in by_size}
     assert bands <= set(SIZES) and len(bands) >= 2
     assert sum(r.n for r in by_size) == sum(r.n for r in engine.track_record(ledger, as_of=day(25)))
+
+
+@pytest.mark.parametrize("by", ["stratum", "size"])
+def test_the_track_record_equals_the_scorecard_of_every_scored_forecast(ledger, by):
+    _run(ledger, range(26), (engine.DelayForecast(),), tiny=True, late=2.0, late_from=8)
+    expected = _calibration.scorecard(_ledger.scores(ledger, as_of=day(25)), by=by)
+    assert expected and len({r.stratum for r in expected}) >= 2 or by == "stratum"
+    assert engine.track_record(ledger, as_of=day(25), by=by) == expected
+
+
+@pytest.mark.parametrize("by", ["stratum", "size"])
+def test_a_baseline_missing_from_some_forecasts_is_left_out_of_the_scorecard(ledger, by):
+    _run(ledger, range(26), (engine.DelayForecast(),), tiny=True, late=2.0, late_from=8)
+    ledger.execute(
+        "UPDATE engine.estimates SET baselines = "
+        "map_from_entries(list_filter(map_entries(baselines), lambda x: x.key <> 'pooled_curve')) "
+        "WHERE hash(estimate_id) % 2 = 0"
+    )
+    expected = _calibration.scorecard(_ledger.scores(ledger, as_of=day(25)), by=by)
+    assert expected
+    assert engine.track_record(ledger, as_of=day(25), by=by) == expected
+
+
+def test_a_track_record_with_nothing_scored_is_empty(ledger):
+    _run(ledger, range(3), (engine.DelayForecast(),))
+    assert engine.track_record(ledger, as_of=day(2)) == []
+    assert engine.track_record(ledger, as_of=day(2), by="size") == []
 
 
 def test_totals_made_on_a_short_history_are_calibrated_apart(ledger):
