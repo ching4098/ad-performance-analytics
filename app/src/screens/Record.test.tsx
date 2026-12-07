@@ -4,8 +4,8 @@ import type { EnvelopeTrackRecordPayload } from "../../generated/contract";
 import empty from "../../fixtures/track_record_empty.json";
 import scored from "../../fixtures/track_record_scored.json";
 import { type TrackRecordAnswer, parseTrackRecord } from "../api";
-import { wholePercent, wilson } from "../format";
-import { RecordView, kindOf } from "./Record";
+import { onePercent, wholePercent, wilson } from "../format";
+import { RecordView, coverageFormat, kindOf } from "./Record";
 
 const fresh = (body: unknown): TrackRecordAnswer => parseTrackRecord({ status: 200, body });
 const scoredEnv = scored as unknown as EnvelopeTrackRecordPayload;
@@ -83,5 +83,53 @@ describe("Track Record with a payload from the real engine", () => {
     render(<RecordView answer={fresh(empty)} />);
     expect(screen.getAllByTestId("nothing-scored")).toHaveLength(2);
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
+  });
+
+  it("takes the aim from the data, not from the screen", () => {
+    const body = structuredClone(scoredEnv);
+    for (const table of [body.data.by_made_at, body.data.by_size]) {
+      if (table.kind !== "scored") continue;
+      for (const row of table.rows) row.in_range.target = 0.9;
+    }
+    render(<RecordView answer={fresh(body)} />);
+    expect(screen.getAllByText("Landed in range (aim 90%)").length).toBeGreaterThan(0);
+    expect(screen.getByText(/inside their 90% range/)).toBeInTheDocument();
+    expect(screen.queryByText(/aim 80%/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/their 80% range/)).not.toBeInTheDocument();
+  });
+
+  it("shows one decimal when whole percents would hide which side of the aim a row sits", () => {
+    const body = structuredClone(scoredEnv);
+    const table = body.data.by_made_at;
+    if (table.kind !== "scored" || !table.rows[0]) throw new Error("fixture is not scored");
+    const row = table.rows[0];
+    row.n = 20000;
+    row.in_range = { corrected: 0.79, raw: 0.79, target: 0.8 };
+    const [, hi] = wilson(0.79, 20000);
+    expect(hi).toBeLessThan(0.8);
+    expect(wholePercent(hi)).toBe("80%");
+    expect(coverageFormat([row])).toBe(onePercent);
+    render(<RecordView answer={fresh(body)} />);
+    expect(screen.getAllByRole("img")[0]).toHaveAccessibleName(new RegExp(`95% interval .* to ${onePercent(hi)}`));
+    expect(screen.getAllByText(new RegExp(`\\(.* to ${onePercent(hi)}\\)`)).length).toBeGreaterThan(0);
+  });
+
+  it("uses one format for every row of a table so the column reads alike", () => {
+    render(<RecordView answer={fresh(scored)} />);
+    const rows = rowsOf(scoredEnv);
+    const pct = coverageFormat(rows);
+    const cells = within(screen.getAllByRole("table")[0] as HTMLElement).getAllByRole("row").slice(1);
+    for (const [i, row] of rows.entries()) {
+      const [lo, hi] = wilson(row.in_range.corrected, row.n);
+      expect(cells[i]).toHaveTextContent(`${pct(row.in_range.corrected)} (${pct(lo)} to ${pct(hi)})`);
+    }
+  });
+
+  it("keeps whole percents when none can be mistaken for the aim", () => {
+    const row = structuredClone(rowsOf(scoredEnv)[0]);
+    if (!row) throw new Error("no rows");
+    row.n = 1000;
+    row.in_range = { corrected: 0.5, raw: 0.5, target: 0.8 };
+    expect(coverageFormat([row])).toBe(wholePercent);
   });
 });

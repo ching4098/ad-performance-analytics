@@ -124,7 +124,7 @@ function CampaignTable({ data, onOpen }: { data: HomePayload; onOpen?: (key: str
               <td className="r">
                 {cpa ? (
                   <>
-                    <WhyButton id={cpa.estimate_id}>
+                    <WhyButton id={cpa.estimate_id} hint={cpa.say.text}>
                       <span className="fig-main num">{money(cpa.value.point)}</span>
                       <span className="fig-sub num">
                         {money(cpa.value.lo)} to {money(cpa.value.hi)}

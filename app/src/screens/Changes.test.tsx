@@ -227,6 +227,6 @@ describe("Changes opens the campaign and the inspector", () => {
     const body = screen.getAllByRole("row")[1] as HTMLElement;
     fireEvent.click(within(body).getByTitle("Why this number"));
     const first = shiftEnv.data.campaigns.find((c) => c.call === "shift") ?? shiftEnv.data.campaigns[0];
-    expect(open).toHaveBeenCalledWith(first?.estimate_id);
+    expect(open).toHaveBeenCalledWith(first?.estimate_id, expect.any(HTMLElement));
   });
 });

@@ -11,7 +11,7 @@ import { CampaignScreen, CampaignView } from "./Campaign";
 const fresh = (body: unknown): CampaignAnswer => parseCampaign({ status: 200, body });
 const earlyEnv = early as unknown as EnvelopeCampaignPayload;
 
-function withThirtyDay(): EnvelopeCampaignPayload {
+function renderOnlyThirtyDay(): EnvelopeCampaignPayload {
   const body = structuredClone(earlyEnv);
   const group = structuredClone(body.data.horizons[0]);
   if (!group) throw new Error("fixture has no early group");
@@ -65,7 +65,7 @@ describe("Campaign with a payload from the real engine", () => {
   });
 
   it("keeps the early and 30-day forecasts apart when both exist", () => {
-    const body = withThirtyDay();
+    const body = renderOnlyThirtyDay();
     view(fresh(body));
     const early7 = screen.getAllByRole("row")[1] as HTMLElement;
     const earlyPoint = body.data.horizons[0]?.days[0]?.number.value.point ?? 0;
@@ -86,10 +86,10 @@ describe("Campaign with a payload from the real engine", () => {
     );
     const first = earlyEnv.data.horizons[0]?.days[0];
     fireEvent.click(within(screen.getAllByRole("row")[1] as HTMLElement).getByRole("button"));
-    expect(open).toHaveBeenLastCalledWith(first?.number.estimate_id);
+    expect(open).toHaveBeenLastCalledWith(first?.number.estimate_id, expect.any(HTMLElement));
     const conversions = earlyEnv.data.figures.find((f) => f.metric === "conversions")?.number;
     fireEvent.click(within(screen.getByTestId("campaign-header")).getAllByRole("button")[0] as HTMLElement);
-    expect(open).toHaveBeenLastCalledWith(conversions?.estimate_id);
+    expect(open).toHaveBeenLastCalledWith(conversions?.estimate_id, expect.any(HTMLElement));
   });
 
   it("goes back", () => {

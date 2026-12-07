@@ -1,6 +1,6 @@
 import type { AnalysisRef, TrackRecordPayload, TrackRecordRow } from "../../generated/contract";
 import { type Reply, type TrackRecordAnswer, call, parseTrackRecord } from "../api";
-import { count, day, wholePercent, wilson } from "../format";
+import { count, day, onePercent, wholePercent, wilson } from "../format";
 import { Body, useAnswer } from "../shared";
 
 const LABELS: Record<TrackRecordRow["label"]["code"], string> = {
@@ -32,32 +32,52 @@ export function kindOf(analysis: AnalysisRef, stratum: string): string {
   return [name, horizon ? `(${horizon})` : "", "·", detail].filter(Boolean).join(" ");
 }
 
-function Coverage({ row }: { row: TrackRecordRow }) {
+export function coverageFormat(rows: TrackRecordRow[]): (n: number) => string {
+  const blurred = rows.some((row) => {
+    const { corrected, target } = row.in_range;
+    const [lo, hi] = wilson(corrected, row.n);
+    return [corrected, lo, hi].some((n) => n !== target && wholePercent(n) === wholePercent(target));
+  });
+  return blurred ? onePercent : wholePercent;
+}
+
+function targetsOf(table: TrackRecordPayload["by_made_at"]): number[] {
+  return table.kind === "scored" ? table.rows.map((row) => row.in_range.target) : [];
+}
+
+function aimWords(targets: number[]): string {
+  const unique = [...new Set(targets)].sort((a, b) => a - b);
+  return unique.map(wholePercent).join(" or ");
+}
+
+function Coverage({ row, pct }: { row: TrackRecordRow; pct: (n: number) => string }) {
   const share = row.in_range.corrected;
   const [lo, hi] = wilson(share, row.n);
-  const text = `${wholePercent(share)} landed in range, 95% interval ${wholePercent(lo)} to ${wholePercent(hi)}`;
+  const text = `${pct(share)} landed in range, 95% interval ${pct(lo)} to ${pct(hi)}`;
   return (
     <>
-      <div className="range-box record" role="img" aria-label={`${text}. Aim ${wholePercent(row.in_range.target)}.`}>
+      <div className="range-box record" role="img" aria-label={`${text}. Aim ${pct(row.in_range.target)}.`}>
         <span className="range" style={{ left: `${lo * 100}%`, width: `${(hi - lo) * 100}%` }} />
         <span className="pt" style={{ left: `${share * 100}%` }} />
         <span className="aim" style={{ left: `${row.in_range.target * 100}%` }} />
       </div>
       <span className="fig-sub num">
-        {wholePercent(share)} ({wholePercent(lo)} to {wholePercent(hi)})
+        {pct(share)} ({pct(lo)} to {pct(hi)})
       </span>
     </>
   );
 }
 
 function Rows({ rows }: { rows: TrackRecordRow[] }) {
+  const aim = aimWords(rows.map((row) => row.in_range.target));
+  const pct = coverageFormat(rows);
   return (
     <table>
       <thead>
         <tr>
           <th>Kind of forecast</th>
           <th className="r">Scored</th>
-          <th>Landed in range (aim 80%)</th>
+          <th>Landed in range (aim {aim})</th>
           <th>What it means</th>
         </tr>
       </thead>
@@ -67,7 +87,7 @@ function Rows({ rows }: { rows: TrackRecordRow[] }) {
             <td>{kindOf(row.analysis, row.stratum)}</td>
             <td className="r num">{count(row.n)}</td>
             <td>
-              <Coverage row={row} />
+              <Coverage row={row} pct={pct} />
             </td>
             <td>
               <span className="chip quiet">{LABELS[row.label.code]}</span>
@@ -96,6 +116,11 @@ function Table({ title, table }: { title: string; table: TrackRecordPayload["by_
   );
 }
 
+function range(data: TrackRecordPayload): string {
+  const aim = aimWords([...targetsOf(data.by_made_at), ...targetsOf(data.by_size)]);
+  return aim || "stated";
+}
+
 export function RecordView({ answer }: { answer: TrackRecordAnswer | null }) {
   return (
     <>
@@ -104,9 +129,9 @@ export function RecordView({ answer }: { answer: TrackRecordAnswer | null }) {
         {(env, stale) => (
           <>
             <p className="page-sub">
-              As of {day(env.as_of)}. Each row says how often earlier forecasts landed inside their
-              80% range. The label comes from the engine, using a 95% interval on that share. No
-              colour marks a row good or bad.
+              As of {day(env.as_of)}. Each row says how often earlier forecasts landed inside their{" "}
+              {range(env.data)} range. The label comes from the engine, using a 95% interval on that
+              share. No colour marks a row good or bad.
               {stale ? " These numbers are from an earlier upload." : ""}
             </p>
             <Table title="By when the forecast was made" table={env.data.by_made_at} />

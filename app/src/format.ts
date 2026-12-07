@@ -26,7 +26,14 @@ const percentage = new Intl.NumberFormat(undefined, {
 const share = new Intl.NumberFormat(undefined, { style: "percent", maximumFractionDigits: 0 });
 
 export const percent = (n: number) => percentage.format(n);
+const share1 = new Intl.NumberFormat(undefined, {
+  style: "percent",
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+});
+
 export const wholePercent = (n: number) => share.format(n);
+export const onePercent = (n: number) => share1.format(n);
 
 export function dayShort(iso: string): string {
   const [y, m, d] = iso.split("-").map(Number);

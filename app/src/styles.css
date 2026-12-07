@@ -337,8 +337,14 @@ p {
   }
 }
 
+.pane {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
 .main {
   flex: 1;
+  min-width: 0;
   overflow: auto;
   padding: 18px 24px 48px;
 }
@@ -793,6 +799,9 @@ td.r .figbtn {
 .insp h3 {
   font: 600 15px/1.3 var(--font);
   margin: 4px 0 10px;
+}
+.insp .eyebrow {
+  margin-top: 18px;
 }
 .insp ul,
 .insp ol {

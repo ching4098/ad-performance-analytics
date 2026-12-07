@@ -39,6 +39,14 @@ describe("Overview with a payload from the real engine", () => {
     expect(within(rows[0] as HTMLElement).getByText(formatted)).toBeInTheDocument();
   });
 
+  it("titles the cost-per-conversion figure with the engine's sentence", () => {
+    render(<OverviewView answer={fresh(ready)} />);
+    const cpa = readyEnv.data.campaigns[0]?.figures.find((f) => f.metric === "cpa")?.number;
+    if (!cpa) throw new Error("fixture has no cpa");
+    const row = within(screen.getAllByRole("row")[1] as HTMLElement);
+    expect(row.getByText(money(cpa.value.point)).closest("button")).toHaveAttribute("title", cpa.say.text);
+  });
+
   it("says how many are waiting and what is not available yet", () => {
     render(<OverviewView answer={fresh(ready)} />);
     expect(screen.getByText(/waiting for a decision/)).toHaveTextContent(
@@ -116,7 +124,7 @@ describe("Overview opens the campaign and the inspector", () => {
     const conversions = first?.figures.find((f) => f.metric === "conversions")?.number;
     const row = screen.getAllByRole("row")[1] as HTMLElement;
     fireEvent.click(within(row).getAllByRole("button")[0] as HTMLElement);
-    expect(open).toHaveBeenCalledWith(conversions?.estimate_id);
+    expect(open).toHaveBeenCalledWith(conversions?.estimate_id, expect.any(HTMLElement));
   });
 });
 

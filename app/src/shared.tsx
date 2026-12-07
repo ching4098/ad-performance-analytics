@@ -120,14 +120,24 @@ export function ReasonList({ reasons }: { reasons: Reason[] }) {
   );
 }
 
-const Inspect = createContext<(estimateId: string) => void>(() => {});
+export type OpenInspector = (estimateId: string, opener: HTMLElement) => void;
+
+const Inspect = createContext<OpenInspector>(() => {});
 
 export const InspectProvider = Inspect.Provider;
 
-export function WhyButton({ id, children }: { id: string; children: React.ReactNode }) {
+export function WhyButton({
+  id,
+  hint,
+  children,
+}: {
+  id: string;
+  hint?: string;
+  children: React.ReactNode;
+}) {
   const open = useContext(Inspect);
   return (
-    <button className="figbtn" title="Why this number" onClick={() => open(id)}>
+    <button className="figbtn" title={hint ?? "Why this number"} onClick={(event) => open(id, event.currentTarget)}>
       {children}
     </button>
   );

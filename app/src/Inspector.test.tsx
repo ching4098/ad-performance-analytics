@@ -3,7 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 import type { EnvelopeExplainPayload } from "../generated/contract";
 import calibrated from "../fixtures/why_calibrated.json";
 import uncalibrated from "../fixtures/why_uncalibrated.json";
-import { Inspector, InspectorView } from "./Inspector";
+import { Inspector, InspectorView, useInspector } from "./Inspector";
+import { InspectProvider, WhyButton } from "./shared";
 import { parseExplain } from "./api";
 
 const calibratedEnv = calibrated as unknown as EnvelopeExplainPayload;
@@ -45,5 +46,59 @@ describe("Inspector with payloads from the real engine", () => {
     const say = { code: "service.no_such_estimate", text: "no such estimate" };
     render(<Inspector estimateId="zz" onClose={vi.fn()} load={async () => ({ status: 404, body: { data: say } })} />);
     await waitFor(() => expect(screen.getByTestId("refused")).toHaveTextContent("no such estimate"));
+  });
+
+  it("is a labelled complementary region", () => {
+    render(<Inspector estimateId="abc" onClose={vi.fn()} load={async () => ({ status: 200, body: calibrated })} />);
+    expect(screen.getByRole("complementary", { name: "Why this number" })).toBeInTheDocument();
+  });
+
+  it("moves focus into the panel when it opens", () => {
+    render(<Inspector estimateId="abc" onClose={vi.fn()} load={async () => ({ status: 200, body: calibrated })} />);
+    expect(screen.getByRole("button", { name: "Close" })).toHaveFocus();
+  });
+});
+
+function Host() {
+  const { inspecting, open, close } = useInspector();
+  return (
+    <InspectProvider value={open}>
+      <WhyButton id="one">first figure</WhyButton>
+      <WhyButton id="two">second figure</WhyButton>
+      {inspecting ? (
+        <Inspector key={inspecting} estimateId={inspecting} onClose={close} load={async () => ({ status: 200, body: calibrated })} />
+      ) : null}
+    </InspectProvider>
+  );
+}
+
+describe("Inspector focus", () => {
+  it("returns focus to the figure that opened it, on Close and on Escape", () => {
+    render(<Host />);
+    const second = screen.getByRole("button", { name: "second figure" });
+    fireEvent.click(second);
+    expect(screen.getByRole("button", { name: "Close" })).toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.queryByTestId("inspector")).not.toBeInTheDocument();
+    expect(second).toHaveFocus();
+    fireEvent.click(second);
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(second).toHaveFocus();
+  });
+
+  it("returns focus to the latest figure when another figure is chosen while open", () => {
+    render(<Host />);
+    fireEvent.click(screen.getByRole("button", { name: "first figure" }));
+    const second = screen.getByRole("button", { name: "second figure" });
+    fireEvent.click(second);
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(second).toHaveFocus();
+  });
+
+  it("does not trap focus: the panel is not modal", () => {
+    render(<Host />);
+    fireEvent.click(screen.getByRole("button", { name: "first figure" }));
+    expect(screen.getByTestId("inspector")).not.toHaveAttribute("aria-modal");
+    expect(screen.getByRole("button", { name: "second figure" })).toBeEnabled();
   });
 });

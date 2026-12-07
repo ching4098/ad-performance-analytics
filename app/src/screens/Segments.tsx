@@ -69,11 +69,14 @@ function Cuts({ data }: { data: SegmentsPayload }) {
   const metrics = [...new Set(data.cuts.map((c) => c.metric))];
   const [chosen, setChosen] = useState<string>("all");
   const shown = chosen === "all" ? data.cuts : data.cuts.filter((c) => c.metric === chosen);
+  const unclear = data.cuts.filter((c) => c.lead.state === "unclear").length;
   return (
     <>
       <p className="page-sub">
-        Inside this campaign, which segment leads where? Most answers are &ldquo;too close to
-        call&rdquo;, which is the honest result.
+        Inside this campaign, which segment leads where?
+        {unclear * 2 > data.cuts.length
+          ? " Most answers are “too close to call”, which is the honest result."
+          : ""}
       </p>
       {metrics.length > 1 ? (
         <p>

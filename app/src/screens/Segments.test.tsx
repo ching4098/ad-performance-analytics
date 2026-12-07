@@ -47,4 +47,14 @@ describe("Segments with payloads from the real engine", () => {
     const group = (clear as unknown as EnvelopeSegmentsPayload).data.unavailable[0];
     expect(screen.getByText(group?.reasons[0].say.text ?? "")).toBeInTheDocument();
   });
+
+  it("does not claim most answers are too close to call above a clear lead", () => {
+    render(<SegmentsView answer={fresh(clear)} />);
+    expect(screen.queryByText(/too close to call/)).not.toBeInTheDocument();
+  });
+
+  it("says most answers are too close to call only when most cuts are unclear", () => {
+    render(<SegmentsView answer={fresh(close)} />);
+    expect(screen.getByText(/Most answers are/)).toBeInTheDocument();
+  });
 });
