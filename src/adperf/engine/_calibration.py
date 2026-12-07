@@ -4,7 +4,7 @@ import math
 from bisect import bisect_right
 from collections import defaultdict
 from dataclasses import dataclass, field, replace
-from typing import TYPE_CHECKING, Literal
+from typing import Literal
 
 import numpy as np
 
@@ -18,9 +18,6 @@ from ._types import (
     Score,
     ScorecardRow,
 )
-
-if TYPE_CHECKING:
-    pass
 
 
 @dataclass(frozen=True)
