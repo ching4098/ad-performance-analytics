@@ -181,9 +181,9 @@ svg text{font-family:'JetBrains Mono',ui-monospace,Consolas,monospace}
 </ul></div>
 <div class="card"><div class="card-header"><div class="card-dot emerald"></div><h3>Build and test</h3></div>
 <ul>
-<li>Docker in WSL Ubuntu: engine lint, types and tests; a real service hit on every route; Rust and screen tests; the Linux app driven end to end.</li>
-<li>GitHub Actions: engine checks required to merge to main; Windows installer with an end-to-end run; macOS app build.</li>
-<li>Engine stays Python: its heavy work is DuckDB queries, already native. Parts move to Rust only where a profile shows Python is the limit.</li>
+<li>Docker in WSL Ubuntu (<code>scripts/docker-test.sh</code>): ruff, mypy and every Python test; a real <code>adperf serve</code> asked each route until it answers. Planned: the Linux app driven end to end.</li>
+<li>Required to merge to main: <code>lint, types, tests</code> on Python 3.12 and 3.15, <code>app checks</code> (Rust and screen tests plus a build on Windows, macOS and Linux) and <code>docker engine</code>. Planned: installers and an end-to-end run on Windows.</li>
+<li>Engine stays Python. A cold answer is 55% to 90% Python, but a port would gain at most 2.2x to 2.9x on run and track-record; four targeted fixes come first (<code>docs/findings/2026-12-cold-run-profile.md</code>).</li>
 </ul></div>
 </div>
 <p class="footer">adperf · architecture as of 7 Dec 2026 · solid = built · dashed = planned</p>
