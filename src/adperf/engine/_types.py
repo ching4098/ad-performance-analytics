@@ -187,6 +187,9 @@ class Step:
     values: dict[str, float | int | str]
 
 
+NO_UPLOADS_TEXT = "Nothing has been uploaded yet. Upload an export to begin."
+
+
 class Reason(enum.Enum):
     NO_CUT = "no_cut"
     MISSING_COLUMN = "missing_column"
@@ -197,6 +200,7 @@ class Reason(enum.Enum):
     SINGLE_UPLOAD = "single_upload"
     NEEDS_RESTATED_HISTORY = "needs_restated_history"
     METRIC_SUBSTITUTED = "metric_substituted"
+    NO_UPLOADS = "no_uploads"
 
 
 @dataclass(frozen=True)

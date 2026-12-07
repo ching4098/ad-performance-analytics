@@ -19,6 +19,7 @@ SAMPLE: dict[engine.Reason, dict[str, float | int | str]] = {
         "after": "2026-03-02",
     },
     engine.Reason.METRIC_SUBSTITUTED: {"chosen": "cvr"},
+    engine.Reason.NO_UPLOADS: {},
 }
 
 

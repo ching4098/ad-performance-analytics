@@ -1,12 +1,15 @@
 from __future__ import annotations
 
+import csv
 import http.client
+import io
 import json
 import sys
 import tempfile
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import date, timedelta
 from pathlib import Path
 
 from tests.synthetic import CellScale, day, day_exports, ingest_day
@@ -52,6 +55,21 @@ def big_c4(ledger, days: range) -> None:
             )
 
 
+def breakdown_only(ledger, days: range) -> None:
+    for d in days:
+        for s in day_exports(d):
+            if s.breakdown == engine.TOTAL:
+                continue
+            engine.ingest_rows(
+                ledger,
+                s.frame,
+                platform=s.platform,
+                breakdown=s.breakdown,
+                known_at=s.known_at,
+                source_file=s.source_file,
+            )
+
+
 def uneven(ledger, days: range) -> None:
     for d in days:
         for s in day_exports(d):
@@ -89,16 +107,15 @@ class Case:
 CASES = {
     "home_ready": Case("/home", plain, 9, (8,), 8),
     "home_too_early": Case("/home", plain, 2, (1,), 1),
-    "home_empty": Case("/home", plain, 0, (), 0),
+    "home_no_uploads": Case("/home", plain, 0, (), 0),
+    "home_no_totals": Case("/home", breakdown_only, 9, (), 8),
     "brief_ready": Case("/recommendations?limit=2", big_c4, 9, (8,), 8),
-    "brief_empty": Case("/recommendations", plain, 0, (), 0),
     "brief_followups": Case("/recommendations", big_c4, 23, (8, 15), 15, True),
     "changes_shift": Case("/changes", stepped, 28, (27,), 27),
     "changes_too_early": Case("/changes?since=" + day(4).isoformat(), plain, 7, (6,), 6),
     "campaign_early": Case("/campaigns/c1", plain, 9, (8,), 8),
     "segments_clear": Case("/segments/c1", plain, 9, (8,), 8),
     "readiness_early": Case("/readiness", plain, 9, (8,), 8),
-    "readiness_empty": Case("/readiness", plain, 0, (), 0),
     "why_uncalibrated": Case(WHY_OF_C1_CONVERSIONS, plain, 9, (8,), 8),
     "track_record_empty": Case("/track-record", plain, 9, (8,), 8),
     "segments_too_close": Case("/segments/c3", uneven, 9, (8,), 8),
@@ -207,11 +224,139 @@ def decision_reply() -> dict:
             svc.stop()
 
 
+EXPORT_KNOWN_AT = date(2026, 3, 2)
+EXPORT_FIRST_DAY = date(2026, 2, 23)
+EXPORT_DAYS = 8
+EXPORT_CAMPAIGNS = (("c1", "Spring Sale", 1200, 30.0), ("c2", "Autumn Drive", 800, 20.0))
+EXPORT_HEADER = [
+    "Day",
+    "Campaign name",
+    "Campaign ID",
+    "Impressions",
+    "Link clicks",
+    "Amount spent (JPY)",
+    "Purchases",
+    "Reach",
+]
+AUDIENCES = (("lookalike", 0.6), ("retarget", 0.4))
+
+
+def export_csv(kind: str) -> str:
+    split = kind in ("blocked", "mapped")
+    header = [*EXPORT_HEADER[:-1], "Audience", "Reach"] if split else EXPORT_HEADER
+    rows = []
+    for i in range(EXPORT_DAYS):
+        when = (EXPORT_FIRST_DAY + timedelta(days=i)).isoformat()
+        for cid, name, impressions, spend in EXPORT_CAMPAIGNS:
+            for audience, share in AUDIENCES if split else (("", 1.0),):
+                cells = [
+                    when,
+                    name,
+                    cid,
+                    round(impressions * share) + i * 10,
+                    round(impressions * share / 20),
+                    round(spend * share * 100),
+                    round(3 * share) + i % 2,
+                ]
+                if split:
+                    cells.append(audience)
+                cells.append(round(impressions * share * 0.7))
+                rows.append(cells)
+    if kind == "warning":
+        rows[3][6] = "about 3"
+    out = io.StringIO()
+    writer = csv.writer(out, lineterminator="\n")
+    writer.writerow(header)
+    writer.writerows(rows)
+    return out.getvalue()
+
+
+EXPORT_KINDS = ("clean", "warning", "blocked")
+EXPORT_NAMES = {k: f"meta-{k}.csv" for k in EXPORT_KINDS}
+
+
+def post(svc: Service, path: str, body: dict) -> tuple[int, dict]:
+    conn = http.client.HTTPConnection("127.0.0.1", svc.port, timeout=60)
+    conn.request(
+        "POST",
+        path,
+        json.dumps(body),
+        {"Authorization": f"Bearer {svc.token}", "Content-Type": "application/json"},
+    )
+    response = conn.getresponse()
+    reply = json.loads(response.read())
+    conn.close()
+    return response.status, reply
+
+
+def preview_request(file: Path, dimensions: dict[str, str] | None = None) -> dict:
+    return {
+        "path": str(file),
+        "platform": "auto",
+        "known_at": EXPORT_KNOWN_AT.isoformat(),
+        "dimensions": dimensions or {},
+    }
+
+
+def wait_for_job(svc: Service, job_id: str) -> None:
+    deadline = time.monotonic() + 120
+    while time.monotonic() < deadline:
+        state = fetch(svc, f"/jobs/{job_id}")["data"]["state"]
+        if state in ("done", "failed"):
+            return
+        time.sleep(0.2)
+    raise TimeoutError(job_id)
+
+
+def write_exports(directory: Path) -> dict[str, Path]:
+    directory.mkdir(parents=True, exist_ok=True)
+    paths = {kind: directory / name for kind, name in EXPORT_NAMES.items()}
+    for kind, path in paths.items():
+        path.write_text(export_csv(kind), encoding="utf-8", newline="")
+    return paths
+
+
+def upload_cases() -> dict[str, dict]:
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        settings = settings_in(root)
+        connect_ledger(settings=settings).close()
+        files = write_exports(root / "exports")
+        svc = Service(settings)
+        svc.start()
+        try:
+            built = {
+                f"upload_preview_{kind}": post(
+                    svc, "/uploads/preview", preview_request(files[kind])
+                )[1]
+                for kind in EXPORT_KINDS
+            }
+            built["upload_preview_mapped"] = post(
+                svc,
+                "/uploads/preview",
+                preview_request(files["blocked"], {"x_audience": "Audience"}),
+            )[1]
+            clean = post(svc, "/uploads/preview", preview_request(files["clean"]))[1]
+            status, queued = post(svc, "/uploads/commit", {"upload_id": clean["data"]["upload_id"]})
+            assert status == 202, queued
+            wait_for_job(svc, queued["data"]["id"])
+            built["upload_preview_already_loaded"] = post(
+                svc, "/uploads/preview", preview_request(files["clean"])
+            )[1]
+            return built
+        finally:
+            svc.stop()
+
+
 def main(out: Path) -> None:
     out.mkdir(parents=True, exist_ok=True)
     for name, payload in build_all().items():
         (out / f"{name}.json").write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
         print(name, file=sys.stderr)
+    for name, payload in upload_cases().items():
+        (out / f"{name}.json").write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+        print(name, file=sys.stderr)
+    write_exports(out / "exports")
     reply = decision_reply()
     (out / "decision_approved.json").write_text(
         json.dumps(reply, indent=2) + "\n", encoding="utf-8"

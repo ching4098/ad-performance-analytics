@@ -1,0 +1,97 @@
+{
+  "contract": "1.8.0",
+  "command": "upload.preview",
+  "as_of": "2026-03-02",
+  "data": {
+    "upload_id": "6b92fb478826cf3f",
+    "file": "meta-warning.csv",
+    "platform": "meta",
+    "platform_detected": true,
+    "platform_choices": [
+      {
+        "key": "google_ads",
+        "name": "Google Ads"
+      },
+      {
+        "key": "meta",
+        "name": "Meta"
+      },
+      {
+        "key": "tiktok",
+        "name": "TikTok"
+      },
+      {
+        "key": "amazon",
+        "name": "Amazon Ads"
+      },
+      {
+        "key": "generic",
+        "name": "Generic"
+      }
+    ],
+    "known_at": "2026-03-02",
+    "breakdown": [],
+    "rows": 16,
+    "first_day": "2026-02-23",
+    "last_day": "2026-03-02",
+    "matched": [
+      {
+        "field": "date",
+        "header": "Day"
+      },
+      {
+        "field": "campaign_name",
+        "header": "Campaign name"
+      },
+      {
+        "field": "campaign_id",
+        "header": "Campaign ID"
+      },
+      {
+        "field": "impressions",
+        "header": "Impressions"
+      },
+      {
+        "field": "clicks",
+        "header": "Link clicks"
+      },
+      {
+        "field": "spend",
+        "header": "Amount spent (JPY)"
+      },
+      {
+        "field": "conversions",
+        "header": "Purchases"
+      }
+    ],
+    "ignored_headers": [
+      "Reach"
+    ],
+    "quality": [
+      {
+        "code": "unparsed_numbers",
+        "severity": "warn",
+        "count": 1,
+        "detail": "1 cell(s) in \"Purchases\" were not numbers, e.g. \"about 3\""
+      },
+      {
+        "code": "unknown_headers",
+        "severity": "info",
+        "count": 1,
+        "detail": "ignored columns: \"Reach\""
+      }
+    ],
+    "blocked": false,
+    "already_loaded": false,
+    "say": {
+      "code": "upload.preview",
+      "text": "16 rows from 2026-02-23 to 2026-03-02 would be written."
+    },
+    "next_steps": [
+      {
+        "label": "Write these rows",
+        "command": "adperf ingest upload FILE --platform meta --known-at 2026-03-02 --yes"
+      }
+    ]
+  }
+}

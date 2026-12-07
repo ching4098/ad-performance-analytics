@@ -1,5 +1,14 @@
-import { type ReactNode, useCallback, useEffect, useState } from "react";
-import { beginStartup, call, onStartup, parseBrief, startupState, windowMaterial } from "./api";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import {
+  type Chosen,
+  beginStartup,
+  call,
+  discardUpload,
+  onStartup,
+  parseBrief,
+  startupState,
+  windowMaterial,
+} from "./api";
 import { type ScreenId, Sidebar, Toolbar } from "./chrome";
 import { detectSkin } from "./platform";
 import { BriefView, waitingCount } from "./screens/Brief";
@@ -9,9 +18,11 @@ import { DataScreen } from "./screens/Data";
 import { OverviewScreen } from "./screens/Overview";
 import { RecordScreen } from "./screens/Record";
 import { Inspector, useInspector } from "./Inspector";
-import { InspectProvider, useAnswer } from "./shared";
+import { ChooseExportProvider, InspectProvider, ReadingProvider, useAnswer } from "./shared";
 import type { Material, Startup } from "./startup";
 import { StartupView } from "./StartupView";
+import { UploadSheet } from "./UploadSheet";
+import { useDrops, useUploadJob } from "./upload";
 
 function useStartup(): [Startup, () => void] {
   const [startup, setStartup] = useState<Startup>({ state: "starting", step: "looking" });
@@ -71,6 +82,11 @@ function Screens({ screen, campaign, brief, onBack, ...live }: ScreensProps) {
   }
 }
 
+interface SheetState {
+  file: Chosen | null;
+  notice: string | null;
+}
+
 const BRIEF_LIMIT = 5;
 const loadBrief = () => call({ route: "recommendations", limit: BRIEF_LIMIT });
 
@@ -103,6 +119,48 @@ export function App() {
     setCampaign(null);
   }, [dismiss]);
   const running = startup.state === "running";
+  const [sheet, setSheet] = useState<SheetState | null>(null);
+  const held = useRef<string | null>(null);
+  const refresh = useCallback(() => setRefreshKey((k) => k + 1), []);
+  const job = useUploadJob(refresh);
+  const hold = useCallback((next: Chosen | null, notice: string | null) => {
+    if (held.current && held.current !== next?.handle) void discardUpload(held.current);
+    held.current = next?.handle ?? null;
+    setSheet({ file: next, notice });
+  }, []);
+  const openSheet = useCallback(() => hold(null, null), [hold]);
+  const closeSheet = useCallback(() => {
+    if (held.current) void discardUpload(held.current);
+    held.current = null;
+    setSheet(null);
+  }, []);
+  const queued = useCallback(
+    (next: Parameters<typeof job.track>[0]) => {
+      held.current = null;
+      setSheet(null);
+      job.track(next);
+    },
+    [job.track],
+  );
+  const dragging = useDrops((dropped) => {
+    if (!running) {
+      if ("handle" in dropped) void discardUpload(dropped.handle);
+      return;
+    }
+    if ("handle" in dropped) hold(dropped, null);
+    else hold(null, dropped.reason);
+  });
+  useEffect(() => {
+    if (!running) return;
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === "o") {
+        event.preventDefault();
+        setSheet((now) => now ?? { file: null, notice: null });
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [running]);
   const [brief, reloadBrief] = useAnswer({
     load: loadBrief,
     parse: parseBrief,
@@ -131,15 +189,26 @@ export function App() {
 
   return (
     <InspectProvider value={openInspector}>
-    <div className="app">
+    <ChooseExportProvider value={openSheet}>
+    <ReadingProvider value={job.running !== null}>
+    <div className="app" inert={sheet !== null}>
       <Sidebar current={screen} onGo={go} footer={footer} briefCount={briefCount} />
       <div className="content">
         <Toolbar
           title={campaign ? "Campaign" : (TITLES[screen] ?? "")}
           skin={skin}
-          activity={activity}
-          onRefresh={() => setRefreshKey((k) => k + 1)}
+          activity={job.running?.text ?? activity}
+          onRefresh={refresh}
+          onChoose={running ? openSheet : undefined}
         />
+        {job.failure ? (
+          <div className="notice" role="alert">
+            <span>{job.failure}</span>
+            <button className="btn" onClick={job.dismiss}>
+              Dismiss
+            </button>
+          </div>
+        ) : null}
         <div className="pane">
           <main className="main">
             {running ? (
@@ -170,6 +239,23 @@ export function App() {
         </div>
       </div>
     </div>
+    {sheet ? (
+      <UploadSheet
+        file={sheet.file}
+        notice={sheet.notice}
+        dragging={dragging}
+        onFile={(file) => hold(file, null)}
+        onClose={closeSheet}
+        onQueued={queued}
+      />
+    ) : null}
+    {dragging && !sheet && running ? (
+      <div className="dropveil" role="presentation">
+        <b>Drop a CSV export to read it</b>
+      </div>
+    ) : null}
+    </ReadingProvider>
+    </ChooseExportProvider>
     </InspectProvider>
   );
 }

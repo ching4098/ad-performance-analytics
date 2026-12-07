@@ -20,6 +20,7 @@ from adperf.config import get_settings
 from adperf.contract.types import (
     AnyEnvelope,
     Computing,
+    Empty,
     EventsPayload,
     Failed,
     HelloPayload,
@@ -1214,3 +1215,78 @@ def test_a_finished_job_drops_its_result_after_the_ttl_and_keeps_its_record(serv
     assert type(env.data) is Job
     assert (env.data.id, env.data.kind, env.data.state) == (job_id, "recompute", "done")
     assert [j.id for j in svc.jobs.listing()] == [job_id]
+
+
+@pytest.fixture
+def served_empty(settings, tmp_path):
+    started: list[Service] = []
+
+    def start() -> Service:
+        svc = Service(settings.model_copy(update={"service_dir": tmp_path / "state"}))
+        svc.start()
+        started.append(svc)
+        return svc
+
+    yield start
+    for svc in started:
+        svc.stop()
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/run",
+        "/home",
+        "/recommendations",
+        "/changes",
+        "/track-record",
+        "/readiness",
+        "/campaigns/c1",
+        "/segments/c1",
+    ],
+)
+def test_an_empty_ledger_answers_every_route_with_a_typed_no_uploads_state(served_empty, path):
+    c = Client(served_empty())
+    status, env = c.get(path)
+    assert status == 200
+    assert isinstance(env.data, Empty)
+    assert env.data.reason.code == "no_uploads"
+    assert env.data.reason.say.text.startswith("Nothing has been uploaded yet")
+    assert [s.label for s in env.data.reason.next_steps] == ["Choose an export"]
+
+
+def test_the_empty_state_ends_once_something_is_uploaded(served_empty):
+    c = Client(served_empty())
+    assert isinstance(c.get("/home")[1].data, Empty)
+    _, previewed = c.post("/uploads/preview", {"path": str(META), "platform": "auto"})
+    assert previewed.data.platform == "meta" and previewed.data.platform_detected
+    assert [p.key for p in previewed.data.platform_choices][-1] == "generic"
+    _, job = c.post("/uploads/commit", {"upload_id": previewed.data.upload_id})
+    c.until_job_done(job.data.id)
+    _, env = c.get("/home")
+    assert not isinstance(env.data, Empty)
+
+
+def test_the_raw_upload_route_defaults_to_auto_and_the_fallback_is_not_called_detected(
+    served_empty, tmp_path
+):
+    c = Client(served_empty())
+    for platform, name in (("", "meta_export.csv"), ("&platform=auto", "meta_export.csv")):
+        status, _, raw = c.call(
+            "POST",
+            f"/uploads/preview?name={name}&known_at=2026-03-02{platform}",
+            body=META.read_bytes(),
+            content_type="application/octet-stream",
+        )
+        env = ANY.validate_json(raw)
+        assert status == 200
+        assert env.data.platform == "meta" and env.data.platform_detected
+
+    tiktok = tmp_path / "tt.csv"
+    tiktok.write_text(
+        "Day,Campaign name,Total complete payment value,Clicks (Destination),Cost\n"
+        "2026-03-01,a,1,1,1\n",
+        encoding="utf-8",
+    )
+    _, env = c.post("/uploads/preview", {"path": str(tiktok)})
+    assert env.data.platform == "generic" and not env.data.platform_detected

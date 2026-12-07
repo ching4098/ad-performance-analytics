@@ -5,7 +5,7 @@ from typing import Annotated, Any, Final, Literal
 
 from pydantic import BaseModel, ConfigDict, Discriminator, Field, Tag
 
-CONTRACT_VERSION: Final = "1.7.0"
+CONTRACT_VERSION: Final = "1.8.0"
 
 Flag = Literal["thin", "immature", "uncalibrated", "no_own_curve", "no_season_precedent", "final"]
 Metric = Literal["conversions", "clicks", "ctr", "cvr", "cpa"]
@@ -19,6 +19,7 @@ ReasonCode = Literal[
     "single_upload",
     "needs_restated_history",
     "metric_substituted",
+    "no_uploads",
 ]
 IssueCode = Literal[
     "unmapped_breakdown",
@@ -461,10 +462,17 @@ class MatchedField(Wire):
     header: str
 
 
+class PlatformChoice(Wire):
+    key: str
+    name: str
+
+
 class UploadPreview(Wire):
     upload_id: str
     file: str
     platform: str
+    platform_detected: bool
+    platform_choices: list[PlatformChoice]
     known_at: date
     breakdown: list[str]
     rows: int
@@ -578,6 +586,11 @@ class StaleAnswer(Wire):
     answer: AnswerEnvelope
 
 
+class Empty(Wire):
+    state: Literal["empty"]
+    reason: Reason
+
+
 class Failed(Wire):
     state: Literal["failed"]
     job: Job
@@ -605,6 +618,7 @@ AnyEnvelope = (
     | Envelope[Computing]
     | Envelope[StaleAnswer]
     | Envelope[Failed]
+    | Envelope[Empty]
     | Envelope[Rec]
     | Envelope[Say]
 )

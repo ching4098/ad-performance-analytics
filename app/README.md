@@ -12,6 +12,8 @@ pnpm tauri dev
 
 The shell reads `ADPERF_LEDGER_PATH` or `ADPERF_DATA_DIR` (not `.env`) to find the service state directory with the same rule as `src/adperf/service/state.py`. If no service answers, it spawns `ADPERF_SERVE_CMD serve`; the default is the nearest `.venv` above the source tree, then `adperf` on `PATH`.
 
+Upload: the native dialog and a window drop both give Rust the path. `ADPERF_TEST_PICK=<file.csv>` makes `choose_export` skip the dialog in debug builds, for driving the app through the web view debug port.
+
 ## Checks
 
 ```

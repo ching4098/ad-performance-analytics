@@ -26,8 +26,8 @@ function uniqueReasons(groups: UnavailableGroup[]): Reason[] {
   return [...seen.values()];
 }
 
-function nothingUploaded(groups: UnavailableGroup[]): boolean {
-  return groups.every((g) => g.reasons.some((r) => r.code === "no_cut"));
+function noTotals(groups: UnavailableGroup[]): boolean {
+  return groups.some((g) => g.reasons.some((r) => r.code === "no_cut"));
 }
 
 function Waiting({ waiting }: { waiting: number }) {
@@ -49,15 +49,15 @@ function Reasons({ groups }: { groups: UnavailableGroup[] }) {
 }
 
 function Empty({ data }: { data: HomePayload }) {
-  const first = nothingUploaded(data.unavailable);
+  const first = noTotals(data.unavailable);
   return (
     <>
       <Waiting waiting={data.waiting} />
-      <div className="card" data-testid={first ? "empty" : "too-early"}>
-        <div className="eyebrow">{first ? "Nothing uploaded yet" : "Too early to say"}</div>
+      <div className="card" data-testid={first ? "no-totals" : "too-early"}>
+        <div className="eyebrow">{first ? "No totals to forecast" : "Too early to say"}</div>
         <p>
           {first
-            ? "No campaigns have been logged, so there is nothing to forecast."
+            ? "The uploads so far hold no totals, so there is nothing to forecast. Upload an export that includes totals."
             : "No campaign has enough days of data for an estimate yet."}
         </p>
         <Reasons groups={data.unavailable} />
