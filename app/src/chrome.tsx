@@ -48,20 +48,20 @@ function Icon({ name }: { name: ScreenId | "refresh" }) {
   );
 }
 
-const GROUPS: { title: string; items: { id: ScreenId; label: string; built: boolean }[] }[] = [
+const GROUPS: { title: string; items: { id: ScreenId; label: string }[] }[] = [
   {
     title: "Today",
     items: [
-      { id: "brief", label: "Brief", built: true },
-      { id: "overview", label: "Overview", built: true },
-      { id: "changes", label: "Changes", built: true },
+      { id: "brief", label: "Brief" },
+      { id: "overview", label: "Overview" },
+      { id: "changes", label: "Changes" },
     ],
   },
   {
     title: "Trust and data",
     items: [
-      { id: "record", label: "Track Record", built: false },
-      { id: "data", label: "Data", built: false },
+      { id: "record", label: "Track Record" },
+      { id: "data", label: "Data" },
     ],
   },
 ];
@@ -85,8 +85,6 @@ export function Sidebar({ current, onGo, footer, briefCount }: SidebarProps) {
               key={item.id}
               className="nav"
               aria-current={item.id === current ? "page" : undefined}
-              disabled={!item.built}
-              title={item.built ? undefined : "Arrives in a later release"}
               onClick={() => onGo(item.id)}
             >
               <Icon name={item.id} />

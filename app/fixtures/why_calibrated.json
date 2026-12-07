@@ -1,0 +1,44 @@
+{
+  "contract": "1.7.0",
+  "command": "explain",
+  "as_of": "2026-01-28",
+  "data": {
+    "estimate_id": "3fa23ab92b7fda2e",
+    "headline": {
+      "code": "headline.total.conversions",
+      "text": "C1, 22 Jan to 28 Jan: about 626 conversions by day 7 (early forecast; 80% range 609 to 644). 467 so far."
+    },
+    "because": [
+      {
+        "code": "step.total.days",
+        "text": "7 recent day(s) are still missing late conversions. 467 have arrived so far, and the forecasts of those days add up to 626.5 by day 7."
+      },
+      {
+        "code": "step.total.together",
+        "text": "Matured days show no tendency to miss in the same direction, so the days' ranges are combined as independent."
+      }
+    ],
+    "caveats": [
+      {
+        "code": "flag.immature",
+        "text": "Recent days are still missing late conversions."
+      }
+    ],
+    "track_record": {
+      "state": "calibrated",
+      "say": {
+        "code": "record.calibrated",
+        "text": "of 4 earlier forecasts made at conversions, 100% landed inside their range. This one was scaled by 1.00 and its range widened x1.00."
+      },
+      "calibration": {
+        "n_scored": 4,
+        "coverage_before": 1.0,
+        "bias": 1.0,
+        "widen": 1.0
+      }
+    },
+    "uploads": [
+      "8e2d7937a8ff7697"
+    ]
+  }
+}

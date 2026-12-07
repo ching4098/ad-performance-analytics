@@ -1,0 +1,117 @@
+{
+  "contract": "1.7.0",
+  "command": "segments",
+  "as_of": "2026-01-09",
+  "data": {
+    "subject": {
+      "platform": "generic",
+      "account_key": "",
+      "level": "campaign",
+      "key": "c3",
+      "name": "C3"
+    },
+    "cuts": [
+      {
+        "analysis": {
+          "name": "segment_ranking",
+          "version": 6,
+          "params": "metric=ctr,window=28"
+        },
+        "title": "Which segment is best in each campaign, by click rate",
+        "breakdown": "device",
+        "metric": "ctr",
+        "ranked": [
+          {
+            "kind": "ranked",
+            "subject": {
+              "platform": "generic",
+              "account_key": "",
+              "level": "campaign",
+              "key": "c3",
+              "name": "C3"
+            },
+            "metric": "ctr",
+            "segment": {
+              "breakdown": "device",
+              "values": [
+                "mobile"
+              ]
+            },
+            "estimate_id": "3daea66f3d3252be",
+            "rank": 1,
+            "value": {
+              "point": 0.05006294709880294,
+              "lo": 0.04933634906841463,
+              "hi": 0.050799674241863844,
+              "level": 0.8
+            },
+            "flags": [],
+            "say": {
+              "code": "headline.ranking",
+              "text": "For C3, device mobile ranks 1 on click rate: 5.01% from 01 Jan to 09 Jan (80% range 4.93% to 5.08%)."
+            }
+          },
+          {
+            "kind": "ranked",
+            "subject": {
+              "platform": "generic",
+              "account_key": "",
+              "level": "campaign",
+              "key": "c3",
+              "name": "C3"
+            },
+            "metric": "ctr",
+            "segment": {
+              "breakdown": "device",
+              "values": [
+                "desktop"
+              ]
+            },
+            "estimate_id": "f5793fc7953f8e27",
+            "rank": 2,
+            "value": {
+              "point": 0.049906940224193674,
+              "lo": 0.04918142477920946,
+              "hi": 0.05064258829451406,
+              "level": 0.8
+            },
+            "flags": [],
+            "say": {
+              "code": "headline.ranking",
+              "text": "For C3, device desktop ranks 2 on click rate: 4.99% from 01 Jan to 09 Jan (80% range 4.92% to 5.06%)."
+            }
+          }
+        ],
+        "lead": {
+          "state": "unclear",
+          "why": "too_close",
+          "say": {
+            "code": "lead.too_close",
+            "text": "For \"C3\", device mobile and device desktop are too close to call on click rate (5.01% vs 4.99%)."
+          }
+        }
+      }
+    ],
+    "unavailable": [
+      {
+        "kind": "unavailable",
+        "analysis": {
+          "name": "segment_ranking",
+          "version": 6,
+          "params": "metric=cvr,window=28"
+        },
+        "title": "Which segment is best in each campaign, by conversion rate",
+        "reasons": [
+          {
+            "code": "metric_substituted",
+            "say": {
+              "code": "unmet.metric_substituted",
+              "text": "Segments are ranked by click rate instead: the export has impressions."
+            },
+            "next_steps": []
+          }
+        ]
+      }
+    ]
+  }
+}

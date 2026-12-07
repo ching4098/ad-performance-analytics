@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import math
 import sys
 from pathlib import Path
 
@@ -15,6 +16,22 @@ HOST = "windows" if sys.platform == "win32" else "posix"
 CASES = [
     c for c in json.loads(FIXTURE.read_text(encoding="utf-8"))["cases"] if c["platform"] == HOST
 ]
+
+
+def same_payload(a: object, b: object) -> bool:
+    if isinstance(a, float) and isinstance(b, float):
+        return math.isclose(a, b, rel_tol=1e-12, abs_tol=1e-15)
+    if isinstance(a, dict) and isinstance(b, dict):
+        return a.keys() == b.keys() and all(same_payload(a[k], b[k]) for k in a)
+    if isinstance(a, list) and isinstance(b, list):
+        return len(a) == len(b) and all(same_payload(x, y) for x, y in zip(a, b, strict=True))
+    return type(a) is type(b) and a == b
+
+
+def test_payloads_differing_only_in_the_last_float_digit_are_the_same():
+    assert same_payload({"lo": [0.049336349068414644]}, {"lo": [0.04933634906841463]})
+    assert not same_payload({"lo": 0.0493}, {"lo": 0.0494})
+    assert not same_payload({"n": 1}, {"n": 1.0})
 
 
 def test_the_fixture_has_cases_for_this_platform():
@@ -35,7 +52,7 @@ APP_FIXTURES = ROOT / "app" / "fixtures"
 def built() -> dict[str, dict]:
     from scripts import app_fixtures
 
-    return {name: app_fixtures.build(name) for name in app_fixtures.CASES}
+    return app_fixtures.build_all()
 
 
 def committed(name: str) -> dict:
@@ -50,9 +67,20 @@ def test_the_committed_web_fixtures_are_what_the_real_service_serves_now(built):
         "brief_followups",
         "changes_shift",
         "changes_too_early",
+        "campaign_early",
+        "segments_clear",
+        "segments_too_close",
+        "segments_thin",
+        "segments_alone",
+        "track_record_scored",
+        "track_record_empty",
+        "readiness_early",
+        "readiness_empty",
+        "why_uncalibrated",
+        "why_calibrated",
     }
     for name, payload in built.items():
-        assert committed(name) == payload, name
+        assert same_payload(committed(name), payload), name
 
 
 def test_the_brief_fixtures_cover_items_follow_ups_and_an_empty_day(built):
@@ -70,3 +98,52 @@ def test_the_changes_fixtures_cover_a_real_shift_and_all_too_early(built):
     early = built["changes_too_early"]["data"]["campaigns"]
     assert early and {c["call"] for c in early} == {"too_early"}
     assert all(c["check_on"] for c in early)
+
+
+def test_the_campaign_fixture_has_early_days_and_an_unavailable_30_day_forecast(built):
+    data = built["campaign_early"]["data"]
+    assert [g["analysis"]["params"] for g in data["horizons"]] == ["horizon=7"]
+    assert data["horizons"][0]["days"]
+    thirty = [u for u in data["unavailable"] if u["analysis"]["params"] == "horizon=30"]
+    assert thirty and thirty[0]["reasons"][0]["next_steps"]
+
+
+def test_the_segments_fixtures_cover_a_clear_lead_and_each_way_to_be_unclear(built):
+    def lead(name: str) -> dict:
+        return built[name]["data"]["cuts"][0]["lead"]
+
+    assert lead("segments_clear")["state"] == "clear"
+    assert {
+        n: lead(n)["why"] for n in ("segments_too_close", "segments_thin", "segments_alone")
+    } == {
+        "segments_too_close": "too_close",
+        "segments_thin": "thin",
+        "segments_alone": "alone",
+    }
+
+
+def test_the_track_record_fixtures_hold_a_row_too_few_to_judge_and_an_empty_table(built):
+    scored = built["track_record_scored"]["data"]["by_made_at"]
+    assert scored["kind"] == "scored"
+    codes = {r["label"]["code"] for r in scored["rows"]}
+    assert "too_few_to_judge" in codes and len(codes) > 1
+    assert built["track_record_empty"]["data"]["by_made_at"]["kind"] == "nothing_scored"
+
+
+def test_the_readiness_fixtures_name_what_is_missing_and_its_next_step(built):
+    states = {
+        c["analysis"]["params"]: c["availability"]
+        for c in built["readiness_early"]["data"]["capabilities"]
+    }
+    assert states["horizon=7"]["state"] == "supported"
+    assert states["horizon=30"]["reasons"][0]["next_steps"]
+    assert all(
+        c["availability"]["state"] == "unavailable"
+        for c in built["readiness_empty"]["data"]["capabilities"]
+    )
+
+
+def test_the_why_fixtures_cover_an_uncalibrated_and_a_calibrated_track_record(built):
+    assert built["why_uncalibrated"]["data"]["track_record"]["state"] == "none"
+    assert built["why_calibrated"]["data"]["track_record"]["state"] == "calibrated"
+    assert built["why_calibrated"]["data"]["uploads"]

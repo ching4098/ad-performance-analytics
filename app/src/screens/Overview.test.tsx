@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { EnvelopeHomePayload } from "../../generated/contract";
 import empty from "../../fixtures/home_empty.json";
@@ -6,6 +6,7 @@ import ready from "../../fixtures/home_ready.json";
 import tooEarly from "../../fixtures/home_too_early.json";
 import { money } from "../format";
 import { type HomeAnswer, type Reply, parseHome } from "../api";
+import { InspectProvider } from "../shared";
 import { OverviewScreen, OverviewView } from "./Overview";
 
 const fresh = (body: unknown): HomeAnswer => parseHome({ status: 200, body });
@@ -36,6 +37,14 @@ describe("Overview with a payload from the real engine", () => {
     expect(cpa).toBeDefined();
     const formatted = money(cpa?.value.point ?? 0);
     expect(within(rows[0] as HTMLElement).getByText(formatted)).toBeInTheDocument();
+  });
+
+  it("titles the cost-per-conversion figure with the engine's sentence", () => {
+    render(<OverviewView answer={fresh(ready)} />);
+    const cpa = readyEnv.data.campaigns[0]?.figures.find((f) => f.metric === "cpa")?.number;
+    if (!cpa) throw new Error("fixture has no cpa");
+    const row = within(screen.getAllByRole("row")[1] as HTMLElement);
+    expect(row.getByText(money(cpa.value.point)).closest("button")).toHaveAttribute("title", cpa.say.text);
   });
 
   it("says how many are waiting and what is not available yet", () => {
@@ -92,6 +101,30 @@ describe("Overview with a payload from the real engine", () => {
     body.data.total = 120;
     render(<OverviewView answer={fresh(body)} />);
     expect(screen.getByText("Showing 4 of 120 campaigns.")).toBeInTheDocument();
+  });
+});
+
+describe("Overview opens the campaign and the inspector", () => {
+  it("opens a campaign by its key from its name", () => {
+    const onOpen = vi.fn();
+    render(<OverviewView answer={fresh(ready)} onOpen={onOpen} />);
+    const first = readyEnv.data.campaigns[0];
+    fireEvent.click(screen.getByRole("button", { name: first?.subject.name ?? "" }));
+    expect(onOpen).toHaveBeenCalledWith(first?.subject.key);
+  });
+
+  it("opens the inspector with the estimate id of the figure clicked", () => {
+    const open = vi.fn();
+    render(
+      <InspectProvider value={open}>
+        <OverviewView answer={fresh(ready)} />
+      </InspectProvider>,
+    );
+    const first = readyEnv.data.campaigns[0];
+    const conversions = first?.figures.find((f) => f.metric === "conversions")?.number;
+    const row = screen.getAllByRole("row")[1] as HTMLElement;
+    fireEvent.click(within(row).getAllByRole("button")[0] as HTMLElement);
+    expect(open).toHaveBeenCalledWith(conversions?.estimate_id, expect.any(HTMLElement));
   });
 });
 

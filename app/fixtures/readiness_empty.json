@@ -1,0 +1,224 @@
+{
+  "contract": "1.7.0",
+  "command": "capabilities",
+  "as_of": "2026-01-01",
+  "data": {
+    "capabilities": [
+      {
+        "analysis": {
+          "name": "segment_ranking",
+          "version": 6,
+          "params": "metric=ctr,window=28"
+        },
+        "title": "Which segment is best in each campaign, by click rate",
+        "scope": {
+          "level": "campaign",
+          "breakdown": ""
+        },
+        "availability": {
+          "state": "unavailable",
+          "reasons": [
+            {
+              "code": "needs_segment",
+              "say": {
+                "code": "unmet.needs_segment",
+                "text": "Upload an export broken down by a segment (device, age, placement, ...); map the column with --dimension name=Header if it is not recognised."
+              },
+              "next_steps": [
+                {
+                  "label": "Upload an export broken down by a segment",
+                  "command": "adperf ingest upload FILE --dimension name=Header"
+                }
+              ]
+            },
+            {
+              "code": "no_cut",
+              "say": {
+                "code": "unmet.no_cut",
+                "text": "No export with totals has been uploaded."
+              },
+              "next_steps": [
+                {
+                  "label": "Upload an export with totals",
+                  "command": "adperf ingest upload FILE"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "analysis": {
+          "name": "segment_ranking",
+          "version": 6,
+          "params": "metric=cvr,window=28"
+        },
+        "title": "Which segment is best in each campaign, by conversion rate",
+        "scope": {
+          "level": "campaign",
+          "breakdown": ""
+        },
+        "availability": {
+          "state": "unavailable",
+          "reasons": [
+            {
+              "code": "needs_segment",
+              "say": {
+                "code": "unmet.needs_segment",
+                "text": "Upload an export broken down by a segment (device, age, placement, ...); map the column with --dimension name=Header if it is not recognised."
+              },
+              "next_steps": [
+                {
+                  "label": "Upload an export broken down by a segment",
+                  "command": "adperf ingest upload FILE --dimension name=Header"
+                }
+              ]
+            },
+            {
+              "code": "no_cut",
+              "say": {
+                "code": "unmet.no_cut",
+                "text": "No export with totals has been uploaded."
+              },
+              "next_steps": [
+                {
+                  "label": "Upload an export with totals",
+                  "command": "adperf ingest upload FILE"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "analysis": {
+          "name": "delay_forecast",
+          "version": 5,
+          "params": "horizon=7"
+        },
+        "title": "Conversions by day 7 after delivery (early forecast)",
+        "scope": {
+          "level": "campaign",
+          "breakdown": ""
+        },
+        "availability": {
+          "state": "unavailable",
+          "reasons": [
+            {
+              "code": "no_cut",
+              "say": {
+                "code": "unmet.no_cut",
+                "text": "No export with totals has been uploaded."
+              },
+              "next_steps": [
+                {
+                  "label": "Upload an export with totals",
+                  "command": "adperf ingest upload FILE"
+                }
+              ]
+            },
+            {
+              "code": "single_upload",
+              "say": {
+                "code": "unmet.single_upload",
+                "text": "Every date has been uploaded once, so the engine cannot tell whether late conversions are still arriving or the numbers are already final. Upload the same dates again 7 or more days after delivery, holding 200+ conversions in all: if they have not changed, the engine reports the numbers as final; if they grew, it forecasts the late ones."
+              },
+              "next_steps": [
+                {
+                  "label": "Upload the same dates again",
+                  "command": "adperf ingest upload FILE"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "analysis": {
+          "name": "delay_forecast",
+          "version": 5,
+          "params": "horizon=30"
+        },
+        "title": "Conversions by day 30 after delivery (30-day forecast)",
+        "scope": {
+          "level": "campaign",
+          "breakdown": ""
+        },
+        "availability": {
+          "state": "unavailable",
+          "reasons": [
+            {
+              "code": "no_cut",
+              "say": {
+                "code": "unmet.no_cut",
+                "text": "No export with totals has been uploaded."
+              },
+              "next_steps": [
+                {
+                  "label": "Upload an export with totals",
+                  "command": "adperf ingest upload FILE"
+                }
+              ]
+            },
+            {
+              "code": "single_upload",
+              "say": {
+                "code": "unmet.single_upload",
+                "text": "Every date has been uploaded once, so the engine cannot tell whether late conversions are still arriving or the numbers are already final. Upload the same dates again 30 or more days after delivery, holding 200+ conversions in all: if they have not changed, the engine reports the numbers as final; if they grew, it forecasts the late ones."
+              },
+              "next_steps": [
+                {
+                  "label": "Upload the same dates again",
+                  "command": "adperf ingest upload FILE"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "analysis": {
+          "name": "campaign_total",
+          "version": 4,
+          "params": "horizon=7"
+        },
+        "title": "Each campaign's recent conversions once late ones arrive",
+        "scope": {
+          "level": "campaign",
+          "breakdown": ""
+        },
+        "availability": {
+          "state": "unavailable",
+          "reasons": [
+            {
+              "code": "no_cut",
+              "say": {
+                "code": "unmet.no_cut",
+                "text": "No export with totals has been uploaded."
+              },
+              "next_steps": [
+                {
+                  "label": "Upload an export with totals",
+                  "command": "adperf ingest upload FILE"
+                }
+              ]
+            },
+            {
+              "code": "single_upload",
+              "say": {
+                "code": "unmet.single_upload",
+                "text": "Every date has been uploaded once, so the engine cannot tell whether late conversions are still arriving or the numbers are already final. Upload the same dates again 7 or more days after delivery, holding 200+ conversions in all: if they have not changed, the engine reports the numbers as final; if they grew, it forecasts the late ones."
+              },
+              "next_steps": [
+                {
+                  "label": "Upload the same dates again",
+                  "command": "adperf ingest upload FILE"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

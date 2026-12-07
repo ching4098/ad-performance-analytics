@@ -1,0 +1,38 @@
+{
+  "contract": "1.7.0",
+  "command": "explain",
+  "as_of": "2026-01-09",
+  "data": {
+    "estimate_id": "58e2fbd37daf38d6",
+    "headline": {
+      "code": "headline.total.conversions",
+      "text": "C1, 03 Jan to 09 Jan: about 637 conversions by day 7 (early forecast; 80% range 585 to 694). 474 so far."
+    },
+    "because": [
+      {
+        "code": "step.total.days",
+        "text": "7 recent day(s) are still missing late conversions. 474 have arrived so far, and the forecasts of those days add up to 637.1 by day 7."
+      },
+      {
+        "code": "step.total.together",
+        "text": "This campaign's days tend to miss in the same direction (correlation 0.03, learned from its matured days), so the range is wider than the 590 to 689 it would be if each day missed on its own."
+      }
+    ],
+    "caveats": [
+      {
+        "code": "flag.immature",
+        "text": "Recent days are still missing late conversions."
+      },
+      {
+        "code": "flag.uncalibrated",
+        "text": "No earlier forecast of this kind has been scored yet."
+      }
+    ],
+    "track_record": {
+      "state": "none"
+    },
+    "uploads": [
+      "c6137dc00930be48"
+    ]
+  }
+}

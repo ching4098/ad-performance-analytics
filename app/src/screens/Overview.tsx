@@ -8,7 +8,7 @@ import type {
 import { type HomeAnswer, type Reply, call, parseHome } from "../api";
 import { count, day, money } from "../format";
 import { RangeBar } from "../RangeBar";
-import { Body, ReasonList, useAnswer } from "../shared";
+import { Body, CampaignLink, ReasonList, WhyButton, useAnswer } from "../shared";
 
 type Metric = CampaignRow["figures"][number]["metric"];
 
@@ -66,7 +66,7 @@ function Empty({ data }: { data: HomePayload }) {
   );
 }
 
-function CampaignTable({ data }: { data: HomePayload }) {
+function CampaignTable({ data, onOpen }: { data: HomePayload; onOpen?: (key: string) => void }) {
   const scale =
     1.1 *
     Math.max(
@@ -91,7 +91,7 @@ function CampaignTable({ data }: { data: HomePayload }) {
           return (
             <tr key={`${row.subject.platform}/${row.subject.account_key}/${row.subject.key}`}>
               <td>
-                <span className="cname">{row.subject.name}</span>
+                <CampaignLink subject={row.subject} onOpen={onOpen} />
                 <span className="fig-sub">{row.subject.platform}</span>
               </td>
               {conversions ? (
@@ -108,10 +108,12 @@ function CampaignTable({ data }: { data: HomePayload }) {
                     />
                   </td>
                   <td className="r">
-                    <span className="fig-main num">{count(conversions.value.point)}</span>
-                    <span className="fig-sub num">
-                      {count(conversions.value.lo)} to {count(conversions.value.hi)}
-                    </span>
+                    <WhyButton id={conversions.estimate_id}>
+                      <span className="fig-main num">{count(conversions.value.point)}</span>
+                      <span className="fig-sub num">
+                        {count(conversions.value.lo)} to {count(conversions.value.hi)}
+                      </span>
+                    </WhyButton>
                   </td>
                 </>
               ) : (
@@ -122,12 +124,12 @@ function CampaignTable({ data }: { data: HomePayload }) {
               <td className="r">
                 {cpa ? (
                   <>
-                    <span className="fig-main num" title={cpa.say.text}>
-                      {money(cpa.value.point)}
-                    </span>
-                    <span className="fig-sub num">
-                      {money(cpa.value.lo)} to {money(cpa.value.hi)}
-                    </span>
+                    <WhyButton id={cpa.estimate_id} hint={cpa.say.text}>
+                      <span className="fig-main num">{money(cpa.value.point)}</span>
+                      <span className="fig-sub num">
+                        {money(cpa.value.lo)} to {money(cpa.value.hi)}
+                      </span>
+                    </WhyButton>
                   </>
                 ) : (
                   <span className="muted" aria-label="Not available">
@@ -158,7 +160,15 @@ function Missing({ groups }: { groups: UnavailableGroup[] }) {
   );
 }
 
-function Loaded({ env, stale }: { env: { as_of: string; data: HomePayload }; stale: boolean }) {
+function Loaded({
+  env,
+  stale,
+  onOpen,
+}: {
+  env: { as_of: string; data: HomePayload };
+  stale: boolean;
+  onOpen?: (key: string) => void;
+}) {
   const { data } = env;
   return (
     <>
@@ -172,7 +182,7 @@ function Loaded({ env, stale }: { env: { as_of: string; data: HomePayload }; sta
       ) : (
         <>
           <Waiting waiting={data.waiting} />
-          <CampaignTable data={data} />
+          <CampaignTable data={data} onOpen={onOpen} />
           {data.total > data.campaigns.length ? (
             <p className="pending-note">
               Showing {data.campaigns.length} of {data.total} campaigns.
@@ -190,11 +200,17 @@ function rangeLevel(row: CampaignRow): number {
   return Math.round((first?.value.level ?? 0.8) * 100);
 }
 
-export function OverviewView({ answer }: { answer: HomeAnswer | null }) {
+export function OverviewView({
+  answer,
+  onOpen,
+}: {
+  answer: HomeAnswer | null;
+  onOpen?: (key: string) => void;
+}) {
   return (
     <>
       <h2 className="page-q">Where will my campaigns end up, and what needs me?</h2>
-      <Body answer={answer}>{(env, stale) => <Loaded env={env} stale={stale} />}</Body>
+      <Body answer={answer}>{(env, stale) => <Loaded env={env} stale={stale} onOpen={onOpen} />}</Body>
     </>
   );
 }
@@ -203,6 +219,7 @@ export interface OverviewScreenProps {
   refreshKey: number;
   onActivity: (text: string | null) => void;
   onLost: () => void;
+  onOpen?: (key: string) => void;
   load?: () => Promise<Reply>;
 }
 
@@ -212,8 +229,9 @@ export function OverviewScreen({
   refreshKey,
   onActivity,
   onLost,
+  onOpen,
   load = loadHome,
 }: OverviewScreenProps) {
   const [answer] = useAnswer({ load, parse: parseHome, refreshKey, onActivity, onLost });
-  return <OverviewView answer={answer} />;
+  return <OverviewView answer={answer} onOpen={onOpen} />;
 }

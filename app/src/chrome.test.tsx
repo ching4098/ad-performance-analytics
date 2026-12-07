@@ -24,16 +24,14 @@ describe("Sidebar", () => {
     expect(screen.queryByLabelText(/waiting/)).not.toBeInTheDocument();
   });
 
-  it("enables Brief, Overview and Changes and leaves the later screens off", () => {
+  it("enables every screen, and has no Campaign entry", () => {
     const onGo = vi.fn();
     render(<Sidebar current="overview" onGo={onGo} footer="" briefCount={null} />);
-    for (const name of ["Brief", "Overview", "Changes"]) {
+    for (const name of ["Brief", "Overview", "Changes", "Track Record", "Data"]) {
       expect(screen.getByRole("button", { name })).toBeEnabled();
     }
-    for (const name of ["Track Record", "Data"]) {
-      expect(screen.getByRole("button", { name })).toBeDisabled();
-    }
-    fireEvent.click(screen.getByRole("button", { name: "Changes" }));
-    expect(onGo).toHaveBeenCalledWith("changes");
+    expect(screen.queryByRole("button", { name: "Campaign" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Track Record" }));
+    expect(onGo).toHaveBeenCalledWith("record");
   });
 });
