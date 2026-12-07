@@ -16,6 +16,15 @@ pub enum Action {
     ForceQuit,
 }
 
+impl Action {
+    pub fn needs_rows(self) -> bool {
+        matches!(
+            self,
+            Action::Up | Action::Down | Action::First | Action::Last
+        )
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Scope {
     Global,
@@ -54,31 +63,31 @@ pub const BINDINGS: &[Binding] = &[
         scope: Scope::On(Screen::Overview),
         chords: &[Chord::Char('b')],
         keys: "b",
-        does: "Jump to the Brief",
+        does: "jump to the brief",
         action: Action::Go(Screen::Brief),
-        hint: Some("b Brief"),
+        hint: Some("b brief"),
     },
     Binding {
         scope: Scope::Global,
         chords: &[Chord::Char('j'), Chord::Code(KeyCode::Down)],
         keys: "j or Down",
-        does: "Move down",
+        does: "move down",
         action: Action::Down,
-        hint: Some("j/k Move"),
+        hint: Some("j down"),
     },
     Binding {
         scope: Scope::Global,
         chords: &[Chord::Char('k'), Chord::Code(KeyCode::Up)],
         keys: "k or Up",
-        does: "Move up",
+        does: "move up",
         action: Action::Up,
-        hint: None,
+        hint: Some("k up"),
     },
     Binding {
         scope: Scope::Global,
         chords: &[Chord::Char('g')],
         keys: "g",
-        does: "First row",
+        does: "first row",
         action: Action::First,
         hint: None,
     },
@@ -86,7 +95,7 @@ pub const BINDINGS: &[Binding] = &[
         scope: Scope::Global,
         chords: &[Chord::Char('G')],
         keys: "G",
-        does: "Last row",
+        does: "last row",
         action: Action::Last,
         hint: None,
     },
@@ -94,7 +103,7 @@ pub const BINDINGS: &[Binding] = &[
         scope: Scope::Global,
         chords: &[Chord::Char('1')],
         keys: "1",
-        does: "Go to Overview",
+        does: "go to overview",
         action: Action::Go(Screen::Overview),
         hint: None,
     },
@@ -102,7 +111,7 @@ pub const BINDINGS: &[Binding] = &[
         scope: Scope::Global,
         chords: &[Chord::Char('2')],
         keys: "2",
-        does: "Go to Brief",
+        does: "go to brief",
         action: Action::Go(Screen::Brief),
         hint: None,
     },
@@ -110,15 +119,15 @@ pub const BINDINGS: &[Binding] = &[
         scope: Scope::Global,
         chords: &[Chord::Code(KeyCode::F(5)), Chord::Ctrl('r')],
         keys: "F5 or Ctrl+R",
-        does: "Refresh now",
+        does: "refresh now",
         action: Action::Refresh,
-        hint: Some("F5 Refresh"),
+        hint: Some("F5 refresh"),
     },
     Binding {
         scope: Scope::Global,
         chords: &[Chord::Code(KeyCode::Esc), Chord::Code(KeyCode::Backspace)],
         keys: "Esc or Backspace",
-        does: "Close the help",
+        does: "close the help",
         action: Action::Back,
         hint: None,
     },
@@ -126,23 +135,23 @@ pub const BINDINGS: &[Binding] = &[
         scope: Scope::Global,
         chords: &[Chord::Char('?'), Chord::Code(KeyCode::F(1))],
         keys: "? or F1",
-        does: "Help for this screen",
+        does: "help for this screen",
         action: Action::Help,
-        hint: Some("? Help"),
+        hint: Some("? help"),
     },
     Binding {
         scope: Scope::Global,
         chords: &[Chord::Char('q')],
         keys: "q",
-        does: "Close the help, or quit",
+        does: "close the help, or quit",
         action: Action::Quit,
-        hint: Some("q Quit"),
+        hint: Some("q quit"),
     },
     Binding {
         scope: Scope::Global,
         chords: &[Chord::Ctrl('c')],
         keys: "Ctrl+C",
-        does: "Quit now",
+        does: "quit now",
         action: Action::ForceQuit,
         hint: None,
     },
@@ -165,9 +174,82 @@ pub fn for_screen(screen: Screen) -> impl Iterator<Item = &'static Binding> {
         .filter(move |binding| binding.scope == Scope::Global || binding.scope == Scope::On(screen))
 }
 
-pub fn hints(screen: Screen) -> String {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Chip {
+    pub key: &'static str,
+    pub label: &'static str,
+    pub action: Action,
+}
+
+pub fn chips(screen: Screen, help_open: bool, has_rows: bool) -> Vec<Chip> {
+    if help_open {
+        return vec![Chip {
+            key: "Esc",
+            label: "close",
+            action: Action::Back,
+        }];
+    }
     for_screen(screen)
-        .filter_map(|binding| binding.hint)
-        .collect::<Vec<_>>()
-        .join("   ")
+        .filter(|binding| has_rows || !binding.action.needs_rows())
+        .filter_map(|binding| {
+            let (key, label) = binding.hint?.split_once(' ')?;
+            Some(Chip {
+                key,
+                label,
+                action: binding.action,
+            })
+        })
+        .collect()
+}
+
+pub fn describe(action: Action) -> Option<&'static str> {
+    BINDINGS
+        .iter()
+        .find(|binding| binding.action == action)
+        .map(|binding| binding.does)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_chip_of_a_screen_is_a_live_binding_with_a_description() {
+        for screen in Screen::ALL {
+            for chip in chips(screen, false, true) {
+                assert!(describe(chip.action).is_some(), "{chip:?}");
+            }
+        }
+        let keys: Vec<_> = chips(Screen::Overview, false, true)
+            .iter()
+            .map(|chip| chip.key)
+            .collect();
+        assert_eq!(keys, ["b", "j", "k", "F5", "?", "q"]);
+        let brief: Vec<_> = chips(Screen::Brief, false, true)
+            .iter()
+            .map(|chip| chip.key)
+            .collect();
+        assert_eq!(brief, ["j", "k", "F5", "?", "q"]);
+    }
+
+    #[test]
+    fn an_open_help_offers_only_the_way_out() {
+        let open = chips(Screen::Overview, true, true);
+        assert_eq!(open.len(), 1);
+        assert_eq!(open[0].action, Action::Back);
+    }
+
+    #[test]
+    fn without_rows_the_chips_that_move_a_cursor_are_left_out() {
+        let keys: Vec<_> = chips(Screen::Overview, false, false)
+            .iter()
+            .map(|chip| chip.key)
+            .collect();
+        assert_eq!(keys, ["b", "F5", "?", "q"]);
+        assert!(
+            chips(Screen::Brief, false, false)
+                .iter()
+                .all(|chip| !chip.action.needs_rows())
+        );
+    }
 }

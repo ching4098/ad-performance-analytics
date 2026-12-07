@@ -1,7 +1,12 @@
 pub mod edge;
 pub mod keymap;
+pub mod layout;
 pub mod model;
+pub mod motion;
 pub mod reading;
+pub mod screens;
 pub mod text;
+pub mod theme;
 pub mod update;
 pub mod view;
+pub mod widgets;

@@ -306,6 +306,98 @@ Events: the interface holds one `events?after=N&wait=25` long poll on its own th
 
 The first frame draws before anything slow. See [Startup](#startup).
 
+## Visual language
+
+The built Overview and Brief follow one look, set in `theme.rs` as a table of semantic styles. Rendering code names a role and never a colour. The roles are `bg`, `raised`, `text`, `muted`, `accent`, `accent_dim`, `border`, `pill`, `chip`, `chip_hover`, `zebra`, `hover`, `selection`, `good`, `bad`, `warn`, `bar_seen`, `bar_gap`, `bar_span` and `bar_point`. The reference is the terminal.shop interface: near-black ground, one centred column, lowercase chrome, muted labels with bright keys, one accent.
+
+One teal palette ships. `NO_COLOR` set to any non-empty value selects `plain`, which sets no colour at all: the same layout, with bold, dim, underline and reverse video in place of colour. `ADPERF_ASCII=1` swaps every box and bar glyph for ASCII.
+
+| Role | Teal |
+|---|---|
+| ground | `#0b0f0e` |
+| raised (header band, tiles) | `#101c1a` |
+| text | `#e6efe9` |
+| muted | `#8a9c93` |
+| accent | `#2dd4bf` |
+| accent dim (column heads, pulse low) | `#1f9484` |
+| border | `#2f4a43` |
+| chip key fill | `#2a3b36` |
+| zebra row | `#0f1816` |
+| hovered row | `#16302b` |
+| selected row | `#1a4a42` |
+| good | `#5fd78a` |
+| bad | `#ff6b78` |
+| warn | `#f0b84a` |
+| track, seen so far | `#6b7f77` |
+| track, empty | `#25332f` |
+
+`bad` and `warn` are the desktop app's dark-mode `--block` and `--warn` tokens in `app/src/styles.css`. The desktop accent tokens (`--accent`) are blue, so the teal accent is the terminal's own and is not matched to them. The ground and neutrals are tinted toward teal on purpose.
+
+Colour never carries meaning alone. Good, bad and warn always sit next to a word or a sign: `●` live, `▲ +163 to come`, `▼ -26% vs 14.77 so far`, `⚠` on the missing panel, `✓ held`, the stale banner's sentence. In `plain` the same signs and words remain.
+
+### Panels
+
+Everything in the body is a rounded, titled panel (`╭ title ──╮`; `+` corners in ASCII). The title is in the accent colour. A focused panel has an accent border, the others the border colour. The missing-data panel is always warn coloured with a `⚠` before its title (`!` in ASCII).
+
+Layout comes from one function, `layout::arrange`, which the view draws from and the click map reads. The column is at most 140 cells wide, centred, and fills a narrower terminal down to 80 by 24. From the top: a header bar (wordmark, the two screen pills, the service dot), a title row (the screen's question, and `as of` on the right), one blank row when the terminal is taller than 24 rows, the body, a context line and a row of key chips. The blank row is dropped at 24 rows.
+
+Overview, at 110 cells or more:
+
+| Region | Payload fields |
+|---|---|
+| tile `campaigns` | `campaigns.length`, `total` |
+| tile `leading` | the campaign with the highest conversions `value.point`; its `subject.name` |
+| tile `needs you` | `waiting` |
+| tile `missing data` | `unavailable.length` |
+| panel `campaigns` | each row's `subject.name`, conversions `so_far`, `value.lo`, `value.point`, `value.hi`, cpa `value.point` and `so_far` |
+| panel `selected` | the selected row's conversions `say`, `so_far`, `value`, `resolves_on`, `flags`, and cpa |
+| panel `needs you` | `waiting`, with a `b brief` chip |
+| panel `missing data` | `unavailable[].title` and `reasons[].say` |
+
+No tile shows a number the payload does not carry. Below 110 cells the tiles go and the panels stack: campaigns, selected, then needs you beside missing data.
+
+The campaigns panel fills the width and stops at its rows, so a few campaigns leave calm empty space below it, not an empty box. Each row's track is one continuous bar on a scale shared by all rows and spanning the whole flexible column. Only solid glyphs are used, because the shade glyphs dither in Windows Terminal: `█` seen so far in a muted teal-grey, `─` the gap to the range, `▄` the 80% range in the accent colour, `●` the best estimate in bright white (`#`, `.`, `=`, `*` in ASCII). The legend sits on the panel's bottom border. Column heads use the dim accent. Rows are zebra striped. The selected row has a stronger tint and a `▌` marker (`>` in ASCII). The cost column shows `▼` in the good colour where the forecast is below the cost so far, `▲` in the bad colour where above.
+
+Brief: a `today` list panel (two lines per recommendation, as tall as its list) beside a `recommendation N` detail panel (the sentence, the effect sentence, a confidence meter from `confidence.value` with its sentence, `volume`, the favoured and other segment, `verdict`). `how earlier advice went` (one `✓` or `✕` per follow-up from `held`) and `notes` panels appear when the payload has them. Narrow, they stack.
+
+Empty, computing, failed and starting states are one centred block inside a panel: a bright headline, muted detail and one hint. A stale answer keeps its panels under a two-line warn banner. Engine sentences appear as the engine wrote them. Everything else is lowercase.
+
+### Chips
+
+Footer hints are chips: the key on a filled background, then the label in muted text, for example `b  brief`. They come from the same keymap table as the Help overlay. While Help is open the only chip is `Esc  close`. A chip whose action moves a cursor (`j`, `k`) is left out when the screen has no rows, as in the empty, computing and failed states, and the hover and tile context sentence is left out with it. `layout::arrange` decides this from the rows it placed, so the footer cannot offer a key the screen does not have.
+
+### Motion
+
+All animation state lives in the model and moves only on `Msg::Tick`, one tick being 50 ms. `view` is pure.
+
+| Motion | Rule |
+|---|---|
+| spinner | on starting, loading and computing, a frame every 2 ticks |
+| live dot | pulses between the accent and its dim shade over 40 ticks (2 s) |
+| bars | on a new answer they reveal from the left over 6 ticks (300 ms), eased out. A stale answer polled again does not replay it |
+| tab sweep | on a screen switch a highlight crosses the active pill and the panel top edges over 6 ticks |
+
+`ADPERF_REDUCED_MOTION=1` or `NO_COLOR` turns every motion off: the spinner is a static `…`, the dot is steady, the bars appear whole. The event loop ticks every 50 ms while a spinner, growth or sweep runs, every 250 ms when only the live dot pulses, and not at all when motion is off or the service is not running. It redraws only after a message or a tick.
+
+### Mouse and the click map
+
+The interface turns on mouse capture, and turns it off on exit and in a panic hook installed after ratatui's, so it runs before ratatui restores the terminal. Hit-testing is `Arrangement::hit`, built from the same arrangement the view draws. Priority, top first:
+
+| Target | Hover | Click |
+|---|---|---|
+| footer chip, or the `b brief` chip in the needs-you panel | chip lights; context line says what it does | performs the chip's action |
+| screen pill | context line gives the screen's question | switches screen |
+| table row, brief row | row tint; context line gives the engine sentence | selects it and focuses its list |
+| table head | context line gives the range-bar legend | nothing |
+| KPI tile | tile border lights | the context line shows what the tile means, until a key or another click |
+| any other panel | border lights | focuses the panel |
+
+The wheel moves the selection of the focused list. A focused panel that is not a list ignores it. Switching screens focuses that screen's list. Any key press clears the hover and the tile note. With no hover the context line shows a short hint, or the running job's sentence. It never holds a number the engine did not return.
+
+Font. A terminal app cannot set the font, the window or the colour scheme. The terminal does. Use a monospace font with good box-drawing and block glyphs, for example Cascadia Mono.
+
+Previewing. `cargo run -p adperf-tui --example preview -- <a|b|plain> <overview|brief> <fixture> [ascii] [--still]` draws a fixture through the real view in the real terminal and waits for `q`. It animates as the interface does. `--still` renders the settled frame with motion off. It starts no service.
+
 ## Keys
 
 The interface is keyboard first. The mouse works for selection and scrolling and is never required. One keymap table is the single source of the bindings, the Help screen and the hints line, so they cannot disagree. A key means one thing in one context. The tables below are the whole keymap, one per context. A context's table adds to Global and wins over it.

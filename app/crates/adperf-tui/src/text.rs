@@ -48,8 +48,7 @@ pub fn right(text: &str, width: usize) -> String {
 
 pub struct Glyphs {
     pub seen: char,
-    pub low: char,
-    pub high: char,
+    pub gap: char,
     pub span: char,
     pub point: char,
 }
@@ -58,18 +57,16 @@ impl Glyphs {
     pub fn pick(ascii: bool) -> Glyphs {
         if ascii {
             Glyphs {
-                seen: '.',
-                low: '[',
-                high: ']',
-                span: '-',
+                seen: '#',
+                gap: '.',
+                span: '=',
                 point: '*',
             }
         } else {
             Glyphs {
-                seen: '▒',
-                low: '├',
-                high: '┤',
-                span: '─',
+                seen: '█',
+                gap: '─',
+                span: '▄',
                 point: '●',
             }
         }
@@ -83,25 +80,42 @@ pub struct Spread {
     pub hi: f64,
 }
 
-pub fn bar(spread: &Spread, scale_max: f64, width: usize, glyphs: &Glyphs) -> String {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Seg {
+    Seen,
+    Gap,
+    Range,
+    Point,
+    Blank,
+}
+
+pub fn track(spread: &Spread, scale_max: f64, width: usize) -> Vec<Seg> {
     let width = width.max(4);
     let top = if scale_max > 0.0 { scale_max } else { 1.0 };
     let cell = |value: f64| ((value / top).clamp(0.0, 1.0) * (width - 1) as f64).round() as usize;
     let point = cell(spread.point).clamp(1, width - 2);
     let low = cell(spread.lo).min(point - 1);
-    let high = cell(spread.hi).max(point + 1);
+    let high = cell(spread.hi).max(point + 1).min(width - 1);
     let seen = cell(spread.so_far);
-    let mut cells = vec![' '; width];
+    let mut cells = vec![Seg::Blank; width];
+    for slot in cells.iter_mut().take(low) {
+        *slot = Seg::Gap;
+    }
     for slot in cells.iter_mut().take(seen) {
-        *slot = glyphs.seen;
+        *slot = Seg::Seen;
     }
     for slot in cells.iter_mut().take(high + 1).skip(low) {
-        *slot = glyphs.span;
+        *slot = Seg::Range;
     }
-    cells[low] = glyphs.low;
-    cells[high] = glyphs.high;
-    cells[point] = glyphs.point;
-    cells.into_iter().collect()
+    cells[point] = Seg::Point;
+    cells
+}
+
+pub fn reveal(cells: &mut [Seg], progress: f64) {
+    let shown = (cells.len() as f64 * progress.clamp(0.0, 1.0)).ceil() as usize;
+    for slot in cells.iter_mut().skip(shown) {
+        *slot = Seg::Blank;
+    }
 }
 
 pub fn spinner(tick: u32, ascii: bool) -> char {
@@ -111,4 +125,56 @@ pub fn spinner(tick: u32, ascii: bool) -> char {
         &['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏']
     };
     frames[(tick as usize / 2) % frames.len()]
+}
+
+pub fn ellipsis(text: &str, width: usize, ascii: bool) -> String {
+    if text.chars().count() <= width {
+        return text.to_owned();
+    }
+    let dots = if ascii { "..." } else { "…" };
+    format!(
+        "{}{dots}",
+        clip(text, width.saturating_sub(dots.chars().count()))
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn spread() -> Spread {
+        Spread {
+            so_far: 474.0,
+            lo: 585.0,
+            point: 637.0,
+            hi: 694.0,
+        }
+    }
+
+    #[test]
+    fn the_track_runs_seen_then_gap_then_range_with_the_estimate_inside_it() {
+        let cells = track(&spread(), 700.0, 40);
+        let first = |seg| cells.iter().position(|c| *c == seg).expect("segment");
+        assert_eq!(cells[0], Seg::Seen);
+        assert!(first(Seg::Seen) < first(Seg::Gap));
+        assert!(first(Seg::Gap) < first(Seg::Range));
+        assert!(first(Seg::Range) < first(Seg::Point));
+        assert!(cells.iter().rposition(|c| *c == Seg::Range) > Some(first(Seg::Point)));
+        assert_eq!(cells.len(), 40);
+    }
+
+    #[test]
+    fn revealing_part_of_a_track_blanks_the_rest_and_full_progress_keeps_it() {
+        let mut half = track(&spread(), 700.0, 40);
+        let full = half.clone();
+        reveal(&mut half, 0.5);
+        assert!(half[20..].iter().all(|c| *c == Seg::Blank));
+        assert_eq!(half[..20], full[..20]);
+        let mut whole = full.clone();
+        reveal(&mut whole, 1.0);
+        assert_eq!(whole, full);
+        let mut none = full;
+        reveal(&mut none, 0.0);
+        assert!(none.iter().all(|c| *c == Seg::Blank));
+    }
 }

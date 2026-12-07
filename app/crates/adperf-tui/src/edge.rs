@@ -5,22 +5,24 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use adperf_client::route::Route;
 use adperf_client::service::{self, CallError, Reply};
 use adperf_client::startup::{self, ServeProcess, Settings, Startup};
 use adperf_client::state::{self, Locations, Platform, ServiceInfo, Vars};
-use crossterm::event::{self, Event, KeyEventKind};
+use crossterm::event::{self, DisableMouseCapture, EnableMouseCapture, Event, KeyEventKind};
+use crossterm::execute;
 
 use crate::model::{Answer, Effect, Model, Msg, Screen, ServiceState};
+use crate::motion::{self, TICK};
 use crate::reading;
+use crate::theme::Theme;
 use crate::update::update;
 use crate::view::view;
 
 const START_TIMEOUT: Duration = Duration::from_secs(45);
 const CALL_TIMEOUT: Duration = Duration::from_secs(30);
-const FRAME: Duration = Duration::from_millis(100);
 
 struct Shared {
     info: Mutex<Option<ServiceInfo>>,
@@ -149,31 +151,66 @@ fn run_effects(effects: Vec<Effect>, shared: &Arc<Shared>, tx: &Sender<Msg>) {
     }
 }
 
+const IDLE: Duration = Duration::from_millis(200);
+const MAX_CATCH_UP: u128 = 8;
+
+fn read_event(inbox: &mut Vec<Msg>) -> io::Result<()> {
+    match event::read()? {
+        Event::Key(key) if key.kind == KeyEventKind::Press => inbox.push(Msg::Key(key)),
+        Event::Mouse(mouse) => inbox.push(Msg::Mouse(mouse)),
+        Event::Resize(width, height) => inbox.push(Msg::Resize(width, height)),
+        _ => {}
+    }
+    Ok(())
+}
+
 fn event_loop(
     terminal: &mut ratatui::DefaultTerminal,
     shared: &Arc<Shared>,
     tx: &Sender<Msg>,
     rx: &Receiver<Msg>,
     ascii: bool,
+    theme: &Theme,
+    motion_on: bool,
 ) -> io::Result<()> {
     let mut model = Model::new(ascii);
+    model.theme = theme.clone();
+    model.motion.on = motion_on;
+    let size = terminal.size()?;
+    model.size = (size.width, size.height);
     spawn_startup(shared, tx);
+    let mut dirty = true;
+    let mut last_tick = Instant::now();
     loop {
-        terminal.draw(|frame| view(&model, frame))?;
+        if dirty {
+            terminal.draw(|frame| view(&model, frame))?;
+            dirty = false;
+        }
         if model.quit {
             return Ok(());
         }
+        let wait = model
+            .cadence()
+            .map_or(IDLE, |cadence| cadence.saturating_sub(last_tick.elapsed()));
         let mut inbox = Vec::new();
-        if event::poll(FRAME)? {
-            if let Event::Key(key) = event::read()?
-                && key.kind == KeyEventKind::Press
-            {
-                inbox.push(Msg::Key(key));
+        if event::poll(wait)? {
+            read_event(&mut inbox)?;
+            while event::poll(Duration::ZERO)? {
+                read_event(&mut inbox)?;
             }
-        } else {
-            inbox.push(Msg::Tick);
         }
         inbox.extend(rx.try_iter());
+        match model.cadence() {
+            Some(cadence) if last_tick.elapsed() >= cadence => {
+                let steps =
+                    (last_tick.elapsed().as_millis() / TICK.as_millis()).clamp(1, MAX_CATCH_UP);
+                inbox.extend((0..steps).map(|_| Msg::Tick));
+                last_tick = Instant::now();
+            }
+            Some(_) => {}
+            None => last_tick = Instant::now(),
+        }
+        dirty |= !inbox.is_empty();
         for msg in inbox {
             let (next, effects) = update(std::mem::replace(&mut model, Model::new(ascii)), msg);
             model = next;
@@ -182,11 +219,21 @@ fn event_loop(
     }
 }
 
+pub fn mouse_off_on_panic(off: impl Fn() + Send + Sync + 'static) {
+    let previous = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        off();
+        previous(info);
+    }));
+}
+
 pub fn run() -> io::Result<()> {
     let vars = Vars::from_process();
     let cwd = env::current_dir()?;
     let locations = state::locate(Platform::host(), &vars, &cwd);
     let ascii = wants_ascii(|key| vars.get(key));
+    let theme = Theme::pick(|key| vars.get(key));
+    let motion_on = motion::wanted(|key| vars.get(key));
     let shared = Arc::new(Shared {
         info: Mutex::new(None),
         locations,
@@ -194,7 +241,12 @@ pub fn run() -> io::Result<()> {
     });
     let (tx, rx) = mpsc::channel();
     let mut terminal = ratatui::init();
-    let result = event_loop(&mut terminal, &shared, &tx, &rx, ascii);
+    let _ = execute!(io::stdout(), EnableMouseCapture);
+    mouse_off_on_panic(|| {
+        let _ = execute!(io::stdout(), DisableMouseCapture);
+    });
+    let result = event_loop(&mut terminal, &shared, &tx, &rx, ascii, &theme, motion_on);
+    let _ = execute!(io::stdout(), DisableMouseCapture);
     ratatui::restore();
     result
 }
