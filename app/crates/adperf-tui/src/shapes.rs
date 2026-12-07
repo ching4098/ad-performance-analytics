@@ -114,6 +114,22 @@ pub fn percent(from: f64, to: f64) -> Option<i64> {
     (from > 0.0).then(|| ((to - from) / from * 100.0).round() as i64)
 }
 
+pub fn change_pct(prev: f64, cur: f64) -> String {
+    if prev == 0.0 {
+        return "new".to_owned();
+    }
+    let x = cur / prev - 1.0;
+    if x.abs() < 0.005 {
+        return "no change".to_owned();
+    }
+    let whole = (x * 100.0).round_ties_even();
+    if whole >= 0.0 {
+        format!("+{}%", whole.abs() as i64)
+    } else {
+        format!("-{}%", whole.abs() as i64)
+    }
+}
+
 pub fn ranking(segments: &SegmentsPayload) -> Vec<(&SegmentCut, &RankedClaim)> {
     segments
         .cuts
@@ -135,5 +151,20 @@ pub fn metric_text(metric: RankedClaimMetric, value: f64) -> String {
         RankedClaimMetric::Ctr | RankedClaimMetric::Cvr => format!("{:.2}%", value * 100.0),
         RankedClaimMetric::Cpa => format!("{value:.2}"),
         RankedClaimMetric::Conversions | RankedClaimMetric::Clicks => group(value),
+    }
+}
+
+#[cfg(test)]
+mod change_pct_tests {
+    use super::change_pct;
+
+    #[test]
+    fn the_change_percent_reads_exactly_as_the_engine_says_it() {
+        assert_eq!(change_pct(200.0, 225.0), "+12%");
+        assert_eq!(change_pct(1000.0, 1002.0), "no change");
+        assert_eq!(change_pct(0.0, 5.0), "new");
+        assert_eq!(change_pct(100.0, 50.0), "-50%");
+        assert_eq!(change_pct(400.0, 406.0), "+1%");
+        assert_eq!(change_pct(100.0, 87.0), "-13%");
     }
 }

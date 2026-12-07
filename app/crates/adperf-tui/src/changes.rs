@@ -54,8 +54,7 @@ pub(crate) fn face(model: &Model, data: &ChangesPayload, tile: Tile) -> Option<F
 }
 
 fn change_percent(change: &Change) -> String {
-    shapes::percent(change.totals.prev, change.totals.cur)
-        .map_or("-".to_owned(), |p| format!("{p:+}%"))
+    shapes::change_pct(change.totals.prev, change.totals.cur)
 }
 
 pub fn draw_changes(model: &Model, arr: &Arrangement, frame: &mut Frame) {
@@ -142,7 +141,7 @@ pub fn draw_changes(model: &Model, arr: &Arrangement, frame: &mut Frame) {
                 theme.muted,
             ),
             Span::styled(
-                format!(" {}", right(&change_percent(change), 7)),
+                format!(" {}", right(&change_percent(change), 9)),
                 theme.text,
             ),
         ]);
