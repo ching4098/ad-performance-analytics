@@ -13,6 +13,11 @@ for arg in "$@"; do
   esac
 done
 
+hooks_dir=$(git rev-parse --git-path hooks 2>/dev/null || true)
+if [ -n "$hooks_dir" ] && ! grep -qs graphify "$hooks_dir/post-commit"; then
+  echo "check: WARNING graphify git hooks are not installed; run scripts/setup-dev.sh in the main checkout" >&2
+fi
+
 if [ -d "$HOME/.cargo/bin" ]; then PATH="$HOME/.cargo/bin:$PATH"; fi
 
 if [ -x "$root/.venv/bin/python" ]; then py="$root/.venv/bin/python"
