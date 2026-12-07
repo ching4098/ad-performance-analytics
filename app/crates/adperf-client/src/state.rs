@@ -108,6 +108,15 @@ impl Vars {
         self.0.get(key).map(String::as_str)
     }
 
+    pub fn with_data_dir(mut self, dir: &Path) -> Self {
+        self.0.remove("ADPERF_LEDGER_PATH");
+        self.0.insert(
+            "ADPERF_DATA_DIR".to_owned(),
+            dir.to_string_lossy().into_owned(),
+        );
+        self
+    }
+
     fn non_empty(&self, key: &str) -> Option<&str> {
         self.get(key).filter(|v| !v.is_empty())
     }
@@ -312,6 +321,19 @@ mod tests {
         let vars = Vars::of([("LOCALAPPDATA", ""), ("USERPROFILE", "C:/Users/me")]);
         let got = state_dir(Platform::Windows, &vars, Path::new("C:/d/ledger.duckdb"));
         assert!(got.starts_with("C:/Users/me/AppData/Local/adperf"));
+    }
+
+    #[test]
+    fn a_given_data_dir_beats_a_ledger_path_in_the_environment() {
+        let vars = Vars::of([("ADPERF_LEDGER_PATH", "/srv/other.duckdb")])
+            .with_data_dir(Path::new("/srv/chosen"));
+        let ledger = locate(Platform::Other, &vars, Path::new("/work")).ledger;
+        assert!(
+            ledger
+                .to_string_lossy()
+                .replace('\\', "/")
+                .ends_with("/srv/chosen/ledger.duckdb")
+        );
     }
 
     #[test]

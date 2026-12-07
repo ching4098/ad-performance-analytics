@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use adperf_client::route::{Decision, Route, Segment, Verdict};
+use adperf_client::route::{Day, Decision, Route, Segment, Verdict};
 use adperf_client::service::{self, CallError, Reply};
 use adperf_client::startup::{self, ServeProcess, Settings, Startup};
 use adperf_client::state::{self, Locations, Platform, ServiceInfo, Vars};
@@ -15,6 +15,7 @@ use adperf_client::upload::{self, Overrides, Uploads};
 use crossterm::event::{self, DisableMouseCapture, EnableMouseCapture, Event, KeyEventKind};
 use crossterm::execute;
 
+use crate::front::Launch;
 use crate::model::{Answer, Effect, Load, Model, Msg, Screen, ServiceState};
 use crate::motion::{self, TICK};
 use crate::reading;
@@ -32,6 +33,7 @@ struct Shared {
     uploads: Mutex<Uploads>,
     locations: Locations,
     vars: Vars,
+    as_of: Option<Day>,
 }
 
 pub fn wants_ascii<'a>(get: impl Fn(&str) -> Option<&'a str>) -> bool {
@@ -48,30 +50,34 @@ fn segment(key: Option<&str>) -> Result<Segment, String> {
     Segment::try_from(key.ok_or("no campaign is open")?.to_owned())
 }
 
-pub fn target(screen: Screen, key: Option<&str>) -> Result<String, String> {
+pub fn target(screen: Screen, key: Option<&str>, as_of: Option<&Day>) -> Result<String, String> {
     let route = match screen {
         Screen::Overview => Route::Home {
-            as_of: None,
+            as_of: as_of.cloned(),
             limit: None,
             offset: None,
         },
         Screen::Brief => Route::Recommendations {
-            as_of: None,
+            as_of: as_of.cloned(),
             limit: None,
         },
         Screen::Changes => Route::Changes {
-            as_of: None,
+            as_of: as_of.cloned(),
             since: None,
         },
-        Screen::Record => Route::TrackRecord { as_of: None },
-        Screen::Data => Route::Readiness { as_of: None },
+        Screen::Record => Route::TrackRecord {
+            as_of: as_of.cloned(),
+        },
+        Screen::Data => Route::Readiness {
+            as_of: as_of.cloned(),
+        },
         Screen::Campaign => Route::Campaign {
             id: segment(key)?,
-            as_of: None,
+            as_of: as_of.cloned(),
         },
         Screen::Segments => Route::Segments {
             campaign: segment(key)?,
-            as_of: None,
+            as_of: as_of.cloned(),
         },
     };
     Ok(route.target())
@@ -106,7 +112,8 @@ fn read<T>(sent: Result<Result<Reply, CallError>, String>, parse: fn(Reply) -> L
 }
 
 fn answer(shared: &Shared, screen: Screen, key: Option<String>) -> Answer {
-    let sent = target(screen, key.as_deref()).map(|path| call(shared, &path, None));
+    let sent =
+        target(screen, key.as_deref(), shared.as_of.as_ref()).map(|path| call(shared, &path, None));
     let held = key.unwrap_or_default();
     match screen {
         Screen::Overview => Answer::Overview(read(sent, reading::home)),
@@ -151,10 +158,7 @@ fn spawn_startup(shared: &Arc<Shared>, tx: &Sender<Msg>) {
             probe_timeout: Duration::from_secs(2),
         };
         let launcher = ServeProcess {
-            program: startup::default_serve_program(
-                &shared.vars,
-                Path::new(env!("CARGO_MANIFEST_DIR")),
-            ),
+            program: startup::engine_program(&shared.vars, Path::new(env!("CARGO_MANIFEST_DIR"))),
             ledger: shared.locations.ledger.clone(),
             service_dir: shared.vars.get("ADPERF_SERVICE_DIR").map(PathBuf::from),
             origins: Vec::new(),
@@ -349,13 +353,9 @@ fn event_loop(
     shared: &Arc<Shared>,
     tx: &Sender<Msg>,
     rx: &Receiver<Msg>,
-    ascii: bool,
-    theme: &Theme,
-    motion_on: bool,
+    mut model: Model,
 ) -> io::Result<()> {
-    let mut model = Model::new(ascii);
-    model.theme = theme.clone();
-    model.motion.on = motion_on;
+    let ascii = model.ascii;
     let size = terminal.size()?;
     model.size = (size.width, size.height);
     spawn_startup(shared, tx);
@@ -411,18 +411,33 @@ pub fn mouse_off_on_panic(off: impl Fn() + Send + Sync + 'static) {
     }));
 }
 
-pub fn run() -> io::Result<()> {
-    let vars = Vars::from_process();
+pub fn run(launch: Launch) -> io::Result<()> {
+    let Launch {
+        as_of,
+        landing,
+        data_dir,
+    } = launch;
+    let mut vars = Vars::from_process();
+    if let Some(dir) = &data_dir {
+        vars = vars.with_data_dir(dir);
+    }
     let cwd = env::current_dir()?;
     let locations = state::locate(Platform::host(), &vars, &cwd);
     let ascii = wants_ascii(|key| vars.get(key));
     let theme = Theme::pick(|key| vars.get(key));
     let motion_on = motion::wanted(|key| vars.get(key));
+    let mut model = Model::new(ascii);
+    model.theme = theme;
+    model.motion.on = motion_on;
+    if let Some(landing) = landing {
+        model.land(landing);
+    }
     let shared = Arc::new(Shared {
         info: Mutex::new(None),
         uploads: Mutex::new(Uploads::default()),
         locations,
         vars,
+        as_of,
     });
     let (tx, rx) = mpsc::channel();
     let mut terminal = ratatui::init();
@@ -430,7 +445,7 @@ pub fn run() -> io::Result<()> {
     mouse_off_on_panic(|| {
         let _ = execute!(io::stdout(), DisableMouseCapture);
     });
-    let result = event_loop(&mut terminal, &shared, &tx, &rx, ascii, &theme, motion_on);
+    let result = event_loop(&mut terminal, &shared, &tx, &rx, model);
     let _ = execute!(io::stdout(), DisableMouseCapture);
     ratatui::restore();
     result
@@ -455,29 +470,52 @@ mod tests {
     }
 
     #[test]
-    fn each_screen_reads_its_own_route() {
-        assert_eq!(target(Screen::Overview, None).as_deref(), Ok("/home"));
+    fn a_chosen_day_rides_on_every_screen_that_takes_one() {
+        let day = Day::try_from("2026-03-02".to_owned()).expect("day");
+        let day = Some(&day);
         assert_eq!(
-            target(Screen::Brief, None).as_deref(),
+            target(Screen::Overview, None, day).as_deref(),
+            Ok("/home?as_of=2026-03-02")
+        );
+        assert_eq!(
+            target(Screen::Campaign, Some("c1"), day).as_deref(),
+            Ok("/campaigns/c1?as_of=2026-03-02")
+        );
+    }
+
+    #[test]
+    fn each_screen_reads_its_own_route() {
+        assert_eq!(target(Screen::Overview, None, None).as_deref(), Ok("/home"));
+        assert_eq!(
+            target(Screen::Brief, None, None).as_deref(),
             Ok("/recommendations")
         );
-        assert_eq!(target(Screen::Changes, None).as_deref(), Ok("/changes"));
-        assert_eq!(target(Screen::Record, None).as_deref(), Ok("/track-record"));
-        assert_eq!(target(Screen::Data, None).as_deref(), Ok("/readiness"));
         assert_eq!(
-            target(Screen::Campaign, Some("c1")).as_deref(),
+            target(Screen::Changes, None, None).as_deref(),
+            Ok("/changes")
+        );
+        assert_eq!(
+            target(Screen::Record, None, None).as_deref(),
+            Ok("/track-record")
+        );
+        assert_eq!(
+            target(Screen::Data, None, None).as_deref(),
+            Ok("/readiness")
+        );
+        assert_eq!(
+            target(Screen::Campaign, Some("c1"), None).as_deref(),
             Ok("/campaigns/c1")
         );
         assert_eq!(
-            target(Screen::Segments, Some("c1")).as_deref(),
+            target(Screen::Segments, Some("c1"), None).as_deref(),
             Ok("/segments/c1")
         );
     }
 
     #[test]
     fn a_campaign_route_needs_an_open_campaign_with_a_key_a_path_can_hold() {
-        assert!(target(Screen::Campaign, None).is_err());
-        assert!(target(Screen::Segments, Some("a/b")).is_err());
+        assert!(target(Screen::Campaign, None, None).is_err());
+        assert!(target(Screen::Segments, Some("a/b"), None).is_err());
     }
 
     mod served {
@@ -565,6 +603,7 @@ mod tests {
                 uploads: Mutex::new(Uploads::default()),
                 locations: state::locate(Platform::host(), &vars, &cwd),
                 vars,
+                as_of: None,
             })
         }
 

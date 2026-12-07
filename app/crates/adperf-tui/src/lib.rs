@@ -4,6 +4,7 @@ pub mod confirm;
 pub mod data;
 pub mod drill;
 pub mod edge;
+pub mod front;
 pub mod keymap;
 pub mod layout;
 pub mod model;

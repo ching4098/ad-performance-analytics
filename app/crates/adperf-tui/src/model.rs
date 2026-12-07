@@ -1,3 +1,4 @@
+use adperf_client::route::Segment;
 use std::time::Duration;
 
 use adperf_client::contract::{
@@ -27,6 +28,12 @@ pub enum Screen {
     Data,
     Campaign,
     Segments,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Landing {
+    Tab(Screen),
+    Campaign(Segment),
 }
 
 impl Screen {
@@ -553,6 +560,18 @@ impl Model {
 
     pub fn is_open(&self, key: &str) -> bool {
         self.drill.as_ref().is_some_and(|drill| drill.key == key)
+    }
+
+    pub fn land(&mut self, landing: Landing) {
+        self.screen = match landing {
+            Landing::Tab(screen) => screen,
+            Landing::Campaign(segment) => {
+                let key = segment.as_str().to_owned();
+                self.open_campaign(key.clone(), key);
+                Screen::Campaign
+            }
+        };
+        self.focus = self.screen.list();
     }
 
     pub fn open_campaign(&mut self, key: String, name: String) {

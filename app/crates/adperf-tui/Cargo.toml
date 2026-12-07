@@ -7,7 +7,7 @@ rust-version.workspace = true
 publish.workspace = true
 
 [[bin]]
-name = "adperf-tui"
+name = "adperf"
 path = "src/main.rs"
 
 [dependencies]
