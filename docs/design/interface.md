@@ -59,6 +59,8 @@ Every command takes `--json`, `--as-of DAY` (time travel) and `--data-dir`. Long
 
 ## Desktop app
 
+The system diagram is `docs/design/architecture.html` (open it in a browser). It shows the app, the shell, the service, the ledger and the CLI, with routes, security and where each part is tested. Update it in the same pull request as a change to any of those.
+
 ### Platform decision
 
 The desktop app is built with Tauri 2 (the current major version) and ships on Windows 11 and macOS. This settles the earlier "SwiftUI or Tauri" question: SwiftUI cannot ship on Windows, and the user wants both. The cost is that Tauri draws the interface in the system web view (WebView2 on Windows, WKWebView on macOS), so per-control Liquid Glass on in-page controls is not available and is imitated. Window-level Liquid Glass is real on macOS 26 and later: Tauri 2 has the window effects `liquidGlassRegular` and `liquidGlassClear`, which apply to the whole window, not to single controls. One interface codebase serves both. The per-OS differences below are skins and chrome, not separate designs.
