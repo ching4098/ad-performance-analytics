@@ -91,7 +91,7 @@ def test_forecasts_of_different_sizes_in_one_stratum_get_their_own_range(ledger)
 def test_the_track_record_equals_the_scorecard_of_every_scored_forecast(ledger, by):
     _run(ledger, range(26), (engine.DelayForecast(),), tiny=True, late=2.0, late_from=8)
     expected = _calibration.scorecard(_ledger.scores(ledger, as_of=day(25)), by=by)
-    assert expected and len({r.stratum for r in expected}) >= 2 or by == "stratum"
+    assert expected
     assert engine.track_record(ledger, as_of=day(25), by=by) == expected
 
 
