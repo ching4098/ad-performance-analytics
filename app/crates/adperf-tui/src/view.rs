@@ -1,202 +1,413 @@
-use adperf_client::contract::{
-    BriefPayload, CampaignRow, FigureMetric, HomePayload, Reason, ReasonCode,
-};
+use adperf_client::contract::{Reason, ReasonCode};
 use adperf_client::startup::{Failure, Step};
 use ratatui::Frame;
-use ratatui::layout::{Alignment, Constraint, Layout, Rect};
-use ratatui::style::{Modifier, Style};
+use ratatui::layout::Rect;
+use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Paragraph};
 
 use crate::keymap;
-use crate::model::{Load, Model, Overlay, Screen, ServiceState};
-use crate::text::{Glyphs, Spread, bar, clip, group, left, right, spinner, wrap};
+use crate::layout::{self, Arrangement, Body, inner};
+use crate::model::{Hit, Load, Model, Screen, ServiceState};
+use crate::motion::{blend, mix};
+use crate::screens;
+use crate::text::{ascii_cell, ellipsis, wrap};
+use crate::theme::Theme;
+use crate::widgets::{Tone, draw_chip, paint, panel};
+use crate::{changes, drill};
 
-pub const MIN_WIDTH: u16 = 80;
-pub const MIN_HEIGHT: u16 = 24;
-pub const SIDEBAR_FROM: u16 = 120;
-const SIDEBAR_WIDTH: u16 = 20;
+pub use crate::layout::{MAX_WIDTH, MIN_HEIGHT, MIN_WIDTH};
 
-pub fn view(model: &Model, frame: &mut Frame) {
-    let area = frame.area();
-    if area.width < MIN_WIDTH || area.height < MIN_HEIGHT {
-        let note = Paragraph::new("Make this window at least 80 by 24.").alignment(Alignment::Left);
-        frame.render_widget(note, area);
-        return;
-    }
-    let wide = area.width >= SIDEBAR_FROM;
-    let (side, main) = if wide {
-        let [side, main] =
-            Layout::horizontal([Constraint::Length(SIDEBAR_WIDTH), Constraint::Min(1)]).areas(area);
-        (Some(side), main)
-    } else {
-        (None, area)
-    };
-    let (tabs, content, status, hints) = if wide {
-        let [content, status, hints] = Layout::vertical([
-            Constraint::Min(1),
-            Constraint::Length(1),
-            Constraint::Length(1),
-        ])
-        .areas(main);
-        (None, content, status, hints)
-    } else {
-        let [tabs, content, status, hints] = Layout::vertical([
-            Constraint::Length(1),
-            Constraint::Min(1),
-            Constraint::Length(1),
-            Constraint::Length(1),
-        ])
-        .areas(main);
-        (Some(tabs), content, status, hints)
-    };
-    if let Some(side) = side {
-        frame.render_widget(Paragraph::new(sidebar(model)), side);
-    }
-    if let Some(tabs) = tabs {
-        frame.render_widget(Paragraph::new(tab_row(model, tabs.width as usize)), tabs);
-    }
-    body(model, frame, content, wide);
-    frame.render_widget(Paragraph::new(status_line(model)), status);
-    let hint = keymap::hints(model.screen);
-    frame.render_widget(
-        Paragraph::new(Span::styled(hint, Style::new().add_modifier(Modifier::DIM))),
-        hints,
-    );
+pub fn hit(model: &Model, x: u16, y: u16) -> Option<Hit> {
+    let area = Rect::new(0, 0, model.size.0, model.size.1);
+    layout::arrange(model, area)?.hit(x, y)
 }
 
-fn tab_label(model: &Model, screen: Screen) -> String {
-    let count = match (screen, model.waiting()) {
-        (Screen::Brief, Some(waiting)) => format!(" ({waiting})"),
-        _ => String::new(),
-    };
-    format!("{} {}{}", screen.digit(), screen.title(), count)
+pub fn context(model: &Model) -> String {
+    let area = Rect::new(0, 0, model.size.0, model.size.1);
+    layout::arrange(model, area).map_or_else(String::new, |arr| describe(model, &arr))
 }
 
-fn tab_row(model: &Model, width: usize) -> Line<'static> {
-    let mut text = String::new();
-    for screen in Screen::ALL {
-        let label = tab_label(model, screen);
-        if screen == model.screen {
-            text.push_str(&format!(" [{label}] "));
-        } else {
-            text.push_str(&format!("  {label}  "));
+fn describe(model: &Model, arr: &Arrangement) -> String {
+    if model.overlay.is_some() || !model.is_running() {
+        return String::new();
+    }
+    if let Some(notice) = &model.notice {
+        return notice.clone();
+    }
+    if model.sheet.is_some() && !matches!(model.hover, Some(Hit::Chip(_))) {
+        return String::new();
+    }
+    if arr.rows.is_empty() {
+        return match model.hover {
+            Some(Hit::Tab(screen) | Hit::Section(screen)) => {
+                format!("{}: {}", screen.title(), screen.question())
+            }
+            Some(Hit::Chip(action)) => keymap::describe(action).unwrap_or_default().to_owned(),
+            _ => String::new(),
+        };
+    }
+    let row = |screen: Screen, index: usize| screens::tooltip(model, screen, index);
+    match model.hover {
+        Some(Hit::Tab(screen) | Hit::Section(screen)) => {
+            format!("{}: {}", screen.title(), screen.question())
         }
+        Some(Hit::Head) => screens::head_hint(model),
+        Some(Hit::Row(index)) => row(model.screen, index).unwrap_or_default(),
+        Some(Hit::Chip(action)) => keymap::describe(action).unwrap_or_default().to_owned(),
+        Some(Hit::Horizon(_) | Hit::Tile(_) | Hit::Panel(_)) | None => resting(model),
     }
-    let tail = "? help  q quit";
-    let pad = width.saturating_sub(text.chars().count() + tail.len());
-    text.push_str(&" ".repeat(pad));
-    text.push_str(tail);
-    Line::from(text)
 }
 
-fn sidebar(model: &Model) -> Vec<Line<'static>> {
-    let mut lines = vec![Line::from(Span::styled(
-        " adperf",
-        Style::new().add_modifier(Modifier::BOLD),
-    ))];
-    for screen in Screen::ALL {
-        let label = tab_label(model, screen);
-        if screen == model.screen {
-            lines.push(Line::from(format!(" [{label}]")));
-        } else {
-            lines.push(Line::from(format!("  {label}")));
+fn resting(model: &Model) -> String {
+    if let Some(tile) = model.note {
+        return tile.explanation().to_owned();
+    }
+    if let Some(working) = &model.working
+        && let Load::Computing(job) = &working.load
+    {
+        return format!("{} {}", model.spin(), job.say.text);
+    }
+    if let Some(job) = model.job()
+        && model.is_awaiting(model.screen)
+    {
+        return format!("{} {}", model.spin(), job.say.text);
+    }
+    match model.screen {
+        Screen::Overview => {
+            "hover a campaign for its sentence. click a tile to see what it means.".to_owned()
         }
-    }
-    lines.push(Line::from(""));
-    lines.push(Line::from(" ? help  q quit"));
-    lines
-}
-
-fn status_line(model: &Model) -> Line<'static> {
-    let service = match &model.service {
-        ServiceState::Starting(_) => "starting".to_owned(),
-        ServiceState::Running { port } => format!("service 127.0.0.1:{port}"),
-        ServiceState::Failed(_) => "service not running".to_owned(),
-    };
-    let mut parts = vec![service];
-    if let Some(day) = model.as_of() {
-        parts.push(format!("as of {day}"));
-    }
-    if let Some(job) = model.job() {
-        parts.push(format!(
-            "{} {}",
-            spinner(model.tick, model.ascii),
-            job.say.text
-        ));
-    }
-    Line::from(format!(" {}", parts.join(" | ")))
-}
-
-fn body(model: &Model, frame: &mut Frame, area: Rect, wide: bool) {
-    if model.overlay == Some(Overlay::Help) {
-        frame.render_widget(Paragraph::new(help_lines(model.screen)), area);
-        return;
-    }
-    match &model.service {
-        ServiceState::Starting(step) => {
-            frame.render_widget(Paragraph::new(starting_lines(*step)), area);
+        Screen::Brief => {
+            "hover a recommendation for its effect. click one to select it.".to_owned()
         }
-        ServiceState::Failed(failure) => {
-            frame.render_widget(
-                Paragraph::new(failure_lines(failure, area.width as usize)),
-                area,
-            );
+        Screen::Changes => {
+            "hover a campaign for what changed. click one to select it, click it again to open."
+                .to_owned()
         }
-        ServiceState::Running { .. } => screen_body(model, frame, area, wide),
+        Screen::Record => {
+            "hover a kind for how often its forecasts landed in range. click one to select it."
+                .to_owned()
+        }
+        Screen::Data => "hover a question for what it needs. click one to select it.".to_owned(),
+        Screen::Campaign => {
+            "hover a day for its sentence. click a horizon to switch to it.".to_owned()
+        }
+        Screen::Segments => "hover a segment for its sentence. click one to select it.".to_owned(),
     }
 }
 
-fn heading(text: &str) -> Line<'static> {
-    Line::from(Span::styled(
-        text.to_owned(),
-        Style::new().add_modifier(Modifier::BOLD),
-    ))
+fn sweep_style(style: Style) -> Style {
+    match style.bg {
+        Some(color) => style.bg(mix(color, Color::White, 0.55)),
+        None => style,
+    }
 }
 
-fn indented(text: &str, indent: usize, width: usize) -> Vec<Line<'static>> {
-    wrap(text, width.saturating_sub(indent))
-        .into_iter()
-        .map(|line| Line::from(format!("{}{}", " ".repeat(indent), line)))
+fn pill_spans(model: &Model, arr: &Arrangement, screen: Screen, rect: Rect) -> Vec<Span<'static>> {
+    let theme = &model.theme;
+    let label = format!(" {} ", layout::tab_text(model, screen, arr.collapsed));
+    let active = screen == model.screen;
+    let hovered = model.hover == Some(Hit::Tab(screen));
+    let sweep = if active { model.sweep() } else { None };
+    let centre = sweep.map(|p| (p * f64::from(rect.width + 4)) as i64 - 2);
+    label
+        .chars()
+        .enumerate()
+        .map(|(i, c)| {
+            let key = i == 1 && screen.digit().is_some();
+            let mut style = if active {
+                theme.pill
+            } else if hovered {
+                theme.text.patch(theme.hover)
+            } else if key {
+                theme.text
+            } else {
+                theme.muted
+            };
+            if key {
+                style = style.add_modifier(Modifier::BOLD);
+            }
+            if centre.is_some_and(|at| (i as i64 - at).abs() <= 1) {
+                style = sweep_style(style);
+            }
+            Span::styled(c.to_string(), style)
+        })
         .collect()
 }
 
-fn help_lines(screen: Screen) -> Vec<Line<'static>> {
-    let mut lines = vec![
-        heading(&format!(" Help: {}", screen.title())),
-        Line::from(""),
-    ];
-    for binding in keymap::for_screen(screen) {
-        lines.push(Line::from(format!(
-            " {}  {}",
-            left(binding.keys, 18),
-            binding.does
-        )));
+fn draw_header(model: &Model, frame: &mut Frame, arr: &Arrangement) {
+    let theme = &model.theme;
+    paint(frame, arr.shell.bar, theme.raised);
+    frame.render_widget(
+        Paragraph::new(Span::styled(
+            " adperf ",
+            theme.accent.add_modifier(Modifier::BOLD),
+        )),
+        arr.brand,
+    );
+    for (screen, rect) in &arr.tabs {
+        frame.render_widget(
+            Paragraph::new(Line::from(pill_spans(model, arr, *screen, *rect))),
+            *rect,
+        );
     }
-    lines.push(Line::from(""));
-    lines.push(Line::from(" Esc closes this help."));
-    lines
+    let label = layout::status_label(model);
+    let (dot, word) = label.split_at(label.char_indices().nth(1).map_or(label.len(), |(i, _)| i));
+    let (dot_style, word_style) = match model.service {
+        ServiceState::Running { .. } => (
+            blend(theme.accent, theme.accent_dim, 1.0 - model.pulse()),
+            theme.muted,
+        ),
+        ServiceState::Starting(_) => (theme.warn, theme.warn),
+        ServiceState::Failed(_) => (theme.bad, theme.bad),
+    };
+    frame.render_widget(
+        Paragraph::new(Line::from(vec![
+            Span::raw(" "),
+            Span::styled(dot.to_owned(), dot_style),
+            Span::styled(format!("{word} "), word_style),
+        ])),
+        arr.status,
+    );
+    let title = arr.shell.title;
+    frame.render_widget(
+        Paragraph::new(Span::styled(
+            format!(" {}", model.screen.question()),
+            theme.muted,
+        )),
+        title,
+    );
+    if let Some(day) = model.as_of() {
+        frame.render_widget(
+            Paragraph::new(Span::styled(format!("as of {day} "), theme.muted)).right_aligned(),
+            title,
+        );
+    }
 }
 
-fn starting_lines(step: Step) -> Vec<Line<'static>> {
+fn draw_footer(model: &Model, frame: &mut Frame, arr: &Arrangement) {
+    let theme = &model.theme;
+    let text = ellipsis(
+        &describe(model, arr),
+        (arr.shell.context.width as usize).saturating_sub(4),
+        model.ascii,
+    );
+    frame.render_widget(
+        Paragraph::new(Line::from(Span::styled(text, theme.muted)).centered()),
+        arr.shell.context,
+    );
+    for (chip, rect) in &arr.chips {
+        let hovered = model.hover == Some(Hit::Chip(chip.action));
+        draw_chip(model, frame, chip, *rect, hovered);
+    }
+}
+
+fn draw_banner(model: &Model, frame: &mut Frame, arr: &Arrangement) {
+    let Some(rect) = arr.banner else {
+        return;
+    };
+    let lines: Vec<Line<'static>> = layout::banner_lines(model, rect.width)
+        .into_iter()
+        .enumerate()
+        .map(|(n, text)| {
+            let lead = if n == 0 {
+                format!(" {} ", model.spin())
+            } else {
+                "   ".to_owned()
+            };
+            Line::from(Span::styled(format!("{lead}{text}"), model.theme.warn))
+        })
+        .collect();
+    frame.render_widget(Paragraph::new(lines), rect);
+}
+
+fn draw_sweep(model: &Model, frame: &mut Frame, arr: &Arrangement) {
+    let Some(progress) = model.sweep() else {
+        return;
+    };
+    let content = arr.shell.content;
+    let x = content.x + (progress * f64::from(content.width.saturating_sub(1))) as u16;
+    let flash = model.theme.accent.add_modifier(Modifier::BOLD);
+    let tops = arr
+        .panels
+        .iter()
+        .map(|(_, rect)| rect)
+        .chain(arr.tiles.iter().map(|(_, rect)| rect));
+    for rect in tops {
+        if x > rect.x && x + 1 < rect.right() {
+            frame.buffer_mut()[(x, rect.y)].set_style(flash);
+        }
+    }
+}
+
+pub fn view(model: &Model, frame: &mut Frame) {
+    let area = frame.area();
+    frame.render_widget(Block::new().style(model.theme.bg), area);
+    let Some(arr) = layout::arrange(model, area) else {
+        frame.render_widget(
+            Paragraph::new(Span::styled(
+                "make this window at least 80 by 24.",
+                model.theme.text,
+            )),
+            area,
+        );
+        return;
+    };
+    draw_header(model, frame, &arr);
+    match arr.body {
+        Body::Help => draw_help(model, frame, arr.shell.content),
+        Body::Statement => draw_statement(model, frame, arr.shell.content),
+        Body::Overview => crate::overview::draw_overview(model, &arr, frame),
+        Body::Brief => crate::brief::draw_brief(model, &arr, frame),
+        Body::Changes => changes::draw_changes(model, &arr, frame),
+        Body::Record => crate::record::draw_record(model, &arr, frame),
+        Body::Data => crate::data::draw_data(model, &arr, frame),
+        Body::Campaign => drill::draw_campaign(model, &arr, frame),
+        Body::Segments => drill::draw_segments(model, &arr, frame),
+    }
+    draw_banner(model, frame, &arr);
+    draw_footer(model, frame, &arr);
+    draw_sweep(model, frame, &arr);
+    if let Some(rect) = arr.modal {
+        frame.render_widget(ratatui::widgets::Clear, arr.shell.content);
+        frame.render_widget(Block::new().style(model.theme.bg), arr.shell.content);
+        crate::sheet::draw(model, frame, rect);
+    }
+    if model.ascii {
+        keep_ascii(frame);
+    }
+}
+
+fn keep_ascii(frame: &mut Frame) {
+    for cell in &mut frame.buffer_mut().content {
+        if !cell.symbol().is_ascii() {
+            let plain = ascii_cell(cell.symbol()).to_owned();
+            cell.set_symbol(&plain);
+        }
+    }
+}
+
+fn draw_help(model: &Model, frame: &mut Frame, area: Rect) {
+    let theme = &model.theme;
+    let screen = model.screen;
+    let mut lines = vec![Line::from("")];
+    for binding in keymap::for_screen(screen) {
+        lines.push(Line::from(vec![
+            Span::styled(
+                format!("  {:<18}", binding.keys),
+                theme.text.add_modifier(Modifier::BOLD),
+            ),
+            Span::styled(binding.does.to_owned(), theme.muted),
+        ]));
+    }
+    lines.push(Line::from(""));
+    lines.push(Line::from(Span::styled(
+        "  Esc closes this help.",
+        theme.muted,
+    )));
+    let block = panel(
+        model,
+        &format!("help: {}", screen.title()),
+        true,
+        Tone::Normal,
+    );
+    frame.render_widget(block, area);
+    frame.render_widget(Paragraph::new(lines), inner(area));
+}
+
+struct Statement {
+    title: &'static str,
+    tone: Tone,
+    headline: String,
+    headline_style: Style,
+    detail: Vec<String>,
+    hint: Option<(&'static str, &'static str)>,
+}
+
+fn draw_statement(model: &Model, frame: &mut Frame, area: Rect) {
+    let theme = &model.theme;
+    let block = statement(model, area);
+    let mut lines = vec![
+        Line::from(Span::styled(
+            block.headline.clone(),
+            block.headline_style.add_modifier(Modifier::BOLD),
+        ))
+        .centered(),
+    ];
+    if !block.detail.is_empty() {
+        lines.push(Line::from(""));
+    }
+    for text in &block.detail {
+        lines.push(Line::from(Span::styled(text.clone(), theme.muted)).centered());
+    }
+    if let Some((key, label)) = block.hint {
+        lines.push(Line::from(""));
+        lines.push(
+            Line::from(vec![
+                Span::styled(key.to_owned(), theme.text.add_modifier(Modifier::BOLD)),
+                Span::styled(format!(" {label}"), theme.muted),
+            ])
+            .centered(),
+        );
+    }
+    let body = inner(area);
+    let above = (body.height as usize).saturating_sub(lines.len()) / 2;
+    let mut padded = vec![Line::from(""); above];
+    padded.extend(lines);
+    frame.render_widget(panel(model, block.title, false, block.tone), area);
+    frame.render_widget(Paragraph::new(padded), body);
+}
+
+fn wrapped(text: &str, area: Rect) -> Vec<String> {
+    wrap(text, (area.width as usize).saturating_sub(10).min(72))
+}
+
+fn statement(model: &Model, area: Rect) -> Statement {
+    match &model.service {
+        ServiceState::Starting(step) => starting_block(model, *step),
+        ServiceState::Failed(failure) => failure_block(model, failure, area),
+        ServiceState::Running { .. } => match model.screen {
+            Screen::Overview => load_block(model, area, &model.overview.load),
+            Screen::Brief => load_block(model, area, &model.brief.load),
+            Screen::Changes => load_block(model, area, &model.changes.load),
+            Screen::Record => load_block(model, area, &model.record.load),
+            Screen::Data => load_block(model, area, &model.data.load),
+            Screen::Campaign => load_block(model, area, &model.campaign.load),
+            Screen::Segments => load_block(model, area, &model.segments.load),
+        },
+    }
+}
+
+fn starting_block(model: &Model, step: Step) -> Statement {
     let steps = [
-        (Step::Looking, "Looking for the engine"),
-        (Step::Launching, "Starting it"),
-        (Step::Opening, "Opening your data"),
+        (Step::Looking, "looking for the engine"),
+        (Step::Launching, "starting it"),
+        (Step::Opening, "opening your data"),
     ];
     let at = steps.iter().position(|(s, _)| *s == step).unwrap_or(0);
-    let mut lines = vec![heading(" Starting adperf"), Line::from("")];
-    for (i, (_, text)) in steps.iter().enumerate() {
-        let mark = if i < at {
-            "done"
-        } else if i == at {
-            ">"
-        } else {
-            " "
-        };
-        lines.push(Line::from(format!("  {mark:>4} {text}")));
+    let spin = model.spin().to_string();
+    let detail = steps
+        .iter()
+        .enumerate()
+        .map(|(i, (_, text))| {
+            let mark = if i < at {
+                "done"
+            } else if i == at {
+                spin.as_str()
+            } else {
+                " "
+            };
+            format!("{mark:>4} {text:<24}")
+        })
+        .collect();
+    Statement {
+        title: "starting",
+        tone: Tone::Normal,
+        headline: "starting adperf".to_owned(),
+        headline_style: model.theme.text,
+        detail,
+        hint: Some(("q", "quit")),
     }
-    lines
 }
 
 fn failure_details(failure: &Failure) -> String {
@@ -224,312 +435,118 @@ fn failure_details(failure: &Failure) -> String {
     }
 }
 
-fn failure_lines(failure: &Failure, width: usize) -> Vec<Line<'static>> {
+fn failure_block(model: &Model, failure: &Failure, area: Rect) -> Statement {
     let (title, note) = match failure {
         Failure::DataInUse { pid, .. } => (
-            "Your data is in use".to_owned(),
+            "your data is in use",
             format!(
                 "Another adperf holds the data folder{} and is not answering.",
                 pid.map_or(String::new(), |p| format!(" (process {p})"))
             ),
         ),
         Failure::ContractMismatch { .. } => (
-            "This version of adperf is out of date".to_owned(),
+            "this version of adperf is out of date",
             "The engine speaks a newer contract than this interface was built for.".to_owned(),
         ),
-        _ => (
-            "The engine did not start".to_owned(),
-            "Your data is safe.".to_owned(),
-        ),
+        _ => ("the engine did not start", "Your data is safe.".to_owned()),
     };
-    let mut lines = vec![heading(&format!(" {title}")), Line::from("")];
-    lines.extend(indented(&note, 1, width));
-    lines.push(Line::from(""));
-    lines.extend(indented(&failure_details(failure), 3, width));
-    if !matches!(failure, Failure::ContractMismatch { .. }) {
-        lines.push(Line::from(""));
-        lines.push(Line::from(" F5 tries again."));
-    }
-    lines
-}
-
-fn screen_body(model: &Model, frame: &mut Frame, area: Rect, wide: bool) {
-    match model.screen {
-        Screen::Overview => load_body(model, frame, area, &model.overview.load, |inner| {
-            overview_lines(model, &inner.data, area, wide)
-        }),
-        Screen::Brief => load_body(model, frame, area, &model.brief.load, |inner| {
-            brief_lines(model, &inner.data, area)
-        }),
+    let mut detail = wrapped(&note, area);
+    detail.push(String::new());
+    detail.extend(wrapped(&failure_details(failure), area));
+    let retry = !matches!(failure, Failure::ContractMismatch { .. });
+    Statement {
+        title: "not running",
+        tone: Tone::Bad,
+        headline: title.to_owned(),
+        headline_style: model.theme.bad,
+        detail,
+        hint: retry.then_some(("F5", "try again")),
     }
 }
 
-fn load_body<T>(
-    model: &Model,
-    frame: &mut Frame,
-    area: Rect,
-    load: &Load<T>,
-    answer: impl Fn(&T) -> Vec<Line<'static>>,
-) {
-    let width = area.width as usize;
-    let spin = spinner(model.tick, model.ascii);
-    let question = format!(" {}", model.screen.question());
-    let lines: Vec<Line<'static>> = match load {
-        Load::Loading => vec![
-            heading(&question),
-            Line::from(""),
-            Line::from(format!(" {spin} Loading")),
-        ],
-        Load::Ready(inner) => answer(inner),
-        Load::Stale { answer: inner, job } => {
-            let banner = format!(
-                "These numbers are from before the latest change. {}",
-                job.say.text
-            );
-            let wrapped = wrap(&banner, width.saturating_sub(4));
-            let height = wrapped.len() as u16 + 2;
-            let [top, rest] =
-                Layout::vertical([Constraint::Length(height), Constraint::Min(1)]).areas(area);
-            let note = Paragraph::new(wrapped.into_iter().map(Line::from).collect::<Vec<_>>())
-                .block(Block::bordered());
-            frame.render_widget(note, top);
-            frame.render_widget(Paragraph::new(answer(inner)), rest);
-            return;
-        }
+fn question(model: &Model, detail: Vec<String>) -> Statement {
+    Statement {
+        title: model.screen.title(),
+        tone: Tone::Normal,
+        headline: model.screen.question().to_owned(),
+        headline_style: model.theme.text,
+        detail,
+        hint: Some(("F5", "refresh")),
+    }
+}
+
+fn load_block<T>(model: &Model, area: Rect, load: &Load<T>) -> Statement {
+    let theme: &Theme = &model.theme;
+    let spin = model.spin();
+    match load {
+        Load::Loading => Statement {
+            title: "loading",
+            tone: Tone::Normal,
+            headline: format!("{spin} loading"),
+            headline_style: theme.text,
+            detail: Vec::new(),
+            hint: None,
+        },
+        Load::Ready(_) | Load::Stale { .. } => question(model, Vec::new()),
         Load::Computing(job) => {
-            let mut lines = vec![
-                heading(&question),
-                Line::from(""),
-                heading("   Working on it"),
-            ];
-            lines.extend(indented(&job.say.text, 3, width));
-            lines.push(Line::from(""));
-            lines.push(Line::from(format!("   {spin}")));
-            lines
+            let mut detail = wrapped(&job.say.text, area);
+            detail.push(String::new());
+            detail.push(spin.to_string());
+            Statement {
+                title: "working",
+                tone: Tone::Normal,
+                headline: "working on it".to_owned(),
+                headline_style: theme.text,
+                detail,
+                hint: Some(("?", "help")),
+            }
         }
         Load::Failed { say, .. } => {
-            let mut lines = vec![heading(" Something went wrong"), Line::from("")];
-            lines.extend(indented(&say.text, 3, width));
-            lines.push(Line::from(""));
-            lines.extend(indented("Upload again, or restart the service.", 1, width));
-            lines
+            let mut detail = wrapped(&say.text, area);
+            detail.extend(wrapped("Upload again, or restart the service.", area));
+            Statement {
+                title: "failed",
+                tone: Tone::Bad,
+                headline: "something went wrong".to_owned(),
+                headline_style: theme.bad,
+                detail,
+                hint: Some(("F5", "refresh")),
+            }
         }
-        Load::Empty(reason) => empty_lines(reason, &question, width),
-        Load::Refused(say) => {
-            let mut lines = vec![heading(&question), Line::from("")];
-            lines.extend(indented(&say.text, 3, width));
-            lines
-        }
-        Load::Broken(message) => {
-            let mut lines = vec![heading(&question), Line::from("")];
-            lines.extend(indented(message, 3, width));
-            lines
-        }
-    };
-    frame.render_widget(Paragraph::new(lines), area);
+        Load::Empty(reason) => empty_block(model, area, reason),
+        Load::Refused(say) => question(model, wrapped(&say.text, area)),
+        Load::Broken(message) => question(model, wrapped(message, area)),
+    }
 }
 
-fn empty_lines(reason: &Reason, question: &str, width: usize) -> Vec<Line<'static>> {
-    let title = if reason.code == ReasonCode::NoUploads {
-        " Nothing uploaded yet".to_owned()
+fn empty_block(model: &Model, area: Rect, reason: &Reason) -> Statement {
+    let headline = if reason.code == ReasonCode::NoUploads {
+        "nothing uploaded yet"
     } else {
-        question.to_owned()
+        model.screen.question()
     };
-    let mut lines = vec![heading(&title), Line::from("")];
-    lines.extend(indented(&reason.say.text, 3, width));
+    let mut detail = wrapped(&reason.say.text, area);
+    let hint = if reason.code == ReasonCode::NoUploads {
+        ("u", "choose an export")
+    } else {
+        ("F5", "refresh")
+    };
     for step in &reason.next_steps {
-        lines.push(Line::from(""));
-        lines.push(heading(" Next step"));
-        lines.extend(indented(
-            &format!("{}: {}", step.label, step.command),
-            3,
-            width,
-        ));
-    }
-    lines
-}
-
-struct Columns {
-    name: usize,
-    bar: usize,
-    cost: bool,
-}
-
-fn figure(row: &CampaignRow, metric: FigureMetric) -> Option<&adperf_client::contract::Estimated> {
-    row.figures
-        .iter()
-        .find(|f| std::mem::discriminant(&f.metric) == std::mem::discriminant(&metric))
-        .map(|f| &f.number)
-}
-
-fn overview_lines(model: &Model, home: &HomePayload, area: Rect, wide: bool) -> Vec<Line<'static>> {
-    let count = home.campaigns.len();
-    let width = area.width as usize;
-    let height = area.height as usize;
-    let glyphs = Glyphs::pick(model.ascii);
-    let bar_width = if wide { 28 } else { 20 };
-    let name = home
-        .campaigns
-        .iter()
-        .map(|row| row.subject.name.chars().count())
-        .max()
-        .unwrap_or(8)
-        .clamp(8, 16);
-    let mut columns = Columns {
-        name,
-        bar: bar_width,
-        cost: true,
-    };
-    let used =
-        |c: &Columns| 1 + c.name + 1 + 8 + 2 + c.bar + 2 + 7 + if c.cost { 1 + 10 } else { 0 };
-    if used(&columns) > width {
-        columns.cost = false;
-    }
-    let scale = home
-        .campaigns
-        .iter()
-        .filter_map(|row| figure(row, FigureMetric::Conversions))
-        .map(|f| f.value.hi.max(f.so_far))
-        .fold(0.0, f64::max);
-    let mut head = format!(
-        " {} {}  {}  {}",
-        left("Campaign", columns.name),
-        right("So far", 8),
-        left("Range (80%)", columns.bar),
-        right("Conv.", 7)
-    );
-    if columns.cost {
-        head.push_str(&format!(" {}", right("Cost/conv.", 10)));
-    }
-    let mut footer = vec![Line::from(format!(
-        " {} of {} campaigns",
-        count, home.total
-    ))];
-    footer.push(Line::from(format!(" {}", legend(&glyphs))));
-    footer.push(Line::from(if home.waiting == 0 {
-        " Nothing waits on you.".to_owned()
-    } else {
-        format!(
-            " Waiting on you: {} recommendations. Press b for the Brief.",
-            home.waiting
-        )
-    }));
-    if !home.unavailable.is_empty() {
-        footer.push(heading(" Missing"));
-        for group in &home.unavailable {
-            let reasons: Vec<&str> = group.reasons.iter().map(|r| r.say.text.as_str()).collect();
-            footer.extend(indented(
-                &format!("{}: {}", group.title, reasons.join(" ")),
-                2,
-                width,
-            ));
-        }
-    }
-    footer.truncate(height.saturating_sub(2 + count.min(5)));
-    let visible = height.saturating_sub(2 + footer.len()).max(1);
-    let cursor = model.overview.cursor.min(count.saturating_sub(1));
-    let first = (cursor + 1).saturating_sub(visible);
-    let mut lines = vec![
-        heading(&format!(" {}", Screen::Overview.question())),
-        Line::from(head),
-    ];
-    for (index, row) in home.campaigns.iter().enumerate().skip(first).take(visible) {
-        let conv = figure(row, FigureMetric::Conversions);
-        let cpa = figure(row, FigureMetric::Cpa);
-        let so_far = conv.map_or("-".to_owned(), |f| group(f.so_far));
-        let range = conv.map_or(" ".repeat(columns.bar), |f| {
-            bar(
-                &Spread {
-                    so_far: f.so_far,
-                    lo: f.value.lo,
-                    point: f.value.point,
-                    hi: f.value.hi,
-                },
-                scale,
-                columns.bar,
-                &glyphs,
-            )
-        });
-        let point = conv.map_or("-".to_owned(), |f| group(f.value.point));
-        let mut text = format!(
-            " {} {}  {}  {}",
-            left(&row.subject.name, columns.name),
-            right(&so_far, 8),
-            range,
-            right(&point, 7)
-        );
-        if columns.cost {
-            let cost = cpa.map_or("-".to_owned(), |f| format!("{:.2}", f.value.point));
-            text.push_str(&format!(" {}", right(&cost, 10)));
-        }
-        let text = clip(&text, width);
-        let style = if index == cursor {
-            Style::new().add_modifier(Modifier::REVERSED)
+        detail.push(String::new());
+        detail.push("next step".to_owned());
+        let text = if reason.code == ReasonCode::NoUploads {
+            step.label.clone()
         } else {
-            Style::new()
+            format!("{}: {}", step.label, step.command)
         };
-        lines.push(Line::from(Span::styled(text, style)));
+        detail.extend(wrapped(&text, area));
     }
-    while lines.len() < height.saturating_sub(footer.len()) {
-        lines.push(Line::from(""));
+    Statement {
+        title: model.screen.title(),
+        tone: Tone::Normal,
+        headline: headline.to_owned(),
+        headline_style: model.theme.text,
+        detail,
+        hint: Some(hint),
     }
-    lines.extend(footer);
-    lines
-}
-
-fn legend(glyphs: &Glyphs) -> String {
-    format!(
-        "{} seen so far   {}{}{}{}{} 80% range, {} best estimate",
-        glyphs.seen, glyphs.low, glyphs.span, glyphs.point, glyphs.span, glyphs.high, glyphs.point
-    )
-}
-
-fn brief_lines(model: &Model, brief: &BriefPayload, area: Rect) -> Vec<Line<'static>> {
-    let width = area.width as usize;
-    let height = area.height as usize;
-    let mut all: Vec<Line<'static>> = vec![heading(&format!(" {}", Screen::Brief.question()))];
-    if !brief.follow_ups.is_empty() {
-        all.push(heading(" How earlier advice went"));
-        for follow in &brief.follow_ups {
-            all.extend(indented(&follow.say.text, 3, width));
-        }
-    }
-    all.push(heading(&format!(
-        " Today ({} shown, {} held back)",
-        brief.items.len(),
-        brief.held_back
-    )));
-    let cursor = model.brief.cursor.min(brief.items.len().saturating_sub(1));
-    let mut span = (0, 0);
-    for (index, item) in brief.items.iter().enumerate() {
-        let start = all.len();
-        let marker = if index == cursor { ">" } else { " " };
-        let prefix = format!(" {marker} {:<2} ", index + 1);
-        let style = if index == cursor {
-            Style::new().add_modifier(Modifier::REVERSED)
-        } else {
-            Style::new()
-        };
-        for (n, line) in wrap(&item.say.text, width.saturating_sub(prefix.len()))
-            .into_iter()
-            .enumerate()
-        {
-            let lead = if n == 0 {
-                prefix.clone()
-            } else {
-                " ".repeat(prefix.len())
-            };
-            all.push(Line::from(Span::styled(format!("{lead}{line}"), style)));
-        }
-        all.extend(indented(&item.effect.say.text, prefix.len(), width));
-        all.extend(indented(&item.confidence.say.text, prefix.len(), width));
-        if index == cursor {
-            span = (start, all.len() - 1);
-        }
-    }
-    for note in &brief.notes {
-        all.extend(indented(&note.text, 1, width));
-    }
-    let offset = (span.1 + 1).saturating_sub(height).min(span.0);
-    all.into_iter().skip(offset).take(height).collect()
 }

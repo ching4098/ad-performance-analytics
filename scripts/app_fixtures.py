@@ -16,7 +16,18 @@ from tests.synthetic import CellScale, day, day_exports, ingest_day
 
 from adperf import engine
 from adperf.config import Settings
-from adperf.contract.types import Computing, Envelope, Failed, HomePayload, StaleAnswer
+from adperf.contract.types import (
+    CampaignPayload,
+    CapabilitiesPayload,
+    ChangesPayload,
+    Computing,
+    Envelope,
+    Failed,
+    HomePayload,
+    SegmentsPayload,
+    StaleAnswer,
+    TrackRecordPayload,
+)
 from adperf.ledger import connect_ledger
 from adperf.service import say
 from adperf.service.app import Service
@@ -301,12 +312,16 @@ def preview_request(file: Path, dimensions: dict[str, str] | None = None) -> dic
     }
 
 
-def wait_for_job(svc: Service, job_id: str) -> None:
+def pinned_to_known_at(reply: dict) -> dict:
+    return {**reply, "as_of": EXPORT_KNOWN_AT.isoformat()}
+
+
+def wait_for_job(svc: Service, job_id: str) -> dict:
     deadline = time.monotonic() + 120
     while time.monotonic() < deadline:
-        state = fetch(svc, f"/jobs/{job_id}")["data"]["state"]
-        if state in ("done", "failed"):
-            return
+        reply = fetch(svc, f"/jobs/{job_id}")
+        if reply["data"]["state"] in ("done", "failed"):
+            return reply
         time.sleep(0.2)
     raise TimeoutError(job_id)
 
@@ -342,7 +357,10 @@ def upload_cases() -> dict[str, dict]:
             clean = post(svc, "/uploads/preview", preview_request(files["clean"]))[1]
             status, queued = post(svc, "/uploads/commit", {"upload_id": clean["data"]["upload_id"]})
             assert status == 202, queued
-            wait_for_job(svc, queued["data"]["id"])
+            built["upload_commit_queued"] = pinned_to_known_at(queued)
+            built["upload_commit_done"] = pinned_to_known_at(
+                wait_for_job(svc, queued["data"]["id"])
+            )
             built["upload_preview_already_loaded"] = post(
                 svc, "/uploads/preview", preview_request(files["clean"])
             )[1]
@@ -351,28 +369,44 @@ def upload_cases() -> dict[str, dict]:
             svc.stop()
 
 
-def state_cases(home: dict) -> dict[str, dict]:
+STALE_SCREENS = {
+    "state_stale_changes": ("changes", ChangesPayload, "changes_shift"),
+    "state_stale_campaign": ("campaign", CampaignPayload, "campaign_early"),
+    "state_stale_segments": ("segments", SegmentsPayload, "segments_clear"),
+    "state_stale_record": ("track-record", TrackRecordPayload, "track_record_scored"),
+    "state_stale_data": ("capabilities", CapabilitiesPayload, "readiness_early"),
+}
+
+
+def state_cases(home: dict, others: dict[str, dict]) -> dict[str, dict]:
     def job(state: str, detail=None):
         record = JobRecord("j1", "recompute", lambda con: None, "recompute", "home", state=state)
         record.detail = detail
         return record.wire()
 
-    def wrap(data) -> dict:
+    def wrap(data, command: str = "home", base: dict = home) -> dict:
         envelope = Envelope(
-            contract=home["contract"],
-            command="home",
-            as_of=date.fromisoformat(home["as_of"]),
+            contract=base["contract"],
+            command=command,
+            as_of=date.fromisoformat(base["as_of"]),
             data=data,
         )
         return json.loads(envelope.model_dump_json())
 
     answer = Envelope[HomePayload].model_validate_json(json.dumps(home))
     failure = job("failed", say.failed("The recompute did not finish."))
-    return {
+    cases = {
         "state_computing": wrap(Computing(state="computing", job=job("running"))),
         "state_stale": wrap(StaleAnswer(state="stale", job=job("queued"), answer=answer)),
         "state_failed": wrap(Failed(state="failed", job=failure, say=failure.say)),
     }
+    for name, (command, model, source) in STALE_SCREENS.items():
+        base = others[source]
+        held = Envelope[model].model_validate_json(json.dumps(base))
+        cases[name] = wrap(
+            StaleAnswer(state="stale", job=job("queued"), answer=held), command, base
+        )
+    return cases
 
 
 def main(out: Path) -> None:
@@ -384,7 +418,11 @@ def main(out: Path) -> None:
         (out / f"{name}.json").write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
         print(name, file=sys.stderr)
     home = json.loads((out / "home_ready.json").read_text(encoding="utf-8"))
-    for name, payload in state_cases(home).items():
+    others = {
+        source: json.loads((out / f"{source}.json").read_text(encoding="utf-8"))
+        for _, _, source in STALE_SCREENS.values()
+    }
+    for name, payload in state_cases(home, others).items():
         (out / f"{name}.json").write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
         print(name, file=sys.stderr)
     write_exports(out / "exports")

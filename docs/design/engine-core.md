@@ -12,7 +12,7 @@ Three facts about today's code make the shape non-obvious.
 - The staging view keeps only the latest load per key. The earlier value of a cell is lost. That earlier value is exactly what three features need. The delay curve is "conversions seen at age 1 day over conversions seen at age 7 days". A forecast's outcome is "the same cell, read a week later". Time travel is "the cell as it was on day D".
 - Nothing is derived from data. `Capability` is a hand-written label, there is no prediction storage, and the research code prints JSON.
 
-Constraints kept: one DuckDB file with a single writer, loads idempotent by Parquet checksum (`loading.load_parquet`), mapping through `mappings/*.yaml`, a typer CLI.
+Constraints kept: one DuckDB file with a single writer, loads idempotent by Parquet checksum (`loading.load_parquet`), mapping through `mappings/*.yaml`, a typer command module.
 
 ## Usage (caller's view)
 
@@ -58,7 +58,7 @@ $ adperf run --as-of 2026-11-14          # time travel: answers exactly as they 
 $ adperf replay criteo --days 30 --warehouse data/replay.duckdb
 ```
 
-The CLI command, in full (`cli.py`):
+The script command, in full (`commands.py`):
 
 ```python
 @app.command("run")
@@ -120,7 +120,7 @@ Current delivery, capabilities, outcomes, scores, calibration, the track record 
 
 **Segments.** A row gains `breakdown` (`""`, `"device"`, `"device+placement"`) and `segment` (`""`, `"mobile"`, `"mobile|feed"`). A cell is `(date, entity, breakdown, segment)`. Rows of different breakdowns are different cuts of the same delivery and are never summed together. `Breakdown` keeps its dimensions sorted, so the same split always has the same key. Dimension names come from one dict, `DIMENSIONS`. `hour` is a dimension, so hourly exports need no new grain. Two rows with the same cell key in one file block the upload, which turns today's silent sum into a message that names the fix. `Snapshot.totals()` is the one place that picks which cut represents the total.
 
-**Time.** A row gains `known_at`, the day that version of the cell was known. The upload sets it (`--as-of`, default today, read once at the CLI). The table macro `engine.delivery_as_of(d)` returns the latest version of each cell with `known_at <= d`. `Snapshot` wraps it and is the only way an analysis reads delivery, so reading the future is not expressible. I ran the DDL and the macro in DuckDB. The same cell uploaded with 4, 9 and 12 conversions reads back as 4, 9 and 12 at the three dates, and the device cut stays separate.
+**Time.** A row gains `known_at`, the day that version of the cell was known. The upload sets it (`--as-of`, default today, read once by the script command). The table macro `engine.delivery_as_of(d)` returns the latest version of each cell with `known_at <= d`. `Snapshot` wraps it and is the only way an analysis reads delivery, so reading the future is not expressible. I ran the DDL and the macro in DuckDB. The same cell uploaded with 4, 9 and 12 conversions reads back as 4, 9 and 12 at the three dates, and the device cut stays separate.
 
 **Capability.** A capability is the verdict of an analysis's own `requires` on a `DataProfile` measured from the snapshot. `detect()` is the only evaluator. Its output prints in `adperf capabilities` and gates `run`. An unmet requirement returns a sentence telling the person what to upload. The old `sources.base.Capability` enum is a catalogue tag for public datasets. Rename it `Topic` and drop it from `UploadCsv` in the same change, so the word has one meaning.
 
@@ -134,7 +134,7 @@ Current delivery, capabilities, outcomes, scores, calibration, the track record 
 
 **Explain.** `explain(id)` renders templates keyed by `Step.code` and `Flag` from the estimate's own row, plus the quality reports of the uploads the row names. It reads no delivery data, so the explanation of a past answer cannot drift.
 
-**Flow.** `cli -> engine.run -> {_ledger.snapshot, _analyses.detect, analysis.run, _calibration.calibrate, _ledger.append_estimates}`. Three files deep at most.
+**Flow.** `commands -> engine.run -> {_ledger.snapshot, _analyses.detect, analysis.run, _calibration.calibrate, _ledger.append_estimates}`. Three files deep at most.
 
 **Module map** (by what each knows, not by pipeline stage):
 
@@ -207,7 +207,7 @@ Where the code differs from the sketch and the amendments, and why. None of thes
 - **`snapshot_id`** hashes the distinct upload ids of observations known on `as_of`, so rows loaded before the engine (identified by their Parquet file name) count too.
 - **The unmapped-column hint** is computed in `prepare_upload`, which has the unmatched columns: the first one whose values differ inside the colliding rows. A name outside `DIMENSIONS` is suggested with an `x_` prefix.
 - **Upload Parquet is transient.** `append_upload` writes it to a temporary directory, loads it with `load_parquet` and deletes it; the ledger holds the rows. `commit_upload` archives the original under `data/raw/upload_csv/<known_at>/originals/`, using the known date so the engine reads no clock.
-- **Not done in this change.** Renaming `sources.base.Capability` to `Topic`. `check_snapshot` (cut mismatch, restated down, date gaps). An `adperf replay` CLI command; the Criteo replay is `scripts/replay_criteo.py`, per amendment 6.
+- **Not done in this change.** Renaming `sources.base.Capability` to `Topic`. `check_snapshot` (cut mismatch, restated down, date gaps). An `adperf replay` script command; the Criteo replay is `scripts/replay_criteo.py`, per amendment 6.
 
 ### Second round (12 Nov 2026)
 
@@ -236,7 +236,7 @@ Accepted by the orchestrator after review, a merge of each change onto the other
 - **The brief** (`engine.brief`, `adperf brief`): open recommendations ranked by the low end of their effect range (clipped at zero), then confidence; capped at a placeholder of 5. Approved recommendations become follow-ups scored against the next week. Follow-up is a view on existing scores and stores nothing. Decided advice is matched by campaign and the two segments, because recommendation ids change daily (`2026-11-brief-and-follow-up.md`).
 - **Change detection** (`_changes.py`, new): a campaign's move between two windows is called a real shift, within normal variation, or too early, from delay-corrected totals against day-level noise. Each call logs a forecast of the next window, scored by call (`2026-11-change-detection.md`).
 - **The engine type-checks.** `tests/test_types.py` runs mypy on `adperf.engine` with every test run. The two contract changes above (`_window_correlation`'s return, `Commitment.events`) broke change detection when the branches met, and only a type check finds that before the code runs.
-- **Open after these rounds.** Segment click-rate ranges and change-detection ranges still under-cover (about 70% and 52 to 66% on Criteo). Totals expecting under one event cannot reach 80% coverage. `_pooled_share_by_age` is still duplicated. The 30-day forecast is weak early on GA4. The interface contract (`docs/design/interface.md`: `adperf serve`, `--json`, `upload` preview) is not built, and the CLI still uses today's command names.
+- **Open after these rounds.** Segment click-rate ranges and change-detection ranges still under-cover (about 70% and 52 to 66% on Criteo). Totals expecting under one event cannot reach 80% coverage. `_pooled_share_by_age` is still duplicated. The 30-day forecast is weak early on GA4. The interface contract (`docs/design/interface.md`: `adperf serve`, `--json`, `upload` preview) is not built, and the script commands still use today's command names.
 
 ### Structure (Nov 2026)
 
@@ -359,7 +359,7 @@ The `engine.*` tables and `raw.upload_delivery` moved out of `warehouse.duckdb` 
 
 ### The answer cache (6 Dec 2026)
 
-`engine.answer_run`, `answer_track_record`, `answer_capabilities`, `answer_brief` and `answer_changes` return the contract envelope for a question, from `engine.answers` in the ledger when nothing they read has changed, and compute and store it otherwise. The CLI calls them. `engine.run`, `brief`, `changes` and the `*_view` builders are unchanged and always compute.
+`engine.answer_run`, `answer_track_record`, `answer_capabilities`, `answer_brief` and `answer_changes` return the contract envelope for a question, from `engine.answers` in the ledger when nothing they read has changed, and compute and store it otherwise. The script commands call them. `engine.run`, `brief`, `changes` and the `*_view` builders are unchanged and always compute.
 
 - **Revision from rows.** Upload rows and upload list, logged estimates (scoped to the analyses and the `as_of` the answer reads), and decisions. Nothing is bumped by hand, so a new writer cannot forget it.
 - **Key.** Also the command, `as_of`, parameters, analysis keys, engine and contract versions and a hash of the engine and contract sources. A version bump, or a code change, is a miss.

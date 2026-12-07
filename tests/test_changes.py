@@ -10,7 +10,7 @@ import pandas as pd
 from typer.testing import CliRunner
 
 from adperf import engine
-from adperf.cli import app
+from adperf.commands import app
 from adperf.ledger import connect_ledger
 from tests.conftest import FIXTURES, explain_text
 from tests.synthetic import CellScale, day, ingest_day, ingest_seasonal_history
@@ -80,7 +80,7 @@ def test_a_call_is_logged_with_a_next_window_forecast_that_gets_scored(ledger):
     assert "Conversions by day 7 after delivery" in text and "normal variation" in text
 
 
-def test_changes_cli_golden(settings):
+def test_changes_script_golden(settings):
     ledger = connect_ledger(settings=settings)
     _ingest(ledger, range(28))
     ledger.close()

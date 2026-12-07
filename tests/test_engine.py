@@ -543,7 +543,7 @@ def test_cost_per_conversion_needs_spend_and_a_conversion_seen(ledger):
     assert metrics["c1"] == {engine.Metric.CONVERSIONS, engine.Metric.CPA}
 
 
-def test_an_empty_ledger_raises_the_typed_error_the_cli_still_reports_as_a_value_error(ledger):
+def test_an_empty_ledger_raises_the_typed_error_the_commands_still_report_as_a_value_error(ledger):
     with pytest.raises(engine.EmptyLedger, match="Nothing has been uploaded yet"):
         engine.latest_upload_day(ledger)
     assert issubclass(engine.EmptyLedger, ValueError)

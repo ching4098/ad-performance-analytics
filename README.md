@@ -56,6 +56,8 @@ adperf query "SELECT platform, sum(spend), sum(clicks) / sum(impressions) AS ctr
 adperf analyze ctr --dataset avazu_x1
 ```
 
+`adperf` with no arguments opens the terminal interface. Every command above is a script command: `adperf` hands the arguments to the Python engine, whose own program is `adperf-engine`, and prints what it prints. `pip install -e .` installs `adperf-engine`. The front binary that owns the name `adperf` is built from `app/`; `scripts/setup-dev` places it, and [CONTRIBUTING.md](CONTRIBUTING.md) says how. Until it is placed, call `adperf-engine` for the same commands.
+
 Run the tests with `pytest`. They are offline: network calls go through mocked transports
 and the fixtures in `tests/fixtures/`.
 
@@ -232,7 +234,7 @@ Warehouse and public data:
 | `adperf analyze ctr` / `analyze uplift` | Starter baselines: hashed logistic CTR, two-model/S-learner uplift with Qini |
 | `adperf secret set <name>`, `secret status`, `secret delete <name>` | API tokens in the OS credential store (see [Tokens](#tokens)) |
 
-Research scripts replay the engine on the public datasets. They are not CLI commands. Run
+Research scripts replay the engine on the public datasets. They are not script commands. Run
 them as `python scripts/<name>.py`. Each findings file in `docs/findings/` names the script
 that reproduces it. The scripts are `first_pass`, `research`, `delay_model`,
 `delay_horizons`, `replay_criteo`, `replay_ga4`, `calibration_bakeoff`, `segment_defaults`,
@@ -345,7 +347,7 @@ first.
 ## Layout
 
 ```
-src/adperf/          config, http client, warehouse, ledger, CLI, build runner
+src/adperf/          config, http client, warehouse, ledger, script commands, build runner
 src/adperf/engine/   forecasts, calibration, brief, change detection, ledger
 src/adperf/service/  the local service: loopback HTTP, job queue, events
 src/adperf/sources/  one module per source; all register themselves
@@ -379,7 +381,7 @@ every test run.
 
 Code under `src/`, `tests/` and `scripts/` carries no comments and no docstrings;
 `tests/test_no_comments.py` fails on any. The only exceptions are bare tool directives
-(`# type: ignore[code]`, `# noqa: CODE`), the docstrings of CLI commands (they are the
+(`# type: ignore[code]`, `# noqa: CODE`), the docstrings of script commands (they are the
 `--help` text) and the `-- requires:` header lines the SQL build reads.
 
 Comments go stale, nobody enforces them, and they give the next agent somewhere to justify a
@@ -392,7 +394,7 @@ quick fix instead of making it. So put each kind of note in the place that does 
 
 ### Run the tests in Docker
 
-The engine, the CLI and `adperf serve` run in a container built from
+The engine and `adperf-engine serve` run in a container built from
 `docker/engine.Dockerfile` (Python 3.12 slim, installed with uv, non-root user, no secrets).
 Nothing is mounted from the host, so `data/` is never touched; the ledger the smoke test
 builds lives in a tmpfs that disappears with the container.
@@ -404,9 +406,9 @@ docker compose run --rm serve-smoke
 
 `test` runs `ruff check`, `ruff format --check`, `mypy src` and the full `pytest`, and exits
 non-zero on any failure. `serve-smoke` builds a ledger from the synthetic test fixtures, starts
-`adperf serve`, reads `service.json`, calls `hello`, `home`, `readiness`, `track-record` and
+`adperf-engine serve`, reads `service.json`, calls `hello`, `home`, `readiness`, `track-record` and
 `jobs` with the token, checks each answer is a valid contract envelope, and stops the service
-through `adperf service stop`. `scripts/docker-test.sh` builds and runs both. After a source
+through `adperf-engine service stop`. `scripts/docker-test.sh` builds and runs both. After a source
 change, run `docker compose build` first so the image carries it.
 
 GitHub Actions (`.github/workflows/ci.yml`) runs the same four steps on every pull request

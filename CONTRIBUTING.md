@@ -18,6 +18,22 @@ You need git and graphify. Install graphify with `uv tool install "graphifyy[sql
 
 The script installs the graphify git hooks, builds the graph once, and prints the hook status. You can run it again at any time. It changes nothing the second time, and it refuses to run inside a linked worktree.
 
+## Get `adperf` in a checkout
+
+The name `adperf` belongs to the Rust front binary. With no arguments it opens the terminal interface, and every other argument list goes unchanged to the Python engine, whose console script is `adperf-engine`.
+
+`pip install -e .` installs `adperf-engine` into `.venv`. `setup-dev` then builds the front binary in release mode and copies it to `.venv/Scripts/adperf.exe` (`.venv/bin/adperf` off Windows), over any stale `adperf` an older install left there. It needs `.venv` and `cargo`, and it skips the copy when the file is already identical. To do it by hand:
+
+```sh
+cd app && cargo build --release -p adperf-tui --bin adperf
+```
+
+Then copy `app/target/release/adperf` (`adperf.exe` on Windows) into `.venv/Scripts` or `.venv/bin`. The front binary finds `adperf-engine` beside itself first, so the two belong in one folder. Reinstall the engine with `pip install -e .` after pulling a change to `pyproject.toml`.
+
+## Words
+
+Do not write the old three-letter name for a command-line program. A command a program runs is a "script command". The full-screen program is the "terminal interface". `tests/test_no_cli_word.py` fails on the word and holds the allowlist of third-party names.
+
 ## Start work
 
 Start every unit of work with one command. Replace `<name>` with the branch name.

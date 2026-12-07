@@ -1,0 +1,536 @@
+{
+  "contract": "1.8.0",
+  "command": "track-record",
+  "as_of": "2026-01-28",
+  "data": {
+    "state": "stale",
+    "job": {
+      "id": "j1",
+      "kind": "recompute",
+      "state": "queued",
+      "say": {
+        "code": "job.queued",
+        "text": "Waiting to update the answer."
+      }
+    },
+    "answer": {
+      "contract": "1.8.0",
+      "command": "track-record",
+      "as_of": "2026-01-28",
+      "data": {
+        "by_made_at": {
+          "kind": "scored",
+          "rows": [
+            {
+              "analysis": {
+                "name": "campaign_total",
+                "version": 4,
+                "params": "horizon=7"
+              },
+              "stratum": "conversions",
+              "n": 4,
+              "in_range": {
+                "target": 0.8,
+                "corrected": 1.0,
+                "raw": 1.0
+              },
+              "median_error": {
+                "corrected": 0.0034101932628782597,
+                "raw": 0.0034101932628782597,
+                "baselines": {
+                  "naive": 0.2537346260885178,
+                  "own_curve": 0.004253779041406374,
+                  "pooled_curve": 0.004523564997182383
+                }
+              },
+              "label": {
+                "code": "too_few_to_judge",
+                "say": {
+                  "code": "record.too_few_to_judge",
+                  "text": "Too few scored forecasts to judge: 4 so far."
+                }
+              },
+              "say": {
+                "code": "record.coverage",
+                "text": "Of 4 forecasts made at conversions, 100% landed in range (aim 80%)."
+              }
+            },
+            {
+              "analysis": {
+                "name": "campaign_total",
+                "version": 4,
+                "params": "horizon=7"
+              },
+              "stratum": "conversions,short_history",
+              "n": 48,
+              "in_range": {
+                "target": 0.8,
+                "corrected": 1.0,
+                "raw": 1.0
+              },
+              "median_error": {
+                "corrected": 0.0046776369750098955,
+                "raw": 0.0046776369750098955,
+                "baselines": {
+                  "naive": 0.25089605734767023,
+                  "own_curve": 0.0021496990204407374,
+                  "pooled_curve": 0.002262594210439612
+                }
+              },
+              "label": {
+                "code": "too_wide",
+                "say": {
+                  "code": "record.too_wide",
+                  "text": "The ranges are too wide: more landed inside than the 80% aimed at."
+                }
+              },
+              "say": {
+                "code": "record.coverage",
+                "text": "Of 48 forecasts made at conversions,short_history, 100% landed in range (aim 80%)."
+              }
+            },
+            {
+              "analysis": {
+                "name": "campaign_total",
+                "version": 4,
+                "params": "horizon=7"
+              },
+              "stratum": "cost_per_conversion",
+              "n": 4,
+              "in_range": {
+                "target": 0.8,
+                "corrected": 1.0,
+                "raw": 1.0
+              },
+              "median_error": {
+                "corrected": 0.003421961398130805,
+                "raw": 0.003421961398130805,
+                "baselines": {
+                  "naive": 0.3400151529806236
+                }
+              },
+              "label": {
+                "code": "too_few_to_judge",
+                "say": {
+                  "code": "record.too_few_to_judge",
+                  "text": "Too few scored forecasts to judge: 4 so far."
+                }
+              },
+              "say": {
+                "code": "record.coverage",
+                "text": "Of 4 forecasts made at cost_per_conversion, 100% landed in range (aim 80%)."
+              }
+            },
+            {
+              "analysis": {
+                "name": "campaign_total",
+                "version": 4,
+                "params": "horizon=7"
+              },
+              "stratum": "cost_per_conversion,short_history",
+              "n": 48,
+              "in_range": {
+                "target": 0.8,
+                "corrected": 1.0,
+                "raw": 1.0
+              },
+              "median_error": {
+                "corrected": 0.004732152920105806,
+                "raw": 0.004697363926219703,
+                "baselines": {
+                  "naive": 0.33492822966507174
+                }
+              },
+              "label": {
+                "code": "too_wide",
+                "say": {
+                  "code": "record.too_wide",
+                  "text": "The ranges are too wide: more landed inside than the 80% aimed at."
+                }
+              },
+              "say": {
+                "code": "record.coverage",
+                "text": "Of 48 forecasts made at cost_per_conversion,short_history, 100% landed in range (aim 80%)."
+              }
+            },
+            {
+              "analysis": {
+                "name": "delay_forecast",
+                "version": 5,
+                "params": "horizon=7"
+              },
+              "stratum": "age=0d",
+              "n": 52,
+              "in_range": {
+                "target": 0.8,
+                "corrected": 0.9423076923076923,
+                "raw": 1.0
+              },
+              "median_error": {
+                "corrected": 0.0239250901027002,
+                "raw": 0.02466402634684564,
+                "baselines": {
+                  "naive": 0.6,
+                  "own_curve": 0.006174780286236339,
+                  "pooled_curve": 0.0060741130921424
+                }
+              },
+              "label": {
+                "code": "too_wide",
+                "say": {
+                  "code": "record.too_wide",
+                  "text": "The ranges are too wide: more landed inside than the 80% aimed at."
+                }
+              },
+              "say": {
+                "code": "record.coverage",
+                "text": "Of 52 forecasts made at age=0d, 94% landed in range (aim 80%)."
+              }
+            },
+            {
+              "analysis": {
+                "name": "delay_forecast",
+                "version": 5,
+                "params": "horizon=7"
+              },
+              "stratum": "age=1d",
+              "n": 56,
+              "in_range": {
+                "target": 0.8,
+                "corrected": 0.9464285714285714,
+                "raw": 1.0
+              },
+              "median_error": {
+                "corrected": 0.01648326139479472,
+                "raw": 0.016273748092561546,
+                "baselines": {
+                  "naive": 0.4,
+                  "own_curve": 0.00455446308113229,
+                  "pooled_curve": 0.004014603979544197
+                }
+              },
+              "label": {
+                "code": "too_wide",
+                "say": {
+                  "code": "record.too_wide",
+                  "text": "The ranges are too wide: more landed inside than the 80% aimed at."
+                }
+              },
+              "say": {
+                "code": "record.coverage",
+                "text": "Of 56 forecasts made at age=1d, 95% landed in range (aim 80%)."
+              }
+            },
+            {
+              "analysis": {
+                "name": "delay_forecast",
+                "version": 5,
+                "params": "horizon=7"
+              },
+              "stratum": "age=2d",
+              "n": 60,
+              "in_range": {
+                "target": 0.8,
+                "corrected": 0.95,
+                "raw": 1.0
+              },
+              "median_error": {
+                "corrected": 0.00997790634780546,
+                "raw": 0.009904453465038987,
+                "baselines": {
+                  "naive": 0.28080031539522965,
+                  "own_curve": 0.0026853735096144605,
+                  "pooled_curve": 0.0027805482827570715
+                }
+              },
+              "label": {
+                "code": "too_wide",
+                "say": {
+                  "code": "record.too_wide",
+                  "text": "The ranges are too wide: more landed inside than the 80% aimed at."
+                }
+              },
+              "say": {
+                "code": "record.coverage",
+                "text": "Of 60 forecasts made at age=2d, 95% landed in range (aim 80%)."
+              }
+            },
+            {
+              "analysis": {
+                "name": "delay_forecast",
+                "version": 5,
+                "params": "horizon=7"
+              },
+              "stratum": "age=3d",
+              "n": 64,
+              "in_range": {
+                "target": 0.8,
+                "corrected": 0.9375,
+                "raw": 1.0
+              },
+              "median_error": {
+                "corrected": 0.008883534669077228,
+                "raw": 0.009168590703304558,
+                "baselines": {
+                  "naive": 0.2,
+                  "own_curve": 0.005706614154648351,
+                  "pooled_curve": 0.005747126436781609
+                }
+              },
+              "label": {
+                "code": "too_wide",
+                "say": {
+                  "code": "record.too_wide",
+                  "text": "The ranges are too wide: more landed inside than the 80% aimed at."
+                }
+              },
+              "say": {
+                "code": "record.coverage",
+                "text": "Of 64 forecasts made at age=3d, 94% landed in range (aim 80%)."
+              }
+            },
+            {
+              "analysis": {
+                "name": "delay_forecast",
+                "version": 5,
+                "params": "horizon=7"
+              },
+              "stratum": "age=4d",
+              "n": 68,
+              "in_range": {
+                "target": 0.8,
+                "corrected": 0.9852941176470589,
+                "raw": 1.0
+              },
+              "median_error": {
+                "corrected": 0.007489047358401748,
+                "raw": 0.007763055714164822,
+                "baselines": {
+                  "naive": 0.13978494623655913,
+                  "own_curve": 0.005237631510440953,
+                  "pooled_curve": 0.0058915991915097325
+                }
+              },
+              "label": {
+                "code": "too_wide",
+                "say": {
+                  "code": "record.too_wide",
+                  "text": "The ranges are too wide: more landed inside than the 80% aimed at."
+                }
+              },
+              "say": {
+                "code": "record.coverage",
+                "text": "Of 68 forecasts made at age=4d, 99% landed in range (aim 80%)."
+              }
+            },
+            {
+              "analysis": {
+                "name": "delay_forecast",
+                "version": 5,
+                "params": "horizon=7"
+              },
+              "stratum": "age=5d",
+              "n": 72,
+              "in_range": {
+                "target": 0.8,
+                "corrected": 0.9861111111111112,
+                "raw": 1.0
+              },
+              "median_error": {
+                "corrected": 0.0060261568740167335,
+                "raw": 0.006188144223603527,
+                "baselines": {
+                  "naive": 0.09090909090909091,
+                  "own_curve": 0.003468667484158184,
+                  "pooled_curve": 0.003427790503137936
+                }
+              },
+              "label": {
+                "code": "too_wide",
+                "say": {
+                  "code": "record.too_wide",
+                  "text": "The ranges are too wide: more landed inside than the 80% aimed at."
+                }
+              },
+              "say": {
+                "code": "record.coverage",
+                "text": "Of 72 forecasts made at age=5d, 99% landed in range (aim 80%)."
+              }
+            },
+            {
+              "analysis": {
+                "name": "delay_forecast",
+                "version": 5,
+                "params": "horizon=7"
+              },
+              "stratum": "age=6d",
+              "n": 76,
+              "in_range": {
+                "target": 0.8,
+                "corrected": 1.0,
+                "raw": 1.0
+              },
+              "median_error": {
+                "corrected": 0.0040832954197077475,
+                "raw": 0.004125455320490089,
+                "baselines": {
+                  "naive": 0.04878048780487805,
+                  "own_curve": 0.004630530388336319,
+                  "pooled_curve": 0.005140725763351552
+                }
+              },
+              "label": {
+                "code": "too_wide",
+                "say": {
+                  "code": "record.too_wide",
+                  "text": "The ranges are too wide: more landed inside than the 80% aimed at."
+                }
+              },
+              "say": {
+                "code": "record.coverage",
+                "text": "Of 76 forecasts made at age=6d, 100% landed in range (aim 80%)."
+              }
+            },
+            {
+              "analysis": {
+                "name": "segment_ranking",
+                "version": 6,
+                "params": "metric=ctr,window=28"
+              },
+              "stratum": "usable",
+              "n": 104,
+              "in_range": {
+                "target": 0.8,
+                "corrected": 1.0,
+                "raw": 1.0
+              },
+              "median_error": {
+                "corrected": 1.73380555065078e-06,
+                "raw": 1.73380555065078e-06,
+                "baselines": {
+                  "naive": 0.0,
+                  "segment": 0.0
+                }
+              },
+              "label": {
+                "code": "too_wide",
+                "say": {
+                  "code": "record.too_wide",
+                  "text": "The ranges are too wide: more landed inside than the 80% aimed at."
+                }
+              },
+              "say": {
+                "code": "record.coverage",
+                "text": "Of 104 forecasts made at usable, 100% landed in range (aim 80%)."
+              }
+            }
+          ]
+        },
+        "by_size": {
+          "kind": "scored",
+          "rows": [
+            {
+              "analysis": {
+                "name": "campaign_total",
+                "version": 4,
+                "params": "horizon=7"
+              },
+              "stratum": "100-1000",
+              "n": 104,
+              "in_range": {
+                "target": 0.8,
+                "corrected": 1.0,
+                "raw": 1.0
+              },
+              "median_error": {
+                "corrected": 0.004671237926587081,
+                "raw": 0.004660338193755539,
+                "baselines": {
+                  "naive": 0.29119923210750487
+                }
+              },
+              "label": {
+                "code": "too_wide",
+                "say": {
+                  "code": "record.too_wide",
+                  "text": "The ranges are too wide: more landed inside than the 80% aimed at."
+                }
+              },
+              "say": {
+                "code": "record.coverage_size",
+                "text": "Of 104 forecasts of size 100-1000, 100% landed in range (aim 80%)."
+              }
+            },
+            {
+              "analysis": {
+                "name": "delay_forecast",
+                "version": 5,
+                "params": "horizon=7"
+              },
+              "stratum": "25-100",
+              "n": 448,
+              "in_range": {
+                "target": 0.8,
+                "corrected": 0.9665178571428571,
+                "raw": 1.0
+              },
+              "median_error": {
+                "corrected": 0.008834812699198186,
+                "raw": 0.008894457074452786,
+                "baselines": {
+                  "naive": 0.1935483870967742,
+                  "own_curve": 0.004615942849919214,
+                  "pooled_curve": 0.004845445448418844
+                }
+              },
+              "label": {
+                "code": "too_wide",
+                "say": {
+                  "code": "record.too_wide",
+                  "text": "The ranges are too wide: more landed inside than the 80% aimed at."
+                }
+              },
+              "say": {
+                "code": "record.coverage_size",
+                "text": "Of 448 forecasts of size 25-100, 97% landed in range (aim 80%)."
+              }
+            },
+            {
+              "analysis": {
+                "name": "segment_ranking",
+                "version": 6,
+                "params": "metric=ctr,window=28"
+              },
+              "stratum": "1000+",
+              "n": 104,
+              "in_range": {
+                "target": 0.8,
+                "corrected": 1.0,
+                "raw": 1.0
+              },
+              "median_error": {
+                "corrected": 1.73380555065078e-06,
+                "raw": 1.73380555065078e-06,
+                "baselines": {
+                  "naive": 0.0,
+                  "segment": 0.0
+                }
+              },
+              "label": {
+                "code": "too_wide",
+                "say": {
+                  "code": "record.too_wide",
+                  "text": "The ranges are too wide: more landed inside than the 80% aimed at."
+                }
+              },
+              "say": {
+                "code": "record.coverage_size",
+                "text": "Of 104 forecasts of size 1000+, 100% landed in range (aim 80%)."
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

@@ -15,7 +15,7 @@ from pydantic import TypeAdapter
 from typer.testing import CliRunner
 
 from adperf import engine
-from adperf.cli import app
+from adperf.commands import app
 from adperf.config import get_settings
 from adperf.contract.types import (
     AnyEnvelope,
@@ -541,7 +541,7 @@ def test_shutdown_over_http_drains_the_queue_and_removes_the_file(served):
 
 def _serve(settings_env: dict[str, str]) -> subprocess.Popen:
     return subprocess.Popen(
-        [sys.executable, "-m", "adperf.cli", "serve"],
+        [sys.executable, "-m", "adperf.commands", "serve"],
         env={**os.environ, **settings_env},
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
@@ -551,7 +551,7 @@ def _serve(settings_env: dict[str, str]) -> subprocess.Popen:
 
 def _adperf(settings_env: dict[str, str], *args: str) -> subprocess.CompletedProcess:
     return subprocess.run(
-        [sys.executable, "-m", "adperf.cli", *args],
+        [sys.executable, "-m", "adperf.commands", *args],
         env={**os.environ, **settings_env},
         capture_output=True,
         text=True,
@@ -776,7 +776,7 @@ def test_a_failing_recompute_is_reported_not_retried_until_the_ledger_changes(se
 
 
 @pytest.fixture
-def cli_state(settings, tmp_path, monkeypatch):
+def script_state(settings, tmp_path, monkeypatch):
     monkeypatch.setenv("ADPERF_SERVICE_DIR", str(tmp_path / "state"))
     get_settings.cache_clear()
     return get_settings()
@@ -829,49 +829,49 @@ def foreign_port(request):
     sock.close()
 
 
-def test_a_service_that_is_slow_to_answer_is_busy_and_its_file_is_kept(cli_state, silent_port):
-    _record(cli_state, pid=os.getpid(), port=silent_port)
+def test_a_service_that_is_slow_to_answer_is_busy_and_its_file_is_kept(script_state, silent_port):
+    _record(script_state, pid=os.getpid(), port=silent_port)
 
     status = CliRunner().invoke(app, ["service", "status"])
     stop = CliRunner().invoke(app, ["service", "stop"])
 
     assert status.exit_code == 1 and "busy" in status.stdout and "stale" not in status.stdout
     assert stop.exit_code == 1
-    assert state.read_info(cli_state) is not None
+    assert state.read_info(script_state) is not None
 
 
 def test_a_file_whose_process_is_gone_is_stale_even_if_something_holds_the_port(
-    cli_state, silent_port
+    script_state, silent_port
 ):
-    _record(cli_state, pid=_dead_pid(), port=silent_port)
+    _record(script_state, pid=_dead_pid(), port=silent_port)
 
     status = CliRunner().invoke(app, ["service", "status"])
     stop = CliRunner().invoke(app, ["service", "stop"])
 
     assert status.exit_code == 1 and "stale" in status.stdout
     assert stop.exit_code == 0 and "stale" in stop.stdout
-    assert state.read_info(cli_state) is None
+    assert state.read_info(script_state) is None
 
 
-def test_a_refused_port_is_stale(cli_state):
+def test_a_refused_port_is_stale(script_state):
     probe = socket.socket()
     probe.bind(("127.0.0.1", 0))
     port = probe.getsockname()[1]
     probe.close()
-    _record(cli_state, pid=os.getpid(), port=port)
+    _record(script_state, pid=os.getpid(), port=port)
 
     status = CliRunner().invoke(app, ["service", "status"])
     stop = CliRunner().invoke(app, ["service", "stop"])
 
     assert status.exit_code == 1 and "stale" in status.stdout
     assert stop.exit_code == 0 and "stale" in stop.stdout
-    assert state.read_info(cli_state) is None
+    assert state.read_info(script_state) is None
 
 
 def test_a_foreign_server_on_the_port_is_reported_stale_without_a_traceback(
-    cli_state, foreign_port
+    script_state, foreign_port
 ):
-    _record(cli_state, pid=os.getpid(), port=foreign_port)
+    _record(script_state, pid=os.getpid(), port=foreign_port)
 
     status = CliRunner().invoke(app, ["service", "status"])
     stop = CliRunner().invoke(app, ["service", "stop"])
@@ -879,7 +879,7 @@ def test_a_foreign_server_on_the_port_is_reported_stale_without_a_traceback(
     assert status.exit_code == 1 and "stale" in status.stdout
     assert status.exception is None or isinstance(status.exception, SystemExit)
     assert stop.exit_code == 0 and "stale" in stop.stdout
-    assert state.read_info(cli_state) is None
+    assert state.read_info(script_state) is None
 
 
 def test_unauthenticated_traffic_does_not_keep_the_service_awake(served):

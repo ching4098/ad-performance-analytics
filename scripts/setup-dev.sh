@@ -37,3 +37,21 @@ git config --local --remove-section merge.graphify 2>/dev/null || true
 
 PYTHONHASHSEED=0 graphify update .
 graphify hook status
+
+if [ -d .venv ] && command -v cargo >/dev/null 2>&1; then
+  case "$(uname -s)" in
+    MINGW*|MSYS*|CYGWIN*) scripts_dir=.venv/Scripts; suffix=.exe ;;
+    *) scripts_dir=.venv/bin; suffix= ;;
+  esac
+  (cd app && cargo build --release -p adperf-tui --bin adperf)
+  built="app/target/release/adperf$suffix"
+  target="$scripts_dir/adperf$suffix"
+  if cmp -s "$built" "$target"; then
+    echo "setup-dev: $target is already the front binary"
+  else
+    cp "$built" "$target"
+    echo "setup-dev: placed the front binary at $target"
+  fi
+else
+  echo "setup-dev: front binary not placed (needs .venv and cargo); see CONTRIBUTING.md" >&2
+fi

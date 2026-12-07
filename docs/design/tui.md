@@ -1,6 +1,6 @@
 # adperf terminal interface
 
-`adperf` with no arguments opens a full-screen terminal interface. It is the human interface to adperf, next to the desktop app. The subcommands that exist today (`adperf run --json`, `adperf brief`, `adperf ingest upload`, the research commands) stay as the **script commands**. CI, the Docker smoke test, the tests and the research work call them, and they print the same text and JSON as before. This page is the design and the spike result. Nothing in it is built. The binary named `adperf` becomes a Rust front binary, and the Python console script becomes `adperf-engine`. See [Entry point and packaging](#entry-point-and-packaging).
+`adperf` with no arguments opens a full-screen terminal interface. It is the human interface to adperf, next to the desktop app. The subcommands that exist today (`adperf run --json`, `adperf brief`, `adperf ingest upload`, the research commands) stay as the **script commands**. CI, the Docker smoke test, the tests and the research work call them, and they print the same text and JSON as before. This page is the design and the spike result. The Overview, Brief, Changes, Campaign, Segments, Record and Data screens, the approve and reject confirm and the upload flow are built in `app/crates/adperf-tui`. Each section below says where the build differs from the sketch. The binary named `adperf` becomes a Rust front binary, and the Python console script becomes `adperf-engine`. See [Entry point and packaging](#entry-point-and-packaging).
 
 Status: design, decided on the points below, with two throwaway spikes (Rust and Python) that rendered the Overview from a real `home` answer. Numbers in this page are measured on the development machine (Windows 11, Python 3.12.7, Rust 1.100.1) unless marked inferred.
 
@@ -12,11 +12,11 @@ Status: design, decided on the points below, with two throwaway spikes (Rust and
 4. Decided: the stack is Rust with ratatui, sharing the desktop shell's client code. The Textual path is rejected. With a service running it took 0.68 s to a frame with data, against 33 ms for Rust, and 0.64 s of that is imports. See [Decision](#decision).
 5. Decided: entry point option A. A Rust front binary owns the name `adperf`. With no arguments it opens the interface. With arguments it passes them to the Python engine, whose console script is `adperf-engine`.
 6. Decided: the interface starts a service when none runs. See [Startup](#startup).
-7. The research commands (`fetch`, `load`, `build`, `query`, `analyze`) stay where the commands module (`cli.py`) has them today. This design moves nothing under a `lab` group.
+7. The research commands (`fetch`, `load`, `build`, `query`, `analyze`) stay where the commands module (`commands.py`) has them today. This design moves nothing under a `lab` group.
 
 ## Command map
 
-Source: the commands module (`cli.py`) on main at 3b4abff. "Script" means the command stays as it is and is what a program calls. "Screen" and "action" mean the terminal interface also does it for a person. Nothing is deleted.
+Source: the commands module (`commands.py`) on main at 3b4abff. "Script" means the command stays as it is and is what a program calls. "Screen" and "action" mean the terminal interface also does it for a person. Nothing is deleted.
 
 | Today | In the terminal interface | Stays as script command | Why |
 |---|---|---|---|
@@ -219,6 +219,8 @@ The summary and each path line are the engine's `Say`. No row uses "good" or "ba
 
 ### Record (`track-record` -> `TrackRecordPayload`)
 
+Built (digit `4`). One panel lists both tables of the payload, `by_made_at` then `by_size`, under a heading line each, with one row per scored kind. A row shows the kind (analysis name, horizon words from `analysis.params`, and the `stratum`), `n`, a range bar, the share that landed (`in_range.corrected`) and the honesty label word for `label.code`. The bar spans the 95% Wilson interval of `corrected` over `n`, the point is `corrected`, and the aim line sits at `in_range.target`. A share shows whole percent, and one decimal when rounding would hide that it differs from the aim, the same rule as the app. The detail panel under the list holds the engine's `label.say` and `say` for the selected row, with `n`, the share, its interval and the aim. A table with nothing scored shows its own `say` and no row. `median_error` is not shown. The label carries no good or bad colour. The empty, computing, stale and failed answers draw as on every screen.
+
 ```
  Can I trust these ranges?
  Kind                 n    Landed in range              Label
@@ -229,6 +231,8 @@ The summary and each path line are the engine's `Say`. No row uses "good" or "ba
 One row per kind, a range bar with the aim line at 80%, and the engine's honesty label (`HonestyCode`). With `NothingScored`, the row is the `say`.
 
 ### Data (`readiness` -> `CapabilitiesPayload`, `uploads`)
+
+Built (digit `5`). Each capability is a two-line row: the title, then `ready` or every reason's `say` joined and cut to the width. The detail panel shows the title, the scope (`scope.level` and `scope.breakdown`), and every reason with its next-step labels, never a command line. The uploads panel states that the service has no route that lists uploads, shows no row, and offers `u`. The `uploads` list route is still not served (engine work 2), so the table in the sketch below cannot be drawn.
 
 ```
  What have I given it, and what would unlock more?
@@ -242,6 +246,8 @@ One row per kind, a range bar with the aim line at 80%, and the engine's honesty
 Each unmet row is one row with all its `reasons` inside, as the contract's rule says.
 
 ### Upload flow (`uploads/preview`, `uploads/commit`; contract 1.8.0)
+
+Built. The sheet replaces the content area while it is open and the keys of the screen beneath are not live. The path goes through `adperf_client::upload::validate` and is held under an opaque `HandleId`; the sheet never holds the path again. Each preview request takes a `Generation` from `Uploads::preview_body`, announced to the model before the request goes out. A reply is kept only when its handle and its generation are the ones the open sheet waits for, so a late preview for an older path or for an earlier platform pick is dropped. A dropped file's handle is released. `Uploads::commit_body` refuses a commit with no kept preview. The commit's `Job` is shown with the existing Computing handling (spinner and the job's `say`) and read again every second from `jobs/{id}` until done, then every tab but the open one is dropped and read again. Closing the sheet with Esc while the job runs leaves the job in the context line. Differences from the sketch: Tab does not complete a path (it is ignored in the field, as the text-entry rule says it belongs to the field); `d` is not built because `Uploads::preview_body` takes no `known_at`; there is no Copy details, since no key copies yet; `p` cycles to the next platform in `platform_choices` and previews again instead of opening a list; `m` says a mapping is a script command only. A path typed inside quotes loses the quotes.
 
 Opens on `u` from anywhere, or from the `no_uploads` Empty state. Three steps in one sheet. The flow targets the contract `app-upload` adds: `UploadPreview.platform_detected` and `platform_choices: list[PlatformChoice{key, name}]`, and the `no_uploads` Empty state. If that branch has not merged, step 2 omits the platform pick and sends `platform` as `generic`.
 
@@ -306,9 +312,149 @@ Events: the interface holds one `events?after=N&wait=25` long poll on its own th
 
 The first frame draws before anything slow. See [Startup](#startup).
 
+## Visual language
+
+The built screens follow one look, set in `theme.rs` as a table of semantic styles. Rendering code names a role and never a colour. The roles are `bg`, `raised`, `text`, `muted`, `accent`, `accent_dim`, `border`, `pill`, `chip`, `chip_hover`, `zebra`, `hover`, `selection`, `good`, `bad`, `warn`, `bar_seen`, `bar_gap`, `bar_span` and `bar_point`. The reference is the terminal.shop interface: near-black ground, one centred column, lowercase chrome, muted labels with bright keys, one accent.
+
+One teal palette ships. `NO_COLOR` set to any non-empty value selects `plain`, which sets no colour at all: the same layout, with bold, dim, underline and reverse video in place of colour. `ADPERF_ASCII=1` swaps every box and bar glyph for ASCII.
+
+| Role | Teal |
+|---|---|
+| ground | `#0b0f0e` |
+| raised (header band, tiles) | `#101c1a` |
+| text | `#e6efe9` |
+| muted | `#8a9c93` |
+| accent | `#2dd4bf` |
+| accent dim (column heads, pulse low) | `#1f9484` |
+| border | `#2f4a43` |
+| chip key fill | `#2a3b36` |
+| zebra row | `#0f1816` |
+| hovered row | `#16302b` |
+| selected row | `#1a4a42` |
+| good | `#5fd78a` |
+| bad | `#ff6b78` |
+| warn | `#f0b84a` |
+| track, seen so far | `#6b7f77` |
+| track, empty | `#25332f` |
+
+`bad` and `warn` are the desktop app's dark-mode `--block` and `--warn` tokens in `app/src/styles.css`. The desktop accent tokens (`--accent`) are blue, so the teal accent is the terminal's own and is not matched to them. The ground and neutrals are tinted toward teal on purpose.
+
+Colour never carries meaning alone. Good, bad and warn always sit next to a word or a sign: `●` live, `▲ +163 to come`, `▼ -26% vs 14.77 so far`, `⚠` on the missing panel, `✓ held`, the stale banner's sentence. In `plain` the same signs and words remain.
+
+### Panels
+
+Everything in the body is a rounded, titled panel (`╭ title ──╮`; `+` corners in ASCII). The title is in the accent colour. A focused panel has an accent border, the others the border colour. The missing-data panel is always warn coloured with a `⚠` before its title (`!` in ASCII).
+
+Layout comes from one function, `layout::arrange`, which the view draws from and the click map reads. The column is at most 140 cells wide, centred, and fills a narrower terminal down to 80 by 24. From the top: a header bar (wordmark, one pill per screen tab, one more pill while a campaign is open, the service dot), a title row (the screen's question, and `as of` on the right), one blank row when the terminal is taller than 24 rows, the body, a context line and a row of key chips. The blank row is dropped at 24 rows.
+
+Overview, at 110 cells or more:
+
+| Region | Payload fields |
+|---|---|
+| tile `campaigns` | `campaigns.length`, `total` |
+| tile `leading` | the campaign with the highest conversions `value.point`; its `subject.name` |
+| tile `needs you` | `waiting` |
+| tile `missing data` | `unavailable.length` |
+| panel `campaigns` | each row's `subject.name`, conversions `so_far`, `value.lo`, `value.point`, `value.hi`, cpa `value.point` and `so_far` |
+| panel `selected` | the selected row's conversions `say`, `so_far`, `value`, `resolves_on`, `flags`, and cpa |
+| panel `needs you` | `waiting`, with a `b brief` chip |
+| panel `missing data` | `unavailable[].title` and `reasons[].say` |
+
+No tile shows a number the payload does not carry. Below 110 cells the tiles go and the panels stack: campaigns, selected, then needs you beside missing data.
+
+The campaigns panel fills the width and stops at its rows, so a few campaigns leave calm empty space below it, not an empty box. Each row's track is one continuous bar on a scale shared by all rows and spanning the whole flexible column. Only solid glyphs are used, because the shade glyphs dither in Windows Terminal: `█` seen so far in a muted teal-grey, `─` the gap to the range, `▄` the 80% range in the accent colour, `●` the best estimate in bright white (`#`, `.`, `=`, `*` in ASCII). The legend sits on the panel's bottom border. Column heads use the dim accent. Rows are zebra striped. The selected row has a stronger tint and a `▌` marker (`>` in ASCII). The cost column shows `▼` in the good colour where the forecast is below the cost so far, `▲` in the bad colour where above.
+
+Brief: a `today` list panel (two lines per recommendation, as tall as its list) beside a `recommendation N` detail panel (the sentence, the effect sentence, a confidence meter from `confidence.value` with its sentence, `volume`, the favoured and other segment, `verdict`). `how earlier advice went` (one `✓` or `✕` per follow-up from `held`) and `notes` panels appear when the payload has them. Narrow, they stack.
+
+Changes, Campaign and Segments use the same panels, chips, motion and click map. Engine sentences appear as written. In ASCII mode a character outside ASCII in an engine sentence is replaced one for one (`±` becomes `~`), so the layout never moves.
+
+Changes (`3`), at 110 cells or more with four tiles:
+
+| Region | Payload fields |
+|---|---|
+| tile `this window` | `total`, `window.start`, `window.end` |
+| tile `before` | `total_before`, `before.start`, `before.end` |
+| tile `still to arrive` | `still_to_arrive` |
+| tile `real shifts` | the count of `campaigns` whose `call` is `shift`, out of `campaigns.length` |
+| panel `summary` | `summary[].text`, joined |
+| panel `moves` | each change's `call`, `subject.name`, `totals.cur`, `totals.prev`, and the change from `prev` to `cur` only when `prev` is above zero |
+| panel `<campaign>` | `headline.text`, `call`, `check_on` when too early, `totals.cur`, `prev`, `range`, `seen`, `noise.relative_range`, `noise.z`, `path[].text` |
+| panel `missing data` | `unmet[].say.text`, only when there are any |
+
+No row is coloured good or bad. A shift is the accent colour, a steady or too-early call is plain.
+
+Campaign (`Enter` on an Overview or Changes row). Below the strip, the engine's conversions sentence (`figures`), four tiles at 110 cells or more, a `days` list and a detail panel:
+
+| Region | Payload fields |
+|---|---|
+| strip | the campaign's `subject.name` clipped to 14 cells, the Days and Segments tabs, one tab per horizon |
+| horizon tabs | `horizons[]` first, then `unavailable[]`, each named "by day N" from `analysis.params` (`horizon=N`), or by its `title` when there is no `horizon=` |
+| tiles `so far`, `best estimate`, `80% range`, `cost/conv.` | the conversions and cpa `figures`: `so_far`, `value.point`, `value.lo`, `value.hi`, `resolves_on` |
+| panel `days` | the selected horizon's `days[]`: `day`, `number.so_far`, `number.value`, drawn with the same track as the Overview |
+| panel `day <date>` | the day's `number`: `say`, `so_far`, `value`, `resolves_on`, `flags` |
+| an unavailable horizon | its `title` and `reasons[].say.text` in a warn panel, and `reasons[].next_steps[].label` in `what it needs`. The `command` is never printed |
+
+Segments (`Tab` from the Campaign):
+
+| Region | Payload fields |
+|---|---|
+| panel `ranking` | every `cuts[].ranked[]` in payload order: `rank`, `segment.breakdown`, `segment.values`, `metric`, `value`. The bar is the 80% range and the best estimate on a scale per cut, from zero to its highest `value.hi`. Rates (`ctr`, `cvr`) show as percentages, `cpa` with two decimals |
+| panel `<segment>` | the claim's `say`, `value`, `rank` out of the cut's `ranked.length`, `flags`, and the cut's `lead`: `clear` with `rec.say` and `rec.verdict`, or `unclear` with its `say` |
+| panel `missing data` | `unavailable[].title` and `reasons[].say`, only when there are any |
+
+Empty, computing, failed and starting states are one centred block inside a panel: a bright headline, muted detail and one hint. A stale answer keeps its panels under a two-line warn banner. Engine sentences appear as the engine wrote them. Everything else is lowercase.
+
+### Chips
+
+Footer hints are chips: the key on a filled background, then the label in muted text, for example `b  brief`. They come from the same keymap table as the Help overlay. While Help is open the only chip is `Esc  close`. A chip whose action moves a cursor (`j`, `k`) is left out when the screen has no rows, as in the empty, computing and failed states, and the hover and tile context sentence is left out with it. `layout::arrange` decides this from the rows it placed, so the footer cannot offer a key the screen does not have.
+
+### Motion
+
+All animation state lives in the model and moves only on `Msg::Tick`, one tick being 50 ms. `view` is pure.
+
+| Motion | Rule |
+|---|---|
+| spinner | on starting, loading and computing, a frame every 2 ticks |
+| live dot | pulses between the accent and its dim shade over 40 ticks (2 s) |
+| bars | on a new answer they reveal from the left over 6 ticks (300 ms), eased out. A stale answer polled again does not replay it |
+| tab sweep | on a screen switch a highlight crosses the active pill and the panel top edges over 6 ticks |
+
+`ADPERF_REDUCED_MOTION=1` or `NO_COLOR` turns every motion off: the spinner is a static `…`, the dot is steady, the bars appear whole. The event loop ticks every 50 ms while a spinner, growth or sweep runs, every 250 ms when only the live dot pulses, and not at all when motion is off or the service is not running. It redraws only after a message or a tick.
+
+### Mouse and the click map
+
+The interface turns on mouse capture, and turns it off on exit and in a panic hook installed after ratatui's, so it runs before ratatui restores the terminal. Hit-testing is `Arrangement::hit`, built from the same arrangement the view draws. Priority, top first:
+
+| Target | Hover | Click |
+|---|---|---|
+| footer chip, or the `b brief` chip in the needs-you panel | chip lights; context line says what it does | performs the chip's action |
+| screen pill | context line gives the screen's question | switches screen. While a campaign is open its pill (campaign or segments) is last, and goes back to it |
+| Days and Segments tabs, horizon tabs (Campaign strip) | context line gives the screen's question, or the horizon is lit | switches the tab, or the horizon |
+| table row, brief row, change, day, segment | row tint; context line gives the engine sentence | selects it and focuses its list. A second click on the selected Overview or Changes row opens its campaign |
+| table head | context line gives the range-bar legend (on Changes, what shift, steady and too early mean) | nothing |
+| KPI tile | tile border lights | the context line shows what the tile means, until a key or another click |
+| any other panel | border lights | focuses the panel |
+
+The wheel moves the selection of the focused list. A focused panel that is not a list ignores it. Switching screens focuses that screen's list. Any key press clears the hover and the tile note. With no hover the context line shows a short hint, or the running job's sentence. It never holds a number the engine did not return.
+
+Font. A terminal app cannot set the font, the window or the colour scheme. The terminal does. Use a monospace font with good box-drawing and block glyphs, for example Cascadia Mono.
+
+Previewing. `cargo run -p adperf-tui --example preview -- <overview|brief|changes|record|data|campaign|segments> <fixture> [ascii] [plain] [--still] [--sheet <approve|reject|path|review:FIXTURE>]` draws a fixture through the real view in the real terminal and waits for `q`. It animates as the interface does. `--still` renders the settled frame with motion off. `--sheet` opens a sheet over the screen: the approve or reject confirm on the first advice, the path prompt, or the preview step of `meta-clean.csv` read as the named `upload_preview_*` fixture. It starts no service.
+
 ## Keys
 
-The interface is keyboard first. The mouse works for selection and scrolling and is never required. One keymap table is the single source of the bindings, the Help screen and the hints line, so they cannot disagree. A key means one thing in one context. The tables below are the whole keymap, one per context. A context's table adds to Global and wins over it.
+The interface is keyboard first. The mouse works for selection and scrolling and is never required. One keymap table is the single source of the bindings, the Help screen and the hints line, so they cannot disagree. A key means one thing in one context. The tables below are the whole keymap, one per context. A context's table adds to Global and wins over it. A binding that does not work yet is marked "Not bound yet": the table lists it so its key stays reserved, and the keymap table in `keymap.rs` does not hold it, so no hint, chip or help line offers it.
+
+Conflicts settled while the Changes, Campaign and Segments screens were built:
+
+| Conflict | Choice |
+|---|---|
+| `r` as Refresh or as Remind me | `r` is Remind me only. Refresh is `F5` or `Ctrl+R`, as it was |
+| `h` `l` as pane focus or as horizon tabs | `h` `l` move the horizon tab on the Campaign, with `[` `]` as the same action. No key moves pane focus; panels are focused with the mouse |
+| `Tab` as pane focus or as the Days and Segments switch | `Tab` and `Shift+Tab` switch Days and Segments. Tab in a text input still goes to the input |
+| `Esc` as close-the-help or as back | Both: Esc closes an open help first, and on Campaign and Segments it goes back when no help is open |
+
+The keymap has three scopes: global, a drill-down (Campaign and Segments), and a single screen. The narrowest scope that matches wins, and the help overlay hides a global line a narrower scope replaces. When the key chips are wider than the terminal, the lowest-weight chips go first (refresh, then `j` and `k`), never help, quit or back.
 
 ### Text entry
 
@@ -320,9 +466,8 @@ While the filter, the command palette, the file path prompt or the as-of input i
 |---|---|---|
 | `j` `k` or arrows | Move down, up | lazygit, k9s, htop and vim |
 | `g` `G` | First, last row | k9s and less |
-| `h` `l` | Move focus between panes (table and inspector) | lazygit panels |
-| `1` to `5` | Go to Overview, Brief, Changes, Record, Data | lazygit panel numbers. The app uses Ctrl or Cmd plus the digit; the terminal cannot rely on those |
-| `Enter` | Open the row (a campaign, a change) | All three |
+| `1` to `5` | Go to Overview, Brief, Changes, Record, Data. Campaign and its Segments tab have no digit: they are opened from a row and left with `Esc` | lazygit panel numbers. The app uses Ctrl or Cmd plus the digit; the terminal cannot rely on those |
+| `Enter` | Open the campaign of the row, on the Overview and on Changes. A second click on the selected row does the same | All three |
 | `Esc`, `Backspace` | Back, close the panel or sheet | k9s and lazygit |
 | `w` | Why: open the Inspector on the selected number | New. Mnemonic |
 | `u` | Upload a file | New. Mnemonic |
@@ -340,20 +485,21 @@ While the filter, the command palette, the file path prompt or the as-of input i
 | Context | Keys | Does |
 |---|---|---|
 | Overview | `b` | Jump to the Brief, from the "Waiting on you" line. Same as `2` |
-| Brief | `a`, `x` | Open the approve or reject confirm sheet for the selected advice. Disabled under time travel |
-| Campaign | `Tab`, `Shift+Tab` | Switch between the Days and Segments tabs |
-| Campaign | `[`, `]` | Switch the horizon tab (by day 7, 30-day). `h` and `l` stay pane focus |
-| Campaign, Segments tab | `m` | Cycle the metric filter (`ctr`, `cpa`, `cvr`) |
-| Campaign, Segments tab | `a`, `x` | As on the Brief. Disabled under time travel |
-| Campaign, 30-day unavailable | `r` | Remind me (offers "Copy the date") |
+| Brief | `a`, `x` | Open the approve or reject confirm sheet for the selected advice. Built. A press on advice that is already decided, or while the answer is stale, says so in the context line. Time travel is not built, so nothing is disabled yet |
+| Campaign, Segments | `Tab`, `Shift+Tab` | Switch between the Days and Segments tabs of the open campaign |
+| Campaign, Segments | `Esc`, `Backspace` | Back to the screen the campaign was opened from (Overview or Changes). The campaign is forgotten, so opening it again reads it again |
+| Campaign | `h` `l` or `[` `]` | Earlier, later horizon tab (by day 7, by day 30). They wrap. Pane focus has no key: the mouse focuses a panel, and Tab is not used for it |
+| Campaign, Segments tab | `m` | Not bound yet. Cycle the metric filter (`ctr`, `cpa`, `cvr`) |
+| Campaign, Segments tab | `a`, `x` | Not bound yet. As on the Brief. Disabled under time travel |
+| Campaign, 30-day unavailable | `r` | Not bound yet. Remind me (offers "Copy the date"). `r` stays free for it: it is never Refresh and never moves the horizon |
 | Failed state | `s` | Restart the service |
 | Failed state | `c` | Copy details |
 | Confirm sheet (approve, reject, upload) | Left, Right, `Tab` | Move between Cancel and the verdict. Focus starts on the safe choice |
 | Confirm sheet | `Enter` | Do the focused choice |
-| Confirm sheet | `Esc` | Cancel. A confirm never uses `y` |
+| Confirm sheet | `Esc` | Cancel. A confirm never uses `y`, and no letter is bound in it, so `a`, `x` and `y` do nothing. A recorded answer closes the sheet and the context line says what was recorded. A refusal stays in the sheet in the service's words, and a second Enter on the verdict sends it again |
 | Upload step 1 | Text entry rule | The path prompt is a text input. `Enter` previews |
 | Upload step 2 | `p` | Change the platform |
-| Upload step 2 | `d` | Change the "Taken on" day (a text input) |
+| Upload step 2 | `d` | Not bound yet. Change the "Taken on" day (a text input). The client has no `known_at` for a preview |
 | Upload step 2 | `m` | Edit a mapping. Prints that it is a script command only |
 | Upload step 2 | `Enter`, `Esc` | Do the focused choice (Reject first), reject. Reject is client side |
 | Inspector | `y` | Copy the `estimate_id` |
@@ -411,7 +557,7 @@ The Textual spike at 80 by 24 showed the failure: the inspector took a third of 
 Screen readers. A terminal interface is a weak fit, and the desktop app is better for a screen reader user. A terminal screen reader (NVDA with Windows Terminal, VoiceOver with Terminal.app) reads the character grid. It has no table or focus structure to follow, and it announces redraws. ratatui exposes no accessibility tree: it draws a cell buffer. What the design does offer:
 
 - Every claim is the engine's own sentence, so reading a row line by line is meaningful.
-- A plain mode, to be built in the front binary: `adperf --plain`, or `NO_COLOR` set together with `TERM=dumb`. It skips the full screen and prints what `adperf-engine run` prints. That text exists today and is already sentence-based and linear. The plain mode switch does not exist yet. A non-terminal with no arguments prints help, as the command map says, and is not plain mode.
+- A plain mode, built in the front binary: `adperf --plain`, or `NO_COLOR` set together with `TERM=dumb`. It skips the full screen and prints what `adperf-engine run` prints. That text exists today and is already sentence-based and linear. A non-terminal with no arguments prints help, as the command map says, and is not plain mode.
 - The status line is the one place that changes, so a reader can watch one line.
 
 ## Stack decision
@@ -568,7 +714,7 @@ What the front binary parses, and nothing else:
 
 - No arguments, with stdin and stdout both terminals: open the interface. With no terminal: run `adperf-engine` with no arguments (help).
 - `tui [--as-of DAY] [--screen NAME] [--data-dir DIR]`: open the interface. With no terminal it prints "adperf tui needs a terminal." and exits 2.
-- `--plain [--as-of DAY]`: run `adperf-engine run [--as-of DAY]` and pass its text through. `NO_COLOR` set with `TERM=dumb` does the same for a bare `adperf`. To be built.
+- `--plain [--as-of DAY]`: run `adperf-engine run [--as-of DAY]` and pass its text through. `NO_COLOR` set with `TERM=dumb` does the same for a bare `adperf` on a terminal. Built.
 - Anything else: pass every argument to `adperf-engine` unchanged, with its stdio and exit code. `adperf run --json`, `adperf brief` and `adperf ingest upload` behave as they do today.
 
 Who owns which name:
@@ -607,52 +753,62 @@ Things the spikes found that change the build, beyond the numbers.
 ## Not verified
 
 - Every terminal row in [Terminal support](#terminal-support): Windows Terminal, the old console host, Terminal.app, iTerm2, Linux terminals, SSH and tmux, live. Only headless buffers were produced. The user's main monitor was not touched.
-- The `NO_COLOR` and `TERM=dumb` plain mode. It is to be built.
+- The `NO_COLOR` and `TERM=dumb` plain mode against a real engine and a real terminal. The unit tests cover the parsing and a stub engine covers the pass-through; the engine's own colour output was not checked.
 - Cold start after a reboot, with antivirus scanning.
 - ratatui's startup in a real terminal (paint time), and Textual's.
 - Textual on Python 3.15, and ratatui behaviour in tmux.
 - The `insta` workflow was named from its documentation and not run here.
 
-## Retiring the CLI name
+## Retiring the old command-line name
 
-The user's direction: the terminal interface is the human interface, and the non-interactive subcommands are "script commands". Nothing in this unit renames anything. A later unit does the sweep. This is its list. Counts are from a word search for the three letters, case-insensitive, on `3b4abff`. Substring hits are not the name: `clippy` in `.github/workflows/app.yml` and `staticlib` in `app/src-tauri/Cargo.toml`.
+The user's direction: the terminal interface is the human interface, and the non-interactive subcommands are "script commands". The sweep is done. This is the record of what it changed. `tests/test_no_cli_word.py` keeps the old word out: it fails on the three capital letters as a whole word under `src`, `tests`, `scripts`, `docker`, `docs` (except the dated `docs/findings`), `app/crates`, `app/src`, `app/src-tauri/src`, `README.md`, `CLAUDE.md` and `CONTRIBUTING.md`. Its one allowlist entry is a third-party product name, "Google Cloud" followed by the word, in `README.md`. `@tauri-apps/cli` is lowercase and lives in `app/package.json`, outside the scanned paths.
 
-Third-party names are not ours and stay: `@tauri-apps/cli` in `app/package.json` and `pnpm-lock.yaml`, and "Google Cloud CLI" in `README.md:140`.
+| Was | Now |
+|---|---|
+| Module `adperf/cli.py` | `adperf/commands.py` |
+| Console script `adperf = "adperf.cli:app"` | `adperf-engine = "adperf.commands:app"`. The Rust front binary owns `adperf` |
+| `_is_cli_command` in `tests/test_no_comments.py` | `_is_script_command` |
+| `tests/test_cli.py`, `tests/test_cli_client.py` | `tests/test_commands.py`, `tests/test_commands_client.py` |
+| `from adperf.cli import app` in the tests, `-m adperf.cli` in `test_service.py` | `adperf.commands` |
+| `default_serve_program` in `adperf-client` | `engine_program`, which looks for `adperf-engine` |
+| `docker/serve_smoke.py` ran `adperf serve` and `adperf service stop` | Runs `adperf-engine serve` and `adperf-engine service stop` |
+| The word in the README, `CLAUDE.md`, `docs/roadmap.md`, `docs/architecture.md` and the design pages | "script commands" or "terminal interface" |
 
-Where a reader or user sees the name:
+Left as they were: `docs/findings/*.md` (dated records; the cold-run profile gained a one-line pointer from `adperf.cli` to `adperf.commands`), git history, and every message the engine prints. Those messages say `adperf run` and `adperf ingest upload FILE`, which stay correct because the front binary passes them through.
 
-| Place | Mentions | Proposed wording |
+An installed copy of `adperf` (a virtualenv, a Docker image, the app's sidecar) holds the old console script until it is reinstalled: `pip install -e .` writes `adperf-engine`. A stale `adperf` Python script left in a venv can shadow the front binary, so `scripts/setup-dev` replaces it with the front binary. No `adperf/cli.py` re-export was kept, per the repo's rule against compatibility layers.
+
+## The front binary, as built
+
+`adperf` is the `adperf` binary of the `adperf-tui` crate (`src/main.rs`, with the parsing in `src/front.rs`). It is a second name for nothing: the old `adperf-tui` binary was renamed, so there is one program and no new crate.
+
+Arguments parse into one value, `Invocation`:
+
+| Arguments | Invocation | Result |
 |---|---|---|
-| `README.md` | lines 235, 348, 382, 395 (the module list, "not CLI commands", "docstrings of CLI commands", "the CLI and `adperf serve` run in a container") | "script commands", "commands module" |
-| `docs/roadmap.md` | line 22 ("the CLI and the app are both clients") | "the terminal interface, the script commands and the app" |
-| `docs/design/interface.md` | 14 mentions: title "adperf interface: CLI and desktop app", the architecture diagram label `adperf CLI`, "CLI" section heading and its table, the Startup and Decision text | Retitle "adperf interface: terminal, script commands and desktop app". The "CLI" section becomes "Script commands" and points here for the terminal interface |
-| `docs/design/engine-core.md` | 7 mentions, including "The CLI command, in full (`cli.py`)" and the flow `cli -> engine.run` | "the script command", `commands.py` |
-| `docs/design/contract.md` | 2 mentions: `adperf.cli` in the import rule, and "The CLI text prints the head line once" | `adperf.commands`, "The script command's text" |
-| `docs/design/service.md` | 2 mentions ("The CLI is a client of it") | "The terminal interface and the script commands are clients of it" |
-| `docs/design/architecture.html` | 3 mentions: the subtitle, a diagram label, "so the CLI and the app cannot corrupt" | Same wording as `interface.md`. Edit in the same change, as that page's own rule says |
-| `docs/architecture.md` | line 62 (`name`: "CLI identifier and landing folder name") | "script command argument and landing folder name" |
-| `docs/findings/*.md` | 13 mentions in six dated findings (calibration, change-detection, segment-defaults, thin-segments, answer-cache, cold-run-profile) | Leave. They are dated records of measurements. `2026-12-cold-run-profile.md` lines 73 and 74 name the module `adperf.cli` and should get a one-line pointer to the new name |
-| `CLAUDE.md` (repo) | line 17 ("CLI command docstrings" as an allowed docstring form) | "script command docstrings" |
-| `src/adperf` user-facing strings | None say the three letters. They name commands: `engine/_say.py:386`, `engine/_say.py:550`, `engine/_brief.py:139`, `engine/_run.py:208`, `engine/_ledger.py:498`, `analysis/ctr_baseline.py:121` ("run `adperf run` first", "run `adperf ingest upload`") | Keep as script commands in the strings the script commands print. For the interface, add an action code beside `NextStep.command` (finding 4) so the interface shows the action |
-| `src/adperf/cli.py` help text | `typer.Typer(help="Local-first ad performance analytics.")` and each subcommand docstring. No mention of the name | Unchanged. Add a line saying bare `adperf` opens the interface |
-| The app's copy | No mention in `app/src`. The startup view prints `failure.command` and next steps pass through as text | Nothing now. If next steps become actions, the app changes with them |
+| none, stdin and stdout are terminals | `Tui(Launch)` with every field empty | Opens the interface |
+| none, with `NO_COLOR` set and `TERM=dumb`, on a terminal | `Plain { as_of: None }` | Runs `adperf-engine run` with `NO_COLOR=1` |
+| none, no terminal | `PassThrough([])` | Runs `adperf-engine` with no arguments (help) |
+| `tui [--as-of DAY] [--screen NAME] [--data-dir DIR]` | `Tui(Launch { as_of, landing, data_dir })` | Opens the interface. `NAME` is a tab name (`overview`, `brief`, `changes`, `record`, `data`) or `campaign:ID`. `--data-dir` replaces `ADPERF_DATA_DIR` and `ADPERF_LEDGER_PATH` for this run |
+| `--plain [--as-of DAY]` | `Plain { as_of }` | Runs `adperf-engine run [--as-of DAY]` with `NO_COLOR=1` and prints what it prints |
+| anything else | `PassThrough(args)` | Runs `adperf-engine` with the same arguments, stdin, stdout, stderr and environment, and exits with its code |
 
-Code identifiers that carry the name:
+Decisions the design left open:
 
-| Identifier | Where | Proposed |
-|---|---|---|
-| Module `adperf/cli.py` (541 lines) | `src/adperf/cli.py` | `adperf/commands.py`. `typer` stays inside it |
-| Entry point `adperf = "adperf.cli:app"` | `pyproject.toml:36` | `adperf-engine = "adperf.commands:app"`. The Rust front binary takes `adperf` (decided) |
-| `_is_cli_command` | `tests/test_no_comments.py:68`, used at `:90`. It exempts command docstrings, which are `--help` text (`CLAUDE.md` line 17) | `_is_script_command`. Same check, new name |
-| `tests/test_cli.py`, `tests/test_cli_client.py` | tests | `tests/test_commands.py`, `tests/test_commands_client.py` |
-| `from adperf.cli import app` | 11 test files: `test_answers`, `test_brief`, `test_changes`, `test_cli`, `test_cli_client` (two places, one inside a string), `test_ledger_split`, `test_segment_ranking`, `test_service` (and `-m adperf.cli` at lines 543 and 553), `test_upload_preview` (also monkeypatches the string `adperf.cli._interactive`), `test_views` | Same imports from `adperf.commands` |
-| `tests/test_startup_imports.py` | imports `adperf.cli` in `MODULES`, and the test name `test_starting_the_service_or_cli_does_not_load_pandas` | `adperf.commands`, and a name with "script commands" |
-| `docs/design/contract.md` rule "the package imports nothing from `adperf.cli`" | docs | Same wording with the new module name |
-| `scripts/`, `docker/`, `.github/` | None import the module. `docker/serve_smoke.py` runs the console script by name at lines 108 and 113, which the rename of the console script changes | `docker/serve_smoke.py` runs `adperf-engine`. `scripts/docker-test.sh` and `.github/` need no edit |
-| `app/src-tauri/src/startup.rs` | `default_serve_program` looks for `adperf` (lines 285 to 298), and tests at 363 and 535 use `no-such-adperf serve` | `adperf-engine` throughout |
-| Graph and caches | `graphify-out/` mentions `cli.py` | Rebuilt by `graphify update .` after the rename |
+- An option `tui` or `--plain` does not know is a usage error with exit 2, for example `adperf tui: unknown option --bogus`. It is never dropped and never forwarded: the engine has no `tui` command, so forwarding would give a misleading "no such command".
+- `tui` with no terminal prints `adperf tui needs a terminal.` and exits 2, as specified.
+- `--plain` sets `NO_COLOR=1` for the engine. It adds no formatting of its own, so "plain" means exactly the text `run` prints.
+- `--as-of` and `--screen` are honoured by the interface: the day rides on every route that takes one, and `--screen` picks the first screen. `campaign:ID` opens the campaign with its id as the title until the answer arrives.
+- When the engine cannot be started, the front binary prints `adperf: cannot run PATH: REASON` and exits 127 (not found) or 126.
 
-What renaming the entry-point module touches: `src/adperf/cli.py` (the file), `pyproject.toml:36`, `tests/test_no_comments.py`, the 11 test files and their imports, the one monkeypatch string in `test_upload_preview.py`, the two subprocess `-m adperf.cli` calls in `test_service.py`, `tests/test_startup_imports.py`, the doc rule in `contract.md`, and `2026-12-cold-run-profile.md`. An installed copy of `adperf` (a virtualenv, a Docker image, the app's sidecar) holds the old console script until it is reinstalled: `pip install -e .` rewrites it as `adperf-engine`, and the engine image rebuilds on `COPY src`. A stale `adperf` Python script left in a venv can shadow the front binary, so the dev setup removes it. Keep a one-line `adperf/cli.py` that re-exports `app` for one release if an outside script runs `python -m adperf.cli`; delete it after, per the repo's rule against compatibility layers. The sweep is a rename plus import edits with no behaviour change, so one pull request with `check.sh --full` as its gate is enough.
+Engine lookup, shared by the front binary, the interface's service start and the desktop shell (`adperf_client::startup::engine_program`), first match wins:
+
+1. `ADPERF_SERVE_CMD`, when set and not empty.
+2. `adperf-engine` (`adperf-engine.exe` on Windows) in the folder of the running binary. In a dev checkout the front binary sits in `.venv/Scripts` beside it.
+3. `.venv/Scripts/adperf-engine.exe` (`.venv/bin/adperf-engine` off Windows) in the checkout the binary was built from, searched upward from the crate folder.
+4. `adperf-engine` on the path.
+
+Dev setup: `scripts/setup-dev` builds the release binary and copies it over `.venv/Scripts/adperf(.exe)`. See `CONTRIBUTING.md`.
 
 ## Open questions for the owner
 

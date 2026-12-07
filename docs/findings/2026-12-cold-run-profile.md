@@ -73,6 +73,8 @@ Notes on the split.
 | `import adperf.cli` alone | 0.37 to 0.39 s |
 | `import adperf.cli` plus service app and server | 0.88 to 0.96 s |
 
+The module `adperf.cli` named in this table is now `adperf.commands`.
+
 By `python -X importtime` (cumulative, overlapping, 3 runs), pandas is 333 ms, pydantic_settings 77, numpy 72, typer 66, duckdb 36. About 0.9 s of the 0.99 s to first `hello` is imports (inferred by subtraction: the import-only process takes 0.88 to 0.96 s). The ledger open, `icacls` call (18 ms alone) and server bind make up the rest. No heavy import happens late: no new top-level package loads during `engine.answer`.
 
 The first answer after an upload commit was not driven end to end. The nearest proxy is the "fresh day" row above, which runs the same `engine.answer` compute. I did not read the commit route.

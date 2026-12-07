@@ -8,7 +8,7 @@ import pytest
 from typer.testing import CliRunner
 
 from adperf import engine
-from adperf.cli import app
+from adperf.commands import app
 from adperf.contract import types as wire
 from tests.synthetic import day, ingest_day
 
@@ -29,7 +29,7 @@ def test_every_wire_literal_lists_exactly_the_engines_values(literal, engine_val
     assert set(get_args(literal)) == engine_values
 
 
-def _cli(*args: str) -> str:
+def _cmd(*args: str) -> str:
     result = CliRunner().invoke(app, list(args))
     assert result.exit_code == 0, result.output
     return result.output
@@ -51,9 +51,9 @@ def test_explain_json_validates_and_its_headline_is_the_texts_first_line(setting
     ledger = connect_ledger(settings=settings)
     est = engine.run(ledger, as_of=day(9)).totals[0]
     ledger.close()
-    text = _cli("explain", est.estimate_id)
+    text = _cmd("explain", est.estimate_id)
     env = wire.Envelope[wire.ExplainPayload].model_validate_json(
-        _cli("explain", est.estimate_id, "--json")
+        _cmd("explain", est.estimate_id, "--json")
     )
     assert env.contract == wire.CONTRACT_VERSION and env.command == "explain"
     assert env.data.headline.text == text.splitlines()[0]
@@ -90,7 +90,7 @@ def _unsegmented_without_conversions(settings) -> None:
 def test_capabilities_json_has_one_row_per_analysis_and_scope_with_all_its_reasons(settings):
     _unsegmented_without_conversions(settings)
     env = wire.Envelope[wire.CapabilitiesPayload].model_validate_json(
-        _cli("capabilities", "--json")
+        _cmd("capabilities", "--json")
     )
     scopes = [(r.analysis, r.scope) for r in env.data.capabilities]
     assert len(scopes) == len(set(scopes))
@@ -100,7 +100,7 @@ def test_capabilities_json_has_one_row_per_analysis_and_scope_with_all_its_reaso
         if isinstance(r.availability, wire.Unavailable)
     ]
     assert waiting and all(len(a.reasons) >= 2 for a in waiting)
-    text = _cli("capabilities").splitlines()
+    text = _cmd("capabilities").splitlines()
     assert len(text) == len(env.data.capabilities) + sum(len(a.reasons) for a in waiting)
     for a in waiting:
         for reason in a.reasons:
@@ -109,11 +109,11 @@ def test_capabilities_json_has_one_row_per_analysis_and_scope_with_all_its_reaso
 
 def test_run_json_has_one_unavailable_group_per_analysis(settings):
     _unsegmented_without_conversions(settings)
-    env = wire.Envelope[wire.RunPayload].model_validate_json(_cli("run", "--json"))
+    env = wire.Envelope[wire.RunPayload].model_validate_json(_cmd("run", "--json"))
     waiting = [g for g in env.data.groups if isinstance(g, wire.UnavailableGroup)]
     assert waiting and all(len(g.reasons) >= 2 for g in waiting)
     assert len({(g.analysis, g.title) for g in waiting}) == len(waiting)
-    text = _cli("run").splitlines()
+    text = _cmd("run").splitlines()
     for g in waiting:
         assert text.count(f"  {g.title}: not available yet") == 1
         for reason in g.reasons:
@@ -126,17 +126,17 @@ def test_an_unavailable_number_must_carry_a_reason():
 
 
 def test_version_json_names_the_contract_and_every_analysis(settings):
-    env = wire.Envelope[wire.VersionPayload].model_validate_json(_cli("version", "--json"))
+    env = wire.Envelope[wire.VersionPayload].model_validate_json(_cmd("version", "--json"))
     assert env.data.contract == wire.CONTRACT_VERSION == "1.8.0"
     assert [a.name for a in env.data.analyses] == [a.key.name for a in engine.ANALYSES]
-    assert json.loads(_cli("version", "--json"))["data"]["engine"] == env.data.engine
+    assert json.loads(_cmd("version", "--json"))["data"]["engine"] == env.data.engine
 
 
 def test_run_json_carries_every_total_and_the_first_show_of_each_group(settings):
     from adperf.ledger import connect_ledger
 
     _filled(settings, 12)
-    out = _cli("run", "--as-of", day(11).isoformat(), "--show", "3", "--json")
+    out = _cmd("run", "--as-of", day(11).isoformat(), "--show", "3", "--json")
     env = wire.Envelope[wire.RunPayload].model_validate_json(out)
     ledger = connect_ledger(settings=settings)
     report = engine.run(ledger, as_of=day(11))
@@ -167,11 +167,11 @@ def test_two_accounts_sharing_a_campaign_key_are_separate_in_json_and_in_the_tex
                 )
     ledger.close()
     day_arg = ["--as-of", day(11).isoformat()]
-    env = wire.Envelope[wire.RunPayload].model_validate_json(_cli("run", *day_arg, "--json"))
+    env = wire.Envelope[wire.RunPayload].model_validate_json(_cmd("run", *day_arg, "--json"))
     subjects = {(c.subject.account_key, c.subject.key) for c in env.data.totals}
     assert {a for a, _ in subjects} == {"acct-a", "acct-b"}
     assert len(subjects) == 8
-    text = _cli("run", *day_arg, "--show", "4")
+    text = _cmd("run", *day_arg, "--show", "4")
     assert "... 4 more campaign(s)" in text
     assert len([c for c in env.data.totals if c.subject.key == "c1"]) >= 2
 
@@ -179,8 +179,8 @@ def test_two_accounts_sharing_a_campaign_key_are_separate_in_json_and_in_the_tex
 def test_run_text_and_json_agree_on_every_recommendation(settings):
     _filled(settings, 12)
     day_arg = ["--as-of", day(11).isoformat()]
-    text = _cli("run", *day_arg)
-    env = wire.Envelope[wire.RunPayload].model_validate_json(_cli("run", *day_arg, "--json"))
+    text = _cmd("run", *day_arg)
+    env = wire.Envelope[wire.RunPayload].model_validate_json(_cmd("run", *day_arg, "--json"))
     for r in env.data.recommendations:
         assert f"  {r.recommendation_id}  {r.say.text}  [{r.verdict}]" in text
 
@@ -188,15 +188,15 @@ def test_run_text_and_json_agree_on_every_recommendation(settings):
 def test_brief_and_changes_json_validate_and_match_their_text(settings):
     _filled(settings, 28)
     day_arg = ["--as-of", day(27).isoformat()]
-    _cli("run", *day_arg)
-    brief = wire.Envelope[wire.BriefPayload].model_validate_json(_cli("brief", *day_arg, "--json"))
-    text = _cli("brief", *day_arg)
+    _cmd("run", *day_arg)
+    brief = wire.Envelope[wire.BriefPayload].model_validate_json(_cmd("brief", *day_arg, "--json"))
+    text = _cmd("brief", *day_arg)
     for pick in brief.data.items:
         assert pick.say.text in text and pick.effect.say.text in text
     changes = wire.Envelope[wire.ChangesPayload].model_validate_json(
-        _cli("changes", *day_arg, "--json")
+        _cmd("changes", *day_arg, "--json")
     )
-    text = _cli("changes", *day_arg, "--show", "100")
+    text = _cmd("changes", *day_arg, "--show", "100")
     assert changes.data.campaigns
     for change in changes.data.campaigns:
         assert f"  {change.estimate_id[:8]}  {change.headline.text}" in text
@@ -219,11 +219,11 @@ def test_the_honesty_label_follows_the_wilson_interval(n, share, code):
 
 def test_a_ledger_with_no_scored_forecast_has_nothing_scored_in_both_tables(settings):
     _filled(settings, 3)
-    out = _cli("track-record", "--json")
+    out = _cmd("track-record", "--json")
     env = wire.Envelope[wire.TrackRecordPayload].model_validate_json(out)
     assert isinstance(env.data.by_made_at, wire.NothingScored)
     assert isinstance(env.data.by_size, wire.NothingScored)
-    assert _cli("track-record").strip() == env.data.by_made_at.say.text
+    assert _cmd("track-record").strip() == env.data.by_made_at.say.text
 
 
 def test_track_record_json_labels_every_row_and_its_text_is_the_table(settings):
@@ -234,11 +234,11 @@ def test_track_record_json_labels_every_row_and_its_text_is_the_table(settings):
         ingest_day(ledger, d)
         engine.run(ledger, as_of=day(d))
     ledger.close()
-    env = wire.Envelope[wire.TrackRecordPayload].model_validate_json(_cli("track-record", "--json"))
+    env = wire.Envelope[wire.TrackRecordPayload].model_validate_json(_cmd("track-record", "--json"))
     assert isinstance(env.data.by_made_at, wire.Scored)
     rows = env.data.by_made_at.rows
     assert rows and all(r.label.code and r.say.text for r in rows)
-    text = _cli("track-record")
+    text = _cmd("track-record")
     assert text.splitlines()[0].startswith("analysis")
     assert len(text.splitlines()) >= len(rows) + 1
 
@@ -256,7 +256,7 @@ def test_the_engine_commands_format_no_numbers_themselves():
         "changes_cmd",
         "version_cmd",
     }
-    tree = ast.parse((Path(engine.__file__).parents[1] / "cli.py").read_text(encoding="utf-8"))
+    tree = ast.parse((Path(engine.__file__).parents[1] / "commands.py").read_text(encoding="utf-8"))
     for fn in tree.body:
         if isinstance(fn, ast.FunctionDef) and fn.name in engine_commands:
             assert not [n for n in ast.walk(fn) if isinstance(n, ast.JoinedStr)], fn.name
@@ -279,9 +279,9 @@ def test_track_record_text_names_the_honesty_label_beside_each_row(settings):
             )
         engine.run(ledger, as_of=day(d), analyses=(engine.DelayForecast(), engine.CampaignTotal()))
     ledger.close()
-    env = wire.Envelope[wire.TrackRecordPayload].model_validate_json(_cli("track-record", "--json"))
+    env = wire.Envelope[wire.TrackRecordPayload].model_validate_json(_cmd("track-record", "--json"))
     assert isinstance(env.data.by_made_at, wire.Scored)
-    lines = _cli("track-record").splitlines()
+    lines = _cmd("track-record").splitlines()
     rows = [
         r
         for t in (env.data.by_made_at, env.data.by_size)

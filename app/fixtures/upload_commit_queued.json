@@ -1,0 +1,14 @@
+{
+  "contract": "1.8.0",
+  "command": "job",
+  "as_of": "2026-03-02",
+  "data": {
+    "id": "j1",
+    "kind": "commit_upload",
+    "state": "queued",
+    "say": {
+      "code": "job.queued",
+      "text": "Waiting to write the upload."
+    }
+  }
+}

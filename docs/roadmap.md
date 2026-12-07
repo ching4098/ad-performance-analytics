@@ -19,7 +19,7 @@ Its users run ads and export data: an in-house marketer, a small agency, an anal
 
 Items 1 to 3 build on each other. Items 4 and 5 can start in parallel.
 
-1. **The service and the JSON contract.** One local service owns the DuckDB file, and the CLI and the app are both clients. Every command gains `--json`, and `upload` previews the mapping before it writes. Design in `docs/design/interface.md`. It is designed and not built, and the CLI still uses today's command names.
+1. **The service and the JSON contract.** One local service owns the DuckDB file, and the terminal interface, the script commands and the app are all clients. Every command gains `--json`, and `upload` previews the mapping before it writes. Design in `docs/design/interface.md`. It is designed and not built, and the script commands still use today's command names.
 2. **Pacing, reports and annotations.** Pacing forecasts to the end of the period. Reports export a period's totals, changes and decisions in plain sentences. Annotations let a person mark a date such as "budget doubled", so changes near it are explained first. These reuse the totals, the brief and change detection (`docs/design/workflows.md`).
 3. **The app.** A prototype in HTML first, then the shipped app. The first screen, the platform and the name are open (see the decisions below).
 4. **A real export.** The mapper has only seen synthetic files. One anonymised export from the product owner is needed. No public dataset stands in for it.

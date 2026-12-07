@@ -42,3 +42,27 @@ $env:PYTHONHASHSEED = "0"
 graphify update .
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 graphify hook status
+
+$venvScripts = Join-Path $root ".venv\Scripts"
+$cargoBin = Join-Path $env:USERPROFILE ".cargo\bin"
+if (Test-Path $cargoBin) { $env:PATH = "$cargoBin;$env:PATH" }
+if ((Test-Path $venvScripts) -and (Get-Command cargo -ErrorAction SilentlyContinue)) {
+    Push-Location (Join-Path $root "app")
+    try {
+        cargo build --release -p adperf-tui --bin adperf
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    } finally {
+        Pop-Location
+    }
+    $built = Join-Path $root "app\target\release\adperf.exe"
+    $placed = Join-Path $venvScripts "adperf.exe"
+    $same = (Test-Path $placed) -and ((Get-FileHash $built).Hash -eq (Get-FileHash $placed).Hash)
+    if ($same) {
+        Write-Host "setup-dev: $placed is already the front binary"
+    } else {
+        Copy-Item $built $placed -Force
+        Write-Host "setup-dev: placed the front binary at $placed"
+    }
+} else {
+    [Console]::Error.WriteLine("setup-dev: front binary not placed (needs .venv and cargo); see CONTRIBUTING.md")
+}

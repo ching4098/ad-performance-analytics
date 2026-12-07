@@ -19,6 +19,7 @@ APP_DIRS = (
     "app/crates/adperf-client/tests",
     "app/crates/adperf-tui/src",
     "app/crates/adperf-tui/tests",
+    "app/crates/adperf-tui/examples",
     "app/crates/gen-contract/src",
     "app/scripts",
 )
@@ -74,7 +75,7 @@ def _python_files() -> list[Path]:
     )
 
 
-def _is_cli_command(node: ast.AST) -> bool:
+def _is_script_command(node: ast.AST) -> bool:
     return isinstance(node, ast.FunctionDef) and any(
         isinstance(d, ast.Call)
         and isinstance(d.func, ast.Attribute)
@@ -96,7 +97,7 @@ def violations(path: Path) -> list[str]:
         is_text = isinstance(node, ast.Constant) and isinstance(node.value, str)
         if is_text and SQL_IN_STRING.search(node.value):
             found.append(f"{where}:{node.lineno}: SQL comment in a string")
-        if documented and not _is_cli_command(node):
+        if documented and not _is_script_command(node):
             line = getattr(node, "lineno", 1)
             found.append(f"{where}:{line}: docstring on {getattr(node, 'name', 'module')}")
     return found

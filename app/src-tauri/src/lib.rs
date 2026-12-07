@@ -55,7 +55,7 @@ impl Shared {
 
     fn launcher(&self) -> ServeProcess {
         ServeProcess {
-            program: startup::default_serve_program(
+            program: startup::engine_program(
                 &self.vars,
                 std::path::Path::new(env!("CARGO_MANIFEST_DIR")),
             ),

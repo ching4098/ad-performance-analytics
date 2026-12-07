@@ -6,7 +6,7 @@ from typer.testing import CliRunner
 
 import adperf
 from adperf import engine
-from adperf.cli import app
+from adperf.commands import app
 from adperf.contract import types as wire
 from tests.synthetic import day, ingest_day
 
@@ -207,7 +207,7 @@ def test_a_recomputed_answer_replaces_the_stale_one_for_the_same_question(filled
     assert row == (1,)
 
 
-def test_the_cli_prints_the_same_text_from_the_cache(settings):
+def test_the_script_command_prints_the_same_text_from_the_cache(settings):
     from adperf.ledger import connect_ledger
 
     con = connect_ledger(settings=settings)
@@ -215,15 +215,15 @@ def test_the_cli_prints_the_same_text_from_the_cache(settings):
         ingest_day(con, d)
     con.close()
 
-    def cli(*args: str) -> str:
+    def script(*args: str) -> str:
         result = CliRunner().invoke(app, list(args))
         assert result.exit_code == 0, result.output
         return result.output
 
     for command in (["run"], ["track-record"], ["capabilities"], ["brief"], ["changes"]):
-        first = cli(*command)
-        second = cli(*command)
-        third = cli(*command, "--json")
+        first = script(*command)
+        second = script(*command)
+        third = script(*command, "--json")
         if command == ["run"]:
             first = second
         assert first == second

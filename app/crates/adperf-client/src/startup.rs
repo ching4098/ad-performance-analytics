@@ -282,20 +282,30 @@ impl Launcher for ServeProcess {
     }
 }
 
-pub fn default_serve_program(vars: &state::Vars, manifest_dir: &Path) -> PathBuf {
+pub const ENGINE_NAME: &str = "adperf-engine";
+
+pub fn engine_program(vars: &state::Vars, manifest_dir: &Path) -> PathBuf {
+    let beside = std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(Path::to_path_buf));
+    find_engine(vars, beside.as_deref(), manifest_dir)
+}
+
+fn find_engine(vars: &state::Vars, beside: Option<&Path>, manifest_dir: &Path) -> PathBuf {
     if let Some(program) = vars.get("ADPERF_SERVE_CMD").filter(|p| !p.is_empty()) {
         return PathBuf::from(program);
     }
-    let relative = if cfg!(windows) {
-        Path::new(".venv").join("Scripts").join("adperf.exe")
-    } else {
-        Path::new(".venv").join("bin").join("adperf")
-    };
-    manifest_dir
+    let file = format!("{ENGINE_NAME}{}", std::env::consts::EXE_SUFFIX);
+    let next_to_binary = beside.map(|dir| dir.join(&file));
+    let scripts = if cfg!(windows) { "Scripts" } else { "bin" };
+    let in_checkout = manifest_dir
         .ancestors()
-        .map(|dir| dir.join(&relative))
+        .map(|dir| dir.join(".venv").join(scripts).join(&file));
+    next_to_binary
+        .into_iter()
+        .chain(in_checkout)
         .find(|candidate| candidate.is_file())
-        .unwrap_or_else(|| PathBuf::from("adperf"))
+        .unwrap_or_else(|| PathBuf::from(ENGINE_NAME))
 }
 
 #[cfg(test)]
@@ -360,7 +370,7 @@ mod tests {
 
     impl Launcher for Missing {
         fn describe(&self) -> String {
-            "no-such-adperf serve".into()
+            "no-such-adperf-engine serve".into()
         }
 
         fn launch(&self) -> io::Result<Box<dyn Launched>> {
@@ -532,7 +542,7 @@ mod tests {
             steps.last(),
             Some(&Startup::Failed {
                 failure: Failure::EngineMissing {
-                    command: "no-such-adperf serve".into(),
+                    command: "no-such-adperf-engine serve".into(),
                     reason: "program not found".into()
                 }
             })
@@ -634,30 +644,38 @@ mod tests {
         assert_eq!(last_error_line(&dir.path().join("none.log")), "");
     }
 
+    fn executable(dir: &Path, name: &str) -> PathBuf {
+        fs::create_dir_all(dir).expect("mkdir");
+        let file = dir.join(format!("{name}{}", std::env::consts::EXE_SUFFIX));
+        fs::write(&file, "").expect("write");
+        file
+    }
+
     #[test]
-    fn serve_program_prefers_the_env_var_then_the_repo_venv() {
+    fn engine_program_is_found_in_a_fixed_order() {
         let dir = tempfile::tempdir().expect("tempdir");
-        let nested = dir.path().join("app").join("src-tauri");
+        let nested = dir.path().join("app").join("crates").join("adperf-tui");
         fs::create_dir_all(&nested).expect("mkdir");
-        let (sub, name) = if cfg!(windows) {
-            ("Scripts", "adperf.exe")
-        } else {
-            ("bin", "adperf")
-        };
-        let bin = dir.path().join(".venv").join(sub);
-        fs::create_dir_all(&bin).expect("mkdir");
-        fs::write(bin.join(name), "").expect("write");
+        let scripts = if cfg!(windows) { "Scripts" } else { "bin" };
+        let venv = executable(&dir.path().join(".venv").join(scripts), ENGINE_NAME);
+        let beside = executable(&dir.path().join("installed"), ENGINE_NAME);
         let none = state::Vars::default();
-        assert_eq!(default_serve_program(&none, &nested), bin.join(name));
-        let set = state::Vars::of([("ADPERF_SERVE_CMD", "/opt/adperf")]);
+        let installed = dir.path().join("installed");
+
+        let set = state::Vars::of([("ADPERF_SERVE_CMD", "/opt/engine")]);
         assert_eq!(
-            default_serve_program(&set, &nested),
-            PathBuf::from("/opt/adperf")
+            find_engine(&set, Some(&installed), &nested),
+            PathBuf::from("/opt/engine")
         );
+        assert_eq!(find_engine(&none, Some(&installed), &nested), beside);
+        assert_eq!(find_engine(&none, None, &nested), venv);
+        let empty = dir.path().join("empty");
+        fs::create_dir_all(&empty).expect("mkdir");
+        assert_eq!(find_engine(&none, Some(&empty), &nested), venv);
         let elsewhere = tempfile::tempdir().expect("tempdir");
         assert_eq!(
-            default_serve_program(&none, elsewhere.path()),
-            PathBuf::from("adperf")
+            find_engine(&none, Some(&empty), elsewhere.path()),
+            PathBuf::from(ENGINE_NAME)
         );
     }
 }

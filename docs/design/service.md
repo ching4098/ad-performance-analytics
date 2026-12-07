@@ -1,6 +1,6 @@
 # The local service
 
-`adperf serve` runs one process that owns the product ledger (`data/ledger.duckdb`) and answers over loopback HTTP. A desktop app gets answers in milliseconds, and exactly one process writes the ledger. The CLI is a client of it. `adperf/backend.py` picks the service when `service.json` names a process that answers `/hello`, and otherwise runs in process. A 202 is waited on (events cursor, then the job route) and the CLI prints the finished job's `result` envelope, the same one an in-process call returns, so a first `run` on a cold ledger prints its real `newly_logged` and a decision named by a prefix prints the full id and the recommendation text; a recompute job that failed makes the CLI ask the route again, and the 500 failed prints the failure and exits 1. A product command with no route (`ingest upload --mapping`) runs in process, so while the service holds the ledger it prints one line naming `adperf service stop`.
+`adperf serve` runs one process that owns the product ledger (`data/ledger.duckdb`) and answers over loopback HTTP. A desktop app gets answers in milliseconds, and exactly one process writes the ledger. The terminal interface and the script commands are clients of it. `adperf/backend.py` picks the service when `service.json` names a process that answers `/hello`, and otherwise runs in process. A 202 is waited on (events cursor, then the job route) and the script command prints the finished job's `result` envelope, the same one an in-process call returns, so a first `run` on a cold ledger prints its real `newly_logged` and a decision named by a prefix prints the full id and the recommendation text; a recompute job that failed makes the script command ask the route again, and the 500 failed prints the failure and exits 1. A product command with no route (`ingest upload --mapping`) runs in process, so while the service holds the ledger it prints one line naming `adperf service stop`.
 
 ## Run it
 
@@ -38,7 +38,7 @@ Handler threads stay daemon threads. They are idle in a keep-alive read when sto
 Every request needs all three of these, checked in this order.
 
 1. `Host` exactly `127.0.0.1:<port>`, else 421. A page on a rebound DNS name sends its own `Host` and fails here.
-2. No `Origin` header, or one in `service_origins`, else 403. Browsers send `Origin` on cross-origin requests; the CLI and native clients send none.
+2. No `Origin` header, or one in `service_origins`, else 403. Browsers send `Origin` on cross-origin requests; the script commands and native clients send none.
 3. `Authorization: Bearer <token>`, compared with `hmac.compare_digest`, else 401 with an empty body. The token is `secrets.token_urlsafe(32)`, new on every start. It is never read from the query string (URLs leak into logs and history).
 
 No CORS header is ever sent, and `OPTIONS` answers 405, so a page cannot read a response or pass a preflight. Responses carry `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`. `POST` bodies must be `application/json` (an upload may also be `application/octet-stream`), which a plain HTML form cannot send. Body limits: 1 MB, 256 MB for `uploads/preview`. The header read timeout is 10 seconds. A response sent while the request body is unread (a refusal before the body is read) closes the connection, so the unread bytes are never taken for the next request.

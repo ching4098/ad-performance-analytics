@@ -15,7 +15,7 @@ Rules:
 Code under `src/`, `tests/` and `scripts/` carries no comments and no docstrings. `tests/test_no_comments.py` enforces it and runs in CI.
 
 Rules:
-- Do not write a comment or docstring to explain, justify or warn. The only allowed forms are bare tool directives (`# type: ignore[code]`, `# noqa: CODE`, nothing after them), CLI command docstrings (they are `--help` text), and the `-- requires:` / `-- requires_any:` header lines in SQL files.
+- Do not write a comment or docstring to explain, justify or warn. The only allowed forms are bare tool directives (`# type: ignore[code]`, `# noqa: CODE`, nothing after them), script command docstrings (they are `--help` text), and the `-- requires:` / `-- requires_any:` header lines in SQL files.
 - A rule the code must keep goes into a name, a type, an assert or a test, never a note to the next agent.
 - If a fix needs a justification to look acceptable, it is the wrong fix: fix the cause instead.
 - Reasons, method choices and data facts go in `docs/` (findings, design, `docs/data-sources.md`). `docs/` tracks the research and is free text.

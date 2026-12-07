@@ -1,6 +1,6 @@
-# adperf interface: CLI and desktop app
+# adperf interface: terminal, script commands and desktop app
 
-The interface shows only what the engine can honestly answer. It is designed from the research findings in `docs/findings/`, not from a feature list. This document is the contract for the CLI, the desktop app (Windows and macOS) and the HTML prototype.
+The interface shows only what the engine can honestly answer. It is designed from the research findings in `docs/findings/`, not from a feature list. This document is the contract for the terminal interface, the script commands, the desktop app (Windows and macOS) and the HTML prototype.
 
 ## What the interface may claim
 
@@ -13,32 +13,32 @@ The interface shows only what the engine can honestly answer. It is designed fro
 
 ## Architecture
 
-One local engine service owns the data. The CLI and the app are both clients of it.
+One local engine service owns the data. The terminal interface, the script commands and the app are all clients of it.
 
 ```
-  adperf CLI ─┐                       ┌─ reads: DuckDB cursors, never wait
+  adperf cmds ─┐                      ┌─ reads: DuckDB cursors, never wait
               ├─ loopback HTTP ─ adperf serve ─┤
   Desktop app ┘   (contract v1)       └─ writes: one job queue, one writer
                        ▲
-                       └─ events: JobChanged, LedgerChanged (CLI and app refresh together)
+                       └─ events: JobChanged, LedgerChanged (all clients refresh together)
 ```
 
 - **Why a service.** Starting Python and importing the engine takes 1.5 to 5.7 seconds on the development machine (measured, five runs). An app that started a process per click would stall on every click. A service pays that once.
-- **One writer.** Only the service opens the ledger file. Writes go through one queue. Reads use cursors and never wait. DuckDB's file lock is the guard, so two services never race: the second `adperf serve` exits. The service is built and documented in [service.md](service.md) (loopback HTTP, bearer token, long-poll events). The CLI is a client of it: when a service answers, `run`, `brief`, `changes`, `track-record`, `capabilities`, `explain`, `recommend approve|reject` and `ingest upload` go through it and never import the engine. With no live service they run in process as before.
-- **Bundling.** The Tauri app carries a relocatable Python with the engine as a sidecar (an estimated 200 to 300 MB, not yet measured). On macOS it is signed, notarised and distributed outside the Mac App Store; on Windows it is code-signed. The CLI and the app share one data folder and one service.
+- **One writer.** Only the service opens the ledger file. Writes go through one queue. Reads use cursors and never wait. DuckDB's file lock is the guard, so two services never race: the second `adperf serve` exits. The service is built and documented in [service.md](service.md) (loopback HTTP, bearer token, long-poll events). The script commands are clients of it: when a service answers, `run`, `brief`, `changes`, `track-record`, `capabilities`, `explain`, `recommend approve|reject` and `ingest upload` go through it and never import the engine. With no live service they run in process as before.
+- **Bundling.** The Tauri app carries a relocatable Python with the engine as a sidecar (an estimated 200 to 300 MB, not yet measured). On macOS it is signed, notarised and distributed outside the Mac App Store; on Windows it is code-signed. The script commands and the app share one data folder and one service.
 
 ## The contract
 
 Every interface renders from one typed JSON contract (`adperf ... --json`, and the service's routes).
 
-- **Honest states are values, never nulls.** A number is `Estimated` (point, 80% range, what is seen so far), `Settled` (matured, no range), or `Unavailable` (a reason code, an engine-written sentence, and next steps). Each next step carries a button label and the CLI command that does it. The serialiser rejects nulls.
+- **Honest states are values, never nulls.** A number is `Estimated` (point, 80% range, what is seen so far), `Settled` (matured, no range), or `Unavailable` (a reason code, an engine-written sentence, and next steps). Each next step carries a button label and the script command that does it. The serialiser rejects nulls.
 - **The engine writes the sentences.** Every claim carries a `say` string keyed by a code, written from the engine's `Verdict`. A client cannot overstate a result, and the strings can be translated later by code.
 - **One id per number.** A campaign's final forecast shown on two screens is one `estimate_id`, so either opens the same explanation.
 - **Versioned.** The contract has a version that `hello` returns, and a JSON Schema generated from the types.
 
 The two runner packages (in the synthesis scratch folder) hold full type sketches. The base is runner A's `contract.py`. Its routes are `hello`, `home`, `campaigns/{id}`, `segments/{campaign}`, `why/{id}`, `recommendations`, `decision`, `track-record`, `readiness`, `uploads`, `uploads/preview`, `uploads/commit`, `jobs`, `events`, and `replay`. The service serves `hello`, `run`, `home`, `campaigns/{id}`, `segments/{campaign}`, `readiness`, `recommendations`, `changes`, `track-record`, `why`, `decision`, `uploads/preview`, `uploads/commit`, `jobs`, `events` and `shutdown`; `uploads` and `replay` are not served yet.
 
-## CLI
+## Script commands
 
 Everyday commands sit at the top level. Research and public-dataset commands move under `adperf lab`.
 
@@ -59,7 +59,7 @@ Every command takes `--json`, `--as-of DAY` (time travel) and `--data-dir`. Long
 
 ## Desktop app
 
-The system diagram is `docs/design/architecture.html` (open it in a browser). It shows the app, the shell, the service, the ledger and the CLI, with routes, security and where each part is tested. Update it in the same pull request as a change to any of those.
+The system diagram is `docs/design/architecture.html` (open it in a browser). It shows the app, the shell, the service, the ledger and the script commands, with routes, security and where each part is tested. Update it in the same pull request as a change to any of those.
 
 ### Platform decision
 
@@ -107,7 +107,7 @@ Sidebar order: Brief, Overview, Changes (under Today); Track Record, Data (under
 The Rust shell does this on launch, in order. The window and its chrome show immediately.
 
 1. Work out the state directory: `%LOCALAPPDATA%\adperf\<8 hex of sha1(ledger path)>\` on Windows, `~/Library/Application Support/adperf/<same>/` on macOS. Read `service.json` (`pid, port, token, service_id, engine, contract`).
-2. If it exists, call `GET http://127.0.0.1:<port>/hello` from Rust with the `Host` header and `Authorization: Bearer <token>`. A good answer means the service is live (the CLI may have started it). Check `contract`: the app supports major 1 and reads newer minors tolerantly.
+2. If it exists, call `GET http://127.0.0.1:<port>/hello` from Rust with the `Host` header and `Authorization: Bearer <token>`. A good answer means the service is live (a script command may have started it). Check `contract`: the app supports major 1 and reads newer minors tolerantly.
 3. If there is no file, or the probe fails the same way `adperf service status` calls stale (pid gone, port refused, not a `hello`), start the engine: spawn the bundled `adperf serve` as a sidecar with `service_origins` set (below), then poll for a new `service.json` and a good `hello`. Start-up is all or nothing: `serve` writes `service.json` last, so the file appearing means it is ready.
 4. If the spawned process exits first, read its one `error:` line. A second service on the same ledger exits 1 with the pid and port of the first. If that service does not answer, the ledger is held by something else.
 5. Then open the events long poll (`events?after=N&wait=25`) from Rust and relay `JobChanged` and `LedgerChanged` to the page. A cursor lower than the last one sent, or a changed `service_id`, means the service restarted: reset state and read again.
@@ -124,7 +124,7 @@ What the user sees.
 | Contract mismatch | "This version of adperf is out of date": the app was built for an older engine than `hello` reports. | Check for updates |
 | Lost while running | A banner "Reconnecting" over the last answer, then the Starting steps again if the service is gone. The shell restarts it once. | Try again |
 
-Ownership. The shell stops nothing on quit. The service exits by itself after 10 minutes with nothing to do, and an open `events` poll counts as activity, so it lives while the app is open. If the CLI is using it, quitting the app does not cut the CLI off. This is a recommendation, not decided.
+Ownership. The shell stops nothing on quit. The service exits by itself after 10 minutes with nothing to do, and an open `events` poll counts as activity, so it lives while the app is open. If a script command is using it, quitting the app does not cut it off. This is a recommendation, not decided.
 
 Not verified here: how Tauri's sidecar packaging bundles a relocatable Python engine on each OS (size, signing, antivirus false positives on Windows), and the idle-exit and ledger-lock behaviour on macOS, which the service doc says was only run on Windows.
 
@@ -177,9 +177,9 @@ Both are built into the prototype: use the OS toggle, the Light and Dark toggle,
 
 ## Synthesis decision
 
-Two runners designed full packages, each committed to a different architecture. Runner A (Fable) used a local engine service. Runner B (Sonnet) made the CLI's JSON output the only contract, with the app spawning `adperf` per request.
+Two runners designed full packages, each committed to a different architecture. Runner A (Fable) used a local engine service. Runner B (Sonnet) made the script commands' JSON output the only contract, with the app spawning `adperf` per request.
 
-- **Base: runner A.** The deciding fact was measured. Python start-up plus engine import takes 1.5 to 5.7 seconds per process here, against runner B's guess of about one second. A spawn per request would stall the app. A service also gives one writer by construction, and pushes changes so the CLI and app refresh together.
+- **Base: runner A.** The deciding fact was measured. Python start-up plus engine import takes 1.5 to 5.7 seconds per process here, against runner B's guess of about one second. A spawn per request would stall the app. A service also gives one writer by construction, and pushes changes so the script commands and app refresh together.
 - **Grafted from runner B:** the `say` strings keyed by code; a `Settled` state for matured numbers; the welcome-first first run; the "no traffic-light colours" rule; and the observation that the shell is thin enough to write twice, so a Windows shell later reuses the contract unchanged.
 - **Both agreed, so kept as-is:** honest states as typed variants; one question per screen with the inspector for "why"; glass on navigation only; motion only where it carries meaning; research commands under `lab`.
 - **Rejected:** runner B's `run` as a separate command (uploading now answers); runner A's `readiness` name was kept over B's `capabilities`, because "capability" also names a public-dataset tag.

@@ -170,6 +170,8 @@ def test_the_committed_upload_fixtures_are_what_the_real_service_serves_now(uplo
         "upload_preview_blocked",
         "upload_preview_mapped",
         "upload_preview_already_loaded",
+        "upload_commit_queued",
+        "upload_commit_done",
     }
     for name, payload in uploads.items():
         assert same_payload(committed(name), payload), name
@@ -177,7 +179,11 @@ def test_the_committed_upload_fixtures_are_what_the_real_service_serves_now(uplo
 
 def test_the_upload_fixtures_cover_each_state_the_sheet_draws(uploads):
     data = {name: payload["data"] for name, payload in uploads.items()}
-    severities = {name: {i["severity"] for i in d["quality"]} for name, d in data.items()}
+    severities = {
+        name: {i["severity"] for i in d["quality"]}
+        for name, d in data.items()
+        if name.startswith("upload_preview")
+    }
     assert "warn" in severities["upload_preview_warning"]
     assert not data["upload_preview_warning"]["blocked"]
     assert data["upload_preview_blocked"]["blocked"]
@@ -186,6 +192,8 @@ def test_the_upload_fixtures_cover_each_state_the_sheet_draws(uploads):
     assert not data["upload_preview_mapped"]["blocked"]
     assert data["upload_preview_already_loaded"]["already_loaded"]
     assert not data["upload_preview_clean"]["already_loaded"]
+    assert data["upload_commit_queued"]["state"] in ("queued", "running")
+    assert data["upload_commit_done"]["state"] == "done"
 
 
 def test_the_committed_export_csvs_are_what_the_script_writes(tmp_path):
@@ -200,8 +208,21 @@ def test_the_committed_export_csvs_are_what_the_script_writes(tmp_path):
 def test_the_committed_state_fixtures_are_what_the_contract_models_write():
     from scripts import app_fixtures
 
-    cases = app_fixtures.state_cases(committed("home_ready"))
-    assert cases.keys() == {"state_computing", "state_stale", "state_failed"}
+    others = {source: committed(source) for _, _, source in app_fixtures.STALE_SCREENS.values()}
+    cases = app_fixtures.state_cases(committed("home_ready"), others)
+    assert cases.keys() == {
+        "state_computing",
+        "state_stale",
+        "state_failed",
+        "state_stale_changes",
+        "state_stale_campaign",
+        "state_stale_segments",
+        "state_stale_record",
+        "state_stale_data",
+    }
     for name, payload in cases.items():
         assert same_payload(committed(name), payload), name
     assert cases["state_stale"]["data"]["answer"] == committed("home_ready")
+    for name, (command, _, source) in app_fixtures.STALE_SCREENS.items():
+        assert cases[name]["command"] == command
+        assert cases[name]["data"]["answer"] == committed(source), name

@@ -27,6 +27,12 @@ impl TryFrom<String> for Day {
 #[serde(try_from = "String")]
 pub struct Segment(String);
 
+impl Segment {
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
 impl TryFrom<String> for Segment {
     type Error = String;
 
