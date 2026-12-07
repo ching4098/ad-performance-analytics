@@ -556,7 +556,7 @@ function viewRecord() {
     + '<p class="pending-note">Of 212 forecasts made 1 day in, 78% landed inside their range. The dashed line is the 80% aim. No colour marks a row good or bad: a forecast is not good or bad, only honest or not.</p>';
 }
 function viewData() {
-  return '<div>' + srcTag('GET readiness  CapabilitiesPayload') + srcTag('Needs an `uploads` list route (not served)', true) + '</div>'
+  return '<div>' + srcTag('GET readiness  CapabilitiesPayload') + srcTag('GET uploads  UploadsPayload{uploads}') + '</div>'
     + '<h2 class="page-q">What have I given it, and what would unlock more?</h2>'
     + '<div class="sec">What you can ask</div>'
     + READY.map(r => '<div class="card" style="display:flex;justify-content:space-between;gap:16px;align-items:center"><div><b>' + r[0] + '</b><div class="muted">' + esc(r[2]) + '</div></div>'

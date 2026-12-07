@@ -10,6 +10,7 @@ import type {
   EnvelopeHomePayload,
   EnvelopeSegmentsPayload,
   EnvelopeTrackRecordPayload,
+  EnvelopeUploadsPayload,
   EnvelopeUploadPreview,
   Empty,
   Failed,
@@ -33,7 +34,8 @@ export type Route =
   | { route: "track_record"; as_of?: Day }
   | { route: "why"; estimate_id: string }
   | { route: "jobs" }
-  | { route: "job"; id: string };
+  | { route: "job"; id: string }
+  | { route: "uploads" };
 
 export interface Reply {
   status: number;
@@ -74,6 +76,7 @@ export type CampaignAnswer = Answer<EnvelopeCampaignPayload>;
 export type SegmentsAnswer = Answer<EnvelopeSegmentsPayload>;
 export type TrackRecordAnswer = Answer<EnvelopeTrackRecordPayload>;
 export type ReadinessAnswer = Answer<EnvelopeCapabilitiesPayload>;
+export type UploadsAnswer = Answer<EnvelopeUploadsPayload>;
 export type ExplainAnswer = Answer<EnvelopeExplainPayload>;
 
 function dataOf(body: unknown): Record<string, unknown> | null {
@@ -134,6 +137,9 @@ export const parseTrackRecord = (reply: Reply): TrackRecordAnswer =>
 
 export const parseReadiness = (reply: Reply): ReadinessAnswer =>
   parseAnswer(reply, (data) => Array.isArray(data.capabilities));
+
+export const parseUploads = (reply: Reply): UploadsAnswer =>
+  parseAnswer(reply, (data) => Array.isArray(data.uploads));
 
 export const parseExplain = (reply: Reply): ExplainAnswer =>
   parseAnswer(reply, (data) => typeof data.headline === "object" && Array.isArray(data.because));
