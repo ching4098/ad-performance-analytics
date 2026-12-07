@@ -96,7 +96,9 @@ def test_the_segments_fixtures_cover_a_clear_lead_and_each_way_to_be_unclear(bui
         return built[name]["data"]["cuts"][0]["lead"]
 
     assert lead("segments_clear")["state"] == "clear"
-    assert {n: lead(n)["why"] for n in ("segments_too_close", "segments_thin", "segments_alone")} == {
+    assert {
+        n: lead(n)["why"] for n in ("segments_too_close", "segments_thin", "segments_alone")
+    } == {
         "segments_too_close": "too_close",
         "segments_thin": "thin",
         "segments_alone": "alone",
@@ -113,11 +115,15 @@ def test_the_track_record_fixtures_hold_a_row_too_few_to_judge_and_an_empty_tabl
 
 def test_the_readiness_fixtures_name_what_is_missing_and_its_next_step(built):
     states = {
-        c["analysis"]["params"]: c["availability"] for c in built["readiness_early"]["data"]["capabilities"]
+        c["analysis"]["params"]: c["availability"]
+        for c in built["readiness_early"]["data"]["capabilities"]
     }
     assert states["horizon=7"]["state"] == "supported"
     assert states["horizon=30"]["reasons"][0]["next_steps"]
-    assert all(c["availability"]["state"] == "unavailable" for c in built["readiness_empty"]["data"]["capabilities"])
+    assert all(
+        c["availability"]["state"] == "unavailable"
+        for c in built["readiness_empty"]["data"]["capabilities"]
+    )
 
 
 def test_the_why_fixtures_cover_an_uncalibrated_and_a_calibrated_track_record(built):
