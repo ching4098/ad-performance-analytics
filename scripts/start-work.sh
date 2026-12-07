@@ -8,6 +8,7 @@ case "$name" in
 esac
 
 command -v git >/dev/null 2>&1 || { echo "start-work: git not found on PATH" >&2; exit 2; }
+git check-ref-format --branch "$name" >/dev/null 2>&1 || { echo "start-work: $name is not a valid branch name" >&2; exit 2; }
 if ! command -v graphify >/dev/null 2>&1; then
   echo "start-work: graphify not found on PATH" >&2
   echo "start-work: install it with: uv tool install \"graphifyy[sql]\"" >&2

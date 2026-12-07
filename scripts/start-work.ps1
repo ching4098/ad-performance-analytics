@@ -13,6 +13,14 @@ if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
     [Console]::Error.WriteLine("start-work: git not found on PATH")
     exit 2
 }
+$ErrorActionPreference = "Continue"
+& git check-ref-format --branch $Name *> $null
+$refOk = $LASTEXITCODE -eq 0
+$ErrorActionPreference = "Stop"
+if (-not $refOk) {
+    [Console]::Error.WriteLine("start-work: $Name is not a valid branch name")
+    exit 2
+}
 if (-not (Get-Command graphify -ErrorAction SilentlyContinue)) {
     [Console]::Error.WriteLine("start-work: graphify not found on PATH")
     [Console]::Error.WriteLine('start-work: install it with: uv tool install "graphifyy[sql]"')
