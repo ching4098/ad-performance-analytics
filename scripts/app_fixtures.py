@@ -131,6 +131,7 @@ CASES = {
     "campaign_early": Case("/campaigns/c1", plain, 9, (8,), 8),
     "segments_clear": Case("/segments/c1", plain, 9, (8,), 8),
     "readiness_early": Case("/readiness", plain, 9, (8,), 8),
+    "run_ready": Case("/run", plain, 9, (8,), 8),
     "uploads_ready": Case("/uploads", plain, 9, (8,), 8),
     "uploads_no_uploads": Case("/uploads", plain, 0, (), 0, pinned=True),
     "why_uncalibrated": Case(WHY_OF_C1_CONVERSIONS, plain, 9, (8,), 8),
@@ -370,9 +371,23 @@ def upload_cases() -> dict[str, dict]:
             built["upload_preview_already_loaded"] = post(
                 svc, "/uploads/preview", preview_request(files["clean"])
             )[1]
+            built["upload_committed"] = built["upload_commit_done"]["data"]["result"]
+            hello = fetch(svc, "/hello")
+            hello["data"]["service_id"] = PINNED_SERVICE_ID
+            built["hello"] = pinned_to_known_at(hello)
+            built["jobs"] = pinned_to_known_at(fetch(svc, "/jobs"))
+            built["events"] = pinned_to_known_at(fetch(svc, "/events?after=0"))
             return built
         finally:
             svc.stop()
+
+
+PINNED_SERVICE_ID = "0000000000000000"
+VERSION_AS_OF = 8
+
+
+def version_case() -> dict:
+    return json.loads(engine.version_view(day(VERSION_AS_OF)).model_dump_json())
 
 
 STALE_SCREENS = {
@@ -423,6 +438,8 @@ def main(out: Path) -> None:
     for name, payload in upload_cases().items():
         (out / f"{name}.json").write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
         print(name, file=sys.stderr)
+    (out / "version.json").write_text(json.dumps(version_case(), indent=2) + "\n", encoding="utf-8")
+    print("version", file=sys.stderr)
     home = json.loads((out / "home_ready.json").read_text(encoding="utf-8"))
     others = {
         source: json.loads((out / f"{source}.json").read_text(encoding="utf-8"))

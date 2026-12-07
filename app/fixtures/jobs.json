@@ -1,0 +1,18 @@
+{
+  "contract": "1.9.0",
+  "command": "jobs",
+  "as_of": "2026-03-02",
+  "data": {
+    "jobs": [
+      {
+        "id": "j1",
+        "kind": "commit_upload",
+        "state": "done",
+        "say": {
+          "code": "upload.committed",
+          "text": "Wrote 16 rows."
+        }
+      }
+    ]
+  }
+}

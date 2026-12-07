@@ -1,0 +1,1303 @@
+{
+  "contract": "1.9.0",
+  "command": "run",
+  "as_of": "2026-01-09",
+  "data": {
+    "quality": [],
+    "totals": [
+      {
+        "kind": "forecast",
+        "subject": {
+          "platform": "generic",
+          "account_key": "",
+          "level": "campaign",
+          "key": "c1",
+          "name": "C1"
+        },
+        "metric": "conversions",
+        "segment": {
+          "breakdown": "",
+          "values": []
+        },
+        "number": {
+          "state": "estimated",
+          "estimate_id": "58e2fbd37daf38d6",
+          "value": {
+            "point": 637.1167203781098,
+            "lo": 585.0,
+            "hi": 694.0,
+            "level": 0.8
+          },
+          "so_far": 474.0,
+          "resolves_on": "2026-01-16",
+          "flags": [
+            "immature",
+            "uncalibrated"
+          ],
+          "say": {
+            "code": "headline.total.conversions",
+            "text": "C1, 03 Jan to 09 Jan: about 637 conversions by day 7 (early forecast; 80% range 585 to 694). 474 so far."
+          }
+        }
+      },
+      {
+        "kind": "forecast",
+        "subject": {
+          "platform": "generic",
+          "account_key": "",
+          "level": "campaign",
+          "key": "c1",
+          "name": "C1"
+        },
+        "metric": "cpa",
+        "segment": {
+          "breakdown": "",
+          "values": []
+        },
+        "number": {
+          "state": "estimated",
+          "estimate_id": "7c2a33d4c6656737",
+          "value": {
+            "point": 10.986997791936316,
+            "lo": 10.086455331412104,
+            "hi": 11.965811965811966,
+            "level": 0.8
+          },
+          "so_far": 14.767932489451477,
+          "resolves_on": "2026-01-16",
+          "flags": [
+            "immature",
+            "uncalibrated"
+          ],
+          "say": {
+            "code": "headline.total.cpa",
+            "text": "C1, 03 Jan to 09 Jan: cost per conversion about 10.99 once late conversions arrive (80% range 10.09 to 11.97). 14.77 so far."
+          }
+        }
+      },
+      {
+        "kind": "forecast",
+        "subject": {
+          "platform": "generic",
+          "account_key": "",
+          "level": "campaign",
+          "key": "c2",
+          "name": "C2"
+        },
+        "metric": "conversions",
+        "segment": {
+          "breakdown": "",
+          "values": []
+        },
+        "number": {
+          "state": "estimated",
+          "estimate_id": "46e7e248e6dfff7f",
+          "value": {
+            "point": 621.9534591894874,
+            "lo": 571.0,
+            "hi": 677.0,
+            "level": 0.8
+          },
+          "so_far": 472.0,
+          "resolves_on": "2026-01-16",
+          "flags": [
+            "immature",
+            "uncalibrated"
+          ],
+          "say": {
+            "code": "headline.total.conversions",
+            "text": "C2, 03 Jan to 09 Jan: about 622 conversions by day 7 (early forecast; 80% range 571 to 677). 472 so far."
+          }
+        }
+      },
+      {
+        "kind": "forecast",
+        "subject": {
+          "platform": "generic",
+          "account_key": "",
+          "level": "campaign",
+          "key": "c2",
+          "name": "C2"
+        },
+        "metric": "cpa",
+        "segment": {
+          "breakdown": "",
+          "values": []
+        },
+        "number": {
+          "state": "estimated",
+          "estimate_id": "aa6b59d50e968565",
+          "value": {
+            "point": 10.129375288321391,
+            "lo": 9.30576070901034,
+            "hi": 11.033274956217163,
+            "level": 0.8
+          },
+          "so_far": 13.347457627118644,
+          "resolves_on": "2026-01-16",
+          "flags": [
+            "immature",
+            "uncalibrated"
+          ],
+          "say": {
+            "code": "headline.total.cpa",
+            "text": "C2, 03 Jan to 09 Jan: cost per conversion about 10.13 once late conversions arrive (80% range 9.31 to 11.03). 13.35 so far."
+          }
+        }
+      },
+      {
+        "kind": "forecast",
+        "subject": {
+          "platform": "generic",
+          "account_key": "",
+          "level": "campaign",
+          "key": "c3",
+          "name": "C3"
+        },
+        "metric": "conversions",
+        "segment": {
+          "breakdown": "",
+          "values": []
+        },
+        "number": {
+          "state": "estimated",
+          "estimate_id": "74ae7c07e1b887b8",
+          "value": {
+            "point": 553.8923742151575,
+            "lo": 508.0,
+            "hi": 603.0,
+            "level": 0.8
+          },
+          "so_far": 421.0,
+          "resolves_on": "2026-01-16",
+          "flags": [
+            "immature",
+            "uncalibrated"
+          ],
+          "say": {
+            "code": "headline.total.conversions",
+            "text": "C3, 03 Jan to 09 Jan: about 554 conversions by day 7 (early forecast; 80% range 508 to 603). 421 so far."
+          }
+        }
+      },
+      {
+        "kind": "forecast",
+        "subject": {
+          "platform": "generic",
+          "account_key": "",
+          "level": "campaign",
+          "key": "c3",
+          "name": "C3"
+        },
+        "metric": "cpa",
+        "segment": {
+          "breakdown": "",
+          "values": []
+        },
+        "number": {
+          "state": "estimated",
+          "estimate_id": "ed51900299de6c8a",
+          "value": {
+            "point": 10.110267374478603,
+            "lo": 9.286898839137645,
+            "hi": 11.023622047244094,
+            "level": 0.8
+          },
+          "so_far": 13.30166270783848,
+          "resolves_on": "2026-01-16",
+          "flags": [
+            "immature",
+            "uncalibrated"
+          ],
+          "say": {
+            "code": "headline.total.cpa",
+            "text": "C3, 03 Jan to 09 Jan: cost per conversion about 10.11 once late conversions arrive (80% range 9.29 to 11.02). 13.30 so far."
+          }
+        }
+      },
+      {
+        "kind": "forecast",
+        "subject": {
+          "platform": "generic",
+          "account_key": "",
+          "level": "campaign",
+          "key": "c4",
+          "name": "C4"
+        },
+        "metric": "conversions",
+        "segment": {
+          "breakdown": "",
+          "values": []
+        },
+        "number": {
+          "state": "estimated",
+          "estimate_id": "49d5fa661458c835",
+          "value": {
+            "point": 404.551091183529,
+            "lo": 370.0,
+            "hi": 442.0,
+            "level": 0.8
+          },
+          "so_far": 294.0,
+          "resolves_on": "2026-01-16",
+          "flags": [
+            "immature",
+            "uncalibrated"
+          ],
+          "say": {
+            "code": "headline.total.conversions",
+            "text": "C4, 03 Jan to 09 Jan: about 405 conversions by day 7 (early forecast; 80% range 370 to 442). 294 so far."
+          }
+        }
+      },
+      {
+        "kind": "forecast",
+        "subject": {
+          "platform": "generic",
+          "account_key": "",
+          "level": "campaign",
+          "key": "c4",
+          "name": "C4"
+        },
+        "metric": "cpa",
+        "segment": {
+          "breakdown": "",
+          "values": []
+        },
+        "number": {
+          "state": "estimated",
+          "estimate_id": "0ff83fd50ed8dfd2",
+          "value": {
+            "point": 12.112190788226206,
+            "lo": 11.085972850678733,
+            "hi": 13.243243243243244,
+            "level": 0.8
+          },
+          "so_far": 16.666666666666668,
+          "resolves_on": "2026-01-16",
+          "flags": [
+            "immature",
+            "uncalibrated"
+          ],
+          "say": {
+            "code": "headline.total.cpa",
+            "text": "C4, 03 Jan to 09 Jan: cost per conversion about 12.11 once late conversions arrive (80% range 11.09 to 13.24). 16.67 so far."
+          }
+        }
+      }
+    ],
+    "groups": [
+      {
+        "kind": "available",
+        "what": "forecasts",
+        "analysis": {
+          "name": "segment_ranking",
+          "version": 6,
+          "params": "metric=ctr,window=28"
+        },
+        "title": "Which segment is best in each campaign, by click rate",
+        "count": 8,
+        "claims": [
+          {
+            "kind": "forecast",
+            "subject": {
+              "platform": "generic",
+              "account_key": "",
+              "level": "campaign",
+              "key": "c1",
+              "name": "C1"
+            },
+            "metric": "ctr",
+            "segment": {
+              "breakdown": "device",
+              "values": [
+                "desktop"
+              ]
+            },
+            "number": {
+              "state": "estimated",
+              "estimate_id": "b2dc83798f0b2bb5",
+              "value": {
+                "point": 0.03333510066219162,
+                "lo": 0.032823809523809526,
+                "hi": 0.03384285714285714,
+                "level": 0.8
+              },
+              "so_far": 0.03333333333333333,
+              "resolves_on": "2026-01-16",
+              "flags": [
+                "uncalibrated"
+              ],
+              "say": {
+                "code": "headline.segment.forecast",
+                "text": "For C1, device desktop: click rate from 10 Jan to 16 Jan about 3.33% (80% range 3.28% to 3.38%). 3.33% so far."
+              }
+            }
+          },
+          {
+            "kind": "forecast",
+            "subject": {
+              "platform": "generic",
+              "account_key": "",
+              "level": "campaign",
+              "key": "c1",
+              "name": "C1"
+            },
+            "metric": "ctr",
+            "segment": {
+              "breakdown": "device",
+              "values": [
+                "mobile"
+              ]
+            },
+            "number": {
+              "state": "estimated",
+              "estimate_id": "5b34d0e3dd1b6642",
+              "value": {
+                "point": 0.04999598890048542,
+                "lo": 0.049242857142857144,
+                "hi": 0.05075,
+                "level": 0.8
+              },
+              "so_far": 0.05,
+              "resolves_on": "2026-01-16",
+              "flags": [
+                "uncalibrated"
+              ],
+              "say": {
+                "code": "headline.segment.forecast",
+                "text": "For C1, device mobile: click rate from 10 Jan to 16 Jan about 5.00% (80% range 4.92% to 5.08%). 5.00% so far."
+              }
+            }
+          },
+          {
+            "kind": "forecast",
+            "subject": {
+              "platform": "generic",
+              "account_key": "",
+              "level": "campaign",
+              "key": "c2",
+              "name": "C2"
+            },
+            "metric": "ctr",
+            "segment": {
+              "breakdown": "device",
+              "values": [
+                "desktop"
+              ]
+            },
+            "number": {
+              "state": "estimated",
+              "estimate_id": "155d89928091e589",
+              "value": {
+                "point": 0.03333510532077594,
+                "lo": 0.0327989417989418,
+                "hi": 0.033873015873015874,
+                "level": 0.8
+              },
+              "so_far": 0.03333333333333333,
+              "resolves_on": "2026-01-16",
+              "flags": [
+                "uncalibrated"
+              ],
+              "say": {
+                "code": "headline.segment.forecast",
+                "text": "For C2, device desktop: click rate from 10 Jan to 16 Jan about 3.33% (80% range 3.28% to 3.39%). 3.33% so far."
+              }
+            }
+          },
+          {
+            "kind": "forecast",
+            "subject": {
+              "platform": "generic",
+              "account_key": "",
+              "level": "campaign",
+              "key": "c2",
+              "name": "C2"
+            },
+            "metric": "ctr",
+            "segment": {
+              "breakdown": "device",
+              "values": [
+                "mobile"
+              ]
+            },
+            "number": {
+              "state": "estimated",
+              "estimate_id": "a249a5f88e1597f7",
+              "value": {
+                "point": 0.04999598179560535,
+                "lo": 0.0491984126984127,
+                "hi": 0.050793650793650794,
+                "level": 0.8
+              },
+              "so_far": 0.05,
+              "resolves_on": "2026-01-16",
+              "flags": [
+                "uncalibrated"
+              ],
+              "say": {
+                "code": "headline.segment.forecast",
+                "text": "For C2, device mobile: click rate from 10 Jan to 16 Jan about 5.00% (80% range 4.92% to 5.08%). 5.00% so far."
+              }
+            }
+          },
+          {
+            "kind": "forecast",
+            "subject": {
+              "platform": "generic",
+              "account_key": "",
+              "level": "campaign",
+              "key": "c3",
+              "name": "C3"
+            },
+            "metric": "ctr",
+            "segment": {
+              "breakdown": "device",
+              "values": [
+                "desktop"
+              ]
+            },
+            "number": {
+              "state": "estimated",
+              "estimate_id": "3a2856ebba159285",
+              "value": {
+                "point": 0.03333511000398472,
+                "lo": 0.03276785714285714,
+                "hi": 0.0339047619047619,
+                "level": 0.8
+              },
+              "so_far": 0.03333333333333333,
+              "resolves_on": "2026-01-16",
+              "flags": [
+                "uncalibrated"
+              ],
+              "say": {
+                "code": "headline.segment.forecast",
+                "text": "For C3, device desktop: click rate from 10 Jan to 16 Jan about 3.33% (80% range 3.28% to 3.39%). 3.33% so far."
+              }
+            }
+          },
+          {
+            "kind": "forecast",
+            "subject": {
+              "platform": "generic",
+              "account_key": "",
+              "level": "campaign",
+              "key": "c3",
+              "name": "C3"
+            },
+            "metric": "ctr",
+            "segment": {
+              "breakdown": "device",
+              "values": [
+                "mobile"
+              ]
+            },
+            "number": {
+              "state": "estimated",
+              "estimate_id": "aa714f4c19d70e8f",
+              "value": {
+                "point": 0.049995974665510805,
+                "lo": 0.04915178571428572,
+                "hi": 0.05083928571428571,
+                "level": 0.8
+              },
+              "so_far": 0.05,
+              "resolves_on": "2026-01-16",
+              "flags": [
+                "uncalibrated"
+              ],
+              "say": {
+                "code": "headline.segment.forecast",
+                "text": "For C3, device mobile: click rate from 10 Jan to 16 Jan about 5.00% (80% range 4.92% to 5.08%). 5.00% so far."
+              }
+            }
+          },
+          {
+            "kind": "forecast",
+            "subject": {
+              "platform": "generic",
+              "account_key": "",
+              "level": "campaign",
+              "key": "c4",
+              "name": "C4"
+            },
+            "metric": "ctr",
+            "segment": {
+              "breakdown": "device",
+              "values": [
+                "desktop"
+              ]
+            },
+            "number": {
+              "state": "estimated",
+              "estimate_id": "ab49d2a697fa164c",
+              "value": {
+                "point": 0.03333511471201373,
+                "lo": 0.03272789115646259,
+                "hi": 0.03394557823129252,
+                "level": 0.8
+              },
+              "so_far": 0.03333333333333333,
+              "resolves_on": "2026-01-16",
+              "flags": [
+                "uncalibrated"
+              ],
+              "say": {
+                "code": "headline.segment.forecast",
+                "text": "For C4, device desktop: click rate from 10 Jan to 16 Jan about 3.33% (80% range 3.27% to 3.39%). 3.33% so far."
+              }
+            }
+          },
+          {
+            "kind": "forecast",
+            "subject": {
+              "platform": "generic",
+              "account_key": "",
+              "level": "campaign",
+              "key": "c4",
+              "name": "C4"
+            },
+            "metric": "ctr",
+            "segment": {
+              "breakdown": "device",
+              "values": [
+                "mobile"
+              ]
+            },
+            "number": {
+              "state": "estimated",
+              "estimate_id": "88f9d688fe8a3ba5",
+              "value": {
+                "point": 0.04999596751006731,
+                "lo": 0.049091836734693875,
+                "hi": 0.05089795918367347,
+                "level": 0.8
+              },
+              "so_far": 0.05,
+              "resolves_on": "2026-01-16",
+              "flags": [
+                "uncalibrated"
+              ],
+              "say": {
+                "code": "headline.segment.forecast",
+                "text": "For C4, device mobile: click rate from 10 Jan to 16 Jan about 5.00% (80% range 4.91% to 5.09%). 5.00% so far."
+              }
+            }
+          }
+        ]
+      },
+      {
+        "kind": "available",
+        "what": "answers",
+        "analysis": {
+          "name": "segment_ranking",
+          "version": 6,
+          "params": "metric=ctr,window=28"
+        },
+        "title": "Which segment is best in each campaign, by click rate",
+        "count": 8,
+        "claims": [
+          {
+            "kind": "ranked",
+            "subject": {
+              "platform": "generic",
+              "account_key": "",
+              "level": "campaign",
+              "key": "c1",
+              "name": "C1"
+            },
+            "metric": "ctr",
+            "segment": {
+              "breakdown": "device",
+              "values": [
+                "desktop"
+              ]
+            },
+            "estimate_id": "b3d7e22a7dbc848a",
+            "rank": 2,
+            "value": {
+              "point": 0.03333510066219162,
+              "lo": 0.03326338924828745,
+              "hi": 0.033406961333872914,
+              "level": 0.8
+            },
+            "flags": [],
+            "say": {
+              "code": "headline.ranking",
+              "text": "For C1, device desktop ranks 2 on click rate: 3.33% from 01 Jan to 09 Jan (80% range 3.33% to 3.34%)."
+            }
+          },
+          {
+            "kind": "ranked",
+            "subject": {
+              "platform": "generic",
+              "account_key": "",
+              "level": "campaign",
+              "key": "c1",
+              "name": "C1"
+            },
+            "metric": "ctr",
+            "segment": {
+              "breakdown": "device",
+              "values": [
+                "mobile"
+              ]
+            },
+            "estimate_id": "3a6dccc8e8e4a2ad",
+            "rank": 1,
+            "value": {
+              "point": 0.04999598890048542,
+              "lo": 0.04990852429669809,
+              "hi": 0.0500835987056803,
+              "level": 0.8
+            },
+            "flags": [],
+            "say": {
+              "code": "headline.ranking",
+              "text": "For C1, device mobile ranks 1 on click rate: 5.00% from 01 Jan to 09 Jan (80% range 4.99% to 5.01%)."
+            }
+          },
+          {
+            "kind": "ranked",
+            "subject": {
+              "platform": "generic",
+              "account_key": "",
+              "level": "campaign",
+              "key": "c2",
+              "name": "C2"
+            },
+            "metric": "ctr",
+            "segment": {
+              "breakdown": "device",
+              "values": [
+                "desktop"
+              ]
+            },
+            "estimate_id": "df032e607b009c97",
+            "rank": 2,
+            "value": {
+              "point": 0.03333510532077594,
+              "lo": 0.03326329954879488,
+              "hi": 0.03340706074396823,
+              "level": 0.8
+            },
+            "flags": [],
+            "say": {
+              "code": "headline.ranking",
+              "text": "For C2, device desktop ranks 2 on click rate: 3.33% from 01 Jan to 09 Jan (80% range 3.33% to 3.34%)."
+            }
+          },
+          {
+            "kind": "ranked",
+            "subject": {
+              "platform": "generic",
+              "account_key": "",
+              "level": "campaign",
+              "key": "c2",
+              "name": "C2"
+            },
+            "metric": "ctr",
+            "segment": {
+              "breakdown": "device",
+              "values": [
+                "mobile"
+              ]
+            },
+            "estimate_id": "eac601ca398b2b28",
+            "rank": 1,
+            "value": {
+              "point": 0.04999598179560535,
+              "lo": 0.04990843983301507,
+              "hi": 0.05008366921680147,
+              "level": 0.8
+            },
+            "flags": [],
+            "say": {
+              "code": "headline.ranking",
+              "text": "For C2, device mobile ranks 1 on click rate: 5.00% from 01 Jan to 09 Jan (80% range 4.99% to 5.01%)."
+            }
+          },
+          {
+            "kind": "ranked",
+            "subject": {
+              "platform": "generic",
+              "account_key": "",
+              "level": "campaign",
+              "key": "c3",
+              "name": "C3"
+            },
+            "metric": "ctr",
+            "segment": {
+              "breakdown": "device",
+              "values": [
+                "desktop"
+              ]
+            },
+            "estimate_id": "598a81e70e3a8291",
+            "rank": 2,
+            "value": {
+              "point": 0.03333511000398472,
+              "lo": 0.033263209500343914,
+              "hi": 0.03340716055435049,
+              "level": 0.8
+            },
+            "flags": [],
+            "say": {
+              "code": "headline.ranking",
+              "text": "For C3, device desktop ranks 2 on click rate: 3.33% from 01 Jan to 09 Jan (80% range 3.33% to 3.34%)."
+            }
+          },
+          {
+            "kind": "ranked",
+            "subject": {
+              "platform": "generic",
+              "account_key": "",
+              "level": "campaign",
+              "key": "c3",
+              "name": "C3"
+            },
+            "metric": "ctr",
+            "segment": {
+              "breakdown": "device",
+              "values": [
+                "mobile"
+              ]
+            },
+            "estimate_id": "af80dfe52ca2d9b5",
+            "rank": 1,
+            "value": {
+              "point": 0.049995974665510805,
+              "lo": 0.049908355138434835,
+              "hi": 0.050083739909303676,
+              "level": 0.8
+            },
+            "flags": [],
+            "say": {
+              "code": "headline.ranking",
+              "text": "For C3, device mobile ranks 1 on click rate: 5.00% from 01 Jan to 09 Jan (80% range 4.99% to 5.01%)."
+            }
+          },
+          {
+            "kind": "ranked",
+            "subject": {
+              "platform": "generic",
+              "account_key": "",
+              "level": "campaign",
+              "key": "c4",
+              "name": "C4"
+            },
+            "metric": "ctr",
+            "segment": {
+              "breakdown": "device",
+              "values": [
+                "desktop"
+              ]
+            },
+            "estimate_id": "991e6a89bb2e4ac3",
+            "rank": 2,
+            "value": {
+              "point": 0.03333511471201373,
+              "lo": 0.03326311910065831,
+              "hi": 0.033407260767704026,
+              "level": 0.8
+            },
+            "flags": [],
+            "say": {
+              "code": "headline.ranking",
+              "text": "For C4, device desktop ranks 2 on click rate: 3.33% from 01 Jan to 09 Jan (80% range 3.33% to 3.34%)."
+            }
+          },
+          {
+            "kind": "ranked",
+            "subject": {
+              "platform": "generic",
+              "account_key": "",
+              "level": "campaign",
+              "key": "c4",
+              "name": "C4"
+            },
+            "metric": "ctr",
+            "segment": {
+              "breakdown": "device",
+              "values": [
+                "mobile"
+              ]
+            },
+            "estimate_id": "314323df7ce0c4da",
+            "rank": 1,
+            "value": {
+              "point": 0.04999596751006731,
+              "lo": 0.04990827021190978,
+              "hi": 0.05008381078397048,
+              "level": 0.8
+            },
+            "flags": [],
+            "say": {
+              "code": "headline.ranking",
+              "text": "For C4, device mobile ranks 1 on click rate: 5.00% from 01 Jan to 09 Jan (80% range 4.99% to 5.01%)."
+            }
+          }
+        ]
+      },
+      {
+        "kind": "unavailable",
+        "analysis": {
+          "name": "segment_ranking",
+          "version": 6,
+          "params": "metric=cvr,window=28"
+        },
+        "title": "Which segment is best in each campaign, by conversion rate",
+        "reasons": [
+          {
+            "code": "metric_substituted",
+            "say": {
+              "code": "unmet.metric_substituted",
+              "text": "Segments are ranked by click rate instead: the export has impressions."
+            },
+            "next_steps": []
+          }
+        ]
+      },
+      {
+        "kind": "available",
+        "what": "forecasts",
+        "analysis": {
+          "name": "delay_forecast",
+          "version": 5,
+          "params": "horizon=7"
+        },
+        "title": "Conversions by day 7 after delivery (early forecast)",
+        "count": 28,
+        "claims": [
+          {
+            "kind": "forecast",
+            "subject": {
+              "platform": "generic",
+              "account_key": "",
+              "level": "campaign",
+              "key": "c1",
+              "name": "C1"
+            },
+            "metric": "conversions",
+            "segment": {
+              "breakdown": "",
+              "values": []
+            },
+            "number": {
+              "state": "estimated",
+              "estimate_id": "1bebdeb608ca5586",
+              "value": {
+                "point": 92.20580176657822,
+                "lo": 73.0,
+                "hi": 115.0,
+                "level": 0.8
+              },
+              "so_far": 37.0,
+              "resolves_on": "2026-01-16",
+              "flags": [
+                "immature",
+                "uncalibrated"
+              ],
+              "say": {
+                "code": "headline.total.conversions",
+                "text": "C1, 09 Jan: about 92 conversions by day 7 (early forecast; 80% range 73 to 115). 37 so far."
+              }
+            }
+          },
+          {
+            "kind": "forecast",
+            "subject": {
+              "platform": "generic",
+              "account_key": "",
+              "level": "campaign",
+              "key": "c2",
+              "name": "C2"
+            },
+            "metric": "conversions",
+            "segment": {
+              "breakdown": "",
+              "values": []
+            },
+            "number": {
+              "state": "estimated",
+              "estimate_id": "ab9cb6fe528f1396",
+              "value": {
+                "point": 85.83788456573612,
+                "lo": 68.0,
+                "hi": 108.0,
+                "level": 0.8
+              },
+              "so_far": 35.0,
+              "resolves_on": "2026-01-16",
+              "flags": [
+                "immature",
+                "uncalibrated"
+              ],
+              "say": {
+                "code": "headline.total.conversions",
+                "text": "C2, 09 Jan: about 86 conversions by day 7 (early forecast; 80% range 68 to 108). 35 so far."
+              }
+            }
+          },
+          {
+            "kind": "forecast",
+            "subject": {
+              "platform": "generic",
+              "account_key": "",
+              "level": "campaign",
+              "key": "c3",
+              "name": "C3"
+            },
+            "metric": "conversions",
+            "segment": {
+              "breakdown": "",
+              "values": []
+            },
+            "number": {
+              "state": "estimated",
+              "estimate_id": "5ede72e80dbeeef7",
+              "value": {
+                "point": 77.30465019345894,
+                "lo": 61.0,
+                "hi": 97.0,
+                "level": 0.8
+              },
+              "so_far": 32.0,
+              "resolves_on": "2026-01-16",
+              "flags": [
+                "immature",
+                "uncalibrated"
+              ],
+              "say": {
+                "code": "headline.total.conversions",
+                "text": "C3, 09 Jan: about 77 conversions by day 7 (early forecast; 80% range 61 to 97). 32 so far."
+              }
+            }
+          },
+          {
+            "kind": "forecast",
+            "subject": {
+              "platform": "generic",
+              "account_key": "",
+              "level": "campaign",
+              "key": "c4",
+              "name": "C4"
+            },
+            "metric": "conversions",
+            "segment": {
+              "breakdown": "",
+              "values": []
+            },
+            "number": {
+              "state": "estimated",
+              "estimate_id": "dc1c214b77f090d1",
+              "value": {
+                "point": 59.772998842720106,
+                "lo": 47.0,
+                "hi": 76.0,
+                "level": 0.8
+              },
+              "so_far": 22.0,
+              "resolves_on": "2026-01-16",
+              "flags": [
+                "immature",
+                "uncalibrated"
+              ],
+              "say": {
+                "code": "headline.total.conversions",
+                "text": "C4, 09 Jan: about 60 conversions by day 7 (early forecast; 80% range 47 to 76). 22 so far."
+              }
+            }
+          },
+          {
+            "kind": "forecast",
+            "subject": {
+              "platform": "generic",
+              "account_key": "",
+              "level": "campaign",
+              "key": "c1",
+              "name": "C1"
+            },
+            "metric": "conversions",
+            "segment": {
+              "breakdown": "",
+              "values": []
+            },
+            "number": {
+              "state": "estimated",
+              "estimate_id": "c4d3cf87d5aab635",
+              "value": {
+                "point": 91.68390471528882,
+                "lo": 74.0,
+                "hi": 114.0,
+                "level": 0.8
+              },
+              "so_far": 55.0,
+              "resolves_on": "2026-01-15",
+              "flags": [
+                "immature",
+                "uncalibrated"
+              ],
+              "say": {
+                "code": "headline.total.conversions",
+                "text": "C1, 08 Jan: about 92 conversions by day 7 (early forecast; 80% range 74 to 114). 55 so far."
+              }
+            }
+          },
+          {
+            "kind": "forecast",
+            "subject": {
+              "platform": "generic",
+              "account_key": "",
+              "level": "campaign",
+              "key": "c2",
+              "name": "C2"
+            },
+            "metric": "conversions",
+            "segment": {
+              "breakdown": "",
+              "values": []
+            },
+            "number": {
+              "state": "estimated",
+              "estimate_id": "7a02610cddbc1e2c",
+              "value": {
+                "point": 90.4348076306219,
+                "lo": 73.0,
+                "hi": 112.0,
+                "level": 0.8
+              },
+              "so_far": 56.0,
+              "resolves_on": "2026-01-15",
+              "flags": [
+                "immature",
+                "uncalibrated"
+              ],
+              "say": {
+                "code": "headline.total.conversions",
+                "text": "C2, 08 Jan: about 90 conversions by day 7 (early forecast; 80% range 73 to 112). 56 so far."
+              }
+            }
+          },
+          {
+            "kind": "forecast",
+            "subject": {
+              "platform": "generic",
+              "account_key": "",
+              "level": "campaign",
+              "key": "c3",
+              "name": "C3"
+            },
+            "metric": "conversions",
+            "segment": {
+              "breakdown": "",
+              "values": []
+            },
+            "number": {
+              "state": "estimated",
+              "estimate_id": "526bb378e4e2b0fb",
+              "value": {
+                "point": 79.2872381201552,
+                "lo": 64.0,
+                "hi": 99.0,
+                "level": 0.8
+              },
+              "so_far": 49.0,
+              "resolves_on": "2026-01-15",
+              "flags": [
+                "immature",
+                "uncalibrated"
+              ],
+              "say": {
+                "code": "headline.total.conversions",
+                "text": "C3, 08 Jan: about 79 conversions by day 7 (early forecast; 80% range 64 to 99). 49 so far."
+              }
+            }
+          },
+          {
+            "kind": "forecast",
+            "subject": {
+              "platform": "generic",
+              "account_key": "",
+              "level": "campaign",
+              "key": "c4",
+              "name": "C4"
+            },
+            "metric": "conversions",
+            "segment": {
+              "breakdown": "",
+              "values": []
+            },
+            "number": {
+              "state": "estimated",
+              "estimate_id": "c496edb46e3a03df",
+              "value": {
+                "point": 59.33219786207029,
+                "lo": 47.0,
+                "hi": 75.0,
+                "level": 0.8
+              },
+              "so_far": 34.0,
+              "resolves_on": "2026-01-15",
+              "flags": [
+                "immature",
+                "uncalibrated"
+              ],
+              "say": {
+                "code": "headline.total.conversions",
+                "text": "C4, 08 Jan: about 59 conversions by day 7 (early forecast; 80% range 47 to 75). 34 so far."
+              }
+            }
+          },
+          {
+            "kind": "forecast",
+            "subject": {
+              "platform": "generic",
+              "account_key": "",
+              "level": "campaign",
+              "key": "c1",
+              "name": "C1"
+            },
+            "metric": "conversions",
+            "segment": {
+              "breakdown": "",
+              "values": []
+            },
+            "number": {
+              "state": "estimated",
+              "estimate_id": "80dcd50ffab9b9c7",
+              "value": {
+                "point": 84.66221228357311,
+                "lo": 68.0,
+                "hi": 105.0,
+                "level": 0.8
+              },
+              "so_far": 59.0,
+              "resolves_on": "2026-01-14",
+              "flags": [
+                "immature",
+                "uncalibrated"
+              ],
+              "say": {
+                "code": "headline.total.conversions",
+                "text": "C1, 07 Jan: about 85 conversions by day 7 (early forecast; 80% range 68 to 105). 59 so far."
+              }
+            }
+          },
+          {
+            "kind": "forecast",
+            "subject": {
+              "platform": "generic",
+              "account_key": "",
+              "level": "campaign",
+              "key": "c2",
+              "name": "C2"
+            },
+            "metric": "conversions",
+            "segment": {
+              "breakdown": "",
+              "values": []
+            },
+            "number": {
+              "state": "estimated",
+              "estimate_id": "f75992c8cd634710",
+              "value": {
+                "point": 83.95047494923602,
+                "lo": 68.0,
+                "hi": 104.0,
+                "level": 0.8
+              },
+              "so_far": 60.0,
+              "resolves_on": "2026-01-14",
+              "flags": [
+                "immature",
+                "uncalibrated"
+              ],
+              "say": {
+                "code": "headline.total.conversions",
+                "text": "C2, 07 Jan: about 84 conversions by day 7 (early forecast; 80% range 68 to 104). 60 so far."
+              }
+            }
+          }
+        ]
+      },
+      {
+        "kind": "unavailable",
+        "analysis": {
+          "name": "delay_forecast",
+          "version": 5,
+          "params": "horizon=30"
+        },
+        "title": "Conversions by day 30 after delivery (30-day forecast)",
+        "reasons": [
+          {
+            "code": "needs_restated_history",
+            "say": {
+              "code": "unmet.needs_restated_history",
+              "text": "Needs the same dates uploaded again 30 or more days after delivery, holding 200+ conversions in all; the engine learns how late conversions arrive from what changed."
+            },
+            "next_steps": [
+              {
+                "label": "Upload the same dates again on or after 2026-02-08",
+                "command": "adperf ingest upload FILE --known-at 2026-02-08"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "recommendations": [
+      {
+        "recommendation_id": "r-3a3b2af6ac",
+        "verdict": "pending",
+        "say": {
+          "code": "rec.favour",
+          "text": "For \"C1\", favour device mobile over device desktop (click rate 5.00% vs 3.33%)."
+        },
+        "basis": [
+          "3a6dccc8e8e4a2ad",
+          "b3d7e22a7dbc848a"
+        ]
+      },
+      {
+        "recommendation_id": "r-7ac3780239",
+        "verdict": "pending",
+        "say": {
+          "code": "rec.favour",
+          "text": "For \"C2\", favour device mobile over device desktop (click rate 5.00% vs 3.33%)."
+        },
+        "basis": [
+          "eac601ca398b2b28",
+          "df032e607b009c97"
+        ]
+      },
+      {
+        "recommendation_id": "r-d53ad1dd68",
+        "verdict": "pending",
+        "say": {
+          "code": "rec.favour",
+          "text": "For \"C3\", favour device mobile over device desktop (click rate 5.00% vs 3.33%)."
+        },
+        "basis": [
+          "af80dfe52ca2d9b5",
+          "598a81e70e3a8291"
+        ]
+      },
+      {
+        "recommendation_id": "r-ffda9ac459",
+        "verdict": "pending",
+        "say": {
+          "code": "rec.favour",
+          "text": "For \"C4\", favour device mobile over device desktop (click rate 5.00% vs 3.33%)."
+        },
+        "basis": [
+          "314323df7ce0c4da",
+          "991e6a89bb2e4ac3"
+        ]
+      }
+    ],
+    "newly_logged": 0
+  }
+}
