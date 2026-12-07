@@ -94,7 +94,10 @@ fn act(model: &mut Model, action: Action, effects: &mut Vec<Effect>) {
                 model.service = ServiceState::Starting(Step::Looking);
                 effects.push(Effect::StartService);
             }
-            ServiceState::Running { .. } => effects.push(fetch(model.screen)),
+            ServiceState::Running { .. } if !model.is_awaiting(model.screen) => {
+                effects.push(fetch(model.screen))
+            }
+            ServiceState::Running { .. } => {}
             ServiceState::Starting(_) => {}
         },
         Action::Up => move_cursor(model, |cursor, _| cursor.saturating_sub(1)),

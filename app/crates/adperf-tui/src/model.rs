@@ -167,6 +167,13 @@ impl Model {
         }
     }
 
+    pub fn is_awaiting(&self, screen: Screen) -> bool {
+        match screen {
+            Screen::Overview => self.overview.load.is_loading() || self.overview.load.is_working(),
+            Screen::Brief => self.brief.load.is_loading() || self.brief.load.is_working(),
+        }
+    }
+
     pub fn job(&self) -> Option<&Job> {
         match self.screen {
             Screen::Overview => self.overview.load.job(),

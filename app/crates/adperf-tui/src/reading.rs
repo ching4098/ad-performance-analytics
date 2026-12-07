@@ -11,13 +11,13 @@ pub fn classify<T: DeserializeOwned>(
     reply: Reply,
     stale: fn(StaleAnswerAnswer) -> Option<T>,
 ) -> Load<T> {
-    if reply.status >= 400 {
+    let state = reply.body["data"]["state"].as_str().map(str::to_owned);
+    if reply.status >= 400 && state.as_deref() != Some("failed") {
         return match serde_json::from_value::<EnvelopeSay>(reply.body) {
             Ok(envelope) => Load::Refused(envelope.data),
             Err(error) => Load::Broken(format!("the service answered {}: {error}", reply.status)),
         };
     }
-    let state = reply.body["data"]["state"].as_str().map(str::to_owned);
     let parsed = match state.as_deref() {
         Some("computing") => from::<EnvelopeComputing, T>(reply, |e| Load::Computing(e.data.job)),
         Some("failed") => from::<EnvelopeFailed, T>(reply, |e| Load::Failed {

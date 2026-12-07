@@ -20,9 +20,17 @@ pub fn fixture(name: &str) -> serde_json::Value {
     serde_json::from_str(&text).expect("fixture is json")
 }
 
+pub fn status_served(name: &str) -> u16 {
+    match name {
+        "state_failed" => 500,
+        "state_computing" | "state_stale" => 202,
+        _ => 200,
+    }
+}
+
 pub fn reply(name: &str) -> Reply {
     Reply {
-        status: 200,
+        status: status_served(name),
         body: fixture(name),
     }
 }

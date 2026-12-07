@@ -192,9 +192,27 @@ fn ctrl_c_quits_even_with_help_open() {
 fn refresh_reads_the_current_screen_again() {
     let mut session = Session::running();
     session.keys("2");
+    session.load(Screen::Brief, "brief_ready");
     session.effects.clear();
     session.key(KeyCode::F(5));
     assert_eq!(session.effects, vec![fetch(Screen::Brief)]);
+}
+
+#[test]
+fn refresh_while_an_answer_is_awaited_adds_no_second_read() {
+    let mut session = Session::running();
+    session.key(KeyCode::F(5));
+    session.load(Screen::Overview, "state_computing");
+    session.effects.clear();
+    session.key(KeyCode::F(5));
+    session.load(Screen::Overview, "state_computing");
+    assert_eq!(
+        session.effects,
+        vec![Effect::Fetch {
+            screen: Screen::Overview,
+            after: Some(RECHECK),
+        }]
+    );
 }
 
 #[test]
