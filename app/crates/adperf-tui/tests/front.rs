@@ -123,3 +123,18 @@ fn a_missing_engine_exits_127_and_names_it() {
     assert_eq!(out.status.code(), Some(127));
     assert!(text(&out.stderr).contains("no-such-adperf-engine"));
 }
+
+#[test]
+fn the_engine_learns_it_was_started_by_the_front() {
+    let out = run(&["run"], "", &[]);
+    assert_eq!(out.status.code(), Some(0));
+    assert!(text(&out.stdout).contains("env:ADPERF_VIA_FRONT=1"));
+}
+
+#[test]
+fn a_front_started_by_the_front_refuses_instead_of_recursing() {
+    let out = run(&["run"], "", &[("ADPERF_VIA_FRONT", "1")]);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(!text(&out.stdout).contains("arg:run"));
+    assert!(text(&out.stderr).contains("point ADPERF_SERVE_CMD at adperf-engine"));
+}

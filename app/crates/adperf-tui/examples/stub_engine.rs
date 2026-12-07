@@ -7,7 +7,7 @@ fn main() {
     for arg in env::args_os().skip(1) {
         writeln!(out, "arg:{}", arg.to_string_lossy()).expect("stdout");
     }
-    for key in ["STUB_MARK", "NO_COLOR"] {
+    for key in ["STUB_MARK", "NO_COLOR", "ADPERF_VIA_FRONT"] {
         if let Some(value) = env::var_os(key) {
             writeln!(out, "env:{key}={}", value.to_string_lossy()).expect("stdout");
         }

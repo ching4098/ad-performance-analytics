@@ -216,9 +216,18 @@ pub fn plain_args(as_of: Option<&str>) -> Vec<OsString> {
     args
 }
 
+pub const VIA_FRONT: &str = "ADPERF_VIA_FRONT";
+
 pub fn run_engine(program: &Path, args: &[OsString], no_colour: bool) -> i32 {
+    if std::env::var_os(VIA_FRONT).is_some() {
+        eprintln!(
+            "adperf: {} started adperf again instead of the engine; point ADPERF_SERVE_CMD at adperf-engine",
+            program.display()
+        );
+        return 2;
+    }
     let mut command = Command::new(program);
-    command.args(args);
+    command.args(args).env(VIA_FRONT, "1");
     if no_colour {
         command.env("NO_COLOR", "1");
     }
