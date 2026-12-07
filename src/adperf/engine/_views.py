@@ -73,7 +73,7 @@ from adperf.contract.types import (
     Window,
 )
 
-from . import _capability, _ledger, _say
+from . import _calibration, _capability, _ledger, _say
 from . import _change_report as engine_change
 from ._analyses import ANALYSES
 from ._brief import Brief
@@ -83,7 +83,7 @@ from ._capability import Analysis
 from ._change_report import ChangeReport
 from ._ingest import PreparedUpload, UploadReport
 from ._ledger import ensure_schema
-from ._run import RunReport, entity_key, lead_of, recommend, track_record
+from ._run import RunReport, entity_key, lead_of, recommend
 from ._types import (
     AnalysisKey,
     Entity,
@@ -454,13 +454,14 @@ def track_record_view(
 ) -> Envelope[TrackRecordPayload]:
     ensure_schema(con)
     day = as_of or _ledger.snapshot(con).as_of
+    table = _ledger.score_table(con, as_of=day)
     return Envelope[TrackRecordPayload](
         contract=CONTRACT_VERSION,
         command="track-record",
         as_of=day,
         data=TrackRecordPayload(
-            by_made_at=_table(track_record(con, as_of=day), False),
-            by_size=_table(track_record(con, as_of=day, by="size"), True),
+            by_made_at=_table(_calibration.scorecard_table(table), False),
+            by_size=_table(_calibration.scorecard_table(table, by="size"), True),
         ),
     )
 

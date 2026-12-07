@@ -3,6 +3,8 @@ from __future__ import annotations
 import hashlib
 import json
 import tempfile
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import date
 from itertools import groupby
@@ -10,10 +12,11 @@ from operator import itemgetter
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
-import pandas as pd
+import numpy as np
 
 from adperf.loading import LOAD_LOG_DDL, load_parquet
 
+from ._calibration import SIZE_BANDS, SIZE_EDGES, UNKNOWN_SIZE, ScoreTable
 from ._types import (
     AnalysisKey,
     Breakdown,
@@ -37,6 +40,7 @@ from ._types import (
 
 if TYPE_CHECKING:
     import duckdb
+    import pandas as pd
 
 
 ColumnRole = Literal["key", "label", "time", "measure"]
@@ -218,6 +222,8 @@ def append_upload(
     matched: dict[str, str],
     quality: QualityReport,
 ) -> int:
+    import pandas as pd
+
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / f"upload_delivery__{upload_id}.parquet"
         frame.loc[:, list(COLUMNS)].to_parquet(path, index=False)
@@ -242,6 +248,8 @@ def append_upload(
 
 
 def append_estimates(con: duckdb.DuckDBPyConnection, estimates: list[Estimate]) -> tuple[int, int]:
+    import pandas as pd
+
     if not estimates:
         return 0, 0
     df = pd.DataFrame([_to_row(e) for e in estimates])
@@ -498,6 +506,8 @@ def snapshot(con: duckdb.DuckDBPyConnection, as_of: date | None = None) -> Snaps
 
 
 def _inputs_by_day(con: duckdb.DuckDBPyConnection, as_of: date) -> pd.DataFrame:
+    import pandas as pd
+
     pairs = con.execute(
         "SELECT DISTINCT known_at, upload_id FROM engine.observations WHERE known_at <= ? "
         "ORDER BY ALL",
@@ -512,20 +522,11 @@ def _inputs_by_day(con: duckdb.DuckDBPyConnection, as_of: date) -> pd.DataFrame:
     return pd.DataFrame(out, columns=["known_at", "digest"])
 
 
-def scores(
-    con: duckdb.DuckDBPyConnection, *, as_of: date, strictly_before: bool = False
-) -> list[Score]:
-    out: list[Score] = []
-    made = "<" if strictly_before else "<="
-    num = " ".join(f"WHEN '{m.name}' THEN {m.numerator}" for m in Metric)
-    den = " ".join(f"WHEN '{m.name}' THEN {m.denominator}" for m in Metric if m.denominator)
-    counts = ", ".join(f"'{m.name}'" for m in Metric if not m.denominator)
-    d = f"DATE '{as_of.isoformat()}'"
-    con.register("score_inputs", _inputs_by_day(con, as_of))
-    levels: tuple[EntityLevel, ...] = ("campaign", "ad")
-    for level in levels:
-        ent = _entity_col(level)
-        memo = f"""
+_LEVELS: tuple[EntityLevel, ...] = ("campaign", "ad")
+
+
+def _memo_cte(as_of: date, level: EntityLevel) -> str:
+    return f"""
             {_cut_cte(as_of, level)},
             inputs AS (SELECT CAST(known_at AS DATE) AS known_at, digest FROM score_inputs),
             memo AS (
@@ -536,87 +537,168 @@ def scores(
                         AND cut.entity_key = e.entity_key AND cut.cut = m.cut
                 WHERE e.level = '{level}'
             )"""
-        con.execute(
-            f"""
-            INSERT INTO engine.score_memo
-            WITH {memo},
-            p AS (
-                SELECT e.*, unnest(generate_series(e.t_date_from, e.t_date_to,
-                                                   INTERVAL 1 DAY))::DATE AS tdate
-                FROM engine.estimates e
-                WHERE e.t_resolves_on IS NOT NULL AND e.t_resolves_on <= {d}
-                  AND e.as_of {made} {d} AND e.level = '{level}'
-                  AND e.estimate_id NOT IN (SELECT estimate_id FROM memo)
-            ),
-            o AS (
-                SELECT o.*, o.{ent} AS entity_key, cut.cut
-                FROM engine.observations o
-                JOIN cut ON cut.platform = o.platform AND cut.account_key = o.account_key
-                        AND cut.entity_key = o.{ent}
-                WHERE o.known_at <= {d}
-            ),
-            pc AS (
-                SELECT p.estimate_id, p.metric, p.t_resolves_on, o.*
-                FROM p JOIN o
-                  ON o.platform = p.platform AND o.account_key = p.account_key
-                 AND o.entity_key = p.entity_key AND o.date = p.tdate
-                 AND ((p.breakdown = '' AND o.breakdown = o.cut)
-                      OR (p.breakdown <> '' AND o.breakdown = p.breakdown
-                          AND o.segment = p.segment))
-            ),
-            resolved AS (
-                SELECT estimate_id, min(known_at) AS resolved_on FROM pc
-                WHERE known_at >= t_resolves_on GROUP BY 1
-            ),
-            latest AS (
-                SELECT pc.* , r.resolved_on FROM pc JOIN resolved r USING (estimate_id)
-                WHERE pc.known_at <= r.resolved_on
-                QUALIFY row_number() OVER (
-                    PARTITION BY estimate_id, campaign_key, ad_key, breakdown, segment, date
-                    ORDER BY known_at DESC, _loaded_at DESC) = 1
-            ),
-            actual AS (
-                SELECT estimate_id, any_value(resolved_on) AS resolved_on,
-                       any_value(cut) AS cut,
-                       CASE WHEN any_value(metric) IN ({counts}) THEN sum(CASE metric {num} END)
-                            ELSE sum(CASE metric {num} END)
-                                 / nullif(sum(CASE metric {den} END), 0) END AS actual
-                FROM latest
-                GROUP BY estimate_id
-            )
-            SELECT a.estimate_id, i.digest, a.cut, a.resolved_on, a.actual
-            FROM actual a JOIN inputs i ON i.known_at = a.resolved_on
-            """
+
+
+def _fill_memo(con: duckdb.DuckDBPyConnection, as_of: date, made: str, level: EntityLevel) -> None:
+    ent = _entity_col(level)
+    num = " ".join(f"WHEN '{m.name}' THEN {m.numerator}" for m in Metric)
+    den = " ".join(f"WHEN '{m.name}' THEN {m.denominator}" for m in Metric if m.denominator)
+    counts = ", ".join(f"'{m.name}'" for m in Metric if not m.denominator)
+    d = f"DATE '{as_of.isoformat()}'"
+    con.execute(
+        f"""
+        INSERT INTO engine.score_memo
+        WITH {_memo_cte(as_of, level)},
+        p AS (
+            SELECT e.*, unnest(generate_series(e.t_date_from, e.t_date_to,
+                                               INTERVAL 1 DAY))::DATE AS tdate
+            FROM engine.estimates e
+            WHERE e.t_resolves_on IS NOT NULL AND e.t_resolves_on <= {d}
+              AND e.as_of {made} {d} AND e.level = '{level}'
+              AND e.estimate_id NOT IN (SELECT estimate_id FROM memo)
+        ),
+        o AS (
+            SELECT o.*, o.{ent} AS entity_key, cut.cut
+            FROM engine.observations o
+            JOIN cut ON cut.platform = o.platform AND cut.account_key = o.account_key
+                    AND cut.entity_key = o.{ent}
+            WHERE o.known_at <= {d}
+        ),
+        pc AS (
+            SELECT p.estimate_id, p.metric, p.t_resolves_on, o.*
+            FROM p JOIN o
+              ON o.platform = p.platform AND o.account_key = p.account_key
+             AND o.entity_key = p.entity_key AND o.date = p.tdate
+             AND ((p.breakdown = '' AND o.breakdown = o.cut)
+                  OR (p.breakdown <> '' AND o.breakdown = p.breakdown
+                      AND o.segment = p.segment))
+        ),
+        resolved AS (
+            SELECT estimate_id, min(known_at) AS resolved_on FROM pc
+            WHERE known_at >= t_resolves_on GROUP BY 1
+        ),
+        latest AS (
+            SELECT pc.* , r.resolved_on FROM pc JOIN resolved r USING (estimate_id)
+            WHERE pc.known_at <= r.resolved_on
+            QUALIFY row_number() OVER (
+                PARTITION BY estimate_id, campaign_key, ad_key, breakdown, segment, date
+                ORDER BY known_at DESC, _loaded_at DESC) = 1
+        ),
+        actual AS (
+            SELECT estimate_id, any_value(resolved_on) AS resolved_on,
+                   any_value(cut) AS cut,
+                   CASE WHEN any_value(metric) IN ({counts}) THEN sum(CASE metric {num} END)
+                        ELSE sum(CASE metric {num} END)
+                             / nullif(sum(CASE metric {den} END), 0) END AS actual
+            FROM latest
+            GROUP BY estimate_id
         )
-        rows = con.execute(
-            f"""
-            WITH {memo}
-            SELECT e.estimate_id, e.analysis, e.stratum, e.as_of, m.resolved_on, m.actual,
-                   e.raw_point, e.raw_lo, e.raw_hi, e.point, e.lo, e.hi, e.interval_level,
-                   map_keys(e.baselines), map_values(e.baselines), e.metric, e.events
-            FROM memo m JOIN engine.estimates e USING (estimate_id)
-            WHERE m.actual IS NOT NULL AND e.as_of {made} {d}
-            ORDER BY e.as_of, e.estimate_id
-            """
-        ).fetchall()
-        for r in rows:
-            out.append(
-                Score(
-                    estimate_id=r[0],
-                    analysis=AnalysisKey.parse(r[1]),
-                    stratum=r[2],
-                    as_of=r[3],
-                    resolved_on=r[4],
-                    actual=float(r[5]),
-                    raw=Interval(r[6], r[7], r[8], r[12]),
-                    corrected=Interval(r[9], r[10], r[11], r[12]),
-                    baselines=dict(zip(r[13], r[14], strict=True)),
-                    metric=Metric[r[15]],
-                    events=r[16],
+        SELECT a.estimate_id, i.digest, a.cut, a.resolved_on, a.actual
+        FROM actual a JOIN inputs i ON i.known_at = a.resolved_on
+        """
+    )
+
+
+@contextmanager
+def _memoised(con: duckdb.DuckDBPyConnection, as_of: date, strictly_before: bool) -> Iterator[str]:
+    made = "<" if strictly_before else "<="
+    con.register("score_inputs", _inputs_by_day(con, as_of))
+    try:
+        for level in _LEVELS:
+            _fill_memo(con, as_of, made, level)
+        yield made
+    finally:
+        con.unregister("score_inputs")
+
+
+def scores(
+    con: duckdb.DuckDBPyConnection, *, as_of: date, strictly_before: bool = False
+) -> list[Score]:
+    out: list[Score] = []
+    d = f"DATE '{as_of.isoformat()}'"
+    with _memoised(con, as_of, strictly_before) as made:
+        for level in _LEVELS:
+            rows = con.execute(
+                f"""
+                WITH {_memo_cte(as_of, level)}
+                SELECT e.estimate_id, e.analysis, e.stratum, e.as_of, m.resolved_on, m.actual,
+                       e.raw_point, e.raw_lo, e.raw_hi, e.point, e.lo, e.hi, e.interval_level,
+                       map_keys(e.baselines), map_values(e.baselines), e.metric, e.events
+                FROM memo m JOIN engine.estimates e USING (estimate_id)
+                WHERE m.actual IS NOT NULL AND e.as_of {made} {d}
+                ORDER BY e.as_of, e.estimate_id
+                """
+            ).fetchall()
+            for r in rows:
+                out.append(
+                    Score(
+                        estimate_id=r[0],
+                        analysis=AnalysisKey.parse(r[1]),
+                        stratum=r[2],
+                        as_of=r[3],
+                        resolved_on=r[4],
+                        actual=float(r[5]),
+                        raw=Interval(r[6], r[7], r[8], r[12]),
+                        corrected=Interval(r[9], r[10], r[11], r[12]),
+                        baselines=dict(zip(r[13], r[14], strict=True)),
+                        metric=Metric[r[15]],
+                        events=r[16],
+                    )
                 )
-            )
-    con.unregister("score_inputs")
     return out
+
+
+def score_table(con: duckdb.DuckDBPyConnection, *, as_of: date) -> ScoreTable:
+    d = f"DATE '{as_of.isoformat()}'"
+    edges = "".join(f" + CAST(e.events >= {edge} AS INTEGER)" for edge in SIZE_EDGES)
+    bands = "[" + ", ".join(f"'{band}'" for band in SIZE_BANDS) + "]"
+    names = [
+        n
+        for (n,) in con.execute(
+            "SELECT DISTINCT unnest(map_keys(baselines)) AS n FROM engine.estimates "
+            "WHERE baselines IS NOT NULL ORDER BY n"
+        ).fetchall()
+    ]
+    picks = "".join(
+        f", list_extract(map_extract(e.baselines, '{n}'), 1) AS b{i}" for i, n in enumerate(names)
+    )
+    parts: list[dict[str, np.ndarray]] = []
+    with _memoised(con, as_of, False) as made:
+        for level in _LEVELS:
+            parts.append(
+                con.execute(
+                    f"""
+                    WITH {_memo_cte(as_of, level)}
+                    SELECT e.analysis AS analysis, e.stratum AS stratum,
+                           CASE WHEN e.events IS NULL THEN '{UNKNOWN_SIZE}'
+                                ELSE list_extract({bands}, 1{edges}) END AS size,
+                           m.actual AS actual, e.interval_level AS level,
+                           e.raw_point AS raw_point, e.raw_lo AS raw_lo, e.raw_hi AS raw_hi,
+                           e.point AS point, e.lo AS lo, e.hi AS hi{picks}
+                    FROM memo m JOIN engine.estimates e USING (estimate_id)
+                    WHERE m.actual IS NOT NULL AND e.as_of {made} {d}
+                    ORDER BY e.as_of, e.estimate_id
+                    """
+                ).fetchnumpy()
+            )
+    cols = {k: np.ma.getdata(np.ma.concatenate([p[k] for p in parts])) for k in parts[0]}
+    return ScoreTable(
+        analysis=cols["analysis"],
+        stratum=cols["stratum"],
+        size=cols["size"],
+        actual=cols["actual"],
+        level=cols["level"],
+        raw_point=cols["raw_point"],
+        raw_lo=cols["raw_lo"],
+        raw_hi=cols["raw_hi"],
+        point=cols["point"],
+        lo=cols["lo"],
+        hi=cols["hi"],
+        baselines={
+            n: np.ma.filled(np.ma.concatenate([p[f"b{i}"] for p in parts]), np.nan)
+            for i, n in enumerate(names)
+        },
+    )
 
 
 def _to_row(e: Estimate) -> dict[str, object]:
@@ -762,16 +844,33 @@ def get_estimate(con: duckdb.DuckDBPyConnection, estimate_id: str) -> Estimate:
     return _from_row(rows[0])
 
 
+_RANKED = (
+    "(rank IN (1, 2) OR EXISTS (SELECT 1 FROM engine.estimates r WHERE r.as_of = estimates.as_of "
+    "AND r.rank IN (1, 2) AND r.analysis = estimates.analysis "
+    "AND r.platform = estimates.platform AND r.account_key = estimates.account_key "
+    "AND r.level = estimates.level AND r.entity_key = estimates.entity_key "
+    "AND r.breakdown = estimates.breakdown AND r.segment = estimates.segment "
+    "AND r.metric = estimates.metric))"
+)
+
+
 def current_estimates(
-    con: duckdb.DuckDBPyConnection, as_of: date, entity_keys: list[str] | None = None
+    con: duckdb.DuckDBPyConnection,
+    as_of: date,
+    entity_keys: list[str] | None = None,
+    *,
+    ranked_only: bool = False,
 ) -> list[Estimate]:
+    where = ["as_of = ?"]
+    params: list[object] = [as_of]
     if entity_keys is not None:
-        rows = con.execute(
-            f"{_SELECT} WHERE as_of = ? AND list_contains(?, entity_key) ORDER BY estimate_key",
-            [as_of, entity_keys],
-        ).fetchall()
-        return [_from_row(r) for r in rows]
-    rows = con.execute(f"{_SELECT} WHERE as_of = ? ORDER BY estimate_key", [as_of]).fetchall()
+        where.append("list_contains(?, entity_key)")
+        params.append(entity_keys)
+    if ranked_only:
+        where.append(_RANKED)
+    rows = con.execute(
+        f"{_SELECT} WHERE {' AND '.join(where)} ORDER BY estimate_key", params
+    ).fetchall()
     return [_from_row(r) for r in rows]
 
 

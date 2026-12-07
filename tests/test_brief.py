@@ -162,3 +162,14 @@ def test_brief_cli_golden(settings):
     if os.environ.get("ADPERF_REGOLD"):
         GOLDEN.write_text(text, encoding="utf-8")
     assert text == GOLDEN.read_text(encoding="utf-8")
+
+
+def test_the_brief_covers_every_recommendation_the_run_made(ledger):
+    _ingest(ledger, range(9))
+    report = engine.run(ledger, as_of=day(8))
+    brief = engine.brief(ledger, as_of=day(8), limit=100)
+    assert report.recommendations
+    assert brief.held_back == 0
+    assert {p.recommendation.recommendation_id for p in brief.items} == {
+        r.recommendation_id for r in report.recommendations
+    }
