@@ -1,22 +1,34 @@
-# adperf app prototype
+# adperf desktop prototype
 
-`index.html` is a clickable prototype of the adperf Mac app, built from `docs/design/interface.md`. Open it in any browser; it has no external scripts. A private copy is published at https://claude.ai/artifact/48pVf32Aa8mGap9RzSYdb5 .
+`index.html` is a clickable prototype of the adperf desktop app (Tauri 2, Windows 11 and macOS), built from `docs/design/interface.md`. Open it in any browser. It is one file with no external scripts, fonts or images.
 
 **Its numbers are made up.** They are design data for showing layouts and states, not results. Nothing analytical may be read from them. The engine's real results are in `docs/findings/`.
 
+## Controls (the dark bar at the top, not part of the app)
+
+- **macOS / Windows 11**: the two skins. Same screens, different chrome, materials, command layout and focus rings.
+- **Light / Dark.**
+- **Starts on Overview / Brief**: the open product decision about the first screen.
+- **Startup**: Running, Starting (plays the three steps), or one of three failures: data folder in use, engine missing, contract mismatch.
+- **Reduce transparency, Reduce motion, High contrast**: simulate the OS settings the shell will read.
+- **Show routes**: labels every screen with the route and contract type it reads. Amber dashed labels are engine work that does not exist yet.
+
+URL parameters set the same things, used for screenshots: `?os=win&theme=dark&screen=brief&src=on`. Others: `camp=spring|summer`, `tab=seg`, `hz=30`, `sheet=pick|map`, `insp=c-2231-pt`, `boot=starting|locked|missing|version`, `jobs=1`, `trans=1`, `hc=1`.
+
 ## What to try
 
-The "Prototype" button at the bottom right, or the `\` key, switches between the first-run and daily-use scenarios and between light and dark.
+1. **Brief.** Approve or reject advice; the badge and the floating control (macOS) update. Read "How earlier advice went".
+2. **Overview.** Click a campaign row, or a number (opens the inspector).
+3. **Changes.** Real shift, steady and too early rows.
+4. **Campaign.** The Early and 30-day tabs. Spring Sale's 30-day forecast is unavailable with a reminder; Summer Clearance (open it from the URL `?screen=campaign&camp=summer&hz=30`) shows one. The Segments tab shows "too close to call" as normal.
+5. **Upload.** "Choose export", pick a file, read the mapping, Upload. The toolbar shows "Updating answers", then Spring Sale's numbers roll and its bar moves.
+6. **Track Record, Data.**
+7. **Shortcuts.** Cmd or Ctrl plus 1 to 5 switch screens, plus O opens the upload sheet, Escape closes things.
 
-1. **First run.** "Choose an Export…" opens the upload sheet. Upload stays disabled until the "Age" column is mapped. After upload, day one reads "41 so far, Too early to say", with a reminder to upload the same dates again.
-2. **Daily use.** Upload today's export: numbers roll and range bars move to their new ends.
-3. **Why.** Click any number and the inspector explains it. Arrow keys move through rows.
-4. **Campaign.** Click a campaign row for its day-by-day ranges.
-5. **Segments.** "Too close to call" is the normal answer; one segment has a leader.
-6. **Recommendations.** Approve with a note; the row moves to Decided. Ctrl+Z undoes.
-7. **Track Record.** Honesty labels per kind of forecast.
-8. **Time travel.** The "As of" control or Alt+[ and Alt+].
+## What it does not test
 
-## What it predates
-
-It was built before the daily brief, change detection, campaign totals and the two forecast horizons existed. Those appear in the engine (`adperf brief`, `adperf changes`, `adperf run`) but not yet in the prototype. Glass and motion were checked in headless Chrome only, not in Safari, a screen reader or Windows high-contrast mode.
+- Real vibrancy, Mica and Liquid Glass. A web page cannot draw them; the prototype fakes them with translucent or tinted layers, and the macOS skin's blur is a web imitation.
+- Fonts: it names SF Pro and Segoe UI Variable first, but a browser on another OS falls back. On Windows, the macOS skin therefore shows Segoe UI.
+- Safari, WebView2 and WKWebView, a screen reader, real Windows contrast themes (High contrast here is a simulation), and the OS reduce-transparency and reduce-motion settings.
+- Startup against a real `adperf serve`. The steps and failures are scripted.
+- Time travel, Settings, the command search, native menus and notifications are described in the design but not drawn.

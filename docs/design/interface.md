@@ -1,6 +1,6 @@
 # adperf interface: CLI and desktop app
 
-The interface shows only what the engine can honestly answer. It is designed from the research findings in `docs/findings/`, not from a feature list. This document is the contract for the CLI, the Mac app and the HTML prototype.
+The interface shows only what the engine can honestly answer. It is designed from the research findings in `docs/findings/`, not from a feature list. This document is the contract for the CLI, the desktop app (Windows and macOS) and the HTML prototype.
 
 ## What the interface may claim
 
@@ -18,14 +18,14 @@ One local engine service owns the data. The CLI and the app are both clients of 
 ```
   adperf CLI ─┐                       ┌─ reads: DuckDB cursors, never wait
               ├─ loopback HTTP ─ adperf serve ─┤
-  Mac app ────┘   (contract v1)       └─ writes: one job queue, one writer
+  Desktop app ┘   (contract v1)       └─ writes: one job queue, one writer
                        ▲
                        └─ events: JobChanged, LedgerChanged (CLI and app refresh together)
 ```
 
 - **Why a service.** Starting Python and importing the engine takes 1.5 to 5.7 seconds on the development machine (measured, five runs). An app that started a process per click would stall on every click. A service pays that once.
 - **One writer.** Only the service opens the ledger file. Writes go through one queue. Reads use cursors and never wait. DuckDB's file lock is the guard, so two services never race: the second `adperf serve` exits. The service is built and documented in [service.md](service.md) (loopback HTTP, bearer token, long-poll events). The CLI is a client of it: when a service answers, `run`, `brief`, `changes`, `track-record`, `capabilities`, `explain`, `recommend approve|reject` and `ingest upload` go through it and never import the engine. With no live service they run in process as before.
-- **Bundling.** The Mac app carries a relocatable Python with the engine (an estimated 200 to 300 MB, not yet measured). It is signed, notarised and distributed outside the Mac App Store, so the CLI and the app share one data folder.
+- **Bundling.** The Tauri app carries a relocatable Python with the engine as a sidecar (an estimated 200 to 300 MB, not yet measured). On macOS it is signed, notarised and distributed outside the Mac App Store; on Windows it is code-signed. The CLI and the app share one data folder and one service.
 
 ## The contract
 
@@ -59,26 +59,70 @@ Every command takes `--json`, `--as-of DAY` (time travel) and `--data-dir`. Long
 
 ## Desktop app
 
+### Platform decision
+
+The desktop app is built with Tauri 2 (the current major version) and ships on Windows 11 and macOS. This settles the earlier "SwiftUI or Tauri" question: SwiftUI cannot ship on Windows, and the user wants both. The cost is that Tauri draws the interface in the system web view (WebView2 on Windows, WKWebView on macOS), so real Liquid Glass is not available and is imitated. One interface codebase serves both. The per-OS differences below are skins and chrome, not separate designs.
+
+Split of work. The web view draws screens from contract types. A thin Rust shell owns what a web page must not: finding or starting `adperf serve`, holding the bearer token, making the HTTP calls, native menus, notifications, window effects and drag-and-drop paths. The page never sees the token.
+
+Checked against: the repository's own service docs only. Tauri option names (`windowEffects`, `titleBarStyle`, the web view origin on Windows) are from memory and must be confirmed against the Tauri 2 docs when the shell is built.
+
 ### One question per screen
 
-| Screen | Question | Notes |
-|---|---|---|
-| Overview | Where will my campaigns end up, and what needs me? | Default screen. A table with so far, by day 7, final, and cost per conversion. At most two cards above it: waiting recommendations and the most useful next step. |
-| Campaign | How is this campaign landing, day by day? | Pushed from an Overview row. A chart of daily ranges above the day table. |
-| Segments | Inside this campaign, which ad leads where? | Campaign picker in the toolbar. "Too close to call" is styled as normal, because it is the common answer. |
-| Recommendations | What should I change, and what did I decide? | Pending first. The two ranges on one axis, so the gap is visible. |
-| Track Record | Can I trust these ranges? | "Of 212 forecasts like this, 81% landed in range (aim 80%)." |
-| Data | What have I given it, and what would unlock more? | Uploads, quality issues, and each missing capability with its next step. |
-| Inspector | Why does it say that? | Not a screen. It follows the selection and shows the explanation. |
-| Upload (sheet) | Is this file read the way I meant? | Mapping preview, then the quality report, in one sheet. |
+| Screen | Question | Reads (served route -> contract type) | Status |
+|---|---|---|---|
+| Brief | What should I change, and how did the last advice go? | `recommendations` -> `BriefPayload{items, held_back, notes, follow_ups}`; writes `decision` -> `Rec` | Served. The list of rejected or older decisions is not served (engine work, small) |
+| Overview | Where will my campaigns end up, and what needs me? | `home` -> `HomePayload{campaigns: CampaignRow{subject, figures}, total, waiting, unavailable}` | Served. A "By day 30" column needs `CampaignTotal` at horizon 30, which does not exist: engine work. v1 shows the 30-day forecast per day on the Campaign screen only |
+| Changes | What moved since last week, and is it real? | `changes?since=` -> `ChangesPayload{window, before, summary, drivers, campaigns: shift/steady/too_early, unmet}` | Served |
+| Campaign | How is this campaign landing, day by day? | `campaigns/{id}` -> `CampaignPayload{subject, figures, horizons: DaysGroup[], unavailable}` | Served. The 30-day group is `unavailable` until a re-upload 30 days on |
+| Segments (tab of Campaign) | Inside this campaign, which ad leads where? | `segments/{campaign}` -> `SegmentsPayload{cuts: SegmentCut{ranked, lead: Clear{rec} or Unclear{too_close, thin, alone}}}` | Served. The metric filter is client side |
+| Track Record | Can I trust these ranges? | `track-record` -> `TrackRecordPayload{by_made_at, by_size}` | Served |
+| Data | What have I given it, and what would unlock more? | `readiness` -> `CapabilitiesPayload`; the uploads table needs an `uploads` list | Readiness served. `uploads` (list) is not served: engine work |
+| Inspector | Why does it say that? | `why/{estimate_id}` -> `ExplainPayload{headline, because, caveats, track_record, uploads}` | Served. Not a screen: it follows a clicked number |
+| Upload (sheet) | Is this file read the way I meant? | `uploads/preview` -> `UploadPreview`; `uploads/commit` -> `Job` | Served. A dropped file gives the shell a local path, so it sends the JSON `{path}` form |
+| Progress (toolbar) | Is it still working? | `jobs`, `jobs/{id}` -> `Job{id, kind, state, say}`; `events` -> `JobChanged`, `LedgerChanged` | Served. `Job` has no progress fraction, so progress is a sentence and an indeterminate pulse: engine work if a bar is wanted |
+| Startup (shell) | Is the engine ready? | `service.json`, `hello` -> `HelloPayload{contract, engine, service_id}` | Served |
+
+Engine work this list names: (1) `CampaignTotal` at horizon 30, only if the product wants "By day 30" on Overview; (2) an `uploads` list route; (3) a route or field for older decisions, including rejected ones; (4) a way to retry a failed recompute (the service remembers a failure per question and ledger revision and does not queue the same job again until a write moves the revision, so a "Try again" button has nothing to call); (5) optional job progress. Nothing else in the prototype needs a new route.
+
+Sidebar order: Brief, Overview, Changes (under Today); Track Record, Data (under Trust and data). Campaign is pushed from any campaign row, with Back. Which of Brief and Overview opens first is an open decision; the prototype has a switch for it.
 
 ### Flows
 
-1. **First run.** One sentence and one button, "Choose an export". Drop or pick a file. Confirm the mapping, where each field is a pop-up so a wrong guess is fixed in place. Read the quality report. Upload. The sheet closes at once and the toolbar shows progress. Day one honestly says "41 so far, too early to say", with one banner: "Upload 5 to 10 Nov again on or after 14 Nov", plus "Remind Me".
-2. **Daily check.** Open the app, or drop today's export on the Dock icon. Numbers that changed roll to their new values. Nothing blanks out while the engine works.
-3. **Why.** Click any number and the inspector explains it: the headline, the steps, the caveats, the track record, and the uploads it came from.
-4. **Approve.** Approve or reject in the row or the inspector, with an optional note in a popover. The row moves to Decided. The decision can be changed later.
-5. **Track record.** One row per kind of forecast, with an honesty label: about right, too wide, or too few to judge. A forecast not yet scored says when it will be.
+1. **Startup.** See the next section. The window opens at once with its chrome; the content area shows the startup state.
+2. **First run.** One sentence and one button, "Choose an export". Drop or pick a file; the shell passes its path to `uploads/preview`. Confirm the mapping (each field a pop-up, so a wrong guess is fixed in place) and read the quality report in the same sheet. "Upload" calls `uploads/commit` and the sheet closes at once. Day one honestly says "41 so far, too early to say", with "Upload 5 to 10 Nov again on or after 14 Nov" and a reminder. A reminder is a local notification set by the shell, and is only delivered while the app is running (OS-scheduled delivery is a later question).
+3. **Daily check.** Open the app. The first screen draws from the last answer at once. If the service answers 202 `stale`, the old numbers stay on screen and the toolbar shows "Updating answers", with the job's own sentence. On `LedgerChanged` the screens read again and changed numbers roll to their new values and range bars move to their new ends. On 202 `computing` (no answer yet) rows show placeholders and the job's sentence, never zeros. On 500 `failed` the screen shows the failure's `say` and, until engine work (4) lands, tells the person to upload again or restart.
+4. **Brief and follow-up.** The Brief shows at most five pieces of advice a day (the cap is a placeholder), each with the gain range on an axis that includes zero, and Approve or Reject. Above them, "How earlier advice went" lists the follow-ups: whether the favoured segment did better, and what the move would have brought. Each follow-up says it assumes the person made the change, because the engine assumes an approved recommendation was carried out. Approving records a decision and changes nothing in an ad account. An approved item moves to a decided state and can be changed. Undo is Ctrl+Z or Cmd+Z.
+5. **Changes.** Opens with the window and the week before, a one-sentence summary (including how much is still to arrive), then "where it came from" (the drivers) and one row per campaign: Real shift, Steady (within normal variation), or Too early with the date to check. A real shift expands to its path (the day, the segment). The words never say "good" or "bad".
+6. **Campaign.** A card with the by-day-7 total, its range, so far, and cost per conversion. Below, two horizon tabs, "Early (by day 7)" and the 30-day forecast (a placeholder name), then a chart of daily ranges and the day table. The early forecast is about 72% of the 30-day one for the same day on Criteo, so the tabs label both and never show them as one number. An unavailable horizon says what it needs and when it first can run, with a reminder button.
+7. **Why.** Click any number and the inspector explains it: the headline, the steps, the caveats, the track record and the uploads it came from.
+8. **Track record.** One row per kind of forecast, with a range bar for the share that landed in range, the aim line at 80%, and the engine's honesty label.
+
+### Startup
+
+The Rust shell does this on launch, in order. The window and its chrome show immediately.
+
+1. Work out the state directory: `%LOCALAPPDATA%\adperf\<8 hex of sha1(ledger path)>\` on Windows, `~/Library/Application Support/adperf/<same>/` on macOS. Read `service.json` (`pid, port, token, service_id, engine, contract`).
+2. If it exists, call `GET http://127.0.0.1:<port>/hello` from Rust with the `Host` header and `Authorization: Bearer <token>`. A good answer means the service is live (the CLI may have started it). Check `contract`: the app supports major 1 and reads newer minors tolerantly.
+3. If there is no file, or the probe fails the same way `adperf service status` calls stale (pid gone, port refused, not a `hello`), start the engine: spawn the bundled `adperf serve` as a sidecar with `service_origins` set (below), then poll for a new `service.json` and a good `hello`. Start-up is all or nothing: `serve` writes `service.json` last, so the file appearing means it is ready.
+4. If the spawned process exits first, read its one `error:` line. A second service on the same ledger exits 1 with the pid and port of the first. If that service does not answer, the ledger is held by something else.
+5. Then open the events long poll (`events?after=N&wait=25`) from Rust and relay `JobChanged` and `LedgerChanged` to the page. A cursor lower than the last one sent, or a changed `service_id`, means the service restarted: reset state and read again.
+
+Which origin and token path. The page calls nothing directly. A browser or web view page cannot use the service: it must send the `Authorization` header, which needs a CORS preflight, and `OPTIONS` answers 405. So every request goes through Rust commands, and Rust sends no `Origin`, so none is checked. Still set `service_origins` when the shell spawns the service, as a defence in depth if an HTTP plugin that adds `Origin` is ever used: `tauri://localhost` (macOS) and `http://tauri.localhost` (Windows, the default web view origin in Tauri 2; `https://tauri.localhost` if the app turns on the HTTPS scheme). The token stays in Rust memory and is never written anywhere else. Re-read `service.json` once on a 401, because the token changes on every start.
+
+What the user sees.
+
+| State | Shown | Actions |
+|---|---|---|
+| Starting | "Starting adperf" with three steps: looking for the engine, starting it, opening your data. Nothing is drawn for the first 300 ms, to avoid a flash when the service is already live. | None |
+| Data folder in use | "Your data is in use": another adperf holds the folder (the pid), is not answering. Plain words, then the `error:` line in a code box. | Show log, Try again |
+| Engine missing or crashed | "The engine did not start. Your data is safe." and the exit code. | Copy details, Try again |
+| Contract mismatch | "This version of adperf is out of date": the app was built for an older engine than `hello` reports. | Check for updates |
+| Lost while running | A banner "Reconnecting" over the last answer, then the Starting steps again if the service is gone. The shell restarts it once. | Try again |
+
+Ownership. The shell stops nothing on quit. The service exits by itself after 10 minutes with nothing to do, and an open `events` poll counts as activity, so it lives while the app is open. If the CLI is using it, quitting the app does not cut the CLI off. This is a recommendation, not decided.
+
+Not verified here: how Tauri's sidecar packaging bundles a relocatable Python engine on each OS (size, signing, antivirus false positives on Windows), and the idle-exit and ledger-lock behaviour on macOS, which the service doc says was only run on Windows.
 
 ### Track-record honesty label
 
@@ -93,15 +137,39 @@ Why Wilson and no fixed threshold. A cut-off on `n` or on the gap from 0.8 would
 
 ### Visual system
 
-- **Liquid Glass on the navigation layer only**: sidebar, toolbar, sheet chrome, and one floating "recommendation waiting" control. Tables, range bars, charts and explanations sit on the plain window background, because small numbers need contrast that glass cannot guarantee. On macOS 26 the standard components supply the glass. The app paints none by hand except the one floating control.
-- **Motion only where it means something.** A changed number rolls. A range bar moves to its new ends, and a narrower bar is the product's point. A decided recommendation moves to Decided. Time travel cross-fades. Nothing moves on scroll, hover or launch. With Reduce Motion on, all of it becomes a cross-fade.
-- **Type.** SF Pro at the standard text styles, with tabular figures on every number.
-- **Colour by role.** Label colour for answers, secondary for honest-state text (which must still pass contrast), and the accent for the forecast and the one primary action. Red and yellow are for blocking and warning quality issues only. No traffic-light colours on numbers, because a forecast is not good or bad.
-- **Accessibility.** VoiceOver reads each range as one sentence, the engine's own. Reduce Transparency, Increase Contrast and Full Keyboard Access are all supported, and every action has a menu command and a shortcut.
+Rules that stand on both OSs:
+
+- **Glass or Mica on the navigation layer only**: sidebar, toolbar and sheet chrome. Tables, range bars, charts and explanations sit on the plain window background, because small numbers need contrast that translucency cannot guarantee.
+- **No traffic-light colours on numbers.** A forecast is not good or bad. Red and amber are for blocking and warning quality issues only. A real shift is marked with an arrow and a word, not a colour.
+- **Motion only where it means something.** A changed number rolls, a range bar moves to its new ends, a decided recommendation moves to Decided, and a window cross-fades when time travelling. Nothing moves on scroll, hover or launch.
+- **Never colour alone.** A range bar is a grey "seen" bar, a range with solid edges, and a point tick. It stays readable in forced colours.
+- **Colour by role.** Label colour for answers, secondary for honest-state text (it must still pass contrast), accent for the forecast and the one primary action.
+- **Tabular figures** on every number.
+
+How the two skins differ:
+
+| Area | macOS | Windows 11 |
+|---|---|---|
+| Navigation material | Vibrancy (`sidebar` effect) behind a translucent sidebar. Imitated Liquid Glass on the toolbar buttons and the one floating control: a capsule with a 1 px light edge, blur and a soft shadow. On macOS 26 the system draws real glass only for native controls, which a web view does not get | Mica on the sidebar and title bar (`mica` effect), which tints from the wallpaper and does not blur what is behind it. Acrylic only for transient surfaces: flyouts, the jobs popover, the upload dialog. No hand-painted glass; the content layer is a plain rounded panel. Windows 10 and machines without Mica get a solid tint |
+| Title bar and window controls | Overlay title bar (`titleBarStyle` overlay, hidden title) with the native traffic lights inset over the sidebar. The toolbar is unified with the title area | Native title bar kept (not custom-drawn), so snap layouts, the system caption buttons and drag behaviour are correct. App icon and name on the left. Mica extends under it |
+| Menus or command bar | Native menu bar: adperf, File, Edit, View, Go, Window, Help, built with the Tauri menu API. Every action is a menu command. Toolbar holds icon-only buttons with tooltips and one labelled primary, "Choose Export..." | No menu bar. A command bar in the page header: labelled commands "Refresh" and "Choose export", an overflow "..." menu for time travel, settings, about. Settings is a nav item at the bottom of the pane. Fluent sentence case, no ellipsis on commands that open a sheet |
+| Navigation | Source-list sidebar, selection is an accent tint | NavigationView pane: 36 px rows, a 3 px accent pill at the left of the selected row. Recommendations waiting show as a badge on Brief; there is no floating control. An in-page InfoBar can carry the same message |
+| Floating control | One floating "N recommendations waiting" capsule, shown when away from the Brief | None |
+| Shortcuts | Cmd: Cmd+O choose export, Cmd+1 to Cmd+5 screens, Cmd+Z undo a decision, Cmd+[ back, Cmd+, settings, Cmd+W close window, Cmd+Q quit | Ctrl: Ctrl+O, Ctrl+1 to Ctrl+5, Ctrl+Z, Alt+Left back, Ctrl+, settings, Alt+F4 close. Ctrl+K opens a command search on both |
+| Fonts | SF Pro (`-apple-system`), text style sizes, SF Pro Display for titles | Segoe UI Variable (`"Segoe UI Variable Text"`, Display for titles), Segoe UI on Windows 10. Body 14 px, title 20 px |
+| Corner radius | 10 to 14 px window and cards, capsule buttons | 8 px window, 4 px controls, 6 px cards |
+| Tabular figures | `font-variant-numeric: tabular-nums`. SF Pro supports it | Same. Segoe UI Variable supports `tnum` too. Neither font is bundled: SF Pro cannot be redistributed, and the system font is what a native app uses |
+| Focus ring | System-style 3 px accent ring outside the control | Fluent double ring: a 2 px dark inner and 1 px light outer line, visible on any background and in high contrast |
+| High contrast | macOS Increase Contrast (`prefers-contrast: more`): opaque navigation, stronger separators, 1 px borders on cards. Differentiate Without Colour: the range bar edges and tick already carry the meaning | Contrast themes (`forced-colors: active`): system colour keywords for text, borders, selection (`Highlight`), links; range bars keep a 2 px `Highlight` outline and a filled tick; no reliance on fills; the accent button becomes `ButtonFace` with a border |
+| Reduce transparency | The shell reads the system setting (`prefers-reduced-transparency` where the web view supports it, otherwise a native read) and turns off the window effect and every blur: opaque sidebar, toolbar and sheet | The shell reads Transparency effects (Settings, Accessibility, Visual effects) and turns Mica and Acrylic off: solid layer colours |
+| Reduce motion | `prefers-reduced-motion`: a rolling number and a moving bar become a 300 ms cross-fade, the job pulse stops | Animation effects off maps to the same media query: same behaviour |
+| Screen reader | VoiceOver reads each range as one sentence, the engine's own | Narrator and NVDA read the same sentence from the element's accessible name (`role=img` with `aria-label` on each bar). Full keyboard access on both: every row is focusable, Enter opens it |
+
+Both are built into the prototype: use the OS toggle, the Light and Dark toggle, and the Reduce transparency, Reduce motion and High contrast switches. Window effects themselves (vibrancy, Mica) cannot be shown in a browser; the prototype fakes them with a translucent or tinted layer. What it does not test is listed in its README.
 
 ### Prototype
 
-A clickable HTML prototype of this design is in `docs/design/prototype/` (open `index.html` in a browser). Its numbers are made-up design data, and it predates the brief, change detection, campaign totals and the two horizons; see its README.
+`docs/design/prototype/index.html` is a clickable prototype of this design. Open it in any browser; it has no external scripts. Its numbers are made-up design data. See its README.
 
 ## Synthesis decision
 
@@ -114,10 +182,12 @@ Two runners designed full packages, each committed to a different architecture. 
 
 ## Decisions for the product owner
 
-- The platform for the shipped app. The prototype comes first, in HTML. Native SwiftUI gives real Liquid Glass but needs a Mac to build. Tauri runs on Windows and Mac with imitated glass.
-- The word for "final" (30 days).
-- Whether the Segments screen ships in v1, given that most answers are "too close to call".
-- The product name.
+The platform is decided: Tauri 2 on Windows and macOS (see Desktop app). These stay open, each with a recommendation and the reasoning. The owner decides.
+
+- **The word for "final" (30 days).** Recommendation: "30-day forecast" in sentences and "By day 30" in headers, and do not use "final". Reasoning: the number is still a forecast with a range, and the early number is 71% to 73% of it on Criteo, so the two labels must differ and say what they are. "Final" promises a number that will not move, and "Settled" is already the contract's name for a matured number. The one function `horizon_name` makes a later change cheap.
+- **Segments in v1.** Recommendation: ship it, but as a tab inside Campaign, not a sidebar screen. Reasoning: 85% of segment answers are too thin on conversions and most click-rate answers are "too close to call", so a top-level screen would mostly say "nothing". The evidence still matters: the Brief's advice comes from these rankings, so the tab is where a person checks one. The route `segments/{campaign}` is served either way.
+- **Whether the Brief replaces Overview as the first screen.** Recommendation: keep Overview first for v1, with the waiting advice as a card on top and a badge on Brief. Reasoning: campaign totals are the claim backed by two datasets (6.0% against 18.6% error on Criteo, 7.7% against 13.7% on GA4). The brief's top-five precision was shown on Criteo only, GA4 could not test the cap, and the cap of five is a placeholder. Revisit once a second dataset supports the cap, or if people say the daily ritual is the brief. The prototype can start on either.
+- **The name.** Recommendation: keep "adperf" as the working name through the first beta, and choose before the first signed installer. Reasoning: nothing in the evidence favours a name. But the name becomes the bundle identifier, the code-signing identity, the per-user data folder and the store listing, which are costly to change after users have data. Check it for trademark conflicts before signing.
 
 ## Engine work this needs
 
@@ -125,4 +195,5 @@ Two runners designed full packages, each committed to a different architecture. 
 2. `--json` envelopes and the contract types, with `say` strings.
 3. Upload preview without writing (the mapping and quality report as a dry run).
 4. Answer cache keyed by what the ledger holds, so asking again is fast. Done: `engine.answer_*`, measured in `docs/findings/2026-12-answer-cache.md` (a repeat `run` 6.3 s to 59 ms in process). The first answer after an upload still recomputes.
-5. Campaign totals and two default horizons (in progress).
+5. Campaign totals and two default horizons. Done: `CampaignTotal` at horizon 7 and both delay horizons run by default (`docs/findings/2026-11-campaign-totals.md`, `2026-11-two-horizons.md`).
+6. For the desktop app, from the Desktop app screen table: `CampaignTotal` at horizon 30 (only for a "By day 30" Overview column), an `uploads` list route, older and rejected decisions, a way to retry a failed recompute, and optional job progress.
