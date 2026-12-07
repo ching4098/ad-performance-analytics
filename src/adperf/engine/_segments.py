@@ -4,9 +4,9 @@ import math
 from dataclasses import dataclass, replace
 from datetime import timedelta
 from statistics import NormalDist
+from typing import TYPE_CHECKING
 
 import numpy as np
-import pandas as pd
 
 from ._capability import (
     Z80,
@@ -40,6 +40,9 @@ from ._types import (
     Unmet,
 )
 
+if TYPE_CHECKING:
+    import pandas as pd
+
 
 def _prior_strength(n: pd.Series, d: pd.Series, expected: pd.Series) -> float:
     observed = n / d
@@ -61,6 +64,8 @@ def _additive_expectation(g: pd.DataFrame) -> pd.Series:
 
 
 def _paired(cells: pd.DataFrame, newer: pd.Series) -> pd.DataFrame:
+    import pandas as pd
+
     keys = ["entity_key", "segment"]
     sides = cells.assign(newer=newer).pivot_table(
         index=keys, columns="newer", values=["n", "d"], aggfunc="sum"
@@ -98,6 +103,8 @@ def _dispersion(cells: pd.DataFrame) -> float:
 
 
 def _relative_drift(cells: pd.DataFrame, forecast_days: int, dispersion: float) -> float:
+    import pandas as pd
+
     first, last = cells["date"].min(), cells["date"].max()
     span = (last - first).days + 1
     k = min(forecast_days, span // 2)
@@ -194,12 +201,16 @@ class SegmentRanking:
         return cuts or [Scope(TOTAL, "campaign")]
 
     def _matured_share(self, snap: Snapshot, cells: pd.DataFrame) -> pd.Series:
+        import pandas as pd
+
         if _counted(self.metric)[0] != "conversions":
             return pd.Series(1.0, index=cells.index)
         age = (pd.Timestamp(snap.as_of) - cells["date"]).dt.days
         return age.map(_pooled_share_by_age(snap, self.immature_days)).fillna(1.0)
 
     def run(self, snap: Snapshot, scope: Scope) -> list[Finding]:
+        import pandas as pd
+
         date_from = snap.as_of - timedelta(days=self.window_days - 1)
         cells = snap.cells(scope.breakdown, scope.level, date_from=date_from, date_to=snap.as_of)
         events, exposure = _counted(self.metric)

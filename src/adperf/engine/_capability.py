@@ -4,13 +4,15 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, timedelta
 from statistics import NormalDist
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
 
 import numpy as np
-import pandas as pd
 
 from ._ledger import MEASURES, Snapshot
 from ._types import AnalysisKey, Breakdown, EntityLevel, Finding, Reason, Unmet
+
+if TYPE_CHECKING:
+    import pandas as pd
 
 Z80 = NormalDist().inv_cdf(0.9)
 

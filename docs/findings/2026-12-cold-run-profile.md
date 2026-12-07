@@ -168,3 +168,28 @@ If a faster cold `run` still matters after these, the next step is pushing more 
 - **Limiter.** The Python share is single-threaded. DuckDB runs on up to 16 threads, so a lower core count would raise the SQL share and shrink a port's bound further.
 - **State.** Page cache is warm in every run. The score memo is empty in the cold rows and full in the warm rows; the warm rows are the lower SQL share, which makes a port look better, and the verdict holds on them (`run` bound 2.8x, `track-record` 3.6x).
 - **Not measured.** The first answer after an upload commit through the service, the cost under concurrent requests, other ledgers (Conjura, GA4), and Linux or macOS, where import time and DuckDB threading differ.
+
+## Result of the fixes (7 Dec 2026)
+
+Three of the four fixes were made in Python, with every answer byte-identical. One was dropped. Method: fresh copy of the ledger per process (`replay.base.duckdb`, or `warmmemo.base.duckdb` for the warm `brief`), one process per answer, baseline and fixed code interleaved A then B for 5 pairs, median with min to max. "Total" is import plus ledger open plus answer, inside the process, so a lazy import is not hidden. Payload hashes (sha256 of the envelope JSON, first 16 hex) were equal for base and fixed in all 5 pairs: `run` 2026-01-31 `c2194a3a51f462eb` (839,207 B), `run` 2026-01-15 `086b59edd626dcf0` (835,157 B), `track-record` `34b869fbf7caf2f7` (4,735 B), warm `brief` `9a2ba5d7f687dc34` (4,536 B), `capabilities` `edb87ef5de6447e4` (1,811 B). The `track-record` for 2026-01-15 (`1afac6f619cf7193`) and the stock-ledger `brief` (`b62a2420427ce61c`) also match.
+
+| Answer | Before, total s | After, total s | Change |
+|---|---|---|---|
+| `track-record` 2026-01-31, cold memo | 3.46 (3.35 to 3.47) | 1.32 (1.27 to 1.33) | 2.6x faster |
+| `brief` 2026-01-31, warm memo | 2.37 (2.35 to 2.75) | 0.65 (0.65 to 0.66) | 3.6x faster |
+| `run` 2026-01-31 | 6.56 (6.40 to 9.69) | 6.61 (6.37 to 6.84) | none |
+| `run` 2026-01-15 | 4.41 (4.36 to 4.44) | 4.28 (4.27 to 4.40) | 3%, inside noise |
+| `capabilities` 2026-01-31 | 1.32 (1.29 to 1.33) | 1.33 (1.31 to 1.34) | none |
+| `adperf serve`, process start to first `hello` | 0.947 (0.940 to 1.004) | 0.627 (0.615 to 0.636) | 34% less |
+| `import adperf.service.app` | 0.894 | 0.531 | 41% less |
+
+n is 5 for every row. The `answer_s` column alone is misleading for `track-record` and `capabilities`: pandas now loads on first use inside the answer (about 0.3 s), so the answer alone reads slower while the process total does not.
+
+What was done.
+
+1. `track-record`: the scored forecasts are fetched as numpy columns (`score_table`) and grouped with numpy (`scorecard_table`). This replaces 138k `Score` objects and the generators. It is a column fetch, not a SQL aggregate, so `np.median`, `size_band`, the baseline-name intersection and the Python-order sums are the original ones, only fed arrays. A masked-array bug in the first draft (baselines missing on some forecasts came back as 0.0) shows only on a ledger where some estimates lack a baseline. The warm-memo `track-record` payload caught it, and a test now covers it. Gain at that commit alone: `track-record` 3.41 s to 1.29 s.
+2. Cached `estimate_key` and `estimate_id`: dropped. Measured on its own commit, `run` 2026-01-31 6.45 to 6.78 s (noise), `run` 2026-01-15 4.44 to 4.25 s (4%), warm `brief` 2.39 to 2.19 s (8%, and it falls inside the next fix). That is under the 5% bar for `run`, and the profile's 7% of cProfile wall did not survive as a real saving. The `_from_row` integrity check is untouched.
+3. `brief`: `current_estimates(..., ranked_only=True)` loads only the rank 1 and 2 estimates and the forecasts that share their analysis, subject and metric. That is 2,702 of 22,409 rows. `picks` and `recommend` read nothing else, and row order is kept, so the result is the same. The answer drops from 1.60 s to 0.22 s. A row outside that set is no longer integrity-checked by `brief`.
+4. Lazy pandas: the engine modules and `mapping` import pandas inside the functions that use it. A test fails if the CLI, the ledger, or the service imports pandas. The first answer that needs pandas pays about 0.3 s, once per process.
+
+Not measured: Linux or macOS, the first answer after an upload commit, concurrent requests, other ledgers.

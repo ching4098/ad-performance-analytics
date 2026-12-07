@@ -19,6 +19,23 @@ from ._types import (
     ScorecardRow,
 )
 
+
+@dataclass(frozen=True)
+class ScoreTable:
+    analysis: np.ndarray
+    stratum: np.ndarray
+    size: np.ndarray
+    actual: np.ndarray
+    level: np.ndarray
+    raw_point: np.ndarray
+    raw_lo: np.ndarray
+    raw_hi: np.ndarray
+    point: np.ndarray
+    lo: np.ndarray
+    hi: np.ndarray
+    baselines: dict[str, np.ndarray]
+
+
 MIN_SCORED = 20
 SHRINK = 30.0
 PSEUDO_TOTAL = 1.0
@@ -194,6 +211,73 @@ def scorecard(
                 forecast_sum={
                     w: float(sum(s.forecast(w) for s in group))
                     for w in ("corrected", "raw", *names)
+                },
+            )
+        )
+    return rows
+
+
+def _close(a: np.ndarray, b: np.ndarray) -> np.ndarray:
+    with np.errstate(all="ignore"):
+        diff = np.abs(a - b)
+        near = (diff <= 1e-9 * np.abs(b)) | (diff <= 1e-9 * np.abs(a))
+        return (a == b) | (np.isfinite(a) & np.isfinite(b) & near)
+
+
+def _covers(lo: np.ndarray, hi: np.ndarray, x: np.ndarray) -> np.ndarray:
+    return ((lo <= x) & (x <= hi)) | _close(x, lo) | _close(x, hi)
+
+
+def scorecard_table(
+    table: ScoreTable, *, by: Literal["stratum", "size"] = "stratum"
+) -> list[ScorecardRow]:
+    import pandas as pd
+
+    labels = table.stratum if by == "stratum" else table.size
+    if len(labels) == 0:
+        return []
+    analysis_codes, analyses = pd.factorize(table.analysis)
+    label_codes, label_names = pd.factorize(labels)
+    combined = analysis_codes.astype(np.int64) * len(label_names) + label_codes
+    order = np.argsort(combined, kind="stable")
+    sorted_codes = combined[order]
+    cuts = np.flatnonzero(np.diff(sorted_codes)) + 1
+    groups = {
+        (
+            AnalysisKey.parse(str(analyses[int(c) // len(label_names)])),
+            str(label_names[int(c) % len(label_names)]),
+        ): idx
+        for c, idx in zip(sorted_codes[np.r_[0, cuts]], np.split(order, cuts), strict=True)
+    }
+    actual = table.actual
+    scale = np.maximum(actual, 1.0)
+    covered = _covers(table.lo, table.hi, actual)
+    raw_covered = _covers(table.raw_lo, table.raw_hi, actual)
+    forecasts = {"corrected": table.point, "raw": table.raw_point, **table.baselines}
+    apes = {w: np.abs(f - actual) / scale for w, f in forecasts.items()}
+    rows = []
+    for analysis, stratum in sorted(groups, key=lambda k: (str(k[0]), _stratum_order(k[1]))):
+        idx = groups[(analysis, stratum)]
+        names = sorted(n for n, v in table.baselines.items() if not np.isnan(v[idx]).any())
+        total = actual[idx].tolist()
+        rows.append(
+            ScorecardRow(
+                analysis=analysis,
+                stratum=stratum,
+                n=len(idx),
+                nominal=float(table.level[idx[0]]),
+                coverage=float(np.mean(covered[idx])),
+                coverage_raw=float(np.mean(raw_covered[idx])),
+                median_ape_corrected=float(np.median(apes["corrected"][idx])),
+                median_ape_raw=float(np.median(apes["raw"][idx])),
+                median_ape_baselines={b: float(np.median(apes[b][idx])) for b in names},
+                weighted_ape={
+                    w: sum(np.abs(forecasts[w][idx] - actual[idx]).tolist()) / max(sum(total), 1.0)
+                    for w in ("corrected", "raw", *names)
+                },
+                actual_sum=float(sum(total)),
+                forecast_sum={
+                    w: float(sum(forecasts[w][idx].tolist())) for w in ("corrected", "raw", *names)
                 },
             )
         )

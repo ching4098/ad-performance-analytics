@@ -3,10 +3,9 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, replace
 from datetime import timedelta
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 import numpy as np
-import pandas as pd
 
 from ._capability import Z80, DataProfile, Requirement, Scope
 from ._delay import _SERIES, DelayForecast, _delay_history, _delay_point, _matured
@@ -27,8 +26,13 @@ from ._types import (
     Target,
 )
 
+if TYPE_CHECKING:
+    import pandas as pd
+
 
 def _window_correlation(raw: pd.DataFrame, h: int, shrink: float) -> tuple[float, bool]:
+    import pandas as pd
+
     wide, final = _matured(raw, h)
     matured = final.notna()
     dates = final.index.get_level_values("date")
@@ -88,6 +92,8 @@ class CampaignTotal:
         return self.delay.scopes(prof)
 
     def run(self, snap: Snapshot, scope: Scope) -> list[Finding]:
+        import pandas as pd
+
         days = [f for f in self.delay.run(snap, scope) if f.commitment]
         if not days:
             return []

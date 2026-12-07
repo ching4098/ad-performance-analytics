@@ -6,8 +6,6 @@ from datetime import date
 from itertools import groupby
 from typing import TYPE_CHECKING, Literal
 
-import pandas as pd
-
 from . import _calibration, _capability, _ledger, _say
 from ._analyses import ANALYSES
 from ._capability import Analysis, Capability
@@ -33,6 +31,7 @@ from ._types import (
 
 if TYPE_CHECKING:
     import duckdb
+    import pandas as pd
 
 
 @dataclass(frozen=True)
@@ -191,7 +190,7 @@ def track_record(
 ) -> list[ScorecardRow]:
     ensure_schema(con)
     day = as_of or _ledger.snapshot(con).as_of
-    return _calibration.scorecard(_ledger.scores(con, as_of=day), by=by)
+    return _calibration.scorecard_table(_ledger.score_table(con, as_of=day), by=by)
 
 
 def decide(
