@@ -3,7 +3,7 @@ import type { Skin } from "./platform";
 
 export type ScreenId = "brief" | "overview" | "changes" | "record" | "data";
 
-const ICONS: Record<ScreenId | "refresh", ReactNode> = {
+const ICONS: Record<ScreenId | "refresh" | "upload", ReactNode> = {
   brief: (
     <>
       <path d="M3 4h10M3 8h10M3 12h6" />
@@ -38,9 +38,10 @@ const ICONS: Record<ScreenId | "refresh", ReactNode> = {
     </>
   ),
   refresh: <path d="M13 8a5 5 0 10-1.6 3.7M13 3v3.5h-3.5" />,
+  upload: <path d="M8 11V2.5M4.5 6L8 2.5 11.5 6M3 10.5V13h10v-2.5" />,
 };
 
-function Icon({ name }: { name: ScreenId | "refresh" }) {
+function Icon({ name }: { name: ScreenId | "refresh" | "upload" }) {
   return (
     <svg viewBox="0 0 16 16" aria-hidden="true">
       {ICONS[name]}
@@ -109,9 +110,10 @@ export interface ToolbarProps {
   skin: Skin;
   activity: string | null;
   onRefresh: () => void;
+  onChoose?: () => void;
 }
 
-export function Toolbar({ title, skin, activity, onRefresh }: ToolbarProps) {
+export function Toolbar({ title, skin, activity, onRefresh, onChoose }: ToolbarProps) {
   return (
     <header className="toolbar" data-tauri-drag-region>
       <h1 data-tauri-drag-region>{title}</h1>
@@ -122,6 +124,17 @@ export function Toolbar({ title, skin, activity, onRefresh }: ToolbarProps) {
           {activity}
         </span>
       ) : null}
+      <button
+        className="tbtn"
+        onClick={onChoose}
+        disabled={!onChoose}
+        aria-label="Choose export"
+        aria-keyshortcuts={skin === "mac" ? "Meta+O" : "Control+O"}
+        title={skin === "mac" ? "Choose Export (Cmd+O)" : "Choose export (Ctrl+O)"}
+      >
+        <Icon name="upload" />
+        <span className="lbl">{skin === "mac" ? "Choose Export…" : "Choose export"}</span>
+      </button>
       <button className="tbtn" onClick={onRefresh} aria-label="Refresh">
         <Icon name="refresh" />
         {skin === "win" ? <span className="lbl">Refresh</span> : null}

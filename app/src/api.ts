@@ -10,6 +10,7 @@ import type {
   EnvelopeHomePayload,
   EnvelopeSegmentsPayload,
   EnvelopeTrackRecordPayload,
+  EnvelopeUploadPreview,
   Failed,
   Job,
   Say,
@@ -156,7 +157,7 @@ export function parseDecision(reply: Reply): Decided {
 }
 
 export type Settled =
-  | { kind: "pending" }
+  | { kind: "pending"; say: Say | null }
   | { kind: "done" }
   | { kind: "failed"; say: Say }
   | { kind: "refused"; status: number; say: Say | null };
@@ -165,7 +166,7 @@ export function parseJob(reply: Reply): Settled {
   const data = dataOf(reply.body);
   if (reply.status === 200 && data) {
     if (data.state === "done") return { kind: "done" };
-    if (data.state === "queued" || data.state === "running") return { kind: "pending" };
+    if (data.state === "queued" || data.state === "running") return { kind: "pending", say: sayOf({ data: data.say }) };
     const say = data.state === "failed" ? sayOf({ data: data.say }) : null;
     if (say) return { kind: "failed", say };
   }
@@ -175,3 +176,89 @@ export function parseJob(reply: Reply): Settled {
 export const loadJob = (id: string) => call({ route: "job", id });
 
 export const decide = (decision: DecisionInput) => invoke<Reply>("decide", { decision });
+
+export interface Chosen {
+  handle: string;
+  name: string;
+}
+
+export type Rejection =
+  | "missing"
+  | "not_a_file"
+  | "symlink"
+  | "parent_segment"
+  | "wrong_extension"
+  | "too_large"
+  | "unreadable"
+  | "several";
+
+export type UploadError =
+  | { kind: "rejected"; reason: Rejection }
+  | { kind: "unknown_handle" }
+  | { kind: "not_previewed" }
+  | { kind: "not_running" }
+  | { kind: "unreachable"; detail: string; refused: boolean }
+  | { kind: "unreadable"; detail: string };
+
+export type Dropped = ({ kind: "chosen" } & Chosen) | { kind: "rejected"; reason: Rejection };
+
+export type Overrides = Record<string, string>;
+
+export const chooseExport = () => invoke<Chosen | null>("choose_export");
+export const previewUpload = (handle: string, overrides: Overrides) =>
+  invoke<Reply>("preview_upload", { handle, overrides });
+export const commitUpload = (handle: string) => invoke<Reply>("commit_upload", { handle });
+export const discardUpload = (handle: string) => invoke<void>("discard_upload", { handle });
+export const onUploadDropped = (handler: (dropped: Dropped) => void) =>
+  listen<Dropped>("upload_dropped", (event) => handler(event.payload));
+export const onUploadDrag = (handler: (over: boolean) => void) =>
+  listen<boolean>("upload_drag", (event) => handler(event.payload));
+
+export type Previewed =
+  | { kind: "preview"; env: EnvelopeUploadPreview }
+  | { kind: "refused"; status: number; say: Say | null };
+
+export function parsePreview(reply: Reply): Previewed {
+  const data = dataOf(reply.body);
+  if (reply.status === 200 && data && typeof data.upload_id === "string" && Array.isArray(data.matched)) {
+    return { kind: "preview", env: reply.body as EnvelopeUploadPreview };
+  }
+  return { kind: "refused", status: reply.status, say: sayOf(reply.body) };
+}
+
+export type Queued =
+  | { kind: "queued"; job: Job }
+  | { kind: "refused"; status: number; say: Say | null };
+
+export function parseCommit(reply: Reply): Queued {
+  const data = dataOf(reply.body);
+  if (reply.status === 202 && data && typeof data.id === "string") {
+    return { kind: "queued", job: data as unknown as Job };
+  }
+  return { kind: "refused", status: reply.status, say: sayOf(reply.body) };
+}
+
+const REJECTIONS: Record<Rejection, string> = {
+  missing: "That file is not there any more.",
+  not_a_file: "That is a folder or another kind of item, not a file.",
+  symlink: "That is a shortcut or link. Choose the file itself.",
+  parent_segment: "That path goes up through a parent folder. Choose the file from its own folder.",
+  wrong_extension: "Only CSV exports can be read. Export from the platform as CSV.",
+  too_large: "That file is over 256 MB, more than the engine reads.",
+  unreadable: "That file could not be read.",
+  several: "Drop one file at a time.",
+};
+
+export const rejectionText = (reason: Rejection): string => REJECTIONS[reason];
+
+export function uploadErrorText(error: unknown): string {
+  if (typeof error === "object" && error !== null && "kind" in error) {
+    const known = error as UploadError;
+    if (known.kind === "rejected") return rejectionText(known.reason);
+    if (known.kind === "unknown_handle" || known.kind === "not_previewed") {
+      return "The app no longer holds that file. Choose it again.";
+    }
+    return "The engine is not answering. Try again in a moment.";
+  }
+  return "Something went wrong reading that file.";
+}

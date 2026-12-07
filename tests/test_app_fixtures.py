@@ -147,3 +147,44 @@ def test_the_why_fixtures_cover_an_uncalibrated_and_a_calibrated_track_record(bu
     assert built["why_uncalibrated"]["data"]["track_record"]["state"] == "none"
     assert built["why_calibrated"]["data"]["track_record"]["state"] == "calibrated"
     assert built["why_calibrated"]["data"]["uploads"]
+
+
+@pytest.fixture(scope="module")
+def uploads() -> dict[str, dict]:
+    from scripts import app_fixtures
+
+    return app_fixtures.upload_cases()
+
+
+def test_the_committed_upload_fixtures_are_what_the_real_service_serves_now(uploads):
+    assert uploads.keys() == {
+        "upload_preview_clean",
+        "upload_preview_warning",
+        "upload_preview_blocked",
+        "upload_preview_mapped",
+        "upload_preview_already_loaded",
+    }
+    for name, payload in uploads.items():
+        assert same_payload(committed(name), payload), name
+
+
+def test_the_upload_fixtures_cover_each_state_the_sheet_draws(uploads):
+    data = {name: payload["data"] for name, payload in uploads.items()}
+    severities = {name: {i["severity"] for i in d["quality"]} for name, d in data.items()}
+    assert "warn" in severities["upload_preview_warning"]
+    assert not data["upload_preview_warning"]["blocked"]
+    assert data["upload_preview_blocked"]["blocked"]
+    assert "block" in severities["upload_preview_blocked"]
+    assert data["upload_preview_mapped"]["breakdown"] == ["x_audience"]
+    assert not data["upload_preview_mapped"]["blocked"]
+    assert data["upload_preview_already_loaded"]["already_loaded"]
+    assert not data["upload_preview_clean"]["already_loaded"]
+
+
+def test_the_committed_export_csvs_are_what_the_script_writes(tmp_path):
+    from scripts import app_fixtures
+
+    for kind, path in app_fixtures.write_exports(tmp_path).items():
+        assert path.read_text(encoding="utf-8") == (APP_FIXTURES / "exports" / path.name).read_text(
+            encoding="utf-8"
+        ), kind

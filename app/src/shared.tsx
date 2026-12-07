@@ -64,6 +64,7 @@ export function Loading() {
 }
 
 export function NotAnswered<E>({ answer }: { answer: Extract<Answer<E>, { kind: "computing" | "failed" | "refused" }> }) {
+  const choose = useContext(ChooseExport);
   if (answer.kind === "computing") {
     return (
       <div className="card" role="status" data-testid="computing">
@@ -78,6 +79,9 @@ export function NotAnswered<E>({ answer }: { answer: Extract<Answer<E>, { kind: 
         <div className="eyebrow">This answer could not be computed</div>
         <p>{answer.say.text}</p>
         <p className="muted">Upload again, or restart adperf.</p>
+        <button className="btn primary" onClick={choose}>
+          Choose an export
+        </button>
       </div>
     );
   }
@@ -102,18 +106,31 @@ export function Body<E>({
   return <NotAnswered answer={answer} />;
 }
 
+const UPLOAD_COMMAND = /^adperf ingest upload( |$)/;
+
+const ChooseExport = createContext<() => void>(() => {});
+
+export const ChooseExportProvider = ChooseExport.Provider;
+
 export function ReasonList({ reasons }: { reasons: Reason[] }) {
+  const choose = useContext(ChooseExport);
   if (reasons.length === 0) return null;
   return (
     <ul className="reasons">
       {reasons.map((reason) => (
         <li key={reason.say.text}>
           <span>{reason.say.text}</span>
-          {reason.next_steps.map((step) => (
-            <span className="muted next" key={step.label}>
-              {step.label}
-            </span>
-          ))}
+          {reason.next_steps.map((step) =>
+            UPLOAD_COMMAND.test(step.command) ? (
+              <button className="linkbtn next" key={step.label} onClick={choose}>
+                {step.label}
+              </button>
+            ) : (
+              <span className="muted next" key={step.label}>
+                {step.label}
+              </span>
+            ),
+          )}
         </li>
       ))}
     </ul>
