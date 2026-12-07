@@ -40,8 +40,6 @@ MAX_BODY = 1024 * 1024
 MAX_UPLOAD = 256 * 1024 * 1024
 DECISION_WAIT = 2.0
 
-E = TypeVar("E", bound=Envelope)  # type: ignore[type-arg]
-
 
 class Body(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -164,7 +162,9 @@ def _require_campaign(svc: Service, campaign: str, as_of: date | None) -> None:
         raise Refusal(404, "no_such_campaign", engine.say.no_campaign_data(campaign, as_of))
 
 
-def _answer(svc: Service, command: str, plan: engine.Plan[E], campaign: str | None = None) -> Reply:
+def _answer[E: Envelope](
+    svc: Service, command: str, plan: engine.Plan[E], campaign: str | None = None
+) -> Reply:
     with svc.reader() as cur:
         hit = engine.peek(cur, plan)
     if hit is not None and hit.fresh:

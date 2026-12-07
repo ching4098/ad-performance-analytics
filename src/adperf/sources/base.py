@@ -4,9 +4,9 @@ import importlib
 import re
 from abc import ABC, abstractmethod
 from collections.abc import Iterable
-from enum import Enum
+from enum import StrEnum
 from pathlib import Path
-from typing import ClassVar, TypeVar
+from typing import ClassVar
 
 import duckdb
 
@@ -15,7 +15,7 @@ from adperf.http import PoliteClient
 from adperf.loading import LoadResult, load_parquet
 
 
-class Capability(str, Enum):
+class Capability(StrEnum):
     DELIVERY_COST = "delivery_cost"
     CONVERSION_ATTRIBUTION = "conversion_attribution"
     ATTENTION_SKIP = "attention_skip"
@@ -24,7 +24,7 @@ class Capability(str, Enum):
     COMPETITIVE_CREATIVE = "competitive_creative"
 
 
-class Route(str, Enum):
+class Route(StrEnum):
     PUBLIC_DATASET = "public_dataset"
     PUBLIC_API = "public_api"
     SCRAPE = "scrape"
@@ -74,10 +74,9 @@ def safe_part(text: str) -> str:
 
 
 REGISTRY: dict[str, type[Source]] = {}
-S = TypeVar("S", bound=type[Source])
 
 
-def register(cls: S) -> S:
+def register[S: type[Source]](cls: S) -> S:
     if cls.name in REGISTRY:
         raise ValueError(f"duplicate source name: {cls.name}")
     REGISTRY[cls.name] = cls

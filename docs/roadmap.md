@@ -13,7 +13,7 @@ Its users run ads and export data: an in-house marketer, a small agency, an anal
 - **Data foundation.** DuckDB warehouse with `raw`, `staging` and `marts` schemas, a load log keyed on file checksum, a polite HTTP client, a source registry, and loaders for the public datasets. The CSV upload path maps Google Ads, Meta, TikTok and Amazon exports, in English and Japanese, onto one schema. Tokens live in the OS credential store.
 - **Engine core.** A ledger of dated uploads, so any answer can be reproduced as of an earlier day. Delay-corrected campaign totals with 80% ranges, at 7 and 30 days. Segment ranking inside one campaign. Calibration by forecast age and cell size. The brief, with follow-up on approved recommendations. Change detection. The track record. Commands: `run`, `explain`, `brief`, `changes`, `track-record`, `capabilities`, `recommend approve` and `reject`. Design in `docs/design/engine-core.md`, with each reconciliation round.
 - **Research rounds.** Sixteen findings files in `docs/findings/`. They cover the first pass on public data, campaign totals, delay horizons, calibration, segment defaults, thin segments, cost, the brief, change detection, and replays on Criteo and GA4. Each used a pass rule fixed before the run, and reports failures as plainly as passes.
-- **CI.** GitHub Actions runs `ruff check`, `ruff format --check`, `mypy` and `pytest` on Python 3.10 and 3.12. Dependabot opens weekly updates.
+- **CI.** GitHub Actions runs `ruff check`, `ruff format --check`, `mypy` and `pytest` on Python 3.12 and 3.15. Dependabot opens weekly updates.
 
 ## Next
 

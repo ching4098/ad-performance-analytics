@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from datetime import date
-from typing import Annotated, Any, Final, Generic, Literal, TypeVar
+from typing import Annotated, Any, Final, Literal
 
 from pydantic import BaseModel, ConfigDict, Discriminator, Field, Tag
 
@@ -524,10 +524,7 @@ class EventsPayload(Wire):
     events: list[Event]
 
 
-P = TypeVar("P", bound=Wire)
-
-
-class Envelope(Wire, Generic[P]):
+class Envelope[P: Wire](Wire):
     contract: str
     command: str
     as_of: date
