@@ -55,6 +55,21 @@ def big_c4(ledger, days: range) -> None:
             )
 
 
+def breakdown_only(ledger, days: range) -> None:
+    for d in days:
+        for s in day_exports(d):
+            if s.breakdown == engine.TOTAL:
+                continue
+            engine.ingest_rows(
+                ledger,
+                s.frame,
+                platform=s.platform,
+                breakdown=s.breakdown,
+                known_at=s.known_at,
+                source_file=s.source_file,
+            )
+
+
 def uneven(ledger, days: range) -> None:
     for d in days:
         for s in day_exports(d):
@@ -93,6 +108,7 @@ CASES = {
     "home_ready": Case("/home", plain, 9, (8,), 8),
     "home_too_early": Case("/home", plain, 2, (1,), 1),
     "home_no_uploads": Case("/home", plain, 0, (), 0),
+    "home_no_totals": Case("/home", breakdown_only, 9, (), 8),
     "brief_ready": Case("/recommendations?limit=2", big_c4, 9, (8,), 8),
     "brief_followups": Case("/recommendations", big_c4, 23, (8, 15), 15, True),
     "changes_shift": Case("/changes", stepped, 28, (27,), 27),

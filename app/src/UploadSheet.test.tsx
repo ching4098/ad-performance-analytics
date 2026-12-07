@@ -168,6 +168,46 @@ describe("UploadSheet preview", () => {
     await waitFor(() => expect(served.platforms).toEqual(["auto", "google_ads"]));
   });
 
+  it("keeps the platform pick on a refused preview so another platform can be tried", async () => {
+    const served = serve(clean);
+    let calls = 0;
+    invoke.mockImplementation(async (command: string, args: Record<string, unknown>) => {
+      if (command !== "preview_upload") throw new Error(`unexpected ${String(command)}`);
+      served.platforms.push(args.platform);
+      calls += 1;
+      if (calls === 1) {
+        return {
+          status: 400,
+          body: { data: { code: "unreadable_upload", text: "export has no recognisable date column" } },
+        };
+      }
+      return { status: 200, body: clean };
+    });
+    open();
+    expect(await screen.findByTestId("problem")).toHaveTextContent("no recognisable date column");
+    const pick = screen.getByRole("combobox", { name: "Platform" });
+    expect(screen.getByRole("option", { name: "Generic" })).toBeInTheDocument();
+    fireEvent.change(pick, { target: { value: "generic" } });
+    await waitFor(() => expect(served.platforms).toEqual(["auto", "generic"]));
+    await screen.findByTestId("summary");
+  });
+
+  it("calls the platform detected only when the service detected it", async () => {
+    serve({ ...clean, data: { ...clean.data, platform: "generic", platform_detected: false } });
+    open();
+    expect(await screen.findByRole("combobox", { name: "Platform" })).toHaveValue("generic");
+    expect(screen.queryByRole("combobox", { name: "Platform (detected)" })).not.toBeInTheDocument();
+  });
+
+  it("keeps Cancel and Upload in a sticky footer", async () => {
+    serve(clean);
+    open();
+    await screen.findByTestId("summary");
+    const footer = screen.getByRole("button", { name: "Upload" }).parentElement;
+    expect(footer).toHaveClass("row-end", "sticky");
+    expect(footer).toContainElement(screen.getByRole("button", { name: "Cancel" }));
+  });
+
   it("changes an existing breakdown column in place", async () => {
     const served = serve(mapped, mapped);
     open();

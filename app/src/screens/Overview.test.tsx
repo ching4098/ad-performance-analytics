@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { describe, expect, it, vi } from "vitest";
 import type { EnvelopeHomePayload } from "../../generated/contract";
 import ready from "../../fixtures/home_ready.json";
+import noTotals from "../../fixtures/home_no_totals.json";
 import tooEarly from "../../fixtures/home_too_early.json";
 import { money } from "../format";
 import { type HomeAnswer, type Reply, parseHome } from "../api";
@@ -77,6 +78,16 @@ describe("Overview with a payload from the real engine", () => {
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
     expect(screen.getAllByText(/Needs the same dates uploaded again/)[0]).toBeInTheDocument();
     expect(screen.getAllByText(/Upload the same dates again on or after/)[0]).toBeInTheDocument();
+  });
+
+  it("says the uploads hold no totals, not that nothing was uploaded, when only breakdowns are in the ledger", () => {
+    render(<OverviewView answer={fresh(noTotals)} />);
+    const card = screen.getByTestId("no-totals");
+    expect(card).toHaveTextContent("No totals to forecast");
+    expect(card).toHaveTextContent("Upload an export that includes totals");
+    expect(card).not.toHaveTextContent("Nothing uploaded");
+    expect(card).not.toHaveTextContent("No campaigns have been logged");
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
   });
 
   it("renders a row with no conversions figure as no estimate, not as zero", () => {

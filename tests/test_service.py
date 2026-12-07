@@ -1265,3 +1265,28 @@ def test_the_empty_state_ends_once_something_is_uploaded(served_empty):
     c.until_job_done(job.data.id)
     _, env = c.get("/home")
     assert not isinstance(env.data, Empty)
+
+
+def test_the_raw_upload_route_defaults_to_auto_and_the_fallback_is_not_called_detected(
+    served_empty, tmp_path
+):
+    c = Client(served_empty())
+    for platform, name in (("", "meta_export.csv"), ("&platform=auto", "meta_export.csv")):
+        status, _, raw = c.call(
+            "POST",
+            f"/uploads/preview?name={name}&known_at=2026-03-02{platform}",
+            body=META.read_bytes(),
+            content_type="application/octet-stream",
+        )
+        env = ANY.validate_json(raw)
+        assert status == 200
+        assert env.data.platform == "meta" and env.data.platform_detected
+
+    tiktok = tmp_path / "tt.csv"
+    tiktok.write_text(
+        "Day,Campaign name,Total complete payment value,Clicks (Destination),Cost\n"
+        "2026-03-01,a,1,1,1\n",
+        encoding="utf-8",
+    )
+    _, env = c.post("/uploads/preview", {"path": str(tiktok)})
+    assert env.data.platform == "generic" and not env.data.platform_detected

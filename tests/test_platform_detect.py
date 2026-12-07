@@ -57,3 +57,41 @@ def test_generic_would_have_read_the_same_quartiles_as_counts():
     assert prepared.platform == "generic"
     video = prepared.rows[prepared.rows["video_views"] == 8000].iloc[0]
     assert video["video_p25"] != 0.50 * 8000
+
+
+TIKTOK_DAY = (
+    "Day,Campaign name,Total complete payment value,Clicks (Destination),Cost\n2026-03-01,a,1,1,1\n"
+)
+
+
+def test_auto_falls_back_to_generic_when_the_detected_mapping_cannot_read_the_file():
+    assert detect_platform(TIKTOK_DAY.encode()) == "tiktok"
+    prepared = engine.prepare_upload(_written(TIKTOK_DAY), platform="auto", known_at=KNOWN)
+    assert prepared.platform == "generic"
+    assert not prepared.detected
+    preview = engine.upload_preview_view(prepared, already_loaded=False).data
+    assert preview.platform == "generic" and not preview.platform_detected
+
+
+def test_a_detected_platform_the_mapping_can_read_is_reported_as_detected():
+    prepared = engine.prepare_upload(FIXTURES / "meta_export.csv", platform="auto", known_at=KNOWN)
+    assert prepared.platform == "meta" and prepared.detected
+
+
+def test_an_explicit_platform_that_cannot_read_the_file_still_refuses():
+    from adperf.mapping import MappingError
+
+    with pytest.raises(MappingError):
+        engine.prepare_upload(_written(TIKTOK_DAY), platform="tiktok", known_at=KNOWN)
+
+
+_counter = iter(range(10_000))
+
+
+def _written(text):
+    import tempfile
+    from pathlib import Path
+
+    path = Path(tempfile.mkdtemp()) / f"x{next(_counter)}.csv"
+    path.write_text(text, encoding="utf-8")
+    return path

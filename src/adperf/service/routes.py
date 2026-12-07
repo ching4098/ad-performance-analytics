@@ -346,7 +346,7 @@ def decision(svc: Service, req: Request) -> Reply:
 
 class PreviewRequest(Body):
     path: str
-    platform: str = "generic"
+    platform: str = AUTO
     known_at: date | None = None
     currency: str | None = None
     dimensions: dict[str, str] = {}
@@ -379,9 +379,7 @@ def _prepared(svc: Service, file: Path, request: PreviewRequest) -> Reply:
         loaded = engine.is_loaded(cur, prepared.upload_id)
     return Reply(
         200,
-        engine.upload_preview_view(
-            prepared, already_loaded=loaded, detected=request.platform == AUTO
-        ),
+        engine.upload_preview_view(prepared, already_loaded=loaded),
     )
 
 
@@ -394,7 +392,7 @@ def preview(svc: Service, req: Request) -> Reply:
         return _prepared(svc, file, request)
     request = PreviewRequest(
         path="",
-        platform=req.one("platform") or "generic",
+        platform=req.one("platform") or AUTO,
         known_at=req.day("known_at"),
         currency=req.one("currency"),
         dimensions=_dimensions(req.query.get("dimension", [])),

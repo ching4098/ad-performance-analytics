@@ -155,25 +155,36 @@ function Mapping({
 const platformName = (data: UploadPreview) =>
   data.platform_choices.find((choice) => choice.key === data.platform)?.name ?? data.platform;
 
+const PLATFORM_CHOICES: UploadPreview["platform_choices"] = [
+  { key: "google_ads", name: "Google Ads" },
+  { key: "meta", name: "Meta" },
+  { key: "tiktok", name: "TikTok" },
+  { key: "amazon", name: "Amazon Ads" },
+  { key: "generic", name: "Generic" },
+];
+
 function PlatformPick({
-  data,
+  choices,
+  detected,
   value,
   onChange,
 }: {
-  data: UploadPreview;
+  choices: UploadPreview["platform_choices"];
+  detected: boolean;
   value: string;
   onChange: (platform: UploadPlatform) => void;
 }) {
   return (
     <div className="map">
-      <label htmlFor="platform-pick">{data.platform_detected ? "Platform (detected)" : "Platform"}</label>
+      <label htmlFor="platform-pick">{detected ? "Platform (detected)" : "Platform"}</label>
       <select
         id="platform-pick"
         className="pop"
         value={value}
         onChange={(event) => onChange(event.target.value as UploadPlatform)}
       >
-        {data.platform_choices.map((choice) => (
+        {value === "auto" ? <option value="auto">Detect</option> : null}
+        {choices.map((choice) => (
           <option key={choice.key} value={choice.key}>
             {choice.name}
           </option>
@@ -302,6 +313,12 @@ function Reading({ file, onClose, onQueued }: ReadingProps) {
           Reading {file.name}
         </p>
       ) : null}
+      <PlatformPick
+        choices={data?.platform_choices ?? PLATFORM_CHOICES}
+        detected={data?.platform_detected ?? false}
+        value={platform === "auto" ? (data?.platform ?? "auto") : platform}
+        onChange={setPlatform}
+      />
       {data ? (
         <div aria-busy={busy}>
           <p className="muted" data-testid="summary">
@@ -314,11 +331,6 @@ function Reading({ file, onClose, onQueued }: ReadingProps) {
               <b>Already loaded.</b> {data.say.text} Uploading it again writes nothing new.
             </p>
           ) : null}
-          <PlatformPick
-            data={data}
-            value={platform === "auto" ? data.platform : platform}
-            onChange={setPlatform}
-          />
           <Mapping
             data={data}
             onChange={(name, header) => setOverrides((now) => ({ ...now, [name]: header }))}
@@ -337,7 +349,7 @@ function Reading({ file, onClose, onQueued }: ReadingProps) {
           {refusal}
         </p>
       ) : null}
-      <div className="row-end">
+      <div className="row-end sticky">
         <button className="btn" onClick={onClose}>
           Cancel
         </button>

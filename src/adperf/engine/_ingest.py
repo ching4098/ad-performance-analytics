@@ -16,7 +16,7 @@ if TYPE_CHECKING:
     import duckdb
     import pandas as pd
 
-    from adperf.mapping import PlatformMapping
+    from adperf.mapping import MappedExport, PlatformMapping
 
 
 @dataclass(frozen=True)
@@ -49,6 +49,7 @@ class PreparedUpload:
     matched: dict[str, str]
     ignored_headers: tuple[str, ...]
     quality: QualityReport
+    detected: bool = False
 
     @property
     def blocked(self) -> bool:
@@ -82,15 +83,27 @@ def prepare_upload(
     mapping: PlatformMapping | None = None,
     dimensions: dict[str, str] | None = None,
 ) -> PreparedUpload:
-    from adperf.mapping import detect_platform, load_mapping, map_export
+    from adperf.mapping import MappingError, detect_platform, load_mapping, map_export
 
     raw = file.read_bytes()
-    if platform == AUTO and mapping is None:
+    detected = platform == AUTO and mapping is None
+    if detected:
         platform = detect_platform(raw)
-    mapping = mapping or load_mapping(platform)
-    if dimensions:
-        mapping = mapping.with_dimensions(dimensions)
-    mapped = map_export(raw, platform, currency=currency, mapping=mapping)
+
+    def read(choice: str, chosen: PlatformMapping | None) -> tuple[PlatformMapping, MappedExport]:
+        used = chosen or load_mapping(choice)
+        if dimensions:
+            used = used.with_dimensions(dimensions)
+        return used, map_export(raw, choice, currency=currency, mapping=used)
+
+    try:
+        mapping, mapped = read(platform, mapping)
+    except MappingError:
+        if not detected or platform == "generic":
+            raise
+        platform, detected = "generic", False
+        mapping, mapped = read(platform, None)
+    detected = detected and platform != "generic"
     if mapped.frame.empty:
         raise ValueError(f"{file.name}: no dated rows after mapping")
     issues = [
@@ -121,7 +134,7 @@ def prepare_upload(
                 "ignored columns: " + ", ".join(f'"{n}"' for n in ignored),
             )
         )
-    return _normalise(
+    prepared = _normalise(
         mapped.frame,
         platform=mapping.platform,
         breakdown=Breakdown(tuple(mapped.dimensions)),  # type: ignore[arg-type]
@@ -132,6 +145,7 @@ def prepare_upload(
         raw=raw,
         ignored=mapped.unmatched,
     )
+    return replace(prepared, detected=detected)
 
 
 def _split_issue(duplicates: pd.Series, unmatched: pd.DataFrame) -> Issue:

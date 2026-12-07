@@ -1,0 +1,116 @@
+{
+  "contract": "1.8.0",
+  "command": "home",
+  "as_of": "2026-01-09",
+  "data": {
+    "campaigns": [],
+    "total": 0,
+    "waiting": 4,
+    "unavailable": [
+      {
+        "kind": "unavailable",
+        "analysis": {
+          "name": "segment_ranking",
+          "version": 6,
+          "params": "metric=cvr,window=28"
+        },
+        "title": "Which segment is best in each campaign, by conversion rate",
+        "reasons": [
+          {
+            "code": "metric_substituted",
+            "say": {
+              "code": "unmet.metric_substituted",
+              "text": "Segments are ranked by click rate instead: the export has impressions."
+            },
+            "next_steps": []
+          }
+        ]
+      },
+      {
+        "kind": "unavailable",
+        "analysis": {
+          "name": "delay_forecast",
+          "version": 5,
+          "params": "horizon=7"
+        },
+        "title": "Conversions by day 7 after delivery (early forecast)",
+        "reasons": [
+          {
+            "code": "no_cut",
+            "say": {
+              "code": "unmet.no_cut",
+              "text": "No export with totals has been uploaded."
+            },
+            "next_steps": [
+              {
+                "label": "Upload an export with totals",
+                "command": "adperf ingest upload FILE"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "kind": "unavailable",
+        "analysis": {
+          "name": "delay_forecast",
+          "version": 5,
+          "params": "horizon=30"
+        },
+        "title": "Conversions by day 30 after delivery (30-day forecast)",
+        "reasons": [
+          {
+            "code": "no_cut",
+            "say": {
+              "code": "unmet.no_cut",
+              "text": "No export with totals has been uploaded."
+            },
+            "next_steps": [
+              {
+                "label": "Upload an export with totals",
+                "command": "adperf ingest upload FILE"
+              }
+            ]
+          },
+          {
+            "code": "needs_restated_history",
+            "say": {
+              "code": "unmet.needs_restated_history",
+              "text": "Needs the same dates uploaded again 30 or more days after delivery, holding 200+ conversions in all; the engine learns how late conversions arrive from what changed."
+            },
+            "next_steps": [
+              {
+                "label": "Upload the same dates again on or after 2026-02-08",
+                "command": "adperf ingest upload FILE --known-at 2026-02-08"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "kind": "unavailable",
+        "analysis": {
+          "name": "campaign_total",
+          "version": 4,
+          "params": "horizon=7"
+        },
+        "title": "Each campaign's recent conversions once late ones arrive",
+        "reasons": [
+          {
+            "code": "no_cut",
+            "say": {
+              "code": "unmet.no_cut",
+              "text": "No export with totals has been uploaded."
+            },
+            "next_steps": [
+              {
+                "label": "Upload an export with totals",
+                "command": "adperf ingest upload FILE"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

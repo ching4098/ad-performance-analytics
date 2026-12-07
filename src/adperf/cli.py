@@ -15,7 +15,7 @@ from adperf import backend
 from adperf.config import get_settings
 from adperf.contract.render import text_of
 from adperf.contract.types import AnyEnvelope
-from adperf.platforms import PLATFORMS
+from adperf.platforms import AUTO, PLATFORMS
 
 if TYPE_CHECKING:
     from adperf.loading import LoadResult
@@ -181,7 +181,7 @@ def load(
 @ingest_app.command("upload")
 def ingest_upload(
     file: Path = typer.Argument(..., exists=True, dir_okay=False),
-    platform: str = typer.Option("generic", help=f"One of: {', '.join(PLATFORMS)}"),
+    platform: str = typer.Option(AUTO, help=f"auto, or one of: {', '.join(PLATFORMS)}"),
     currency: str | None = typer.Option(None, help="Currency if the export doesn't say."),
     mapping: Path | None = typer.Option(None, help="Custom mapping YAML."),
     known_at: datetime | None = typer.Option(

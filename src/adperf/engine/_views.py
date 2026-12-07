@@ -474,7 +474,7 @@ def track_record_view(
 
 
 def upload_preview_view(
-    prepared: PreparedUpload, *, already_loaded: bool, detected: bool = False
+    prepared: PreparedUpload, *, already_loaded: bool
 ) -> Envelope[UploadPreview]:
     return Envelope[UploadPreview](
         contract=CONTRACT_VERSION,
@@ -484,7 +484,7 @@ def upload_preview_view(
             upload_id=prepared.upload_id,
             file=prepared.file_name,
             platform=prepared.platform,
-            platform_detected=detected,
+            platform_detected=prepared.detected,
             platform_choices=[PlatformChoice(key=k, name=PLATFORM_NAMES[k]) for k in PLATFORMS],
             known_at=prepared.known_at,
             breakdown=list(prepared.breakdown.dims),

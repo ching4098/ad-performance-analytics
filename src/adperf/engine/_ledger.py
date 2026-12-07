@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Literal
 
 import numpy as np
 
+from adperf.errors import EmptyLedger
 from adperf.loading import LOAD_LOG_DDL, load_parquet
 
 from ._calibration import SIZE_BANDS, SIZE_EDGES, UNKNOWN_SIZE, ScoreTable
@@ -490,10 +491,6 @@ class Snapshot:
             FROM v GROUP BY ALL ORDER BY ALL
             """
         ).df()
-
-
-class EmptyLedger(ValueError):
-    pass
 
 
 def latest_upload_day(con: duckdb.DuckDBPyConnection) -> date:

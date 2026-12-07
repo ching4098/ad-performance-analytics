@@ -873,6 +873,14 @@ td.r .figbtn {
   gap: 8px;
   margin-top: 16px;
 }
+.sheet .row-end.sticky {
+  position: sticky;
+  bottom: -20px;
+  margin: 16px -22px -20px;
+  padding: 12px 22px;
+  background: var(--nav-solid);
+  border-top: 1px solid var(--sep);
+}
 .sheet .btn:disabled {
   opacity: 0.45;
 }
