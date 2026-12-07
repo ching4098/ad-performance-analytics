@@ -6,18 +6,21 @@ use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
 use adperf_client::service::Reply;
+use adperf_client::upload::{Overrides, UploadPlatform, Uploads, validate};
 use adperf_tui::model::{Answer, Model, Msg, Screen, ServiceState};
 use adperf_tui::motion::TICK;
 use adperf_tui::reading;
 use adperf_tui::theme::Theme;
 use adperf_tui::update::update;
+use adperf_tui::upload::UploadMsg;
 use adperf_tui::view::view;
 use crossterm::event::{
-    self, DisableMouseCapture, EnableMouseCapture, Event, KeyCode, KeyEventKind, KeyModifiers,
+    self, DisableMouseCapture, EnableMouseCapture, Event, KeyCode, KeyEvent, KeyEventKind,
+    KeyModifiers,
 };
 use crossterm::execute;
 
-const USAGE: &str = "usage: cargo run -p adperf-tui --example preview -- <screen: overview|brief|changes|record|data|campaign|segments> <fixture> [ascii] [plain] [--still]";
+const USAGE: &str = "usage: cargo run -p adperf-tui --example preview -- <screen: overview|brief|changes|record|data|campaign|segments> <fixture> [ascii] [plain] [--still] [--sheet <approve|reject|path|review:upload_preview_clean|review:upload_preview_warning|review:upload_preview_blocked|review:upload_preview_mapped|review:upload_preview_already_loaded>]";
 
 fn status_served(name: &str) -> u16 {
     match name {
@@ -93,7 +96,61 @@ fn build(args: &[String]) -> Result<Model, String> {
     };
     let (model, _) = update(model, Msg::Service(ServiceState::Running { port: 0 }));
     let (model, _) = update(model, Msg::Answer(Box::new(answer)));
-    Ok(model)
+    match rest.iter().position(|arg| arg == "--sheet") {
+        Some(at) => open_sheet(model, rest.get(at + 1).map(String::as_str)),
+        None => Ok(model),
+    }
+}
+
+fn press(model: Model, code: KeyCode) -> Model {
+    update(model, Msg::Key(KeyEvent::new(code, KeyModifiers::NONE))).0
+}
+
+fn open_sheet(mut model: Model, spec: Option<&str>) -> Result<Model, String> {
+    match spec {
+        Some("approve") => Ok(press(model, KeyCode::Char('a'))),
+        Some("reject") => Ok(press(model, KeyCode::Char('x'))),
+        Some("path") => Ok(press(model, KeyCode::Char('u'))),
+        Some(review) if review.starts_with("review:") => {
+            let fixture = &review["review:".len()..];
+            let export = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join("../../fixtures/exports/meta-clean.csv");
+            let export =
+                fs::canonicalize(&export).map_err(|e| format!("{}: {e}", export.display()))?;
+            let mut uploads = Uploads::default();
+            let chosen = uploads.hold(validate(&export).map_err(|e| format!("{e:?}"))?);
+            let generation = uploads
+                .preview_body(&chosen.handle, &Overrides::default(), UploadPlatform::Auto)
+                .map_err(|e| format!("{e:?}"))?
+                .generation;
+            model = press(model, KeyCode::Char('u'));
+            let path = export.to_string_lossy().into_owned();
+            for c in path.chars() {
+                model = press(model, KeyCode::Char(c));
+            }
+            model = press(model, KeyCode::Enter);
+            let messages = [
+                UploadMsg::Chosen {
+                    path,
+                    result: Ok(chosen.clone()),
+                },
+                UploadMsg::Issued {
+                    handle: chosen.handle.clone(),
+                    generation,
+                },
+                UploadMsg::Previewed {
+                    handle: chosen.handle,
+                    generation,
+                    load: Box::new(reading::upload_preview(read_fixture(fixture)?)),
+                },
+            ];
+            for message in messages {
+                model = update(model, Msg::Upload(Box::new(message))).0;
+            }
+            Ok(model)
+        }
+        _ => Err(USAGE.to_owned()),
+    }
 }
 
 fn run(mut model: Model) -> io::Result<()> {
@@ -116,7 +173,7 @@ fn run(mut model: Model) -> io::Result<()> {
                         let quit = key.code == KeyCode::Char('q')
                             || (key.code == KeyCode::Char('c')
                                 && key.modifiers.contains(KeyModifiers::CONTROL));
-                        if quit && model.overlay.is_none() {
+                        if quit && model.overlay.is_none() && model.sheet.is_none() {
                             return Ok(());
                         }
                         Msg::Key(key)

@@ -1,6 +1,6 @@
 # adperf terminal interface
 
-`adperf` with no arguments opens a full-screen terminal interface. It is the human interface to adperf, next to the desktop app. The subcommands that exist today (`adperf run --json`, `adperf brief`, `adperf ingest upload`, the research commands) stay as the **script commands**. CI, the Docker smoke test, the tests and the research work call them, and they print the same text and JSON as before. This page is the design and the spike result. Nothing in it is built. The binary named `adperf` becomes a Rust front binary, and the Python console script becomes `adperf-engine`. See [Entry point and packaging](#entry-point-and-packaging).
+`adperf` with no arguments opens a full-screen terminal interface. It is the human interface to adperf, next to the desktop app. The subcommands that exist today (`adperf run --json`, `adperf brief`, `adperf ingest upload`, the research commands) stay as the **script commands**. CI, the Docker smoke test, the tests and the research work call them, and they print the same text and JSON as before. This page is the design and the spike result. The Overview, Brief, Changes, Campaign, Segments, Record and Data screens, the approve and reject confirm and the upload flow are built in `app/crates/adperf-tui`. Each section below says where the build differs from the sketch. The binary named `adperf` becomes a Rust front binary, and the Python console script becomes `adperf-engine`. See [Entry point and packaging](#entry-point-and-packaging).
 
 Status: design, decided on the points below, with two throwaway spikes (Rust and Python) that rendered the Overview from a real `home` answer. Numbers in this page are measured on the development machine (Windows 11, Python 3.12.7, Rust 1.100.1) unless marked inferred.
 
@@ -219,6 +219,8 @@ The summary and each path line are the engine's `Say`. No row uses "good" or "ba
 
 ### Record (`track-record` -> `TrackRecordPayload`)
 
+Built (digit `4`). One panel lists both tables of the payload, `by_made_at` then `by_size`, under a heading line each, with one row per scored kind. A row shows the kind (analysis name, horizon words from `analysis.params`, and the `stratum`), `n`, a range bar, the share that landed (`in_range.corrected`) and the honesty label word for `label.code`. The bar spans the 95% Wilson interval of `corrected` over `n`, the point is `corrected`, and the aim line sits at `in_range.target`. A share shows whole percent, and one decimal when rounding would hide that it differs from the aim, the same rule as the app. The detail panel under the list holds the engine's `label.say` and `say` for the selected row, with `n`, the share, its interval and the aim. A table with nothing scored shows its own `say` and no row. `median_error` is not shown. The label carries no good or bad colour. The empty, computing, stale and failed answers draw as on every screen.
+
 ```
  Can I trust these ranges?
  Kind                 n    Landed in range              Label
@@ -229,6 +231,8 @@ The summary and each path line are the engine's `Say`. No row uses "good" or "ba
 One row per kind, a range bar with the aim line at 80%, and the engine's honesty label (`HonestyCode`). With `NothingScored`, the row is the `say`.
 
 ### Data (`readiness` -> `CapabilitiesPayload`, `uploads`)
+
+Built (digit `5`). Each capability is a two-line row: the title, then `ready` or every reason's `say` joined and cut to the width. The detail panel shows the title, the scope (`scope.level` and `scope.breakdown`), and every reason with its next-step labels, never a command line. The uploads panel states that the service has no route that lists uploads, shows no row, and offers `u`. The `uploads` list route is still not served (engine work 2), so the table in the sketch below cannot be drawn.
 
 ```
  What have I given it, and what would unlock more?
@@ -242,6 +246,8 @@ One row per kind, a range bar with the aim line at 80%, and the engine's honesty
 Each unmet row is one row with all its `reasons` inside, as the contract's rule says.
 
 ### Upload flow (`uploads/preview`, `uploads/commit`; contract 1.8.0)
+
+Built. The sheet replaces the content area while it is open and the keys of the screen beneath are not live. The path goes through `adperf_client::upload::validate` and is held under an opaque `HandleId`; the sheet never holds the path again. Each preview request takes a `Generation` from `Uploads::preview_body`, announced to the model before the request goes out. A reply is kept only when its handle and its generation are the ones the open sheet waits for, so a late preview for an older path or for an earlier platform pick is dropped. A dropped file's handle is released. `Uploads::commit_body` refuses a commit with no kept preview. The commit's `Job` is shown with the existing Computing handling (spinner and the job's `say`) and read again every second from `jobs/{id}` until done, then every tab but the open one is dropped and read again. Closing the sheet with Esc while the job runs leaves the job in the context line. Differences from the sketch: Tab does not complete a path (it is ignored in the field, as the text-entry rule says it belongs to the field); `d` is not built because `Uploads::preview_body` takes no `known_at`; there is no Copy details, since no key copies yet; `p` cycles to the next platform in `platform_choices` and previews again instead of opening a list; `m` says a mapping is a script command only. A path typed inside quotes loses the quotes.
 
 Opens on `u` from anywhere, or from the `no_uploads` Empty state. Three steps in one sheet. The flow targets the contract `app-upload` adds: `UploadPreview.platform_detected` and `platform_choices: list[PlatformChoice{key, name}]`, and the `no_uploads` Empty state. If that branch has not merged, step 2 omits the platform pick and sends `platform` as `generic`.
 
@@ -433,7 +439,7 @@ The wheel moves the selection of the focused list. A focused panel that is not a
 
 Font. A terminal app cannot set the font, the window or the colour scheme. The terminal does. Use a monospace font with good box-drawing and block glyphs, for example Cascadia Mono.
 
-Previewing. `cargo run -p adperf-tui --example preview -- <overview|brief|changes|campaign|segments> <fixture> [ascii] [plain] [--still]` draws a fixture through the real view in the real terminal and waits for `q`. It animates as the interface does. `--still` renders the settled frame with motion off. It starts no service.
+Previewing. `cargo run -p adperf-tui --example preview -- <overview|brief|changes|record|data|campaign|segments> <fixture> [ascii] [plain] [--still] [--sheet <approve|reject|path|review:FIXTURE>]` draws a fixture through the real view in the real terminal and waits for `q`. It animates as the interface does. `--still` renders the settled frame with motion off. `--sheet` opens a sheet over the screen: the approve or reject confirm on the first advice, the path prompt, or the preview step of `meta-clean.csv` read as the named `upload_preview_*` fixture. It starts no service.
 
 ## Keys
 
@@ -460,7 +466,7 @@ While the filter, the command palette, the file path prompt or the as-of input i
 |---|---|---|
 | `j` `k` or arrows | Move down, up | lazygit, k9s, htop and vim |
 | `g` `G` | First, last row | k9s and less |
-| `1` to `5` | Go to Overview, Brief, Changes, Record, Data. Built so far: `1` to `3`. Campaign and its Segments tab have no digit: they are opened from a row and left with `Esc` | lazygit panel numbers. The app uses Ctrl or Cmd plus the digit; the terminal cannot rely on those |
+| `1` to `5` | Go to Overview, Brief, Changes, Record, Data. Campaign and its Segments tab have no digit: they are opened from a row and left with `Esc` | lazygit panel numbers. The app uses Ctrl or Cmd plus the digit; the terminal cannot rely on those |
 | `Enter` | Open the campaign of the row, on the Overview and on Changes. A second click on the selected row does the same | All three |
 | `Esc`, `Backspace` | Back, close the panel or sheet | k9s and lazygit |
 | `w` | Why: open the Inspector on the selected number | New. Mnemonic |
@@ -479,7 +485,7 @@ While the filter, the command palette, the file path prompt or the as-of input i
 | Context | Keys | Does |
 |---|---|---|
 | Overview | `b` | Jump to the Brief, from the "Waiting on you" line. Same as `2` |
-| Brief | `a`, `x` | Open the approve or reject confirm sheet for the selected advice. Disabled under time travel |
+| Brief | `a`, `x` | Open the approve or reject confirm sheet for the selected advice. Built. A press on advice that is already decided, or while the answer is stale, says so in the context line. Time travel is not built, so nothing is disabled yet |
 | Campaign, Segments | `Tab`, `Shift+Tab` | Switch between the Days and Segments tabs of the open campaign |
 | Campaign, Segments | `Esc`, `Backspace` | Back to the screen the campaign was opened from (Overview or Changes). The campaign is forgotten, so opening it again reads it again |
 | Campaign | `h` `l` or `[` `]` | Earlier, later horizon tab (by day 7, by day 30). They wrap. Pane focus has no key: the mouse focuses a panel, and Tab is not used for it |
@@ -490,10 +496,10 @@ While the filter, the command palette, the file path prompt or the as-of input i
 | Failed state | `c` | Copy details |
 | Confirm sheet (approve, reject, upload) | Left, Right, `Tab` | Move between Cancel and the verdict. Focus starts on the safe choice |
 | Confirm sheet | `Enter` | Do the focused choice |
-| Confirm sheet | `Esc` | Cancel. A confirm never uses `y` |
+| Confirm sheet | `Esc` | Cancel. A confirm never uses `y`, and no letter is bound in it, so `a`, `x` and `y` do nothing. A recorded answer closes the sheet and the context line says what was recorded. A refusal stays in the sheet in the service's words, and a second Enter on the verdict sends it again |
 | Upload step 1 | Text entry rule | The path prompt is a text input. `Enter` previews |
 | Upload step 2 | `p` | Change the platform |
-| Upload step 2 | `d` | Change the "Taken on" day (a text input) |
+| Upload step 2 | `d` | Not bound yet. Change the "Taken on" day (a text input). The client has no `known_at` for a preview |
 | Upload step 2 | `m` | Edit a mapping. Prints that it is a script command only |
 | Upload step 2 | `Enter`, `Esc` | Do the focused choice (Reject first), reject. Reject is client side |
 | Inspector | `y` | Copy the `estimate_id` |
