@@ -4,7 +4,7 @@ use std::time::Duration;
 use adperf_client::contract::{
     EnvelopeBriefPayload, EnvelopeCampaignPayload, EnvelopeCapabilitiesPayload,
     EnvelopeChangesPayload, EnvelopeHomePayload, EnvelopeSegmentsPayload,
-    EnvelopeTrackRecordPayload, Job, Reason, Say,
+    EnvelopeTrackRecordPayload, EnvelopeUploadsPayload, Job, Reason, Say,
 };
 use adperf_client::startup::{Failure, Step};
 use crossterm::event::{KeyEvent, MouseEvent};
@@ -408,6 +408,7 @@ pub struct Model {
     pub changes: Pane<EnvelopeChangesPayload>,
     pub record: Pane<EnvelopeTrackRecordPayload>,
     pub data: Pane<EnvelopeCapabilitiesPayload>,
+    pub uploads: Load<EnvelopeUploadsPayload>,
     pub campaign: Pane<EnvelopeCampaignPayload>,
     pub segments: Pane<EnvelopeSegmentsPayload>,
     pub drill: Option<Drill>,
@@ -436,6 +437,7 @@ impl Model {
             changes: Pane::new(),
             record: Pane::new(),
             data: Pane::new(),
+            uploads: Load::Loading,
             campaign: Pane::new(),
             segments: Pane::new(),
             drill: None,
@@ -660,6 +662,7 @@ pub enum Answer {
     Changes(Load<EnvelopeChangesPayload>),
     Record(Load<EnvelopeTrackRecordPayload>),
     Data(Load<EnvelopeCapabilitiesPayload>),
+    Uploads(Load<EnvelopeUploadsPayload>),
     Campaign {
         key: String,
         load: Load<EnvelopeCampaignPayload>,

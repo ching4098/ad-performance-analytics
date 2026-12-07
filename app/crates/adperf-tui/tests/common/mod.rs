@@ -106,6 +106,13 @@ impl Session {
         self.load(screen, name);
     }
 
+    pub fn load_uploads(&mut self, name: &str) {
+        self.send(Msg::Answer(Box::new(Answer::Uploads(reading::uploads(
+            reply(name),
+        )))));
+        self.settle();
+    }
+
     pub fn open(&mut self, key: &str) {
         if self.model.overview.load.answer().is_none() {
             self.load(Screen::Overview, "home_ready");

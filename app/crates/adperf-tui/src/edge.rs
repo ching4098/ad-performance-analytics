@@ -145,6 +145,11 @@ fn spawn_fetch(
             thread::sleep(delay);
         }
         let _ = tx.send(Msg::Answer(Box::new(answer(&shared, screen, key))));
+        if screen == Screen::Data {
+            let sent = call(&shared, &Route::Uploads.target(), None);
+            let load = read(Ok(sent), reading::uploads);
+            let _ = tx.send(Msg::Answer(Box::new(Answer::Uploads(load))));
+        }
     });
 }
 

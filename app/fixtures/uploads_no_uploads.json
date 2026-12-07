@@ -1,0 +1,21 @@
+{
+  "contract": "1.9.0",
+  "command": "uploads",
+  "as_of": "2026-01-01",
+  "data": {
+    "state": "empty",
+    "reason": {
+      "code": "no_uploads",
+      "say": {
+        "code": "unmet.no_uploads",
+        "text": "Nothing has been uploaded yet. Upload an export to begin."
+      },
+      "next_steps": [
+        {
+          "label": "Choose an export",
+          "command": "adperf ingest upload FILE"
+        }
+      ]
+    }
+  }
+}

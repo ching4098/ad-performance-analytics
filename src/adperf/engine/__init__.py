@@ -87,6 +87,7 @@ from ._views import (
     upload_committed_view,
     upload_preview_view,
     upload_written_view,
+    uploads_view,
     version_view,
 )
 
@@ -169,5 +170,6 @@ __all__ = [
     "upload_preview_view",
     "upload_written_view",
     "uploaded",
+    "uploads_view",
     "version_view",
 ]

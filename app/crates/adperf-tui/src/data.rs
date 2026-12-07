@@ -1,18 +1,16 @@
-use adperf_client::contract::{CapabilityRow, CapabilityRowAvailability};
+use adperf_client::contract::{CapabilityRow, CapabilityRowAvailability, UploadRow};
 use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
 use crate::layout::{Arrangement, inner};
-use crate::model::{Hit, Model, Panel};
+use crate::model::{Hit, Load, Model, Panel};
 use crate::screens::{bold, draw_panel, kv, list_block, marker, plain, text_lines, width_of};
 use crate::text::{ellipsis, wrap};
 use crate::widgets::{Tone, paint, row_style};
 
 pub const ROW_HEIGHT: u16 = 2;
-
-pub const UPLOADS_GAP: &str = "The service has no route that lists the files you have uploaded, so they cannot be shown here. This needs an uploads list route.";
 
 pub fn reasons(row: &CapabilityRow) -> Vec<&str> {
     match &row.availability {
@@ -93,6 +91,49 @@ fn detail_lines(model: &Model, row: &CapabilityRow, area: Rect) -> Vec<Line<'sta
     lines
 }
 
+fn upload_line(model: &Model, row: &UploadRow, width: usize) -> Line<'static> {
+    let theme = &model.theme;
+    let tail = format!("  {}  {} rows", row.known_at, row.rows);
+    let room = width.saturating_sub(tail.chars().count());
+    Line::from(vec![
+        Span::styled(ellipsis(&row.file, room, model.ascii), theme.text),
+        Span::styled(tail, theme.muted),
+    ])
+}
+
+fn upload_lines(model: &Model, width: usize, height: usize) -> Vec<Line<'static>> {
+    let theme = &model.theme;
+    let say = |text: &str| text_lines(text, width, theme.muted);
+    match &model.uploads {
+        Load::Ready(envelope)
+        | Load::Stale {
+            answer: envelope, ..
+        } => {
+            let held = &envelope.data.uploads;
+            let shown = if held.len() > height {
+                height.saturating_sub(1)
+            } else {
+                held.len()
+            };
+            let mut lines: Vec<Line<'static>> = held
+                .iter()
+                .rev()
+                .take(shown)
+                .map(|row| upload_line(model, row, width))
+                .collect();
+            if held.len() > shown {
+                lines.extend(say(&format!("{} more", held.len() - shown)));
+            }
+            lines
+        }
+        Load::Loading => say("loading"),
+        Load::Empty(reason) => say(&reason.say.text),
+        Load::Computing(job) | Load::Failed { job, .. } => say(&job.say.text),
+        Load::Refused(refused) => say(&refused.text),
+        Load::Broken(message) => say(message),
+    }
+}
+
 pub fn draw_data(model: &Model, arr: &Arrangement, frame: &mut Frame) {
     let Some(envelope) = model.data.load.answer() else {
         return;
@@ -138,7 +179,12 @@ pub fn draw_data(model: &Model, arr: &Arrangement, frame: &mut Frame) {
         Tone::Normal,
         detail,
     );
-    let gap = text_lines(UPLOADS_GAP, width_of(arr, Panel::Uploads), theme.muted);
+    let uploads = upload_lines(
+        model,
+        width_of(arr, Panel::Uploads),
+        arr.panel(Panel::Uploads)
+            .map_or(0, |rect| inner(rect).height as usize),
+    );
     draw_panel(
         model,
         frame,
@@ -146,6 +192,6 @@ pub fn draw_data(model: &Model, arr: &Arrangement, frame: &mut Frame) {
         Panel::Uploads,
         "uploads",
         Tone::Normal,
-        gap,
+        uploads,
     );
 }

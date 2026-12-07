@@ -28,6 +28,7 @@ from adperf.contract.types import (
     JobsPayload,
     Say,
     StaleAnswer,
+    UploadsPayload,
 )
 from adperf.service import client as service_client
 from adperf.service import jobs as jobs_module
@@ -491,6 +492,28 @@ def test_every_route_answers_with_a_valid_envelope(served):
     assert c.get("/why/zzzz")[0] == 404
     assert c.get("/jobs/j999")[0] == 404
     assert c.get("/run?as_of=yesterday")[0] == 400
+
+
+def test_the_uploads_route_lists_what_the_ledger_holds(served, settings):
+    c = Client(served())
+    status, env = c.get("/uploads")
+    ledger = engine_ledger(settings)
+    try:
+        held = ledger.execute(
+            "SELECT upload_id, source_file, platform, known_at, rows FROM engine.uploads "
+            "ORDER BY known_at, upload_id"
+        ).fetchall()
+    finally:
+        ledger.close()
+
+    assert status == 200
+    assert isinstance(env.data, UploadsPayload)
+    assert env.command == "uploads"
+    assert held
+    assert [(u.upload_id, u.file, u.platform, u.known_at, u.rows) for u in env.data.uploads] == [
+        tuple(row) for row in held
+    ]
+    assert env.as_of == max(u.known_at for u in env.data.uploads)
 
 
 def test_the_answers_match_the_engine(served, settings):
@@ -1241,6 +1264,7 @@ def served_empty(settings, tmp_path):
         "/changes",
         "/track-record",
         "/readiness",
+        "/uploads",
         "/campaigns/c1",
         "/segments/c1",
     ],

@@ -64,6 +64,8 @@ def test_the_committed_web_fixtures_are_what_the_real_service_serves_now(built):
         "home_ready",
         "brief_ready",
         "home_no_uploads",
+        "uploads_ready",
+        "uploads_no_uploads",
         "home_no_totals",
         "brief_followups",
         "changes_shift",
@@ -141,6 +143,16 @@ def test_an_empty_ledger_is_the_typed_first_run_state(built):
     assert data["state"] == "empty"
     assert data["reason"]["code"] == "no_uploads"
     assert [s["label"] for s in data["reason"]["next_steps"]] == ["Choose an export"]
+
+
+def test_the_uploads_fixtures_list_each_upload_and_an_empty_ledger_is_the_first_run_state(built):
+    listed = built["uploads_ready"]["data"]["uploads"]
+    assert listed
+    assert all(
+        u.keys() == {"upload_id", "file", "platform", "known_at", "rows"} and u["rows"] > 0
+        for u in listed
+    )
+    assert built["uploads_no_uploads"]["data"]["state"] == "empty"
 
 
 def test_a_breakdown_only_ledger_answers_home_with_no_campaigns_and_a_no_cut_reason(built):

@@ -1206,6 +1206,35 @@
       "title": "Envelope[UploadPreview]",
       "type": "object"
     },
+    "Envelope_UploadsPayload_": {
+      "additionalProperties": false,
+      "properties": {
+        "as_of": {
+          "format": "date",
+          "title": "As Of",
+          "type": "string"
+        },
+        "command": {
+          "title": "Command",
+          "type": "string"
+        },
+        "contract": {
+          "title": "Contract",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/UploadsPayload"
+        }
+      },
+      "required": [
+        "contract",
+        "command",
+        "as_of",
+        "data"
+      ],
+      "title": "Envelope[UploadsPayload]",
+      "type": "object"
+    },
     "Envelope_VersionPayload_": {
       "additionalProperties": false,
       "properties": {
@@ -3083,6 +3112,58 @@
       "title": "UploadPreview",
       "type": "object"
     },
+    "UploadRow": {
+      "additionalProperties": false,
+      "properties": {
+        "file": {
+          "title": "File",
+          "type": "string"
+        },
+        "known_at": {
+          "format": "date",
+          "title": "Known At",
+          "type": "string"
+        },
+        "platform": {
+          "title": "Platform",
+          "type": "string"
+        },
+        "rows": {
+          "title": "Rows",
+          "type": "integer"
+        },
+        "upload_id": {
+          "title": "Upload Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "upload_id",
+        "file",
+        "platform",
+        "known_at",
+        "rows"
+      ],
+      "title": "UploadRow",
+      "type": "object"
+    },
+    "UploadsPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "uploads": {
+          "items": {
+            "$ref": "#/$defs/UploadRow"
+          },
+          "title": "Uploads",
+          "type": "array"
+        }
+      },
+      "required": [
+        "uploads"
+      ],
+      "title": "UploadsPayload",
+      "type": "object"
+    },
     "VersionPayload": {
       "additionalProperties": false,
       "properties": {
@@ -3188,6 +3269,9 @@
     },
     {
       "$ref": "#/$defs/Envelope_UploadCommitted_"
+    },
+    {
+      "$ref": "#/$defs/Envelope_UploadsPayload_"
     },
     {
       "$ref": "#/$defs/Envelope_HelloPayload_"

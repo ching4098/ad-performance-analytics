@@ -116,6 +116,7 @@ class Case:
     runs: tuple[int, ...]
     as_of: int
     approve_after_first_run: bool = False
+    pinned: bool = False
 
 
 CASES = {
@@ -130,6 +131,8 @@ CASES = {
     "campaign_early": Case("/campaigns/c1", plain, 9, (8,), 8),
     "segments_clear": Case("/segments/c1", plain, 9, (8,), 8),
     "readiness_early": Case("/readiness", plain, 9, (8,), 8),
+    "uploads_ready": Case("/uploads", plain, 9, (8,), 8),
+    "uploads_no_uploads": Case("/uploads", plain, 0, (), 0, pinned=True),
     "why_uncalibrated": Case(WHY_OF_C1_CONVERSIONS, plain, 9, (8,), 8),
     "track_record_empty": Case("/track-record", plain, 9, (8,), 8),
     "segments_too_close": Case("/segments/c3", uneven, 9, (8,), 8),
@@ -208,7 +211,10 @@ def build_all(names: list[str] | None = None) -> dict[str, dict]:
             try:
                 for name in members:
                     case = wanted[name]
-                    built[name] = fetch(svc, resolved(svc, case.path, case.as_of))
+                    reply = fetch(svc, resolved(svc, case.path, case.as_of))
+                    if case.pinned:
+                        reply = {**reply, "as_of": day(case.as_of).isoformat()}
+                    built[name] = reply
             finally:
                 svc.stop()
     return built
