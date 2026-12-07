@@ -18,6 +18,7 @@ from adperf.loading import LOAD_LOG_DDL, load_parquet
 
 from ._calibration import SIZE_BANDS, SIZE_EDGES, UNKNOWN_SIZE, ScoreTable
 from ._types import (
+    NO_UPLOADS_TEXT,
     AnalysisKey,
     Breakdown,
     CalibrationUsed,
@@ -491,12 +492,20 @@ class Snapshot:
         ).df()
 
 
+class EmptyLedger(ValueError):
+    pass
+
+
+def latest_upload_day(con: duckdb.DuckDBPyConnection) -> date:
+    row = con.execute("SELECT max(known_at) FROM engine.observations").fetchone()
+    if not row or row[0] is None:
+        raise EmptyLedger(NO_UPLOADS_TEXT)
+    return row[0]
+
+
 def snapshot(con: duckdb.DuckDBPyConnection, as_of: date | None = None) -> Snapshot:
     if as_of is None:
-        row = con.execute("SELECT max(known_at) FROM engine.observations").fetchone()
-        if not row or row[0] is None:
-            raise ValueError("nothing has been uploaded yet; run `adperf ingest upload` first")
-        as_of = row[0]
+        as_of = latest_upload_day(con)
     ids = con.execute(
         "SELECT DISTINCT upload_id FROM engine.observations WHERE known_at <= ? ORDER BY 1",
         [as_of],

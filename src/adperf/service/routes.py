@@ -16,6 +16,7 @@ from adperf.contract.types import (
     CONTRACT_VERSION,
     AnyEnvelope,
     Computing,
+    Empty,
     Envelope,
     EventsPayload,
     Failed,
@@ -27,6 +28,7 @@ from adperf.contract.types import (
     StaleAnswer,
     UploadCommitted,
 )
+from adperf.platforms import AUTO
 
 from . import say
 from .jobs import Done
@@ -162,10 +164,23 @@ def _require_campaign(svc: Service, campaign: str, as_of: date | None) -> None:
         raise Refusal(404, "no_such_campaign", engine.say.no_campaign_data(campaign, as_of))
 
 
+def _empty(command: str) -> Envelope[Empty]:
+    return Envelope[Empty](
+        contract=CONTRACT_VERSION,
+        command=command,
+        as_of=date.today(),
+        data=Empty(state="empty", reason=engine.empty_reason()),
+    )
+
+
 def _answer[E: Envelope](
     svc: Service, command: str, plan: engine.Plan[E], campaign: str | None = None
 ) -> Reply:
     with svc.reader() as cur:
+        try:
+            engine.latest_upload_day(cur)
+        except engine.EmptyLedger:
+            return Reply(200, _empty(command))
         hit = engine.peek(cur, plan)
     if hit is not None and hit.fresh:
         return Reply(200, hit.env)
@@ -362,7 +377,12 @@ def _prepared(svc: Service, file: Path, request: PreviewRequest) -> Reply:
     svc.keep(prepared)
     with svc.reader() as cur:
         loaded = engine.is_loaded(cur, prepared.upload_id)
-    return Reply(200, engine.upload_preview_view(prepared, already_loaded=loaded))
+    return Reply(
+        200,
+        engine.upload_preview_view(
+            prepared, already_loaded=loaded, detected=request.platform == AUTO
+        ),
+    )
 
 
 def preview(svc: Service, req: Request) -> Reply:

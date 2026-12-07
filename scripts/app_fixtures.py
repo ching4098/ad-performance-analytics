@@ -92,16 +92,14 @@ class Case:
 CASES = {
     "home_ready": Case("/home", plain, 9, (8,), 8),
     "home_too_early": Case("/home", plain, 2, (1,), 1),
-    "home_empty": Case("/home", plain, 0, (), 0),
+    "home_no_uploads": Case("/home", plain, 0, (), 0),
     "brief_ready": Case("/recommendations?limit=2", big_c4, 9, (8,), 8),
-    "brief_empty": Case("/recommendations", plain, 0, (), 0),
     "brief_followups": Case("/recommendations", big_c4, 23, (8, 15), 15, True),
     "changes_shift": Case("/changes", stepped, 28, (27,), 27),
     "changes_too_early": Case("/changes?since=" + day(4).isoformat(), plain, 7, (6,), 6),
     "campaign_early": Case("/campaigns/c1", plain, 9, (8,), 8),
     "segments_clear": Case("/segments/c1", plain, 9, (8,), 8),
     "readiness_early": Case("/readiness", plain, 9, (8,), 8),
-    "readiness_empty": Case("/readiness", plain, 0, (), 0),
     "why_uncalibrated": Case(WHY_OF_C1_CONVERSIONS, plain, 9, (8,), 8),
     "track_record_empty": Case("/track-record", plain, 9, (8,), 8),
     "segments_too_close": Case("/segments/c3", uneven, 9, (8,), 8),
@@ -278,7 +276,7 @@ def post(svc: Service, path: str, body: dict) -> tuple[int, dict]:
 def preview_request(file: Path, dimensions: dict[str, str] | None = None) -> dict:
     return {
         "path": str(file),
-        "platform": "generic",
+        "platform": "auto",
         "known_at": EXPORT_KNOWN_AT.isoformat(),
         "dimensions": dimensions or {},
     }

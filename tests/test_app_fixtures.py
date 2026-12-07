@@ -63,7 +63,7 @@ def test_the_committed_web_fixtures_are_what_the_real_service_serves_now(built):
     assert built.keys() >= {
         "home_ready",
         "brief_ready",
-        "brief_empty",
+        "home_no_uploads",
         "brief_followups",
         "changes_shift",
         "changes_too_early",
@@ -75,7 +75,6 @@ def test_the_committed_web_fixtures_are_what_the_real_service_serves_now(built):
         "track_record_scored",
         "track_record_empty",
         "readiness_early",
-        "readiness_empty",
         "why_uncalibrated",
         "why_calibrated",
     }
@@ -83,12 +82,9 @@ def test_the_committed_web_fixtures_are_what_the_real_service_serves_now(built):
         assert same_payload(committed(name), payload), name
 
 
-def test_the_brief_fixtures_cover_items_follow_ups_and_an_empty_day(built):
-    ready, empty, follow = (
-        built[n]["data"] for n in ("brief_ready", "brief_empty", "brief_followups")
-    )
+def test_the_brief_fixtures_cover_items_and_follow_ups(built):
+    ready, follow = (built[n]["data"] for n in ("brief_ready", "brief_followups"))
     assert ready["items"] and ready["held_back"] > 0 and ready["notes"]
-    assert empty["items"] == [] and empty["follow_ups"] == []
     assert follow["follow_ups"] and all(i["verdict"] == "pending" for i in follow["items"])
 
 
@@ -137,10 +133,13 @@ def test_the_readiness_fixtures_name_what_is_missing_and_its_next_step(built):
     }
     assert states["horizon=7"]["state"] == "supported"
     assert states["horizon=30"]["reasons"][0]["next_steps"]
-    assert all(
-        c["availability"]["state"] == "unavailable"
-        for c in built["readiness_empty"]["data"]["capabilities"]
-    )
+
+
+def test_an_empty_ledger_is_the_typed_first_run_state(built):
+    data = built["home_no_uploads"]["data"]
+    assert data["state"] == "empty"
+    assert data["reason"]["code"] == "no_uploads"
+    assert [s["label"] for s in data["reason"]["next_steps"]] == ["Choose an export"]
 
 
 def test_the_why_fixtures_cover_an_uncalibrated_and_a_calibrated_track_record(built):

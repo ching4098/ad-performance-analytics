@@ -549,6 +549,25 @@
       "title": "Effect",
       "type": "object"
     },
+    "Empty": {
+      "additionalProperties": false,
+      "properties": {
+        "reason": {
+          "$ref": "#/$defs/Reason"
+        },
+        "state": {
+          "const": "empty",
+          "title": "State",
+          "type": "string"
+        }
+      },
+      "required": [
+        "state",
+        "reason"
+      ],
+      "title": "Empty",
+      "type": "object"
+    },
     "Envelope_BriefPayload_": {
       "additionalProperties": false,
       "properties": {
@@ -692,6 +711,35 @@
         "data"
       ],
       "title": "Envelope[Computing]",
+      "type": "object"
+    },
+    "Envelope_Empty_": {
+      "additionalProperties": false,
+      "properties": {
+        "as_of": {
+          "format": "date",
+          "title": "As Of",
+          "type": "string"
+        },
+        "command": {
+          "title": "Command",
+          "type": "string"
+        },
+        "contract": {
+          "title": "Contract",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/Empty"
+        }
+      },
+      "required": [
+        "contract",
+        "command",
+        "as_of",
+        "data"
+      ],
+      "title": "Envelope[Empty]",
       "type": "object"
     },
     "Envelope_EventsPayload_": {
@@ -2012,6 +2060,25 @@
       "title": "PickSide",
       "type": "object"
     },
+    "PlatformChoice": {
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "title": "Key",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "key",
+        "name"
+      ],
+      "title": "PlatformChoice",
+      "type": "object"
+    },
     "Range": {
       "additionalProperties": false,
       "properties": {
@@ -2123,7 +2190,8 @@
             "too_few_days",
             "single_upload",
             "needs_restated_history",
-            "metric_substituted"
+            "metric_substituted",
+            "no_uploads"
           ],
           "title": "Code",
           "type": "string"
@@ -2963,6 +3031,17 @@
           "title": "Platform",
           "type": "string"
         },
+        "platform_choices": {
+          "items": {
+            "$ref": "#/$defs/PlatformChoice"
+          },
+          "title": "Platform Choices",
+          "type": "array"
+        },
+        "platform_detected": {
+          "title": "Platform Detected",
+          "type": "boolean"
+        },
         "quality": {
           "items": {
             "$ref": "#/$defs/Issue"
@@ -2986,6 +3065,8 @@
         "upload_id",
         "file",
         "platform",
+        "platform_detected",
+        "platform_choices",
         "known_at",
         "breakdown",
         "rows",
@@ -3131,6 +3212,9 @@
     },
     {
       "$ref": "#/$defs/Envelope_Failed_"
+    },
+    {
+      "$ref": "#/$defs/Envelope_Empty_"
     },
     {
       "$ref": "#/$defs/Envelope_Rec_"

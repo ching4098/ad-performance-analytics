@@ -6,6 +6,8 @@ from datetime import date
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from adperf.platforms import AUTO
+
 from . import _ledger
 from ._ledger import ensure_schema
 from ._types import DIMENSIONS, Breakdown, Issue, IssueCode, QualityReport, Segment, Severity
@@ -80,12 +82,14 @@ def prepare_upload(
     mapping: PlatformMapping | None = None,
     dimensions: dict[str, str] | None = None,
 ) -> PreparedUpload:
-    from adperf.mapping import load_mapping, map_export
+    from adperf.mapping import detect_platform, load_mapping, map_export
 
+    raw = file.read_bytes()
+    if platform == AUTO and mapping is None:
+        platform = detect_platform(raw)
     mapping = mapping or load_mapping(platform)
     if dimensions:
         mapping = mapping.with_dimensions(dimensions)
-    raw = file.read_bytes()
     mapped = map_export(raw, platform, currency=currency, mapping=mapping)
     if mapped.frame.empty:
         raise ValueError(f"{file.name}: no dated rows after mapping")

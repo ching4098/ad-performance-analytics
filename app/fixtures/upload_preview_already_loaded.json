@@ -1,11 +1,34 @@
 {
-  "contract": "1.7.0",
+  "contract": "1.8.0",
   "command": "upload.preview",
   "as_of": "2026-03-02",
   "data": {
-    "upload_id": "e95ea5273bc4550a",
+    "upload_id": "a26ca29558adae79",
     "file": "meta-clean.csv",
-    "platform": "generic",
+    "platform": "meta",
+    "platform_detected": true,
+    "platform_choices": [
+      {
+        "key": "google_ads",
+        "name": "Google Ads"
+      },
+      {
+        "key": "meta",
+        "name": "Meta"
+      },
+      {
+        "key": "tiktok",
+        "name": "TikTok"
+      },
+      {
+        "key": "amazon",
+        "name": "Amazon Ads"
+      },
+      {
+        "key": "generic",
+        "name": "Generic"
+      }
+    ],
     "known_at": "2026-03-02",
     "breakdown": [],
     "rows": 16,
