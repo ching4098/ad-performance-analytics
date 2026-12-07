@@ -164,11 +164,11 @@ def _require_campaign(svc: Service, campaign: str, as_of: date | None) -> None:
         raise Refusal(404, "no_such_campaign", engine.say.no_campaign_data(campaign, as_of))
 
 
-def _empty(command: str) -> Envelope[Empty]:
+def _empty(command: str, as_of: date | None) -> Envelope[Empty]:
     return Envelope[Empty](
         contract=CONTRACT_VERSION,
         command=command,
-        as_of=date.today(),
+        as_of=as_of or date.today(),
         data=Empty(state="empty", reason=engine.empty_reason()),
     )
 
@@ -180,7 +180,7 @@ def _answer[E: Envelope](
         try:
             engine.latest_upload_day(cur)
         except engine.EmptyLedger:
-            return Reply(200, _empty(command))
+            return Reply(200, _empty(command, plan.question.as_of))
         hit = engine.peek(cur, plan)
     if hit is not None and hit.fresh:
         return Reply(200, hit.env)

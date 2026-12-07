@@ -415,6 +415,9 @@ services. Dependabot (`.github/dependabot.yml`) opens weekly updates for pip dep
 
 ## Code knowledge graph (graphify)
 
+To contribute, read [CONTRIBUTING.md](CONTRIBUTING.md) first. It covers one-time setup,
+starting work and the secret scan.
+
 `graphify-out/graph.json` is a map of the code: every module, class, function and SQL
 model, and how they call and depend on each other. Use it to find your way around before
 reading files, and keep it current when you change code. `graphify-out/GRAPH_REPORT.md`
@@ -448,17 +451,13 @@ query the graph before searching files, and to rebuild it after code changes.
 
 ### Keep it current
 
-- **After changing code** (Python, SQL, config), run `graphify update .` and commit
-  `graphify-out/graph.json` and `GRAPH_REPORT.md` in the same commit as the code. It reads
-  code structure only, needs no API key and takes a few seconds.
+- **After changing code** (Python, SQL, config), run `graphify update .`. It reads code
+  structure only, needs no API key and takes a few seconds. The graph is not committed:
+  `scripts/setup-dev` installs git hooks that rebuild it, and `scripts/start-work` builds it
+  in each new worktree. See [CONTRIBUTING.md](CONTRIBUTING.md).
 - **After adding knowledge** (a findings file in `docs/findings/`, a research note, a new
   data source's documentation), the code-only update does not read Markdown. Run
   `/graphify --update` in Claude Code, or `graphify extract .` with an LLM key set, to add
   the documents to the graph. This calls an LLM and costs tokens.
-- **graph.json is rewritten whole on every build.** A large diff to it in a pull request
-  is expected. If two branches both changed it, rebuild with `graphify update .` after the
-  merge instead of resolving the conflict by hand. `graphify hook install` registers a
-  merge driver for `graph.json` and git hooks that rebuild the graph after commits,
-  checkouts and merges. It is optional and per clone.
 - Local build state (`graphify-out/cache`, `manifest.json`, `.graphify_*`) holds
   machine-specific timestamps and stays out of git.

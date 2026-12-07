@@ -7,6 +7,14 @@ $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
 
+$hooksDir = git rev-parse --git-path hooks 2>$null
+if ($LASTEXITCODE -eq 0 -and $hooksDir) {
+    $postCommit = Join-Path $hooksDir "post-commit"
+    if (-not ((Test-Path $postCommit) -and (Select-String -Path $postCommit -Pattern "graphify" -Quiet))) {
+        Write-Host "check: WARNING graphify git hooks are not installed; run scripts/setup-dev.ps1 in the main checkout" -ForegroundColor Yellow
+    }
+}
+
 $cargoBin = Join-Path $env:USERPROFILE ".cargo\bin"
 if (Test-Path $cargoBin) { $env:PATH = "$cargoBin;$env:PATH" }
 

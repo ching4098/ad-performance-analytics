@@ -1,0 +1,10 @@
+title = "adperf"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "test placeholder tokens"
+condition = "AND"
+paths = ['''^tests/test_local_sources\.py$''']
+regexes = ['''^(from-env-1234|tok-SECRET)$''']
