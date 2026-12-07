@@ -1,13 +1,16 @@
-import { useEffect, useState } from "react";
-import type { BriefPayload, FollowUp, Pick, SegmentRef } from "../../generated/contract";
+import { useEffect, useRef, useState } from "react";
+import type { BriefPayload, FollowUp, Pick, SegmentRef, Say } from "../../generated/contract";
 import {
   type BriefAnswer,
   type Decided,
   type DecisionInput,
   type Reply,
+  type Settled,
   type Verdict,
   decide,
+  loadJob,
   parseDecision,
+  parseJob,
 } from "../api";
 import { Axis } from "../Axis";
 import { count, day } from "../format";
@@ -36,6 +39,9 @@ function FollowUps({ items }: { items: FollowUp[] }) {
 }
 
 export type Send = (input: DecisionInput) => Promise<Reply>;
+export type Watch = (id: string) => Promise<Reply>;
+
+const POLL_MS = 1000;
 
 interface PickCardProps {
   pick: Pick;
@@ -48,7 +54,7 @@ interface PickCardProps {
 function PickCard({ pick, recorded, busy, problem, onDecide }: PickCardProps) {
   const { range } = pick.effect;
   const level = Math.round(range.level * 100);
-  const name = `${pick.favoured.segment.breakdown} ${pick.favoured.segment.values.join(", ")}`;
+  const name = segment(pick.favoured.segment);
   return (
     <div className={`card pick${recorded ? " decided" : ""}`} data-testid="pick">
       <div>
@@ -69,6 +75,11 @@ function PickCard({ pick, recorded, busy, problem, onDecide }: PickCardProps) {
         <div className="muted" style={{ marginTop: 6 }}>
           {pick.confidence.say.text}
         </div>
+        {busy ? (
+          <p className="pending-note" role="status">
+            Recording…
+          </p>
+        ) : null}
         {problem ? (
           <p className="problem" role="alert">
             {problem}
@@ -95,9 +106,42 @@ function PickCard({ pick, recorded, busy, problem, onDecide }: PickCardProps) {
   );
 }
 
-function sentence(decided: Decided): string | null {
-  if (decided.kind === "refused") return decided.say?.text ?? `The engine refused it (${decided.status}).`;
-  return null;
+const refusal = (status: number, say: Say | null) =>
+  say?.text ?? `The engine refused it (${status}).`;
+
+const UNSURE = "The engine could not be reached, so it is not known whether this was recorded. Refresh to check.";
+
+const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+async function outcome(
+  decided: Decided,
+  watch: Watch,
+  pollMs: number,
+  alive: () => boolean,
+): Promise<string | null> {
+  if (decided.kind === "refused") return refusal(decided.status, decided.say);
+  if (decided.kind === "recorded") return null;
+  for (;;) {
+    await pause(pollMs);
+    if (!alive()) return null;
+    let settled: Settled;
+    try {
+      settled = parseJob(await watch(decided.job.id));
+    } catch {
+      return UNSURE;
+    }
+    if (settled.kind === "done") return null;
+    if (settled.kind === "failed") return settled.say.text;
+    if (settled.kind === "refused") return refusal(settled.status, settled.say);
+  }
+}
+
+const unrecorded = (items: Pick[], recorded: ReadonlySet<string>) =>
+  items.filter((p) => !recorded.has(p.recommendation_id));
+
+export function waitingCount(answer: BriefAnswer | null, recorded: ReadonlySet<string>): number | null {
+  if (answer === null || (answer.kind !== "fresh" && answer.kind !== "stale")) return null;
+  return unrecorded(answer.env.data.items, recorded).length;
 }
 
 interface Taken {
@@ -110,6 +154,9 @@ export interface BriefViewProps {
   refreshKey: number;
   reload: () => void;
   send?: Send;
+  watch?: Watch;
+  pollMs?: number;
+  onRecorded?: (ids: ReadonlySet<string>) => void;
 }
 
 function Loaded({
@@ -127,7 +174,9 @@ function Loaded({
   problems: Map<string, string>;
   onDecide: (pick: Pick, verdict: Verdict) => void;
 }) {
+  const recorded = new Set(taken.map((t) => t.pick.recommendation_id));
   const waiting = data.items;
+  const open = unrecorded(waiting, recorded).length;
   const kept = taken.filter((t) => !data.items.some((p) => p.recommendation_id === t.pick.recommendation_id));
   return (
     <>
@@ -155,7 +204,7 @@ function Loaded({
           </p>
         </>
       ) : null}
-      <div className="sec">Today ({waiting.length} waiting)</div>
+      <div className="sec">Today ({open} waiting)</div>
       {waiting.map((pick) => (
         <PickCard
           key={pick.recommendation_id}
@@ -187,14 +236,34 @@ function Loaded({
   );
 }
 
-export function BriefView({ answer, refreshKey, reload, send = decide }: BriefViewProps) {
+export function BriefView({
+  answer,
+  refreshKey,
+  reload,
+  send = decide,
+  watch = loadJob,
+  pollMs = POLL_MS,
+  onRecorded,
+}: BriefViewProps) {
   const [taken, setTaken] = useState<Taken[]>([]);
   const [busy, setBusy] = useState<Set<string>>(new Set());
   const [problems, setProblems] = useState<Map<string, string>>(new Map());
 
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
   useEffect(() => {
     if (refreshKey > 0) setTaken([]);
   }, [refreshKey]);
+
+  useEffect(() => {
+    onRecorded?.(new Set(taken.map((t) => t.pick.recommendation_id)));
+  }, [taken, onRecorded]);
 
   const onDecide = async (pick: Pick, verdict: Verdict) => {
     const id = pick.recommendation_id;
@@ -206,7 +275,7 @@ export function BriefView({ answer, refreshKey, reload, send = decide }: BriefVi
     });
     try {
       const decided = parseDecision(await send({ id, verdict }));
-      const problem = sentence(decided);
+      const problem = await outcome(decided, watch, pollMs, () => mounted.current);
       if (problem) {
         setProblems((p) => new Map(p).set(id, problem));
       } else {

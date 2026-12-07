@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type {
   ChangesPayload,
   Driver,
@@ -53,6 +54,8 @@ function ThisWeek({ row }: { row: Row }) {
 }
 
 const SHOWN_DRIVERS = 4;
+const MIN_LABELLED_SHARE = 18;
+const FIRST_ROWS = 50;
 
 function Drivers({ drivers }: { drivers: Driver[] }) {
   const ranked = [...drivers].sort((a, b) => Math.abs(b.part) - Math.abs(a.part));
@@ -68,6 +71,8 @@ function Drivers({ drivers }: { drivers: Driver[] }) {
   if (shown.length === 0 || total === 0) return null;
   const share = (d: Driver) => Math.round((Math.abs(d.part) / total) * 100);
   const way = (d: Driver) => (d.part >= 0 ? "up" : "down");
+  const text = (d: Driver) => `${d.part >= 0 ? "▲" : "▼"} ${d.name} ${share(d)}%`;
+  const narrow = shown.filter((d) => share(d) < MIN_LABELLED_SHARE);
   const label = shown.map((d) => `${d.name} ${share(d)}%, ${way(d)} ${count(Math.abs(d.part))}`);
   return (
     <>
@@ -83,18 +88,53 @@ function Drivers({ drivers }: { drivers: Driver[] }) {
           <span
             key={d.name}
             style={{ flex: Math.abs(d.part) }}
-            title={`${d.name}: ${way(d)} ${count(Math.abs(d.part))}`}
+            title={`${d.name} ${share(d)}%: ${way(d)} ${count(Math.abs(d.part))}`}
+            aria-label={`${d.name} ${share(d)}%, ${way(d)} ${count(Math.abs(d.part))}`}
           >
-            <span aria-hidden="true">{d.part >= 0 ? "▲" : "▼"}&nbsp;</span>
-            {d.name} {share(d)}%
+            {share(d) >= MIN_LABELLED_SHARE ? text(d) : null}
           </span>
         ))}
       </div>
+      {narrow.length > 0 ? (
+        <div className="drivers-legend" data-testid="drivers-legend">
+          {narrow.map((d) => (
+            <span key={d.name}>{text(d)}</span>
+          ))}
+        </div>
+      ) : null}
     </>
   );
 }
 
+const GROUPS: { call: Row["call"]; title: string }[] = [
+  { call: "shift", title: "Real shifts" },
+  { call: "steady", title: "Steady" },
+  { call: "too_early", title: "Too early to tell" },
+];
+
 function Table({ rows }: { rows: Row[] }) {
+  const [all, setAll] = useState(false);
+  const ordered = GROUPS.flatMap((g) => rows.filter((r) => r.call === g.call));
+  const visible = all ? ordered : ordered.slice(0, FIRST_ROWS);
+  return (
+    <>
+      <p className="pending-note" data-testid="group-counts">
+        {GROUPS.map((g) => ({ g, n: rows.filter((r) => r.call === g.call).length }))
+          .filter(({ n }) => n > 0)
+          .map(({ g, n }) => `${g.title} ${count(n)}`)
+          .join(" · ")}
+      </p>
+      <RowTable rows={visible} />
+      {visible.length < ordered.length ? (
+        <button className="btn" onClick={() => setAll(true)}>
+          Show all {count(ordered.length)}
+        </button>
+      ) : null}
+    </>
+  );
+}
+
+function RowTable({ rows }: { rows: Row[] }) {
   return (
     <table>
       <thead>

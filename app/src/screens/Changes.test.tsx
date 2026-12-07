@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { EnvelopeChangesPayload } from "../../generated/contract";
 import shift from "../../fixtures/changes_shift.json";
@@ -40,9 +40,59 @@ describe("Changes with a payload from the real engine", () => {
     render(<ChangesView answer={fresh(body)} />);
     const bar = screen.getByRole("img", { name: /Share of the change by campaign/ });
     expect(bar.children).toHaveLength(5);
-    expect(bar).toHaveTextContent("D29");
-    expect(bar).toHaveTextContent("26 others");
-    expect(bar).not.toHaveTextContent("D0 ");
+    expect(bar).toHaveAccessibleName(/D29/);
+    expect(bar).toHaveAccessibleName(/26 others/);
+    expect(bar).not.toHaveAccessibleName(/D0 /);
+  });
+
+  it("moves labels of narrow drivers to a legend and keeps the full text on each segment", () => {
+    const body = structuredClone(shift) as unknown as EnvelopeChangesPayload;
+    body.data.drivers = [
+      { name: "Big", part: -90 },
+      { name: "Tiny", part: -3 },
+    ];
+    render(<ChangesView answer={fresh(body)} />);
+    const bar = screen.getByRole("img", { name: /Share of the change by campaign/ });
+    expect(bar).toHaveTextContent("Big 97%");
+    expect(bar).not.toHaveTextContent("Tiny");
+    expect(screen.getByTestId("drivers-legend")).toHaveTextContent("Tiny 3%");
+    const tiny = bar.children[1] as HTMLElement;
+    expect(tiny).toHaveAttribute("title", expect.stringContaining("Tiny 3%"));
+    expect(tiny).toHaveAttribute("aria-label", expect.stringContaining("Tiny 3%"));
+  });
+
+  it("orders shifts, then steady, then too early, counts each group and caps the first render", () => {
+    const body = structuredClone(shift) as unknown as EnvelopeChangesPayload;
+    const base = body.data.campaigns[0] as (typeof body.data.campaigns)[number];
+    const early = structuredClone(earlyEnv.data.campaigns[0]) as (typeof body.data.campaigns)[number];
+    const steady = structuredClone(body.data.campaigns.find((c) => c.call === "steady") ?? base);
+    const make = (row: typeof base, i: number) => ({
+      ...structuredClone(row),
+      subject: { ...row.subject, key: `k${i}`, name: `${row.call}-${i}` },
+    });
+    body.data.campaigns = [
+      ...Array.from({ length: 60 }, (_, i) => make(early, i)),
+      ...Array.from({ length: 30 }, (_, i) => make(steady, i)),
+      ...Array.from({ length: 5 }, (_, i) => make(base, i)),
+    ] as typeof body.data.campaigns;
+    render(<ChangesView answer={fresh(body)} />);
+    expect(screen.getByTestId("group-counts")).toHaveTextContent(
+      `Real shifts ${count(body.data.campaigns.filter((c) => c.call === "shift").length)}`,
+    );
+    expect(screen.getByTestId("group-counts")).toHaveTextContent("Steady 30");
+    expect(screen.getByTestId("group-counts")).toHaveTextContent("Too early to tell 60");
+    const rows = screen.getAllByRole("row").slice(1);
+    expect(rows).toHaveLength(50);
+    const calls = rows.map((r) => r.getAttribute("data-call"));
+    expect(calls.slice(0, 5)).toEqual(Array(5).fill("shift"));
+    expect(calls[5]).toBe("steady");
+    expect(calls.slice(5, 35)).toEqual(Array(30).fill("steady"));
+    expect(calls.slice(35)).toEqual(Array(15).fill("too_early"));
+    fireEvent.click(screen.getByRole("button", { name: "Show all 95" }));
+    const all = screen.getAllByRole("row").slice(1);
+    expect(all).toHaveLength(95);
+    expect(all[94]?.getAttribute("data-call")).toBe("too_early");
+    expect(screen.queryByRole("button", { name: /Show all/ })).not.toBeInTheDocument();
   });
 
   it("marks each campaign's call with a word and an arrow, and lists its numbers", () => {

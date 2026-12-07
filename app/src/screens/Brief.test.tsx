@@ -7,7 +7,7 @@ import followups from "../../fixtures/brief_followups.json";
 import ready from "../../fixtures/brief_ready.json";
 import { type BriefAnswer, type Reply, parseBrief, parseDecision } from "../api";
 import { count } from "../format";
-import { BriefView } from "./Brief";
+import { BriefView, waitingCount } from "./Brief";
 
 const fresh = (body: unknown): BriefAnswer => parseBrief({ status: 200, body });
 const readyEnv = ready as unknown as EnvelopeBriefPayload;
@@ -118,6 +118,55 @@ describe("Brief decisions", () => {
     expect(screen.queryByRole("button", { name: /undo|change/i })).not.toBeInTheDocument();
     rerender(<BriefView answer={fresh(after)} refreshKey={1} reload={reload} />);
     expect(screen.queryByText("Recorded this session")).not.toBeInTheDocument();
+  });
+
+  const queued = { status: 202, body: { data: job } } satisfies Reply;
+  const jobReply = (state: string, extra: object = {}): Reply => ({
+    status: 200,
+    body: { data: { id: "j1", kind: "decide", state, say: job.say, ...extra } },
+  });
+
+  it("treats a queued reply as pending, disables the buttons, polls the job, then shows Recorded", async () => {
+    const send = vi.fn(async () => queued);
+    const reload = vi.fn();
+    const replies = [jobReply("running"), jobReply("done")];
+    const watch = vi.fn(async (_id: string) => replies.shift() as Reply);
+    view(fresh(ready), { send, watch, reload, pollMs: 1 });
+    const card = within(screen.getAllByTestId("pick")[0] as HTMLElement);
+    fireEvent.click(card.getByRole("button", { name: "Approve" }));
+    await waitFor(() => expect(card.getByRole("status")).toHaveTextContent("Recording…"));
+    expect(card.getByRole("button", { name: "Approve" })).toBeDisabled();
+    expect(card.getByRole("button", { name: "Reject" })).toBeDisabled();
+    expect(reload).not.toHaveBeenCalled();
+    await waitFor(() => expect(card.getByRole("status")).toHaveTextContent("Recorded: approved"));
+    expect(watch).toHaveBeenCalledTimes(2);
+    expect(watch).toHaveBeenCalledWith("j1");
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the job's failure sentence when a queued decision fails", async () => {
+    const say = { code: "service.failed", text: "The decision could not be saved." };
+    const watch = vi.fn(async (_id: string) => jobReply("failed", { say }));
+    view(fresh(ready), { send: vi.fn(async () => queued), watch, pollMs: 1 });
+    const card = within(screen.getAllByTestId("pick")[0] as HTMLElement);
+    fireEvent.click(card.getByRole("button", { name: "Approve" }));
+    await waitFor(() => expect(card.getByRole("alert")).toHaveTextContent(say.text));
+    expect(card.queryByText(/Recorded/)).not.toBeInTheDocument();
+    expect(card.getByRole("button", { name: "Approve" })).toBeEnabled();
+  });
+
+  it("excludes items recorded this session from the stale count and reports them for the badge", async () => {
+    const onRecorded = vi.fn();
+    const stale = parseBrief({ status: 202, body: { data: { state: "stale", job, answer: ready } } });
+    view(stale, { send: sent(), onRecorded });
+    expect(screen.getByText("Today (2 waiting)")).toBeInTheDocument();
+    const card = within(screen.getAllByTestId("pick")[0] as HTMLElement);
+    fireEvent.click(card.getByRole("button", { name: "Approve" }));
+    await waitFor(() => expect(screen.getByText("Today (1 waiting)")).toBeInTheDocument());
+    const first = readyEnv.data.items[0]?.recommendation_id as string;
+    expect(onRecorded).toHaveBeenLastCalledWith(new Set([first]));
+    expect(waitingCount(stale, new Set([first]))).toBe(1);
+    expect(waitingCount(stale, new Set())).toBe(2);
   });
 
   it("shows the engine's refusal and leaves the buttons so the person can try again", async () => {

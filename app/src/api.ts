@@ -130,4 +130,23 @@ export function parseDecision(reply: Reply): Decided {
   return { kind: "refused", status: reply.status, say: sayOf(reply.body) };
 }
 
+export type Settled =
+  | { kind: "pending" }
+  | { kind: "done" }
+  | { kind: "failed"; say: Say }
+  | { kind: "refused"; status: number; say: Say | null };
+
+export function parseJob(reply: Reply): Settled {
+  const data = dataOf(reply.body);
+  if (reply.status === 200 && data) {
+    if (data.state === "done") return { kind: "done" };
+    if (data.state === "queued" || data.state === "running") return { kind: "pending" };
+    const say = data.state === "failed" ? sayOf({ data: data.say }) : null;
+    if (say) return { kind: "failed", say };
+  }
+  return { kind: "refused", status: reply.status, say: sayOf(reply.body) };
+}
+
+export const loadJob = (id: string) => call({ route: "job", id });
+
 export const decide = (decision: DecisionInput) => invoke<Reply>("decide", { decision });

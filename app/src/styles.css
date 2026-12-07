@@ -627,6 +627,13 @@ th.r {
   white-space: nowrap;
   overflow: hidden;
 }
+.drivers-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  font-size: 11px;
+  color: var(--secondary);
+}
 .call {
   display: inline-flex;
   align-items: center;

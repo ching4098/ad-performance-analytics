@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { beginStartup, call, onStartup, parseBrief, startupState, windowMaterial } from "./api";
 import { type ScreenId, Sidebar, Toolbar } from "./chrome";
 import { detectSkin } from "./platform";
-import { BriefView } from "./screens/Brief";
+import { BriefView, waitingCount } from "./screens/Brief";
 import { ChangesScreen } from "./screens/Changes";
 import { OverviewScreen } from "./screens/Overview";
 import { useAnswer } from "./shared";
@@ -55,8 +55,8 @@ export function App() {
     onActivity: screen === "brief" ? setActivity : undefined,
     onLost: retry,
   });
-  const briefCount =
-    brief && (brief.kind === "fresh" || brief.kind === "stale") ? brief.env.data.items.length : null;
+  const [recorded, setRecorded] = useState<ReadonlySet<string>>(new Set());
+  const briefCount = waitingCount(brief, recorded);
 
   useEffect(() => {
     document.documentElement.dataset.os = skin;
@@ -90,6 +90,7 @@ export function App() {
                 answer={brief}
                 refreshKey={refreshKey}
                 reload={reloadBrief}
+                onRecorded={setRecorded}
               />
             ) : screen === "changes" ? (
               <ChangesScreen refreshKey={refreshKey} onActivity={setActivity} onLost={retry} />

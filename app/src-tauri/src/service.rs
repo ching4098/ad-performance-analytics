@@ -50,10 +50,6 @@ fn agent(timeout: Duration) -> ureq::Agent {
         .into()
 }
 
-pub fn get(info: &ServiceInfo, target: &str, timeout: Duration) -> Result<Reply, CallError> {
-    send(info, target, None, timeout)
-}
-
 pub fn send(
     info: &ServiceInfo,
     target: &str,
@@ -96,7 +92,7 @@ pub fn send(
 }
 
 pub fn probe(info: &ServiceInfo, timeout: Duration) -> Probe {
-    match get(info, "/hello", timeout) {
+    match send(info, "/hello", None, timeout) {
         Err(CallError::Unreachable { refused: true, .. }) => Probe::Stale,
         Err(CallError::Unreachable { .. }) => Probe::Busy,
         Err(_) => Probe::Foreign,
@@ -274,15 +270,15 @@ mod tests {
     }
 
     #[test]
-    fn get_returns_the_status_and_parsed_body() {
+    fn send_without_a_body_returns_the_status_and_parsed_body() {
         let service = FakeService::start("1.7.0");
-        let reply = get(&service.info, "/home?limit=5", WAIT).expect("replies");
+        let reply = send(&service.info, "/home?limit=5", None, WAIT).expect("replies");
         assert_eq!(reply.status, 200);
         assert_eq!(reply.body["data"]["campaigns"], serde_json::json!([]));
         let denied = {
             let mut info = service.info.clone();
             info.token = "bad".into();
-            get(&info, "/home", WAIT).expect("replies")
+            send(&info, "/home", None, WAIT).expect("replies")
         };
         assert_eq!(denied.status, 401);
         assert_eq!(denied.body, serde_json::Value::Null);
