@@ -361,7 +361,9 @@ See [docs/architecture.md](docs/architecture.md) for how the layers fit together
 
 ## Development
 
-Four gates run locally and in CI:
+Run `scripts/check.ps1` (Windows) or `scripts/check.sh` before every commit. It runs every quick check in order and stops at the first failure; add `-Full` / `--full` for the whole pytest suite and `cargo test`. CI's Python job runs the same script with `--python-only --full`.
+
+The Python gates it runs are:
 
 ```bash
 ruff check .
