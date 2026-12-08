@@ -74,7 +74,7 @@ def run(
     ensure_schema(con)
     snap = _ledger.snapshot(con, as_of)
     caps = _capability.detect(_capability.profile(snap), analyses)
-    cal = _calibration.calibrate(_ledger.scores(con, as_of=snap.as_of, strictly_before=True))
+    cal = _calibration.calibrate(_ledger.score_table(con, as_of=snap.as_of, strictly_before=True))
     estimates = [
         _finalise(f, cap.analysis, snap, cal)
         for cap in caps

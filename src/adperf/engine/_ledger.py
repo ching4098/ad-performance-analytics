@@ -727,7 +727,9 @@ def scores(
     return out
 
 
-def score_table(con: duckdb.DuckDBPyConnection, *, as_of: date) -> ScoreTable:
+def score_table(
+    con: duckdb.DuckDBPyConnection, *, as_of: date, strictly_before: bool = False
+) -> ScoreTable:
     d = f"DATE '{as_of.isoformat()}'"
     edges = "".join(f" + CAST(e.events >= {edge} AS INTEGER)" for edge in SIZE_EDGES)
     bands = "[" + ", ".join(f"'{band}'" for band in SIZE_BANDS) + "]"
@@ -742,7 +744,7 @@ def score_table(con: duckdb.DuckDBPyConnection, *, as_of: date) -> ScoreTable:
         f", list_extract(map_extract(e.baselines, '{n}'), 1) AS b{i}" for i, n in enumerate(names)
     )
     parts: list[dict[str, np.ndarray]] = []
-    with _memoised(con, as_of, False) as made:
+    with _memoised(con, as_of, strictly_before) as made:
         for level in _LEVELS:
             parts.append(
                 con.execute(
@@ -751,6 +753,8 @@ def score_table(con: duckdb.DuckDBPyConnection, *, as_of: date) -> ScoreTable:
                     SELECT e.analysis AS analysis, e.stratum AS stratum,
                            CASE WHEN e.events IS NULL THEN '{UNKNOWN_SIZE}'
                                 ELSE list_extract({bands}, 1{edges}) END AS size,
+                           e.metric AS metric, coalesce(e.events, 0.0) AS events,
+                           e.events IS NOT NULL AS has_events,
                            m.actual AS actual, e.interval_level AS level,
                            e.raw_point AS raw_point, e.raw_lo AS raw_lo, e.raw_hi AS raw_hi,
                            e.point AS point, e.lo AS lo, e.hi AS hi{picks}
@@ -765,6 +769,9 @@ def score_table(con: duckdb.DuckDBPyConnection, *, as_of: date) -> ScoreTable:
         analysis=cols["analysis"],
         stratum=cols["stratum"],
         size=cols["size"],
+        metric=cols["metric"],
+        events=cols["events"],
+        has_events=cols["has_events"],
         actual=cols["actual"],
         level=cols["level"],
         raw_point=cols["raw_point"],
