@@ -102,6 +102,77 @@ def test_cost_ranking_compares_segments_within_one_campaign(ledger):
     )
 
 
+def _named_total_upload(ledger, *, known_at) -> None:
+    rows = [
+        {
+            "date": EPOCH + timedelta(days=t),
+            "campaign_id": c,
+            "campaign_name": c.upper(),
+            "clicks": sum(cell.clicks_per_day for (k, _), cell in CELLS.items() if k == c),
+            "spend": sum(cell.spend_per_day for (k, _), cell in CELLS.items() if k == c),
+            "conversions": sum(
+                cell.conversions_on_day(t) for (k, _), cell in CELLS.items() if k == c
+            ),
+        }
+        for c in ("big", "small")
+        for t in range(28)
+    ]
+    engine.ingest_rows(
+        ledger,
+        pd.DataFrame(rows),
+        platform="generic",
+        breakdown=engine.TOTAL,
+        known_at=known_at,
+        source_file="total.csv",
+    )
+
+
+def test_a_breakdown_without_a_name_column_takes_the_name_another_upload_gives_the_campaign(
+    ledger,
+):
+    _upload(ledger, names=False)
+    _named_total_upload(ledger, known_at=LAST)
+    report = engine.run(ledger, as_of=LAST, analyses=(engine.SegmentRanking(engine.Metric.CPA),))
+    [rec] = report.recommendations
+    assert rec.action.startswith('For "BIG", favour device mobile')
+    names = {e.finding.subject.entity.label() for e in _ranked(report).values()}
+    assert names == {"BIG", "SMALL"}
+    segments = engine.answer_segments(ledger, "big", as_of=LAST)
+    assert segments.data.subject.name == "BIG"
+
+
+def test_when_uploads_give_one_campaign_two_names_the_latest_known_at_wins(ledger):
+    _upload(ledger, names=False)
+    _named_total_upload(ledger, known_at=LAST - timedelta(days=1))
+    renamed = pd.DataFrame(
+        [
+            {
+                "date": EPOCH + timedelta(days=t),
+                "campaign_id": "big",
+                "campaign_name": "Big renamed",
+                "clicks": 250.0,
+                "spend": 20.0,
+                "conversions": 5.0,
+            }
+            for t in range(28)
+        ]
+    )
+    engine.ingest_rows(
+        ledger,
+        renamed,
+        platform="generic",
+        breakdown=engine.TOTAL,
+        known_at=LAST,
+        source_file="renamed.csv",
+    )
+    report = engine.run(ledger, as_of=LAST, analyses=(engine.SegmentRanking(engine.Metric.CPA),))
+    assert {
+        e.finding.subject.entity.label()
+        for e in _ranked(report).values()
+        if e.finding.subject.entity.key == "big"
+    } == {"Big renamed"}
+
+
 def test_below_the_floor_a_cost_per_conversion_is_not_shown_or_forecast(ledger):
     _upload(ledger)
     report = engine.run(ledger, as_of=LAST, analyses=(engine.SegmentRanking(engine.Metric.CPA),))

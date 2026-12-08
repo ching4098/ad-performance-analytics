@@ -361,6 +361,19 @@ def _cut_cte(as_of: date, level: EntityLevel) -> str:
     )"""
 
 
+def _names_cte(as_of: date, level: EntityLevel) -> str:
+    ent, name = _entity_col(level), _name_col(level)
+    return f"""
+    names AS (
+        SELECT platform, account_key, {ent} AS entity_key, {name} AS entity_name
+        FROM engine.observations
+        WHERE known_at <= DATE '{as_of.isoformat()}' AND coalesce({name}, '') <> ''
+        QUALIFY row_number() OVER (
+            PARTITION BY platform, account_key, {ent}
+            ORDER BY known_at DESC, _loaded_at DESC, {name}) = 1
+    )"""
+
+
 def _sum_measures(prefix: str = "") -> str:
     return ", ".join(f"sum({prefix}{m}) AS {m}" for m in MEASURES)
 
@@ -418,16 +431,19 @@ class Snapshot:
         date_from: date | None = None,
         date_to: date | None = None,
     ) -> pd.DataFrame:
-        ent, name = _entity_col(level), _name_col(level)
+        ent = _entity_col(level)
         return self._con.execute(
             f"""
-            SELECT date, platform, account_key, {ent} AS entity_key,
-                   coalesce(max({name}), '') AS entity_name,
-                   segment, list(DISTINCT upload_id ORDER BY upload_id) AS upload_ids,
-                   {_sum_measures()}
-            FROM engine.delivery_as_of({self._d()})
-            WHERE breakdown = ? {self._window(date_from, date_to)}
-            GROUP BY date, platform, account_key, {ent}, segment
+            WITH {_names_cte(self.as_of, level)}
+            SELECT d.date, d.platform, d.account_key, d.{ent} AS entity_key,
+                   coalesce(max(n.entity_name), '') AS entity_name,
+                   d.segment, list(DISTINCT d.upload_id ORDER BY d.upload_id) AS upload_ids,
+                   {_sum_measures("d.")}
+            FROM engine.delivery_as_of({self._d()}) d
+            LEFT JOIN names n ON n.platform = d.platform AND n.account_key = d.account_key
+                             AND n.entity_key = d.{ent}
+            WHERE d.breakdown = ? {self._window(date_from, date_to, "d.date")}
+            GROUP BY d.date, d.platform, d.account_key, d.{ent}, d.segment
             ORDER BY ALL
             """,
             [breakdown.key],
@@ -440,17 +456,20 @@ class Snapshot:
         date_from: date | None = None,
         date_to: date | None = None,
     ) -> pd.DataFrame:
-        ent, name = _entity_col(level), _name_col(level)
+        ent = _entity_col(level)
         return self._con.execute(
             f"""
-            WITH {_cut_cte(self.as_of, level)}
+            WITH {_cut_cte(self.as_of, level)},
+            {_names_cte(self.as_of, level)}
             SELECT d.date, d.platform, d.account_key, d.{ent} AS entity_key,
-                   coalesce(max(d.{name}), '') AS entity_name,
+                   coalesce(max(n.entity_name), '') AS entity_name,
                    list(DISTINCT d.upload_id ORDER BY d.upload_id) AS upload_ids,
                    {_sum_measures("d.")}
             FROM engine.delivery_as_of({self._d()}) d
             JOIN cut ON cut.platform = d.platform AND cut.account_key = d.account_key
                     AND cut.entity_key = d.{ent} AND cut.cut = d.breakdown
+            LEFT JOIN names n ON n.platform = d.platform AND n.account_key = d.account_key
+                             AND n.entity_key = d.{ent}
             WHERE TRUE {self._window(date_from, date_to, "d.date")}
             GROUP BY d.date, d.platform, d.account_key, d.{ent}
             ORDER BY ALL
