@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 
 from typer.testing import CliRunner
@@ -198,3 +199,20 @@ def test_run_and_explain_tell_the_early_forecast_from_the_30_day_one(settings):
     if os.environ.get("ADPERF_REGOLD"):
         GOLDEN.write_text(text, encoding="utf-8")
     assert text == GOLDEN.read_text(encoding="utf-8")
+
+
+def test_recommend_decisions_print_an_envelope_with_json(settings, tmp_path):
+    from tests.synthetic import day, day_exports
+
+    for d in range(9):
+        for s in day_exports(d):
+            path = tmp_path / s.source_file
+            s.frame.rename(columns={"device": "Screen"}).to_csv(path, index=False)
+            args = ["ingest", "upload", str(path), "--known-at", day(d).isoformat(), "--yes"]
+            if s.breakdown.dims:
+                args += ["--dimension", "device=Screen"]
+            _run(*args)
+    rec = next(line.split()[0] for line in _run("run").splitlines() if "favour" in line)
+    body = json.loads(_run("recommend", "reject", rec, "--json"))
+    assert body["command"] == "decision"
+    assert body["data"]["recommendation_id"] == rec and body["data"]["verdict"] == "rejected"

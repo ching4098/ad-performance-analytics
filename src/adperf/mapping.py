@@ -189,7 +189,11 @@ def match_header(rows: list[list[str]], mapping: PlatformMapping, scan: int = 15
         if len(cols) >= 2 and (best is None or len(cols) > len(best.columns)):
             best = HeaderMatch(i, cols, currencies)
     if best is None:
-        raise MappingError(f"no header row matched the {mapping.platform} mapping")
+        raise MappingError(
+            f"no header row with at least two known columns was found in the first {scan} rows "
+            f"for the {mapping.platform} mapping; check the file is an ad platform export, "
+            "or map its headers with --mapping"
+        )
     if "date" not in best.columns:
         raise MappingError("export has no recognisable date column; export with a daily breakdown")
     taken = set(best.columns.values())

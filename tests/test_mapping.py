@@ -138,3 +138,8 @@ def test_an_export_with_bare_carriage_returns_reads_like_one_with_newlines():
 def test_binary_junk_is_refused_with_a_mapping_error():
     with pytest.raises(MappingError):
         map_export(bytes(range(256)) * 3, "generic")
+
+
+def test_an_unreadable_file_says_what_was_looked_for_and_how_to_go_on():
+    with pytest.raises(MappingError, match=r"first 15 rows.*--mapping"):
+        map_export(b"a,b\n1,2\n", "generic")
