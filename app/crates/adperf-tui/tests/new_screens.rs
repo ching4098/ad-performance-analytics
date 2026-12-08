@@ -45,6 +45,13 @@ mod changes {
     use super::*;
 
     #[test]
+    fn the_summary_ends_its_opening_clause_before_the_next_sentence() {
+        let session = at(120, 36, Screen::Changes, "changes_shift");
+        let text = words(&session);
+        assert!(text.contains("after delivery. All campaigns:"), "{text}");
+    }
+
+    #[test]
     fn at_80_by_24_the_summary_the_moves_and_the_selected_change_are_stacked() {
         let session = at(80, 24, Screen::Changes, "changes_shift");
         let lines = session.lines(80, 24);

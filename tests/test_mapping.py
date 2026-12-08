@@ -127,3 +127,19 @@ def test_missing_date_column_is_an_error():
 def test_unknown_platform():
     with pytest.raises(MappingError):
         load_mapping("myspace")
+
+
+def test_an_export_with_bare_carriage_returns_reads_like_one_with_newlines():
+    lf = (FIXTURES / "meta_export.csv").read_bytes().replace(b"\r\n", b"\n")
+    cr = lf.replace(b"\n", b"\r")
+    assert map_export(cr, "meta").frame.equals(map_export(lf, "meta").frame)
+
+
+def test_binary_junk_is_refused_with_a_mapping_error():
+    with pytest.raises(MappingError):
+        map_export(bytes(range(256)) * 3, "generic")
+
+
+def test_an_unreadable_file_says_what_was_looked_for_and_how_to_go_on():
+    with pytest.raises(MappingError, match=r"first 15 rows.*mapping file"):
+        map_export(b"a,b\n1,2\n", "generic")
