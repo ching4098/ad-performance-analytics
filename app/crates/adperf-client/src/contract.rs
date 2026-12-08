@@ -26,6 +26,7 @@ pub enum AdperfContract {
     Failed(EnvelopeFailed),
     Empty(EnvelopeEmpty),
     Rec(EnvelopeRec),
+    RefusalPayload(EnvelopeRefusalPayload),
     Say(EnvelopeSay),
 }
 impl ::std::convert::From<EnvelopeFinishedJob> for AdperfContract {
@@ -141,6 +142,11 @@ impl ::std::convert::From<EnvelopeEmpty> for AdperfContract {
 impl ::std::convert::From<EnvelopeRec> for AdperfContract {
     fn from(value: EnvelopeRec) -> Self {
         Self::Rec(value)
+    }
+}
+impl ::std::convert::From<EnvelopeRefusalPayload> for AdperfContract {
+    fn from(value: EnvelopeRefusalPayload) -> Self {
+        Self::RefusalPayload(value)
     }
 }
 impl ::std::convert::From<EnvelopeSay> for AdperfContract {
@@ -473,6 +479,156 @@ impl ::std::convert::TryFrom<::std::string::String> for ClearState {
         value.parse()
     }
 }
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum Code {
+    #[serde(rename = "bad_day")]
+    BadDay,
+    #[serde(rename = "future_day")]
+    FutureDay,
+    #[serde(rename = "since_after_answer")]
+    SinceAfterAnswer,
+    #[serde(rename = "bad_number")]
+    BadNumber,
+    #[serde(rename = "out_of_range")]
+    OutOfRange,
+    #[serde(rename = "bad_id")]
+    BadId,
+    #[serde(rename = "bad_text")]
+    BadText,
+    #[serde(rename = "bad_choice")]
+    BadChoice,
+    #[serde(rename = "bad_body")]
+    BadBody,
+    #[serde(rename = "unknown_recommendation")]
+    UnknownRecommendation,
+    #[serde(rename = "unknown_upload")]
+    UnknownUpload,
+    #[serde(rename = "already_decided")]
+    AlreadyDecided,
+    #[serde(rename = "unreadable_file")]
+    UnreadableFile,
+    #[serde(rename = "binary_file")]
+    BinaryFile,
+    #[serde(rename = "empty_file")]
+    EmptyFile,
+    #[serde(rename = "file_too_large")]
+    FileTooLarge,
+    #[serde(rename = "upload_blocked")]
+    UploadBlocked,
+    #[serde(rename = "ledger_missing")]
+    LedgerMissing,
+    #[serde(rename = "ledger_corrupt")]
+    LedgerCorrupt,
+    #[serde(rename = "ledger_locked")]
+    LedgerLocked,
+    #[serde(rename = "ledger_read_only")]
+    LedgerReadOnly,
+    #[serde(rename = "ledger_too_old")]
+    LedgerTooOld,
+    #[serde(rename = "ledger_too_new")]
+    LedgerTooNew,
+    #[serde(rename = "ledger_full")]
+    LedgerFull,
+    #[serde(rename = "config_invalid")]
+    ConfigInvalid,
+    #[serde(rename = "service_not_running")]
+    ServiceNotRunning,
+    #[serde(rename = "service_state_corrupt")]
+    ServiceStateCorrupt,
+}
+impl ::std::fmt::Display for Code {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::BadDay => f.write_str("bad_day"),
+            Self::FutureDay => f.write_str("future_day"),
+            Self::SinceAfterAnswer => f.write_str("since_after_answer"),
+            Self::BadNumber => f.write_str("bad_number"),
+            Self::OutOfRange => f.write_str("out_of_range"),
+            Self::BadId => f.write_str("bad_id"),
+            Self::BadText => f.write_str("bad_text"),
+            Self::BadChoice => f.write_str("bad_choice"),
+            Self::BadBody => f.write_str("bad_body"),
+            Self::UnknownRecommendation => f.write_str("unknown_recommendation"),
+            Self::UnknownUpload => f.write_str("unknown_upload"),
+            Self::AlreadyDecided => f.write_str("already_decided"),
+            Self::UnreadableFile => f.write_str("unreadable_file"),
+            Self::BinaryFile => f.write_str("binary_file"),
+            Self::EmptyFile => f.write_str("empty_file"),
+            Self::FileTooLarge => f.write_str("file_too_large"),
+            Self::UploadBlocked => f.write_str("upload_blocked"),
+            Self::LedgerMissing => f.write_str("ledger_missing"),
+            Self::LedgerCorrupt => f.write_str("ledger_corrupt"),
+            Self::LedgerLocked => f.write_str("ledger_locked"),
+            Self::LedgerReadOnly => f.write_str("ledger_read_only"),
+            Self::LedgerTooOld => f.write_str("ledger_too_old"),
+            Self::LedgerTooNew => f.write_str("ledger_too_new"),
+            Self::LedgerFull => f.write_str("ledger_full"),
+            Self::ConfigInvalid => f.write_str("config_invalid"),
+            Self::ServiceNotRunning => f.write_str("service_not_running"),
+            Self::ServiceStateCorrupt => f.write_str("service_state_corrupt"),
+        }
+    }
+}
+impl ::std::str::FromStr for Code {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "bad_day" => Ok(Self::BadDay),
+            "future_day" => Ok(Self::FutureDay),
+            "since_after_answer" => Ok(Self::SinceAfterAnswer),
+            "bad_number" => Ok(Self::BadNumber),
+            "out_of_range" => Ok(Self::OutOfRange),
+            "bad_id" => Ok(Self::BadId),
+            "bad_text" => Ok(Self::BadText),
+            "bad_choice" => Ok(Self::BadChoice),
+            "bad_body" => Ok(Self::BadBody),
+            "unknown_recommendation" => Ok(Self::UnknownRecommendation),
+            "unknown_upload" => Ok(Self::UnknownUpload),
+            "already_decided" => Ok(Self::AlreadyDecided),
+            "unreadable_file" => Ok(Self::UnreadableFile),
+            "binary_file" => Ok(Self::BinaryFile),
+            "empty_file" => Ok(Self::EmptyFile),
+            "file_too_large" => Ok(Self::FileTooLarge),
+            "upload_blocked" => Ok(Self::UploadBlocked),
+            "ledger_missing" => Ok(Self::LedgerMissing),
+            "ledger_corrupt" => Ok(Self::LedgerCorrupt),
+            "ledger_locked" => Ok(Self::LedgerLocked),
+            "ledger_read_only" => Ok(Self::LedgerReadOnly),
+            "ledger_too_old" => Ok(Self::LedgerTooOld),
+            "ledger_too_new" => Ok(Self::LedgerTooNew),
+            "ledger_full" => Ok(Self::LedgerFull),
+            "config_invalid" => Ok(Self::ConfigInvalid),
+            "service_not_running" => Ok(Self::ServiceNotRunning),
+            "service_state_corrupt" => Ok(Self::ServiceStateCorrupt),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for Code {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for Code {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 pub struct Computing {
     pub job: Job,
@@ -768,6 +924,13 @@ pub struct EnvelopeRec {
     pub command: ::std::string::String,
     pub contract: ::std::string::String,
     pub data: Rec,
+}
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+pub struct EnvelopeRefusalPayload {
+    pub as_of: ::chrono::naive::NaiveDate,
+    pub command: ::std::string::String,
+    pub contract: ::std::string::String,
+    pub data: RefusalPayload,
 }
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 pub struct EnvelopeRunPayload {
@@ -2549,6 +2712,14 @@ impl ::std::convert::TryFrom<::std::string::String> for RecVerdict {
     ) -> ::std::result::Result<Self, self::error::ConversionError> {
         value.parse()
     }
+}
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+pub struct RefusalPayload {
+    pub code: ::std::string::String,
+    pub field: ::std::string::String,
+    pub kind: Code,
+    pub next_steps: ::std::vec::Vec<NextStep>,
+    pub text: ::std::string::String,
 }
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 pub struct Reminder {
