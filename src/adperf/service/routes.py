@@ -184,7 +184,7 @@ def _answer[E: Envelope](
         hit = engine.peek(cur, plan)
     if hit is not None and hit.fresh:
         return Reply(200, hit.env)
-    if hit is None and campaign is not None:
+    if campaign is not None:
         _require_campaign(svc, campaign, plan.question.as_of)
     failure = svc.jobs.failure(plan.question.identity)
     if failure is not None:
