@@ -44,6 +44,8 @@ if TYPE_CHECKING:
     import duckdb
     import pandas as pd
 
+    from ._capability import Analysis, Scope
+
 
 ColumnRole = Literal["key", "label", "time", "measure"]
 DELIVERY_SCHEMA: tuple[tuple[str, str, ColumnRole], ...] = (
@@ -432,6 +434,15 @@ class Snapshot:
     _history: dict[tuple[EntityLevel, int], pd.DataFrame] = field(
         default_factory=dict, compare=False, repr=False
     )
+    _findings: dict[tuple[Analysis, Scope], list[Finding]] = field(
+        default_factory=dict, compare=False, repr=False
+    )
+
+    def findings(self, analysis: Analysis, scope: Scope) -> list[Finding]:
+        key = (analysis, scope)
+        if key not in self._findings:
+            self._findings[key] = analysis.run(self, scope)
+        return list(self._findings[key])
 
     def _d(self) -> str:
         return f"DATE '{self.as_of.isoformat()}'"
@@ -525,7 +536,16 @@ class Snapshot:
     def restatements(self, level: EntityLevel, *, max_age_days: int) -> pd.DataFrame:
         key = (level, max_age_days)
         if key not in self._history:
-            self._history[key] = self._read_restatements(level, max_age_days)
+            wider = [
+                frame
+                for (kept_level, kept_age), frame in self._history.items()
+                if kept_level == level and kept_age > max_age_days
+            ]
+            self._history[key] = (
+                wider[0][wider[0]["age_days"] <= max_age_days].reset_index(drop=True)
+                if wider
+                else self._read_restatements(level, max_age_days)
+            )
         return self._history[key].copy()
 
     def _read_restatements(self, level: EntityLevel, max_age_days: int) -> pd.DataFrame:
@@ -727,7 +747,9 @@ def scores(
     return out
 
 
-def score_table(con: duckdb.DuckDBPyConnection, *, as_of: date) -> ScoreTable:
+def score_table(
+    con: duckdb.DuckDBPyConnection, *, as_of: date, strictly_before: bool = False
+) -> ScoreTable:
     d = f"DATE '{as_of.isoformat()}'"
     edges = "".join(f" + CAST(e.events >= {edge} AS INTEGER)" for edge in SIZE_EDGES)
     bands = "[" + ", ".join(f"'{band}'" for band in SIZE_BANDS) + "]"
@@ -742,7 +764,7 @@ def score_table(con: duckdb.DuckDBPyConnection, *, as_of: date) -> ScoreTable:
         f", list_extract(map_extract(e.baselines, '{n}'), 1) AS b{i}" for i, n in enumerate(names)
     )
     parts: list[dict[str, np.ndarray]] = []
-    with _memoised(con, as_of, False) as made:
+    with _memoised(con, as_of, strictly_before) as made:
         for level in _LEVELS:
             parts.append(
                 con.execute(
@@ -751,6 +773,8 @@ def score_table(con: duckdb.DuckDBPyConnection, *, as_of: date) -> ScoreTable:
                     SELECT e.analysis AS analysis, e.stratum AS stratum,
                            CASE WHEN e.events IS NULL THEN '{UNKNOWN_SIZE}'
                                 ELSE list_extract({bands}, 1{edges}) END AS size,
+                           e.metric AS metric, coalesce(e.events, 0.0) AS events,
+                           e.events IS NOT NULL AS has_events,
                            m.actual AS actual, e.interval_level AS level,
                            e.raw_point AS raw_point, e.raw_lo AS raw_lo, e.raw_hi AS raw_hi,
                            e.point AS point, e.lo AS lo, e.hi AS hi{picks}
@@ -765,6 +789,9 @@ def score_table(con: duckdb.DuckDBPyConnection, *, as_of: date) -> ScoreTable:
         analysis=cols["analysis"],
         stratum=cols["stratum"],
         size=cols["size"],
+        metric=cols["metric"],
+        events=cols["events"],
+        has_events=cols["has_events"],
         actual=cols["actual"],
         level=cols["level"],
         raw_point=cols["raw_point"],
