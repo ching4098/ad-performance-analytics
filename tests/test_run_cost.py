@@ -3,7 +3,7 @@ from __future__ import annotations
 import pytest
 
 from adperf import engine
-from adperf.engine import _ledger
+from adperf.engine import _ledger, _types
 from tests.synthetic import day, ingest_day
 
 DAYS = 14
@@ -48,3 +48,20 @@ def test_a_run_reads_scores_as_columns_not_objects(filled, monkeypatch):
 
     assert report.estimates
     assert not built, "the calibration read one Score object per scored forecast"
+
+
+def test_a_run_hashes_each_estimate_a_fixed_number_of_times(filled, monkeypatch):
+    hashed: list[int] = []
+    original = _types._digest
+
+    def counted(*parts):
+        hashed.append(1)
+        return original(*parts)
+
+    monkeypatch.setattr(_types, "_digest", counted)
+    report = engine.run(filled, as_of=day(DAYS), analyses=ANALYSES)
+
+    assert report.estimates
+    assert len(hashed) <= 2 * len(report.estimates) + len(report.recommendations), (
+        "an estimate key or id was hashed again instead of reused"
+    )
