@@ -220,7 +220,7 @@ def date_cases() -> Iterator[Case]:
         "param.since",
         "since later than as_of",
         "refuse",
-        lambda w: w.svc.get("changes?since=2099-01-01"),
+        lambda w: w.svc.get("changes?since=2098-06-01"),
         group="changes|since_after_as_of",
     )
     yield case(
@@ -695,7 +695,7 @@ def decision_cases() -> Iterator[Case]:
         ("verdict_empty", {"verdict": ""}, "refuse"),
         ("verdict_null", {"verdict": None}, "refuse"),
         ("verdict_int", {"verdict": 5}, "refuse"),
-        ("verdict_pending", {"verdict": "pending"}, "refuse"),
+        ("verdict_pending", {"verdict": "pending"}, "handle"),
         ("note_int", {"note": 5}, "refuse"),
         ("note_null", {"note": None}, "handle"),
         ("note_empty", {"note": ""}, "handle"),

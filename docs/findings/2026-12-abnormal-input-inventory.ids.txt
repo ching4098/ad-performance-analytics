@@ -809,7 +809,7 @@ http.changes.since.tz_offset	OK_REFUSED
 http.changes.since.unpadded	INCONSISTENT
 http.changes.since.year_one	SILENT
 http.changes.since.zero	OK_REFUSED
-http.changes.since_after_as_of	CRASH
+http.changes.since_after_as_of	SILENT
 http.commit.empty_body	OK_REFUSED
 http.commit.extra	OK_REFUSED
 http.commit.id_empty	OK_REFUSED
@@ -882,7 +882,7 @@ http.decision.field.verdict_case	OK_REFUSED
 http.decision.field.verdict_empty	OK_REFUSED
 http.decision.field.verdict_int	OK_REFUSED
 http.decision.field.verdict_null	OK_REFUSED
-http.decision.field.verdict_pending	SILENT
+http.decision.field.verdict_pending	OK_HANDLED
 http.decision.field.verdict_unknown	OK_REFUSED
 http.decision.flip	OK_HANDLED
 http.decision.framing.chunked	OK_REFUSED

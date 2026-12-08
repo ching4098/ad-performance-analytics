@@ -687,7 +687,7 @@ def ledger_preps() -> list[tuple[str, str, Expect, LedgerPrep]]:
     def readonly(w: World, data: Path) -> Callable[[], None]:
         target = put(data, seed_ledger(w))
         os.chmod(target, stat.S_IREAD)
-        return lambda: os.chmod(target, stat.S_IWRITE)
+        return lambda: os.chmod(target, stat.S_IRUSR | stat.S_IWUSR)
 
     def locked(w: World, data: Path) -> Callable[[], None]:
         target = put(data, seed_ledger(w))

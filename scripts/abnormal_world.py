@@ -349,7 +349,7 @@ def scratch_root() -> Path:
 
 
 def unlock(func: Callable[[str], object], target: str, _: object) -> None:
-    os.chmod(target, stat.S_IWRITE)
+    os.chmod(target, stat.S_IRWXU)
     func(target)
 
 

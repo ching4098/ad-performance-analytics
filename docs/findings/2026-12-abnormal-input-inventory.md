@@ -1,6 +1,6 @@
 # Abnormal input inventory
 
-Generated 2026-12-08 by `scripts/abnormal_sweep.py` in 157 s. Re-run it to refresh this file; nothing here is hand-edited.
+Generated 2026-12-08 by `scripts/abnormal_sweep.py` in 156 s. Re-run it to refresh this file; nothing here is hand-edited.
 
 Command: `.venv\Scripts\python.exe scripts/abnormal_sweep.py --workers 8 --baseline docs/design/abnormal-baseline.json`
 
@@ -26,8 +26,8 @@ A real 1 GB body is simulated: the declared-length cases send only headers, and 
 | Class | Cases |
 |---|---|
 | OK_REFUSED | 739 |
-| OK_HANDLED | 317 |
-| CRASH | 58 |
+| OK_HANDLED | 318 |
+| CRASH | 57 |
 | SILENT | 105 |
 | INCONSISTENT | 177 |
 | HANG | 0 |
@@ -38,7 +38,7 @@ A real 1 GB body is simulated: the declared-length cases send only headers, and 
 | Entry point | OK_REFUSED | OK_HANDLED | CRASH | SILENT | INCONSISTENT | HANG | total |
 |---|---|---|---|---|---|---|---|
 | GET /campaigns/{id} | 21 | 1 | 0 | 2 | 20 | 0 | 44 |
-| GET /changes | 23 | 6 | 1 | 4 | 7 | 0 | 41 |
+| GET /changes | 23 | 6 | 0 | 5 | 7 | 0 | 41 |
 | GET /events | 13 | 10 | 0 | 4 | 0 | 0 | 27 |
 | GET /hello | 0 | 2 | 0 | 0 | 0 | 0 | 2 |
 | GET /home | 29 | 10 | 0 | 0 | 17 | 0 | 56 |
@@ -51,7 +51,7 @@ A real 1 GB body is simulated: the declared-length cases send only headers, and 
 | GET /track-record | 12 | 5 | 0 | 1 | 2 | 0 | 20 |
 | GET /uploads | 0 | 2 | 0 | 0 | 0 | 0 | 2 |
 | GET /why/{id} | 3 | 1 | 0 | 0 | 17 | 0 | 21 |
-| POST /decision | 41 | 14 | 0 | 1 | 17 | 0 | 73 |
+| POST /decision | 41 | 15 | 0 | 0 | 17 | 0 | 73 |
 | POST /shutdown | 2 | 1 | 0 | 0 | 0 | 0 | 3 |
 | POST /uploads/commit | 8 | 2 | 0 | 0 | 0 | 0 | 10 |
 | POST /uploads/preview | 75 | 59 | 4 | 30 | 3 | 0 | 171 |
@@ -95,7 +95,7 @@ A real 1 GB body is simulated: the declared-length cases send only headers, and 
 |---|---|---|---|---|---|---|---|
 | command | 171 | 133 | 47 | 31 | 42 | 0 | 424 |
 | reader | 214 | 37 | 5 | 16 | 0 | 0 | 272 |
-| service | 354 | 147 | 6 | 58 | 135 | 0 | 700 |
+| service | 354 | 148 | 5 | 58 | 135 | 0 | 700 |
 
 ## Coverage derived from the code
 
@@ -149,7 +149,7 @@ Routes come from `ROUTES` in `routes.py`; commands come from the typer app. A ze
 
 Uncovered: none.
 
-## Problem cases (340)
+## Problem cases (339)
 
 Where the input should have been refused, and whether one shared validator covers it.
 
@@ -203,7 +203,6 @@ Where the input should have been refused, and whether one shared validator cover
 | `cmd.upload.mapping.yaml_list` | CRASH | TypeError: adperf.mapping.PlatformMapping() argument after ** must be a | src/adperf/mapping.py:107 | Yes. load_mapping is the single reader of the mapping file; wrap yaml, OSError and shape errors in MappingError there. |
 | `cmd.upload.mapping.yaml_scalar` | CRASH | TypeError: adperf.mapping.PlatformMapping() argument after ** must be a | src/adperf/mapping.py:107 | Yes. load_mapping is the single reader of the mapping file; wrap yaml, OSError and shape errors in MappingError there. |
 | `cmd.changes.since.year_one` | CRASH | OverflowError: date value out of range | src/adperf/commands.py:240 | Yes. The same strict Day type; strptime accepts 2026-9-5 where the service refuses it. |
-| `http.changes.since_after_as_of` | CRASH | job.failed: --since 2099-01-01 is after the day answered, 2026-12-08 | src/adperf/service/routes.py:251 | No. The rule relates since to as_of; it needs a check in the handler or in plan_changes. |
 | `state.status.garbage` | CRASH | UnicodeDecodeError: 'utf-8' codec can't decode byte 0x80 in position 128: | src/adperf/service/state.py:136 | Yes. read_info is the one reader; catch ValueError and bound pid and port in ServiceInfo. |
 | `state.status.invalid_utf8` | CRASH | UnicodeDecodeError: 'utf-8' codec can't decode byte 0xff in position 9: invalid | src/adperf/service/state.py:136 | Yes. read_info is the one reader; catch ValueError and bound pid and port in ServiceInfo. |
 | `state.stop.garbage` | CRASH | UnicodeDecodeError: 'utf-8' codec can't decode byte 0x80 in position 128: | src/adperf/service/state.py:136 | Yes. read_info is the one reader; catch ValueError and bound pid and port in ServiceInfo. |
@@ -214,18 +213,17 @@ Where the input should have been refused, and whether one shared validator cover
 | `cmd.other.analyze_uplift_negative_limit` | CRASH | CatalogException: Catalog Error: Table with name fct_uplift does not exist! | src/adperf/commands.py:501 | Yes. Typed options plus a warehouse-error boundary in _friendly_errors. |
 | `cmd.other.analyze_uplift_sql_outcome` | CRASH | CatalogException: Catalog Error: Table with name fct_uplift does not exist! | src/adperf/commands.py:501 | Yes. Typed options plus a warehouse-error boundary in _friendly_errors. |
 | `http.preview.json.known_at_future` | SILENT | accepted, should have been refused: upload.preview: 120 rows from 2026-11-18 to 2026-12-07 would be written. | src/adperf/engine/_ingest.py:77 | Yes. prepare_upload is the one function both surfaces call; a known_at window check there covers the route and the comm… |
-| `http.decision.field.verdict_pending` | SILENT | accepted, should have been refused: rec.favour: For "Camp c2", favour device desktop over device mobile (click rate 2.25% vs 1.41%). | unmapped | unmapped |
-| `config.init.backoff_max_below_base` | SILENT | accepted, should have been refused: data dir:  C:\Users\ching\AppData\Local\Temp\adperf-sweep-euqm7eix\cmd416\data | src/adperf/config.py:28 | Yes. Field constraints (finite, ge/gt) on Settings. |
-| `config.init.backoff_negative` | SILENT | accepted, should have been refused: data dir:  C:\Users\ching\AppData\Local\Temp\adperf-sweep-euqm7eix\cmd415\data | src/adperf/config.py:28 | Yes. Field constraints (finite, ge/gt) on Settings. |
-| `config.init.cache_ttl_negative` | SILENT | accepted, should have been refused: data dir:  C:\Users\ching\AppData\Local\Temp\adperf-sweep-euqm7eix\cmd417\data | src/adperf/config.py:28 | Yes. Field constraints (finite, ge/gt) on Settings. |
-| `config.init.contact_crlf` | SILENT | accepted, should have been refused: data dir:  C:\Users\ching\AppData\Local\Temp\adperf-sweep-euqm7eix\cmd435\data | src/adperf/config.py:24 | Yes. A header-safe string type on Settings. |
-| `config.init.http_timeout_nan` | SILENT | accepted, should have been refused: data dir:  C:\Users\ching\AppData\Local\Temp\adperf-sweep-euqm7eix\cmd414\data | src/adperf/config.py:28 | Yes. Field constraints (finite, ge/gt) on Settings. |
-| `config.init.http_timeout_negative` | SILENT | accepted, should have been refused: data dir:  C:\Users\ching\AppData\Local\Temp\adperf-sweep-euqm7eix\cmd413\data | src/adperf/config.py:28 | Yes. Field constraints (finite, ge/gt) on Settings. |
-| `config.init.ledger_path_is_dir` | SILENT | accepted, should have been refused: data dir:  C:\Users\ching\AppData\Local\Temp\adperf-sweep-euqm7eix\cmd431\data | src/adperf/config.py:20 | Yes. A writable-path check when Settings is derived. |
-| `config.init.ledger_under_file` | SILENT | accepted, should have been refused: data dir:  C:\Users\ching\AppData\Local\Temp\adperf-sweep-euqm7eix\cmd432\data | src/adperf/config.py:20 | Yes. A writable-path check when Settings is derived. |
-| `config.init.origins_wildcard` | SILENT | accepted, should have been refused: data dir:  C:\Users\ching\AppData\Local\Temp\adperf-sweep-euqm7eix\cmd419\data | src/adperf/config.py:23 | Yes. An Origin type on Settings; the env source also needs error mapping. |
-| `config.init.service_dir_is_file` | SILENT | accepted, should have been refused: data dir:  C:\Users\ching\AppData\Local\Temp\adperf-sweep-euqm7eix\cmd434\data | src/adperf/config.py:20 | Yes. A writable-path check when Settings is derived. |
-| `config.init.user_agent_crlf` | SILENT | accepted, should have been refused: data dir:  C:\Users\ching\AppData\Local\Temp\adperf-sweep-euqm7eix\cmd436\data | src/adperf/config.py:24 | Yes. A header-safe string type on Settings. |
+| `config.init.backoff_max_below_base` | SILENT | accepted, should have been refused: data dir:  C:\Users\ching\AppData\Local\Temp\adperf-sweep-vn6ftcrc\cmd416\data | src/adperf/config.py:28 | Yes. Field constraints (finite, ge/gt) on Settings. |
+| `config.init.backoff_negative` | SILENT | accepted, should have been refused: data dir:  C:\Users\ching\AppData\Local\Temp\adperf-sweep-vn6ftcrc\cmd415\data | src/adperf/config.py:28 | Yes. Field constraints (finite, ge/gt) on Settings. |
+| `config.init.cache_ttl_negative` | SILENT | accepted, should have been refused: data dir:  C:\Users\ching\AppData\Local\Temp\adperf-sweep-vn6ftcrc\cmd417\data | src/adperf/config.py:28 | Yes. Field constraints (finite, ge/gt) on Settings. |
+| `config.init.contact_crlf` | SILENT | accepted, should have been refused: data dir:  C:\Users\ching\AppData\Local\Temp\adperf-sweep-vn6ftcrc\cmd435\data | src/adperf/config.py:24 | Yes. A header-safe string type on Settings. |
+| `config.init.http_timeout_nan` | SILENT | accepted, should have been refused: data dir:  C:\Users\ching\AppData\Local\Temp\adperf-sweep-vn6ftcrc\cmd414\data | src/adperf/config.py:28 | Yes. Field constraints (finite, ge/gt) on Settings. |
+| `config.init.http_timeout_negative` | SILENT | accepted, should have been refused: data dir:  C:\Users\ching\AppData\Local\Temp\adperf-sweep-vn6ftcrc\cmd413\data | src/adperf/config.py:28 | Yes. Field constraints (finite, ge/gt) on Settings. |
+| `config.init.ledger_path_is_dir` | SILENT | accepted, should have been refused: data dir:  C:\Users\ching\AppData\Local\Temp\adperf-sweep-vn6ftcrc\cmd431\data | src/adperf/config.py:20 | Yes. A writable-path check when Settings is derived. |
+| `config.init.ledger_under_file` | SILENT | accepted, should have been refused: data dir:  C:\Users\ching\AppData\Local\Temp\adperf-sweep-vn6ftcrc\cmd432\data | src/adperf/config.py:20 | Yes. A writable-path check when Settings is derived. |
+| `config.init.origins_wildcard` | SILENT | accepted, should have been refused: data dir:  C:\Users\ching\AppData\Local\Temp\adperf-sweep-vn6ftcrc\cmd419\data | src/adperf/config.py:23 | Yes. An Origin type on Settings; the env source also needs error mapping. |
+| `config.init.service_dir_is_file` | SILENT | accepted, should have been refused: data dir:  C:\Users\ching\AppData\Local\Temp\adperf-sweep-vn6ftcrc\cmd434\data | src/adperf/config.py:20 | Yes. A writable-path check when Settings is derived. |
+| `config.init.user_agent_crlf` | SILENT | accepted, should have been refused: data dir:  C:\Users\ching\AppData\Local\Temp\adperf-sweep-vn6ftcrc\cmd436\data | src/adperf/config.py:24 | Yes. A header-safe string type on Settings. |
 | `file.command.ddmm_dates` | SILENT | accepted, should have been refused: upload e9e5a7cb  known 2026-12-08  breakdown: total | src/adperf/mapping.py:52 | Yes. An ambiguity issue in parse_dates when day-first and month-first both parse. |
 | `file.command.latin1_with_utf8_bom` | SILENT | valid input refused: error: export has no recognisable date column; export with a daily breakdown | src/adperf/mapping.py:147 | Yes. _decode is the single decoder. |
 | `file.reader.ancient_dates` | SILENT | accepted 10 rows with no warning | src/adperf/engine/_ingest.py:197 | Yes. A day-window issue raised in _normalise. |
@@ -261,7 +259,7 @@ Where the input should have been refused, and whether one shared validator cover
 | `ledger.command.wal_garbage` | SILENT | accepted, should have been refused: {"contract":"1.10.0","command":"brief","as_of":"2026-12-08","data":{"items":[{"recommendation_id":"r-ab22d0490e","verdic | src/adperf/ledger.py:49 | Yes. connect_ledger is the one opener; map duckdb.Error to LedgerError there. |
 | `ledger.serve.old_schema` | SILENT | accepted, should have been refused: {"contract":"1.10.0","command":"home","as_of":"2026-12-08","data":{"state":"empty","reason":{"code":"no_uploads","say":{ | src/adperf/engine/_ledger.py:204 | Yes. A schema version check in ensure_schema, used by every opener. |
 | `ledger.serve.other_database` | SILENT | accepted, should have been refused: {"contract":"1.10.0","command":"home","as_of":"2026-12-08","data":{"state":"empty","reason":{"code":"no_uploads","say":{ | src/adperf/engine/_ledger.py:204 | Yes. A schema version check in ensure_schema, used by every opener. |
-| `ledger.serve.truncated_half` | SILENT | job j1 failed after 202: IO Error: Could not read all bytes from file "C:\Users\ching\AppData\Local\Temp\adperf-sweep-euqm7eix\led114\data\ledger.duckdb": want… | src/adperf/service/app.py:43 | Yes. connect_ledger is the one opener; map duckdb.Error to LedgerError there. |
+| `ledger.serve.truncated_half` | SILENT | job j1 failed after 202: IO Error: Could not read all bytes from file "C:\Users\ching\AppData\Local\Temp\adperf-sweep-vn6ftcrc\led114\data\ledger.duckdb": want… | src/adperf/service/app.py:43 | Yes. connect_ledger is the one opener; map duckdb.Error to LedgerError there. |
 | `ledger.serve.wal_garbage` | SILENT | accepted, should have been refused: 202 then job done | src/adperf/service/app.py:43 | Yes. connect_ledger is the one opener; map duckdb.Error to LedgerError there. |
 | `cmd.upload.currency.digits` | SILENT | accepted, should have been refused: upload 64cb8b6a  known 2026-12-08  breakdown: device | src/adperf/engine/_ingest.py:77 | Yes. prepare_upload is the one function both surfaces call; an ISO 4217 check and a dimension-header existence check th… |
 | `cmd.upload.currency.long` | SILENT | accepted, should have been refused: upload 397c0b03  known 2026-12-08  breakdown: device | src/adperf/engine/_ingest.py:77 | Yes. prepare_upload is the one function both surfaces call; an ISO 4217 check and a dimension-header existence check th… |
@@ -280,20 +278,20 @@ Where the input should have been refused, and whether one shared validator cover
 | `cmd.run.show.negative` | SILENT | accepted, should have been refused: as of 2026-12-08   6 forecasts, 6 segment answers, 3 recommendation(s); 0 newly logged | src/adperf/commands.py:266 | Yes. Same WholeNumber parser as the service. |
 | `cmd.run.show.plus_sign` | SILENT | accepted, should have been refused: as of 2026-12-08   6 forecasts, 6 segment answers, 3 recommendation(s); 0 newly logged | src/adperf/commands.py:266 | Yes. Same WholeNumber parser as the service. |
 | `cmd.run.show.underscore` | SILENT | accepted, should have been refused: as of 2026-12-08   6 forecasts, 6 segment answers, 3 recommendation(s); 0 newly logged | src/adperf/commands.py:266 | Yes. Same WholeNumber parser as the service. |
-| `http.events.after.arabic_digit` | SILENT | accepted, should have been refused: {"contract":"1.10.0","command":"events","as_of":"2026-12-08","data":{"cursor":387,"events":[{"kind":"ledger_changed","id | src/adperf/service/routes.py:83 | Yes. One WholeNumber parser (ASCII digits, optional bounds) shared by Request.number, typer options and route.rs u32. |
-| `http.events.after.leading_space` | SILENT | accepted, should have been refused: {"contract":"1.10.0","command":"events","as_of":"2026-12-08","data":{"cursor":387,"events":[{"kind":"job_changed","id":6 | src/adperf/service/routes.py:83 | Yes. One WholeNumber parser (ASCII digits, optional bounds) shared by Request.number, typer options and route.rs u32. |
-| `http.events.after.plus_sign` | SILENT | accepted, should have been refused: {"contract":"1.10.0","command":"events","as_of":"2026-12-08","data":{"cursor":387,"events":[{"kind":"job_changed","id":6 | src/adperf/service/routes.py:83 | Yes. One WholeNumber parser (ASCII digits, optional bounds) shared by Request.number, typer options and route.rs u32. |
-| `http.events.after.underscore` | SILENT | accepted, should have been refused: {"contract":"1.10.0","command":"events","as_of":"2026-12-08","data":{"cursor":387,"events":[{"kind":"job_changed","id":5 | src/adperf/service/routes.py:83 | Yes. One WholeNumber parser (ASCII digits, optional bounds) shared by Request.number, typer options and route.rs u32. |
+| `http.events.after.arabic_digit` | SILENT | accepted, should have been refused: {"contract":"1.10.0","command":"events","as_of":"2026-12-08","data":{"cursor":390,"events":[{"kind":"ledger_changed","id | src/adperf/service/routes.py:83 | Yes. One WholeNumber parser (ASCII digits, optional bounds) shared by Request.number, typer options and route.rs u32. |
+| `http.events.after.leading_space` | SILENT | accepted, should have been refused: {"contract":"1.10.0","command":"events","as_of":"2026-12-08","data":{"cursor":390,"events":[{"kind":"job_changed","id":6 | src/adperf/service/routes.py:83 | Yes. One WholeNumber parser (ASCII digits, optional bounds) shared by Request.number, typer options and route.rs u32. |
+| `http.events.after.plus_sign` | SILENT | accepted, should have been refused: {"contract":"1.10.0","command":"events","as_of":"2026-12-08","data":{"cursor":390,"events":[{"kind":"job_changed","id":6 | src/adperf/service/routes.py:83 | Yes. One WholeNumber parser (ASCII digits, optional bounds) shared by Request.number, typer options and route.rs u32. |
+| `http.events.after.underscore` | SILENT | accepted, should have been refused: {"contract":"1.10.0","command":"events","as_of":"2026-12-08","data":{"cursor":390,"events":[{"kind":"job_changed","id":5 | src/adperf/service/routes.py:83 | Yes. One WholeNumber parser (ASCII digits, optional bounds) shared by Request.number, typer options and route.rs u32. |
 | `http.brief.as_of.iso_week` | SILENT | accepted, should have been refused: 202 then job done | src/adperf/service/routes.py:76 | Yes. One strict Day type (YYYY-MM-DD, bounded years) shared by Request.day, the typer date options and route.rs Day. |
 | `http.brief.as_of.year_one` | SILENT | job j39 failed after 202: date value out of range | src/adperf/service/routes.py:76 | Yes. One strict Day type (YYYY-MM-DD, bounded years) shared by Request.day, the typer date options and route.rs Day. |
-| `http.campaign.as_of.far_future` | SILENT | job j60 failed after 202: no campaign 'c1' as of 9999-12-31 | src/adperf/service/routes.py:187 | Partly. A Day validator cannot know the data window; the existence check must run before the job is submitted in _answe… |
-| `http.campaign.as_of.future` | SILENT | job j61 failed after 202: no campaign 'c1' as of 2099-01-01 | src/adperf/service/routes.py:187 | Partly. A Day validator cannot know the data window; the existence check must run before the job is submitted in _answe… |
+| `http.campaign.as_of.far_future` | SILENT | job j61 failed after 202: no campaign 'c1' as of 9999-12-31 | src/adperf/service/routes.py:187 | Partly. A Day validator cannot know the data window; the existence check must run before the job is submitted in _answe… |
+| `http.campaign.as_of.future` | SILENT | job j60 failed after 202: no campaign 'c1' as of 2099-01-01 | src/adperf/service/routes.py:187 | Partly. A Day validator cannot know the data window; the existence check must run before the job is submitted in _answe… |
 | `http.capabilities.as_of.iso_week` | SILENT | accepted, should have been refused: 202 then job done | src/adperf/service/routes.py:76 | Yes. One strict Day type (YYYY-MM-DD, bounded years) shared by Request.day, the typer date options and route.rs Day. |
 | `http.changes.as_of.iso_week` | SILENT | accepted, should have been refused: 202 then job done | src/adperf/service/routes.py:76 | Yes. One strict Day type (YYYY-MM-DD, bounded years) shared by Request.day, the typer date options and route.rs Day. |
-| `http.changes.as_of.year_one` | SILENT | job j46 failed after 202: date value out of range | src/adperf/service/routes.py:76 | Yes. One strict Day type (YYYY-MM-DD, bounded years) shared by Request.day, the typer date options and route.rs Day. |
+| `http.changes.as_of.year_one` | SILENT | job j47 failed after 202: date value out of range | src/adperf/service/routes.py:76 | Yes. One strict Day type (YYYY-MM-DD, bounded years) shared by Request.day, the typer date options and route.rs Day. |
 | `http.run.as_of.iso_week` | SILENT | accepted, should have been refused: 202 then job done | src/adperf/service/routes.py:76 | Yes. One strict Day type (YYYY-MM-DD, bounded years) shared by Request.day, the typer date options and route.rs Day. |
-| `http.segments.as_of.far_future` | SILENT | job j62 failed after 202: no campaign 'c1' as of 9999-12-31 | src/adperf/service/routes.py:187 | Partly. A Day validator cannot know the data window; the existence check must run before the job is submitted in _answe… |
-| `http.segments.as_of.future` | SILENT | job j63 failed after 202: no campaign 'c1' as of 2099-01-01 | src/adperf/service/routes.py:187 | Partly. A Day validator cannot know the data window; the existence check must run before the job is submitted in _answe… |
+| `http.segments.as_of.far_future` | SILENT | job j63 failed after 202: no campaign 'c1' as of 9999-12-31 | src/adperf/service/routes.py:187 | Partly. A Day validator cannot know the data window; the existence check must run before the job is submitted in _answe… |
+| `http.segments.as_of.future` | SILENT | job j62 failed after 202: no campaign 'c1' as of 2099-01-01 | src/adperf/service/routes.py:187 | Partly. A Day validator cannot know the data window; the existence check must run before the job is submitted in _answe… |
 | `http.track-record.as_of.iso_week` | SILENT | accepted, should have been refused: 202 then job done | src/adperf/service/routes.py:76 | Yes. One strict Day type (YYYY-MM-DD, bounded years) shared by Request.day, the typer date options and route.rs Day. |
 | `http.preview.currency.digits` | SILENT | accepted, should have been refused: upload.preview: 20 rows from 2026-09-01 to 2026-09-10 would be written. | src/adperf/engine/_ingest.py:77 | Yes. prepare_upload is the one function both surfaces call; an ISO 4217 check and a dimension-header existence check th… |
 | `http.preview.currency.long` | SILENT | accepted, should have been refused: upload.preview: 20 rows from 2026-09-01 to 2026-09-10 would be written. | src/adperf/engine/_ingest.py:77 | Yes. prepare_upload is the one function both surfaces call; an ISO 4217 check and a dimension-header existence check th… |
@@ -314,8 +312,9 @@ Where the input should have been refused, and whether one shared validator cover
 | `http.run.show.negative` | SILENT | accepted, should have been refused: 202 then job done | src/adperf/service/routes.py:83 | Yes. One WholeNumber parser (ASCII digits, optional bounds) shared by Request.number, typer options and route.rs u32. |
 | `http.run.show.plus_sign` | SILENT | accepted, should have been refused: 202 then job done | src/adperf/service/routes.py:83 | Yes. One WholeNumber parser (ASCII digits, optional bounds) shared by Request.number, typer options and route.rs u32. |
 | `http.run.show.underscore` | SILENT | accepted, should have been refused: 202 then job done | src/adperf/service/routes.py:83 | Yes. One WholeNumber parser (ASCII digits, optional bounds) shared by Request.number, typer options and route.rs u32. |
-| `http.changes.since.far_future` | SILENT | job j66 failed after 202: --since 9999-12-31 is after the day answered, 2026-12-08 | src/adperf/service/routes.py:251 | No. The rule relates since to as_of; it needs a check in the handler or in plan_changes. |
-| `http.changes.since.year_one` | SILENT | job j64 failed after 202: date value out of range | src/adperf/service/routes.py:76 | Yes. One strict Day type (YYYY-MM-DD, bounded years) shared by Request.day, the typer date options and route.rs Day. |
+| `http.changes.since.far_future` | SILENT | job j67 failed after 202: --since 9999-12-31 is after the day answered, 2026-12-08 | src/adperf/service/routes.py:251 | No. The rule relates since to as_of; it needs a check in the handler or in plan_changes. |
+| `http.changes.since.year_one` | SILENT | job j65 failed after 202: date value out of range | src/adperf/service/routes.py:76 | Yes. One strict Day type (YYYY-MM-DD, bounded years) shared by Request.day, the typer date options and route.rs Day. |
+| `http.changes.since_after_as_of` | SILENT | job j71 failed after 202: --since 2098-06-01 is after the day answered, 2026-12-08 | src/adperf/service/routes.py:251 | No. The rule relates since to as_of; it needs a check in the handler or in plan_changes. |
 | `http.transport.malformed.header_with_nul` | SILENT | accepted, should have been refused: {"contract":"1.10.0","command":"hello","as_of":"2026-12-08","data":{"contract":"1.10.0","engine":"0.1.0","service_id":"8 | src/adperf/service/server.py:32 | No. The standard-library parser accepts these headers; a stricter parser or a front check is needed. |
 | `http.transport.malformed.header_without_colon` | SILENT | accepted, should have been refused: {"contract":"1.10.0","command":"hello","as_of":"2026-12-08","data":{"contract":"1.10.0","engine":"0.1.0","service_id":"8 | src/adperf/service/server.py:32 | No. The standard-library parser accepts these headers; a stricter parser or a front check is needed. |
 | `cmd.approve.id_65_chars` | INCONSISTENT | error: no single recommendation 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' as of 2026-12-08 [same input, different answers (command:ac… | src/adperf/commands.py:344 | Yes. The same Note and RecommendationId types. |
@@ -403,7 +402,7 @@ Where the input should have been refused, and whether one shared validator cover
 | `http.brief.limit.leading_space` | INCONSISTENT | accepted, should have been refused: 202 then job done [same input, different answers (command:accepts, service:accepts, Rust client:refuses)] | src/adperf/service/routes.py:83 | Yes. One WholeNumber parser (ASCII digits, optional bounds) shared by Request.number, typer options and route.rs u32. |
 | `http.brief.limit.negative` | INCONSISTENT | accepted, should have been refused: 202 then job done [same input, different answers (command:accepts, service:accepts, Rust client:refuses)] | src/adperf/service/routes.py:83 | Yes. One WholeNumber parser (ASCII digits, optional bounds) shared by Request.number, typer options and route.rs u32. |
 | `http.brief.limit.negative_zero` | INCONSISTENT | {"contract":"1.10.0","command":"brief","as_of":"2026-12-08","data":{"items":[],"held_back":2,"notes":[{"code":"brief.idl [same input, different answers (comman… | src/adperf/service/routes.py:83 | Yes. One WholeNumber parser (ASCII digits, optional bounds) shared by Request.number, typer options and route.rs u32. |
-| `http.brief.limit.plus_sign` | INCONSISTENT | accepted, should have been refused: 202 then job done [same input, different answers (command:accepts, service:accepts, Rust client:refuses)] | src/adperf/service/routes.py:83 | Yes. One WholeNumber parser (ASCII digits, optional bounds) shared by Request.number, typer options and route.rs u32. |
+| `http.brief.limit.plus_sign` | INCONSISTENT | accepted, should have been refused: {"contract":"1.10.0","command":"brief","as_of":"2026-12-08","data":{"items":[{"recommendation_id":"r-ab22d0490e","verdic [s… | src/adperf/service/routes.py:83 | Yes. One WholeNumber parser (ASCII digits, optional bounds) shared by Request.number, typer options and route.rs u32. |
 | `http.brief.limit.u32_over` | INCONSISTENT | 202 then job done [same input, different answers (command:accepts, service:accepts, Rust client:refuses)] | src/adperf/service/routes.py:83 | Yes. One WholeNumber parser (ASCII digits, optional bounds) shared by Request.number, typer options and route.rs u32. |
 | `http.brief.limit.underscore` | INCONSISTENT | accepted, should have been refused: {"contract":"1.10.0","command":"brief","as_of":"2026-12-08","data":{"items":[{"recommendation_id":"r-ab22d0490e","verdic [s… | src/adperf/service/routes.py:83 | Yes. One WholeNumber parser (ASCII digits, optional bounds) shared by Request.number, typer options and route.rs u32. |
 | `http.home.limit.arabic_digit` | INCONSISTENT | accepted, should have been refused: 202 then job done [same input, different answers (service:accepts, Rust client:refuses)] | src/adperf/service/routes.py:83 | Yes. One WholeNumber parser (ASCII digits, optional bounds) shared by Request.number, typer options and route.rs u32. |
@@ -417,14 +416,14 @@ Where the input should have been refused, and whether one shared validator cover
 | `http.home.offset.huge` | INCONSISTENT | 202 then job done [same input, different answers (service:accepts, Rust client:refuses)] | src/adperf/service/routes.py:83 | Yes. One WholeNumber parser (ASCII digits, optional bounds) shared by Request.number, typer options and route.rs u32. |
 | `http.home.offset.leading_space` | INCONSISTENT | accepted, should have been refused: 202 then job done [same input, different answers (service:accepts, Rust client:refuses)] | src/adperf/service/routes.py:83 | Yes. One WholeNumber parser (ASCII digits, optional bounds) shared by Request.number, typer options and route.rs u32. |
 | `http.home.offset.negative_zero` | INCONSISTENT | {"contract":"1.10.0","command":"home","as_of":"2026-12-08","data":{"campaigns":[],"total":0,"waiting":2,"unavailable":[{ [same input, different answers (servic… | src/adperf/service/routes.py:83 | Yes. One WholeNumber parser (ASCII digits, optional bounds) shared by Request.number, typer options and route.rs u32. |
-| `http.home.offset.plus_sign` | INCONSISTENT | accepted, should have been refused: 202 then job done [same input, different answers (service:accepts, Rust client:refuses)] | src/adperf/service/routes.py:83 | Yes. One WholeNumber parser (ASCII digits, optional bounds) shared by Request.number, typer options and route.rs u32. |
+| `http.home.offset.plus_sign` | INCONSISTENT | accepted, should have been refused: {"contract":"1.10.0","command":"home","as_of":"2026-12-08","data":{"campaigns":[],"total":0,"waiting":2,"unavailable":[{ [s… | src/adperf/service/routes.py:83 | Yes. One WholeNumber parser (ASCII digits, optional bounds) shared by Request.number, typer options and route.rs u32. |
 | `http.home.offset.u32_over` | INCONSISTENT | 202 then job done [same input, different answers (service:accepts, Rust client:refuses)] | src/adperf/service/routes.py:83 | Yes. One WholeNumber parser (ASCII digits, optional bounds) shared by Request.number, typer options and route.rs u32. |
 | `http.home.offset.underscore` | INCONSISTENT | accepted, should have been refused: 202 then job done [same input, different answers (service:accepts, Rust client:refuses)] | src/adperf/service/routes.py:83 | Yes. One WholeNumber parser (ASCII digits, optional bounds) shared by Request.number, typer options and route.rs u32. |
 | `http.preview.platform.empty` | INCONSISTENT | upload.preview: 20 rows from 2026-09-01 to 2026-09-10 would be written. [same input, different answers (command:refuses, service:accepts)] | src/adperf/service/routes.py:404 | Yes. One platform parser (empty means auto) shared by the route and the typer option. |
 | `http.run.show.arabic_digit` | INCONSISTENT | accepted, should have been refused: {"contract":"1.10.0","command":"run","as_of":"2026-12-08","data":{"quality":[],"totals":[],"groups":[{"kind":"available" [s… | src/adperf/service/routes.py:83 | Yes. One WholeNumber parser (ASCII digits, optional bounds) shared by Request.number, typer options and route.rs u32. |
 | `http.changes.since.compact` | INCONSISTENT | accepted, should have been refused: 202 then job done [same input, different answers (command:refuses, service:accepts, Rust client:refuses)] | src/adperf/service/routes.py:76 | Yes. One strict Day type (YYYY-MM-DD, bounded years) shared by Request.day, the typer date options and route.rs Day. |
 | `http.changes.since.feb30` | INCONSISTENT | service.bad_date: since must be a day like 2026-03-02 [same input, different answers (command:refuses, service:refuses, Rust client:accepts)] | src/adperf/service/routes.py:76 | Yes. One strict Day type (YYYY-MM-DD, bounded years) shared by Request.day, the typer date options and route.rs Day. |
-| `http.changes.since.future` | INCONSISTENT | job j67 failed after 202: --since 2099-01-01 is after the day answered, 2026-12-08 [same input, different answers (command:refuses, service:accepts, Rust clien… | src/adperf/service/routes.py:251 | No. The rule relates since to as_of; it needs a check in the handler or in plan_changes. |
+| `http.changes.since.future` | INCONSISTENT | job j66 failed after 202: --since 2099-01-01 is after the day answered, 2026-12-08 [same input, different answers (command:refuses, service:accepts, Rust clien… | src/adperf/service/routes.py:251 | No. The rule relates since to as_of; it needs a check in the handler or in plan_changes. |
 | `http.changes.since.iso_week` | INCONSISTENT | accepted, should have been refused: 202 then job done [same input, different answers (service:accepts, Rust client:refuses)] | src/adperf/service/routes.py:76 | Yes. One strict Day type (YYYY-MM-DD, bounded years) shared by Request.day, the typer date options and route.rs Day. |
 | `http.changes.since.unpadded` | INCONSISTENT | service.bad_date: since must be a day like 2026-03-02 [same input, different answers (command:accepts, service:refuses, Rust client:refuses)] | src/adperf/service/routes.py:76 | Yes. One strict Day type (YYYY-MM-DD, bounded years) shared by Request.day, the typer date options and route.rs Day. |
 | `http.campaigns.id.backslash` | INCONSISTENT | service.no_such_campaign: no campaign 'c1%5Cx' has been logged [same input, different answers (service:accepts, Rust client:refuses)] | src/adperf/service/routes.py:489 | Yes. One Segment validator in resolve, mirroring route.rs Segment, refusing with 400 before any lookup. |
@@ -496,7 +495,7 @@ Where the input should have been refused, and whether one shared validator cover
 | `http.why.id.trailing_slash` | INCONSISTENT | service.no_such_estimate: no estimate matches 'c1' [same input, different answers (service:accepts, Rust client:refuses)] | src/adperf/service/routes.py:489 | Yes. One Segment validator in resolve, mirroring route.rs Segment, refusing with 400 before any lookup. |
 | `http.why.id.traversal` | INCONSISTENT | service.no_such_estimate: no estimate matches '..%2F..%2Fhello' [same input, different answers (command:accepts, service:accepts, Rust client:refuses)] | src/adperf/service/routes.py:489 | Yes. One Segment validator in resolve, mirroring route.rs Segment, refusing with 400 before any lookup. |
 
-## Problem groups (172)
+## Problem groups (171)
 
 Cases that fail the same way at the same entry, folded together.
 
@@ -531,7 +530,6 @@ Cases that fail the same way at the same entry, folded together.
 | CRASH | 1 | file.content | `file.command.header_only` | KeyError: 'date' |
 | CRASH | 1 | file.content | `file.reader.header_only` | KeyError: 'date' at mapping.py:290 |
 | CRASH | 1 | file.content | `file.reader.name_1mb` | Error: field larger than field limit (131072) at mapping.py:161 |
-| CRASH | 1 | param.since | `http.changes.since_after_as_of` | job.failed: --since 2099-01-01 is after the day answered, 2026-12-08 |
 | CRASH | 1 | body.path | `http.preview.path.ledger_file` | service.error: The service could not answer that. |
 | CRASH | 1 | body.size | `http.size.streamed_40mb_valid_rows` | connection dropped without any reply |
 | CRASH | 1 | ledger.file | `ledger.command.old_schema` | BinderException: Binder Error: Referenced column "rows" not found in FROM |
@@ -539,20 +537,21 @@ Cases that fail the same way at the same entry, folded together.
 | CRASH | 1 | ledger.file | `ledger.command.sqlite_file` | Error: Failed to prepare query "SELECT name FROM sqlite_master WHERE |
 | CRASH | 1 | ledger.file | `ledger.serve.renamed_column` | service.error: The service could not answer that. |
 | SILENT | 22 | file.content | `file.reader.ancient_dates` | accepted 10 rows with no warning |
-| SILENT | 11 | config.env | `config.init.backoff_max_below_base` | accepted, should have been refused: data dir:  C:\Users\ching\AppData\Local\Temp\adperf-sweep-euqm7eix\cmd416\data |
+| SILENT | 11 | config.env | `config.init.backoff_max_below_base` | accepted, should have been refused: data dir:  C:\Users\ching\AppData\Local\Temp\adperf-sweep-vn6ftcrc\cmd416\data |
 | SILENT | 7 | param.currency | `http.preview.currency.digits` | accepted, should have been refused: upload.preview: 20 rows from 2026-09-01 to 2026-09-10 would be written. |
 | SILENT | 6 | option.currency | `cmd.upload.currency.digits` | accepted, should have been refused: upload 64cb8b6a  known 2026-12-08  breakdown: device |
 | SILENT | 5 | param.as_of | `http.brief.as_of.iso_week` | accepted, should have been refused: 202 then job done |
 | SILENT | 5 | param.known_at | `http.preview.known_at.before_data` | accepted, should have been refused: upload.preview: 20 rows from 2026-09-01 to 2026-09-10 would be written. |
 | SILENT | 4 | option.show | `cmd.run.show.leading_space` | accepted, should have been refused: as of 2026-12-08   6 forecasts, 6 segment answers, 3 recommendation(s); 0 newly logged |
-| SILENT | 4 | param.as_of | `http.campaign.as_of.far_future` | job j60 failed after 202: no campaign 'c1' as of 9999-12-31 |
-| SILENT | 4 | param.after | `http.events.after.arabic_digit` | accepted, should have been refused: {"contract":"1.10.0","command":"events","as_of":"2026-12-08","data":{"cursor":387,"events":[{"kind":"le… |
+| SILENT | 4 | param.as_of | `http.campaign.as_of.far_future` | job j61 failed after 202: no campaign 'c1' as of 9999-12-31 |
+| SILENT | 4 | param.after | `http.events.after.arabic_digit` | accepted, should have been refused: {"contract":"1.10.0","command":"events","as_of":"2026-12-08","data":{"cursor":390,"events":[{"kind":"le… |
 | SILENT | 4 | param.show | `http.run.show.leading_space` | accepted, should have been refused: 202 then job done |
 | SILENT | 3 | option.dimension | `cmd.upload.dimension.empty_header` | accepted, should have been refused: upload 02ee21d8  known 2026-12-08  breakdown: device |
 | SILENT | 3 | option.known_at | `cmd.upload.known_at.before_data` | accepted, should have been refused: upload 831c43d0  known 1900-01-01  breakdown: device |
 | SILENT | 3 | param.dimension | `http.preview.dimension.empty_header` | accepted, should have been refused: upload.preview: 20 rows from 2026-09-01 to 2026-09-10 would be written. |
 | SILENT | 2 | file.content | `file.reader.ddmm_dates` | accepted, should have been refused: 12 rows, issues ['dropped_rows'] |
 | SILENT | 2 | param.as_of | `http.brief.as_of.year_one` | job j39 failed after 202: date value out of range |
+| SILENT | 2 | param.since | `http.changes.since.far_future` | job j67 failed after 202: --since 9999-12-31 is after the day answered, 2026-12-08 |
 | SILENT | 2 | transport.malformed | `http.transport.malformed.header_with_nul` | accepted, should have been refused: {"contract":"1.10.0","command":"hello","as_of":"2026-12-08","data":{"contract":"1.10.0","engine":"0.1.0… |
 | SILENT | 2 | ledger.file | `ledger.serve.old_schema` | accepted, should have been refused: {"contract":"1.10.0","command":"home","as_of":"2026-12-08","data":{"state":"empty","reason":{"code":"no… |
 | SILENT | 1 | option.note | `cmd.served.note_501_through_service` | accepted, should have been refused: r-ab22d0490e  For "Camp c2", favour device desktop over device mobile (click rate 2.25% vs 1.41%).  [ap… |
@@ -564,16 +563,14 @@ Cases that fail the same way at the same entry, folded together.
 | SILENT | 1 | file.content | `file.reader.spend_european` | spend read as 12.345, expected 12345.0 |
 | SILENT | 1 | file.content | `file.service.latin1_with_utf8_bom` | valid input refused: service.unreadable_upload: export has no recognisable date column; export with a daily breakdown |
 | SILENT | 1 | file.content | `file.service.name_starts_total` | valid input refused: service.unreadable_upload: case.csv: no dated rows after mapping |
-| SILENT | 1 | param.since | `http.changes.since.far_future` | job j66 failed after 202: --since 9999-12-31 is after the day answered, 2026-12-08 |
-| SILENT | 1 | param.since | `http.changes.since.year_one` | job j64 failed after 202: date value out of range |
-| SILENT | 1 | body.verdict | `http.decision.field.verdict_pending` | accepted, should have been refused: rec.favour: For "Camp c2", favour device desktop over device mobile (click rate 2.25% vs 1.41%). |
+| SILENT | 1 | param.since | `http.changes.since.year_one` | job j65 failed after 202: date value out of range |
 | SILENT | 1 | body.json_shape | `http.preview.json.known_at_future` | accepted, should have been refused: upload.preview: 120 rows from 2026-11-18 to 2026-12-07 would be written. |
 | SILENT | 1 | ledger.file | `ledger.command.wal_garbage` | accepted, should have been refused: {"contract":"1.10.0","command":"brief","as_of":"2026-12-08","data":{"items":[{"recommendation_id":"r-ab… |
-| SILENT | 1 | ledger.file | `ledger.serve.truncated_half` | job j1 failed after 202: IO Error: Could not read all bytes from file "C:\Users\ching\AppData\Local\Temp\adperf-sweep-euqm7eix\led114\data\… |
+| SILENT | 1 | ledger.file | `ledger.serve.truncated_half` | job j1 failed after 202: IO Error: Could not read all bytes from file "C:\Users\ching\AppData\Local\Temp\adperf-sweep-vn6ftcrc\led114\data\… |
 | SILENT | 1 | ledger.file | `ledger.serve.wal_garbage` | accepted, should have been refused: 202 then job done |
 | INCONSISTENT | 8 | param.as_of | `http.brief.as_of.unpadded` | service.bad_date: as_of must be a day like 2026-03-02 |
-| INCONSISTENT | 8 | param.limit | `http.brief.limit.arabic_digit` | accepted, should have been refused: 202 then job done |
 | INCONSISTENT | 7 | param.as_of | `http.brief.as_of.compact` | accepted, should have been refused: 202 then job done |
+| INCONSISTENT | 7 | param.limit | `http.brief.limit.arabic_digit` | accepted, should have been refused: 202 then job done |
 | INCONSISTENT | 6 | body.note | `http.decision.field.note_400000` | accepted, should have been refused: rec.favour: For "Camp c2", favour device desktop over device mobile (click rate 2.25% vs 1.41%). |
 | INCONSISTENT | 5 | option.as_of | `cmd.brief.as_of.compact` | Invalid value for '--as-of': Value error, '20260915' does not match the |
 | INCONSISTENT | 4 | option.note | `cmd.approve.note_501` | accepted, should have been refused: r-ab22d0490e  For "Camp c2", favour device desktop over device mobile (click rate 2.25% vs 1.41%).  [ap… |
@@ -583,8 +580,9 @@ Cases that fail the same way at the same entry, folded together.
 | INCONSISTENT | 4 | path.id | `http.campaigns.id.encoded_slash` | service.no_such_campaign: no campaign 'c1%2Fx' has been logged |
 | INCONSISTENT | 4 | path.id | `http.campaigns.id.length_70000` | untyped body: <!DOCTYPE HTML> <html lang="en">     <head>         <meta charset="utf-8">         <title>Error response</title>     </head> … |
 | INCONSISTENT | 4 | path.id | `http.campaigns.id.nul` | service.no_such_campaign: no campaign 'c1%00' has been logged |
-| INCONSISTENT | 4 | param.offset | `http.home.offset.arabic_digit` | accepted, should have been refused: 202 then job done |
 | INCONSISTENT | 3 | option.limit | `cmd.brief.limit.huge` | Brief for 2026-12-08 |
+| INCONSISTENT | 3 | param.offset | `http.home.offset.arabic_digit` | accepted, should have been refused: 202 then job done |
+| INCONSISTENT | 2 | param.limit | `http.brief.limit.plus_sign` | accepted, should have been refused: {"contract":"1.10.0","command":"brief","as_of":"2026-12-08","data":{"items":[{"recommendation_id":"r-ab… |
 | INCONSISTENT | 2 | path.id | `http.campaigns.id.backslash` | service.no_such_campaign: no campaign 'c1%5Cx' has been logged |
 | INCONSISTENT | 2 | path.id | `http.campaigns.id.dot` | service.no_such_campaign: no campaign '.' has been logged |
 | INCONSISTENT | 2 | path.id | `http.campaigns.id.dotdot` | service.no_such_campaign: no campaign '..' has been logged |
@@ -631,8 +629,7 @@ Cases that fail the same way at the same entry, folded together.
 | INCONSISTENT | 1 | option.known_at | `cmd.upload.known_at.unpadded` | accepted, should have been refused: upload ccd33e62  known 2026-09-05  breakdown: device |
 | INCONSISTENT | 1 | option.platform | `cmd.upload.platform.empty` | error: unknown platform ''; choose from ('google_ads', 'meta', 'tiktok', 'amazon', 'generic') |
 | INCONSISTENT | 1 | param.limit | `http.brief.limit.negative_zero` | {"contract":"1.10.0","command":"brief","as_of":"2026-12-08","data":{"items":[],"held_back":2,"notes":[{"code":"brief.idl |
-| INCONSISTENT | 1 | param.limit | `http.brief.limit.underscore` | accepted, should have been refused: {"contract":"1.10.0","command":"brief","as_of":"2026-12-08","data":{"items":[{"recommendation_id":"r-ab… |
-| INCONSISTENT | 1 | param.since | `http.changes.since.future` | job j67 failed after 202: --since 2099-01-01 is after the day answered, 2026-12-08 |
+| INCONSISTENT | 1 | param.since | `http.changes.since.future` | job j66 failed after 202: --since 2099-01-01 is after the day answered, 2026-12-08 |
 | INCONSISTENT | 1 | body.id | `http.decision.field.id_100000_chars` | service.no_such_recommendation: no single recommendation 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa… |
 | INCONSISTENT | 1 | body.id | `http.decision.field.id_65_chars` | service.no_such_recommendation: no single recommendation 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' as of 2026-12-… |
 | INCONSISTENT | 1 | body.id | `http.decision.field.id_emoji` | service.no_such_recommendation: no single recommendation 'r-😀' as of 2026-12-08 |
@@ -646,6 +643,7 @@ Cases that fail the same way at the same entry, folded together.
 | INCONSISTENT | 1 | body.id | `http.decision.field.id_underscore` | service.no_such_recommendation: no single recommendation 'r_1' as of 2026-12-08 |
 | INCONSISTENT | 1 | param.limit | `http.home.limit.zero` | service.bad_number: limit must be 1 or more and offset 0 or more |
 | INCONSISTENT | 1 | param.offset | `http.home.offset.negative_zero` | {"contract":"1.10.0","command":"home","as_of":"2026-12-08","data":{"campaigns":[],"total":0,"waiting":2,"unavailable":[{ |
+| INCONSISTENT | 1 | param.offset | `http.home.offset.plus_sign` | accepted, should have been refused: {"contract":"1.10.0","command":"home","as_of":"2026-12-08","data":{"campaigns":[],"total":0,"waiting":2… |
 | INCONSISTENT | 1 | path.id | `http.jobs.id.backslash` | service.no_such_job: no job 'c1%5Cx' |
 | INCONSISTENT | 1 | path.id | `http.jobs.id.dot` | service.no_such_job: no job '.' |
 | INCONSISTENT | 1 | path.id | `http.jobs.id.dotdot` | service.no_such_job: no job '..' |
@@ -679,32 +677,33 @@ Cases that fail the same way at the same entry, folded together.
 
 | Count | Bottom frame |
 |---|---|
-| 2 | engine/_answers.py:274 in campaign_estimates: ValueError: no campaign 'c1' as of 9999-12-31 |
 | 2 | engine/_answers.py:274 in campaign_estimates: ValueError: no campaign 'c1' as of 2099-01-01 |
-| 1 | engine/_ingest.py:88 in prepare_upload: PermissionError: [Errno 13] Permission denied: 'C:\\Users\\ching\\AppData\\Local\\Temp\\adperf-sweep-euqm7eix\\main\\dat |
+| 2 | engine/_answers.py:274 in campaign_estimates: ValueError: no campaign 'c1' as of 9999-12-31 |
+| 1 | engine/_ingest.py:88 in prepare_upload: PermissionError: [Errno 13] Permission denied: 'C:\\Users\\ching\\AppData\\Local\\Temp\\adperf-sweep-vn6ftcrc\\main\\dat |
 | 1 | engine/_brief.py:151 in brief: OverflowError: date value out of range |
 | 1 | engine/_change_report.py:93 in changes: OverflowError: date value out of range |
 | 1 | engine/_change_report.py:97 in changes: OverflowError: date value out of range |
-| 1 | engine/_change_report.py:79 in changes: ValueError: --since 9999-12-31 is after the day answered, 2026-12-08 |
 | 1 | engine/_change_report.py:79 in changes: ValueError: --since 2099-01-01 is after the day answered, 2026-12-08 |
+| 1 | engine/_change_report.py:79 in changes: ValueError: --since 9999-12-31 is after the day answered, 2026-12-08 |
+| 1 | engine/_change_report.py:79 in changes: ValueError: --since 2098-06-01 is after the day answered, 2026-12-08 |
 | 1 | engine/_run.py:215 in decide: ValueError: no single recommendation '' as of 2026-12-08 |
-| 1 | engine/_run.py:215 in decide: ValueError: no single recommendation ' ' as of 2026-12-08 |
 | 1 | engine/_run.py:215 in decide: ValueError: no single recommendation 'r-0000000000' as of 2026-12-08 |
 | 1 | engine/_run.py:215 in decide: ValueError: no single recommendation '../../etc/passwd' as of 2026-12-08 |
-| 1 | engine/_run.py:215 in decide: ValueError: no single recommendation 'r 1' as of 2026-12-08 |
 | 1 | engine/_run.py:215 in decide: ValueError: no single recommendation 'r_1' as of 2026-12-08 |
+| 1 | engine/_run.py:215 in decide: ValueError: no single recommendation ' ' as of 2026-12-08 |
+| 1 | engine/_run.py:215 in decide: ValueError: no single recommendation 'r 1' as of 2026-12-08 |
 | 1 | engine/_run.py:215 in decide: ValueError: no single recommendation '\u202er-1' as of 2026-12-08 |
-| 1 | engine/_run.py:215 in decide: ValueError: no single recommendation 'r-1\x00' as of 2026-12-08 |
-| 1 | engine/_run.py:215 in decide: ValueError: no single recommendation 'r-😀' as of 2026-12-08 |
-| 1 | engine/_run.py:215 in decide: ValueError: no single recommendation 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' as of 2026-12-0 |
 | 1 | engine/_run.py:215 in decide: ValueError: no single recommendation 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa |
 | 1 | engine/_run.py:215 in decide: ValueError: no single recommendation "x' OR '1'='1" as of 2026-12-08 |
+| 1 | engine/_run.py:215 in decide: ValueError: no single recommendation 'r-😀' as of 2026-12-08 |
+| 1 | engine/_run.py:215 in decide: ValueError: no single recommendation 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' as of 2026-12-0 |
+| 1 | engine/_run.py:215 in decide: ValueError: no single recommendation 'r-1\x00' as of 2026-12-08 |
 | 1 | engine/_run.py:215 in decide: ValueError: no single recommendation 'r-ab22d0490e' as of 2099-01-01 |
 | 1 | engine/_run.py:215 in decide: ValueError: no single recommendation 'r-ab22d0490e' as of 1900-01-01 |
 | 1 | engine/_run.py:215 in decide: ValueError: no single recommendation 'r-ab22d0490e' as of 2026-09-15 |
 | 1 | mapping.py:290 in map_export: KeyError: 'date' |
 | 1 | mapping.py:161 in _rows: _csv.Error: field larger than field limit (131072) |
-| 1 | engine/_ledger.py:579 in snapshot: _duckdb.IOException: IO Error: Could not read all bytes from file "C:\Users\ching\AppData\Local\Temp\adperf-sweep-euqm7e |
+| 1 | engine/_ledger.py:579 in snapshot: _duckdb.IOException: IO Error: Could not read all bytes from file "C:\Users\ching\AppData\Local\Temp\adperf-sweep-vn6ftc |
 | 1 | engine/_answers.py:62 in revision: _duckdb.BinderException: Binder Error: Referenced column "verdict" not found in FROM clause! |
 | 1 | engine/_brief.py:141 in brief: ValueError: nothing has been run yet; run `adperf run` first |
 
@@ -808,7 +807,7 @@ Cases that fail the same way at the same entry, folded together.
 | `cmd.changes.since.zero` | command changes | --since='0000-00-00' | OK_REFUSED | Invalid value for '--since': Value error, '0000-00-00' does not match the |
 | `cmd.changes.valid_json` | command changes | --json on a seeded ledger | OK_HANDLED | {"contract":"1.10.0","command":"changes","as_of":"2026-12-08","data":{"window":{"start":"2026-12-02","end":"2026-12-08"} |
 | `cmd.concurrent.local_write_while_service_runs` | command ingest upload | a mapped upload (local path) while the service owns the ledger | OK_REFUSED | error: the ledger is in use by the adperf service or another process; run `adperf service stop` and try again |
-| `cmd.concurrent.second_serve` | command serve | a second serve on a ledger a service already owns | OK_REFUSED | error: the ledger C:\Users\ching\AppData\Local\Temp\adperf-sweep-euqm7eix\twice32\data\ledger.duckdb is in use by service pid 773… |
+| `cmd.concurrent.second_serve` | command serve | a second serve on a ledger a service already owns | OK_REFUSED | error: the ledger C:\Users\ching\AppData\Local\Temp\adperf-sweep-vn6ftcrc\twice32\data\ledger.duckdb is in use by service pid 923… |
 | `cmd.concurrent.two_uploads_same_ledger` | command ingest upload | two writers on one ledger at once | OK_HANDLED | 1 of 2 writers succeeded, the other refused cleanly |
 | `cmd.explain.id.dash_leading` | command explain | id='--help' | OK_REFUSED | error: no estimate matches '--help' |
 | `cmd.explain.id.emoji` | command explain | id='😀' | INCONSISTENT | error: no estimate matches '😀' [same input, different answers (command:accepts, service:accepts, Rust client:refuses)] |
@@ -984,47 +983,47 @@ Cases that fail the same way at the same entry, folded together.
 | `cmd.upload.platform.wrong_case` | command ingest upload | --platform='META' | OK_REFUSED | error: unknown platform 'META'; choose from ('google_ads', 'meta', 'tiktok', 'amazon', 'generic') |
 | `cmd.upload.valid` | command ingest upload | a clean file | OK_HANDLED | upload 02ee21d8  known 2026-12-08  breakdown: device |
 | `cmd.version.json` | command version | --json | OK_HANDLED | {"contract":"1.10.0","command":"version","as_of":"2026-12-08","data":{"contract":"1.10.0","engine":"0.1.0","analyses":[{ |
-| `config.dotenv.bad_line` | env ADPERF_* | .env file: bad line | OK_HANDLED | data dir:  C:\Users\ching\AppData\Local\Temp\adperf-sweep-euqm7eix\cmd441\data |
+| `config.dotenv.bad_line` | env ADPERF_* | .env file: bad line | OK_HANDLED | data dir:  C:\Users\ching\AppData\Local\Temp\adperf-sweep-vn6ftcrc\cmd441\data |
 | `config.dotenv.binary` | env ADPERF_* | .env file: binary | CRASH | UnicodeDecodeError: 'utf-8' codec can't decode byte 0x80 in position 128: |
-| `config.dotenv.bom` | env ADPERF_* | .env file: bom | OK_HANDLED | data dir:  C:\Users\ching\AppData\Local\Temp\adperf-sweep-euqm7eix\cmd443\data |
+| `config.dotenv.bom` | env ADPERF_* | .env file: bom | OK_HANDLED | data dir:  C:\Users\ching\AppData\Local\Temp\adperf-sweep-vn6ftcrc\cmd443\data |
 | `config.dotenv.invalid_utf8` | env ADPERF_* | .env file: invalid utf8 | CRASH | UnicodeDecodeError: 'utf-8' codec can't decode byte 0xff in position 16: |
-| `config.dotenv.override_dir` | env ADPERF_* | .env file: override dir | OK_HANDLED | data dir:  C:\Users\ching\AppData\Local\Temp\adperf-sweep-euqm7eix\cmd442\data |
-| `config.init.backoff_max_below_base` | env ADPERF_* | ADPERF_BACKOFF_BASE='100', ADPERF_BACKOFF_MAX='1' | SILENT | accepted, should have been refused: data dir:  C:\Users\ching\AppData\Local\Temp\adperf-sweep-euqm7eix\cmd416\data |
-| `config.init.backoff_negative` | env ADPERF_* | ADPERF_BACKOFF_BASE='-1' | SILENT | accepted, should have been refused: data dir:  C:\Users\ching\AppData\Local\Temp\adperf-sweep-euqm7eix\cmd415\data |
-| `config.init.cache_ttl_negative` | env ADPERF_* | ADPERF_CACHE_TTL_HOURS='-1' | SILENT | accepted, should have been refused: data dir:  C:\Users\ching\AppData\Local\Temp\adperf-sweep-euqm7eix\cmd417\data |
-| `config.init.contact_crlf` | env ADPERF_* | ADPERF_CONTACT='a@b\r\nX-Evil: 1' | SILENT | accepted, should have been refused: data dir:  C:\Users\ching\AppData\Local\Temp\adperf-sweep-euqm7eix\cmd435\data |
-| `config.init.data_dir_empty` | env ADPERF_* | ADPERF_DATA_DIR='' | OK_HANDLED | data dir:  C:\Users\ching\AppData\Local\Temp\adperf-sweep-euqm7eix\cmd423 |
+| `config.dotenv.override_dir` | env ADPERF_* | .env file: override dir | OK_HANDLED | data dir:  C:\Users\ching\AppData\Local\Temp\adperf-sweep-vn6ftcrc\cmd442\data |
+| `config.init.backoff_max_below_base` | env ADPERF_* | ADPERF_BACKOFF_BASE='100', ADPERF_BACKOFF_MAX='1' | SILENT | accepted, should have been refused: data dir:  C:\Users\ching\AppData\Local\Temp\adperf-sweep-vn6ftcrc\cmd416\data |
+| `config.init.backoff_negative` | env ADPERF_* | ADPERF_BACKOFF_BASE='-1' | SILENT | accepted, should have been refused: data dir:  C:\Users\ching\AppData\Local\Temp\adperf-sweep-vn6ftcrc\cmd415\data |
+| `config.init.cache_ttl_negative` | env ADPERF_* | ADPERF_CACHE_TTL_HOURS='-1' | SILENT | accepted, should have been refused: data dir:  C:\Users\ching\AppData\Local\Temp\adperf-sweep-vn6ftcrc\cmd417\data |
+| `config.init.contact_crlf` | env ADPERF_* | ADPERF_CONTACT='a@b\r\nX-Evil: 1' | SILENT | accepted, should have been refused: data dir:  C:\Users\ching\AppData\Local\Temp\adperf-sweep-vn6ftcrc\cmd435\data |
+| `config.init.data_dir_empty` | env ADPERF_* | ADPERF_DATA_DIR='' | OK_HANDLED | data dir:  C:\Users\ching\AppData\Local\Temp\adperf-sweep-vn6ftcrc\cmd423 |
 | `config.init.data_dir_invalid_chars` | env ADPERF_* | ADPERF_DATA_DIR='a<b>c\|d' | CRASH | OSError: [WinError 123] The filename, directory name, or volume label syntax is |
 | `config.init.data_dir_is_file` | env ADPERF_* | ADPERF_DATA_DIR='{file}' | CRASH | FileExistsError: [WinError 183] Cannot create a file when that file already |
-| `config.init.data_dir_long_path` | env ADPERF_* | ADPERF_DATA_DIR='{base}/ddddddddddddddddddddddd' | OK_HANDLED | data dir:  C:\Users\ching\AppData\Local\Temp\adperf-sweep-euqm7eix\cmd429\dddddddddddddddddddddddddddddddddddddddddddddd |
+| `config.init.data_dir_long_path` | env ADPERF_* | ADPERF_DATA_DIR='{base}/ddddddddddddddddddddddd' | OK_HANDLED | data dir:  C:\Users\ching\AppData\Local\Temp\adperf-sweep-vn6ftcrc\cmd429\dddddddddddddddddddddddddddddddddddddddddddddd |
 | `config.init.data_dir_reserved_name` | env ADPERF_* | ADPERF_DATA_DIR='CON' | CRASH | NotADirectoryError: [WinError 267] The directory name is invalid: 'CON' |
 | `config.init.data_dir_space` | env ADPERF_* | ADPERF_DATA_DIR=' ' | CRASH | FileNotFoundError: [WinError 3] The system cannot find the path specified: ' ' |
 | `config.init.data_dir_traversal` | env ADPERF_* | ADPERF_DATA_DIR='{base}/../../../outside-sweep' | OK_HANDLED | data dir:  C:\Users\ching\AppData\Local\outside-sweep |
-| `config.init.data_dir_unicode` | env ADPERF_* | ADPERF_DATA_DIR='{base}/データ/دیتا' | OK_HANDLED | data dir:  C:\Users\ching\AppData\Local\Temp\adperf-sweep-euqm7eix\cmd428\データ\دیتا |
-| `config.init.gcp_project_empty` | env ADPERF_* | ADPERF_GCP_PROJECT='' | OK_HANDLED | data dir:  C:\Users\ching\AppData\Local\Temp\adperf-sweep-euqm7eix\cmd438\data |
-| `config.init.http_timeout_nan` | env ADPERF_* | ADPERF_HTTP_TIMEOUT='nan' | SILENT | accepted, should have been refused: data dir:  C:\Users\ching\AppData\Local\Temp\adperf-sweep-euqm7eix\cmd414\data |
-| `config.init.http_timeout_negative` | env ADPERF_* | ADPERF_HTTP_TIMEOUT='-1' | SILENT | accepted, should have been refused: data dir:  C:\Users\ching\AppData\Local\Temp\adperf-sweep-euqm7eix\cmd413\data |
-| `config.init.idle_inf` | env ADPERF_* | ADPERF_SERVICE_IDLE_SECONDS='inf' | OK_HANDLED | data dir:  C:\Users\ching\AppData\Local\Temp\adperf-sweep-euqm7eix\cmd408\data |
+| `config.init.data_dir_unicode` | env ADPERF_* | ADPERF_DATA_DIR='{base}/データ/دیتا' | OK_HANDLED | data dir:  C:\Users\ching\AppData\Local\Temp\adperf-sweep-vn6ftcrc\cmd428\データ\دیتا |
+| `config.init.gcp_project_empty` | env ADPERF_* | ADPERF_GCP_PROJECT='' | OK_HANDLED | data dir:  C:\Users\ching\AppData\Local\Temp\adperf-sweep-vn6ftcrc\cmd438\data |
+| `config.init.http_timeout_nan` | env ADPERF_* | ADPERF_HTTP_TIMEOUT='nan' | SILENT | accepted, should have been refused: data dir:  C:\Users\ching\AppData\Local\Temp\adperf-sweep-vn6ftcrc\cmd414\data |
+| `config.init.http_timeout_negative` | env ADPERF_* | ADPERF_HTTP_TIMEOUT='-1' | SILENT | accepted, should have been refused: data dir:  C:\Users\ching\AppData\Local\Temp\adperf-sweep-vn6ftcrc\cmd413\data |
+| `config.init.idle_inf` | env ADPERF_* | ADPERF_SERVICE_IDLE_SECONDS='inf' | OK_HANDLED | data dir:  C:\Users\ching\AppData\Local\Temp\adperf-sweep-vn6ftcrc\cmd408\data |
 | `config.init.idle_nan` | env ADPERF_* | ADPERF_SERVICE_IDLE_SECONDS='nan' | CRASH | ValidationError: 1 validation error for Settings |
 | `config.init.idle_negative` | env ADPERF_* | ADPERF_SERVICE_IDLE_SECONDS='-5' | CRASH | ValidationError: 1 validation error for Settings |
 | `config.init.idle_word` | env ADPERF_* | ADPERF_SERVICE_IDLE_SECONDS='soon' | CRASH | ValidationError: 1 validation error for Settings |
-| `config.init.ledger_path_is_dir` | env ADPERF_* | ADPERF_LEDGER_PATH='{base}' | SILENT | accepted, should have been refused: data dir:  C:\Users\ching\AppData\Local\Temp\adperf-sweep-euqm7eix\cmd431\data |
-| `config.init.ledger_under_file` | env ADPERF_* | ADPERF_LEDGER_PATH='{file}/ledger.duckdb' | SILENT | accepted, should have been refused: data dir:  C:\Users\ching\AppData\Local\Temp\adperf-sweep-euqm7eix\cmd432\data |
+| `config.init.ledger_path_is_dir` | env ADPERF_* | ADPERF_LEDGER_PATH='{base}' | SILENT | accepted, should have been refused: data dir:  C:\Users\ching\AppData\Local\Temp\adperf-sweep-vn6ftcrc\cmd431\data |
+| `config.init.ledger_under_file` | env ADPERF_* | ADPERF_LEDGER_PATH='{file}/ledger.duckdb' | SILENT | accepted, should have been refused: data dir:  C:\Users\ching\AppData\Local\Temp\adperf-sweep-vn6ftcrc\cmd432\data |
 | `config.init.origins_empty_string` | env ADPERF_* | ADPERF_SERVICE_ORIGINS='' | CRASH | SettingsError: error parsing value for field "service_origins" from source |
 | `config.init.origins_not_json` | env ADPERF_* | ADPERF_SERVICE_ORIGINS='http://a.example' | CRASH | SettingsError: error parsing value for field "service_origins" from source |
 | `config.init.origins_numbers` | env ADPERF_* | ADPERF_SERVICE_ORIGINS='[1, 2]' | CRASH | ValidationError: 2 validation errors for Settings |
-| `config.init.origins_valid` | env ADPERF_* | ADPERF_SERVICE_ORIGINS='["http://localhost:1420"]' | OK_HANDLED | data dir:  C:\Users\ching\AppData\Local\Temp\adperf-sweep-euqm7eix\cmd422\data |
-| `config.init.origins_wildcard` | env ADPERF_* | ADPERF_SERVICE_ORIGINS='["*"]' | SILENT | accepted, should have been refused: data dir:  C:\Users\ching\AppData\Local\Temp\adperf-sweep-euqm7eix\cmd419\data |
+| `config.init.origins_valid` | env ADPERF_* | ADPERF_SERVICE_ORIGINS='["http://localhost:1420"]' | OK_HANDLED | data dir:  C:\Users\ching\AppData\Local\Temp\adperf-sweep-vn6ftcrc\cmd422\data |
+| `config.init.origins_wildcard` | env ADPERF_* | ADPERF_SERVICE_ORIGINS='["*"]' | SILENT | accepted, should have been refused: data dir:  C:\Users\ching\AppData\Local\Temp\adperf-sweep-vn6ftcrc\cmd419\data |
 | `config.init.rate_burst_zero` | env ADPERF_* | ADPERF_RATE_LIMIT_BURST='0' | CRASH | ValidationError: 1 validation error for Settings |
 | `config.init.rate_limit_negative` | env ADPERF_* | ADPERF_RATE_LIMIT_PER_SEC='-1' | CRASH | ValidationError: 1 validation error for Settings |
 | `config.init.rate_limit_word` | env ADPERF_* | ADPERF_RATE_LIMIT_PER_SEC='fast' | CRASH | ValidationError: 1 validation error for Settings |
 | `config.init.rate_limit_zero` | env ADPERF_* | ADPERF_RATE_LIMIT_PER_SEC='0' | CRASH | ValidationError: 1 validation error for Settings |
-| `config.init.retries_huge` | env ADPERF_* | ADPERF_MAX_RETRIES='99999999999999999999' | OK_HANDLED | data dir:  C:\Users\ching\AppData\Local\Temp\adperf-sweep-euqm7eix\cmd412\data |
+| `config.init.retries_huge` | env ADPERF_* | ADPERF_MAX_RETRIES='99999999999999999999' | OK_HANDLED | data dir:  C:\Users\ching\AppData\Local\Temp\adperf-sweep-vn6ftcrc\cmd412\data |
 | `config.init.retries_negative` | env ADPERF_* | ADPERF_MAX_RETRIES='-1' | CRASH | ValidationError: 1 validation error for Settings |
 | `config.init.retries_word` | env ADPERF_* | ADPERF_MAX_RETRIES='many' | CRASH | ValidationError: 1 validation error for Settings |
-| `config.init.service_dir_is_file` | env ADPERF_* | ADPERF_SERVICE_DIR='{file}' | SILENT | accepted, should have been refused: data dir:  C:\Users\ching\AppData\Local\Temp\adperf-sweep-euqm7eix\cmd434\data |
-| `config.init.unknown_variable` | env ADPERF_* | ADPERF_NOT_A_SETTING='1' | OK_HANDLED | data dir:  C:\Users\ching\AppData\Local\Temp\adperf-sweep-euqm7eix\cmd437\data |
-| `config.init.user_agent_crlf` | env ADPERF_* | ADPERF_USER_AGENT='agent\r\nX-Evil: 1' | SILENT | accepted, should have been refused: data dir:  C:\Users\ching\AppData\Local\Temp\adperf-sweep-euqm7eix\cmd436\data |
+| `config.init.service_dir_is_file` | env ADPERF_* | ADPERF_SERVICE_DIR='{file}' | SILENT | accepted, should have been refused: data dir:  C:\Users\ching\AppData\Local\Temp\adperf-sweep-vn6ftcrc\cmd434\data |
+| `config.init.unknown_variable` | env ADPERF_* | ADPERF_NOT_A_SETTING='1' | OK_HANDLED | data dir:  C:\Users\ching\AppData\Local\Temp\adperf-sweep-vn6ftcrc\cmd437\data |
+| `config.init.user_agent_crlf` | env ADPERF_* | ADPERF_USER_AGENT='agent\r\nX-Evil: 1' | SILENT | accepted, should have been refused: data dir:  C:\Users\ching\AppData\Local\Temp\adperf-sweep-vn6ftcrc\cmd436\data |
 | `config.init.warehouse_path_is_dir` | env ADPERF_* | ADPERF_WAREHOUSE_PATH='{base}' | CRASH | IOException: IO Error: Cannot open file |
 | `file.command.cr_only_lines` | command ingest upload | CR-only line endings | OK_HANDLED | upload c2653c7b  known 2026-12-08  breakdown: total |
 | `file.command.ddmm_dates` | command ingest upload | dd/mm/yyyy dates, days 1 to 20 | SILENT | accepted, should have been refused: upload e9e5a7cb  known 2026-12-08  breakdown: total |
@@ -1055,7 +1054,7 @@ Cases that fail the same way at the same entry, folded together.
 | `file.random.random_7_110` | upload reader | seeded random text, case 110 | OK_REFUSED | file714-random_7_110.csv: no dated rows after mapping |
 | `file.random.random_7_111` | upload reader | seeded random text, case 111 | OK_REFUSED | no header row with at least two known columns was found in the first 15 rows for the generic mapping; check the file is an ad pla… |
 | `file.random.random_7_112` | upload reader | seeded random text, case 112 | OK_REFUSED | no header row with at least two known columns was found in the first 15 rows for the generic mapping; check the file is an ad pla… |
-| `file.random.random_7_113` | upload reader | seeded random text, case 113 | OK_REFUSED | file717-random_7_113.csv: no dated rows after mapping |
+| `file.random.random_7_113` | upload reader | seeded random text, case 113 | OK_REFUSED | file718-random_7_113.csv: no dated rows after mapping |
 | `file.random.random_7_114` | upload reader | seeded random text, case 114 | OK_REFUSED | no header row with at least two known columns was found in the first 15 rows for the generic mapping; check the file is an ad pla… |
 | `file.random.random_7_115` | upload reader | seeded random text, case 115 | OK_REFUSED | file719-random_7_115.csv: no dated rows after mapping |
 | `file.random.random_7_116` | upload reader | seeded random text, case 116 | OK_REFUSED | file720-random_7_116.csv: no dated rows after mapping |
@@ -1099,8 +1098,8 @@ Cases that fail the same way at the same entry, folded together.
 | `file.random.random_7_150` | upload reader | seeded random text, case 150 | OK_REFUSED | file754-random_7_150.csv: no dated rows after mapping |
 | `file.random.random_7_151` | upload reader | seeded random text, case 151 | OK_REFUSED | no header row with at least two known columns was found in the first 15 rows for the generic mapping; check the file is an ad pla… |
 | `file.random.random_7_152` | upload reader | seeded random text, case 152 | OK_REFUSED | file756-random_7_152.csv: no dated rows after mapping |
-| `file.random.random_7_153` | upload reader | seeded random text, case 153 | OK_REFUSED | file757-random_7_153.csv: no dated rows after mapping |
-| `file.random.random_7_154` | upload reader | seeded random text, case 154 | OK_REFUSED | file758-random_7_154.csv: no dated rows after mapping |
+| `file.random.random_7_153` | upload reader | seeded random text, case 153 | OK_REFUSED | file758-random_7_153.csv: no dated rows after mapping |
+| `file.random.random_7_154` | upload reader | seeded random text, case 154 | OK_REFUSED | file757-random_7_154.csv: no dated rows after mapping |
 | `file.random.random_7_155` | upload reader | seeded random text, case 155 | OK_REFUSED | no header row with at least two known columns was found in the first 15 rows for the generic mapping; check the file is an ad pla… |
 | `file.random.random_7_156` | upload reader | seeded random text, case 156 | OK_REFUSED | file760-random_7_156.csv: no dated rows after mapping |
 | `file.random.random_7_157` | upload reader | seeded random text, case 157 | OK_REFUSED | file761-random_7_157.csv: no dated rows after mapping |
@@ -1117,7 +1116,7 @@ Cases that fail the same way at the same entry, folded together.
 | `file.random.random_7_167` | upload reader | seeded random text, case 167 | OK_REFUSED | file771-random_7_167.csv: no dated rows after mapping |
 | `file.random.random_7_168` | upload reader | seeded random text, case 168 | OK_REFUSED | file772-random_7_168.csv: no dated rows after mapping |
 | `file.random.random_7_169` | upload reader | seeded random text, case 169 | OK_REFUSED | no header row with at least two known columns was found in the first 15 rows for the generic mapping; check the file is an ad pla… |
-| `file.random.random_7_17` | upload reader | seeded random text, case 17 | OK_REFUSED | file622-random_7_17.csv: no dated rows after mapping |
+| `file.random.random_7_17` | upload reader | seeded random text, case 17 | OK_REFUSED | file621-random_7_17.csv: no dated rows after mapping |
 | `file.random.random_7_170` | upload reader | seeded random text, case 170 | OK_REFUSED | no header row with at least two known columns was found in the first 15 rows for the generic mapping; check the file is an ad pla… |
 | `file.random.random_7_171` | upload reader | seeded random text, case 171 | OK_REFUSED | no header row with at least two known columns was found in the first 15 rows for the generic mapping; check the file is an ad pla… |
 | `file.random.random_7_172` | upload reader | seeded random text, case 172 | OK_REFUSED | file776-random_7_172.csv: no dated rows after mapping |
@@ -1128,7 +1127,7 @@ Cases that fail the same way at the same entry, folded together.
 | `file.random.random_7_177` | upload reader | seeded random text, case 177 | OK_REFUSED | no header row with at least two known columns was found in the first 15 rows for the generic mapping; check the file is an ad pla… |
 | `file.random.random_7_178` | upload reader | seeded random text, case 178 | OK_REFUSED | file782-random_7_178.csv: no dated rows after mapping |
 | `file.random.random_7_179` | upload reader | seeded random text, case 179 | OK_REFUSED | no header row with at least two known columns was found in the first 15 rows for the generic mapping; check the file is an ad pla… |
-| `file.random.random_7_18` | upload reader | seeded random text, case 18 | OK_REFUSED | file621-random_7_18.csv: no dated rows after mapping |
+| `file.random.random_7_18` | upload reader | seeded random text, case 18 | OK_REFUSED | file622-random_7_18.csv: no dated rows after mapping |
 | `file.random.random_7_180` | upload reader | seeded random text, case 180 | OK_REFUSED | no header row with at least two known columns was found in the first 15 rows for the generic mapping; check the file is an ad pla… |
 | `file.random.random_7_181` | upload reader | seeded random text, case 181 | OK_REFUSED | no header row with at least two known columns was found in the first 15 rows for the generic mapping; check the file is an ad pla… |
 | `file.random.random_7_182` | upload reader | seeded random text, case 182 | OK_REFUSED | file786-random_7_182.csv: no dated rows after mapping |
@@ -1143,7 +1142,7 @@ Cases that fail the same way at the same entry, folded together.
 | `file.random.random_7_190` | upload reader | seeded random text, case 190 | OK_REFUSED | no header row with at least two known columns was found in the first 15 rows for the generic mapping; check the file is an ad pla… |
 | `file.random.random_7_191` | upload reader | seeded random text, case 191 | OK_REFUSED | file795-random_7_191.csv: no dated rows after mapping |
 | `file.random.random_7_192` | upload reader | seeded random text, case 192 | OK_REFUSED | no header row with at least two known columns was found in the first 15 rows for the generic mapping; check the file is an ad pla… |
-| `file.random.random_7_193` | upload reader | seeded random text, case 193 | OK_REFUSED | file796-random_7_193.csv: no dated rows after mapping |
+| `file.random.random_7_193` | upload reader | seeded random text, case 193 | OK_REFUSED | file797-random_7_193.csv: no dated rows after mapping |
 | `file.random.random_7_194` | upload reader | seeded random text, case 194 | OK_REFUSED | no header row with at least two known columns was found in the first 15 rows for the generic mapping; check the file is an ad pla… |
 | `file.random.random_7_195` | upload reader | seeded random text, case 195 | OK_REFUSED | file799-random_7_195.csv: no dated rows after mapping |
 | `file.random.random_7_196` | upload reader | seeded random text, case 196 | OK_REFUSED | no header row with at least two known columns was found in the first 15 rows for the generic mapping; check the file is an ad pla… |
@@ -1414,7 +1413,7 @@ Cases that fail the same way at the same entry, folded together.
 | `http.brief.limit.negative_zero` | GET /recommendations | limit='-0' | INCONSISTENT | {"contract":"1.10.0","command":"brief","as_of":"2026-12-08","data":{"items":[],"held_back":2,"notes":[{"code":"brief.idl [same in… |
 | `http.brief.limit.nul` | GET /recommendations | limit='\x00' | OK_REFUSED | service.bad_number: limit must be a whole number |
 | `http.brief.limit.one` | GET /recommendations | limit='1' | OK_HANDLED | 202 then job done |
-| `http.brief.limit.plus_sign` | GET /recommendations | limit='+5' | INCONSISTENT | accepted, should have been refused: 202 then job done [same input, different answers (command:accepts, service:accepts, Rust clie… |
+| `http.brief.limit.plus_sign` | GET /recommendations | limit='+5' | INCONSISTENT | accepted, should have been refused: {"contract":"1.10.0","command":"brief","as_of":"2026-12-08","data":{"items":[{"recommendation… |
 | `http.brief.limit.u32_over` | GET /recommendations | limit='4294967296' | INCONSISTENT | 202 then job done [same input, different answers (command:accepts, service:accepts, Rust client:refuses)] |
 | `http.brief.limit.underscore` | GET /recommendations | limit='5_0' | INCONSISTENT | accepted, should have been refused: {"contract":"1.10.0","command":"brief","as_of":"2026-12-08","data":{"items":[{"recommendation… |
 | `http.brief.limit.word` | GET /recommendations | limit='abc' | OK_REFUSED | service.bad_number: limit must be a whole number |
@@ -1422,10 +1421,10 @@ Cases that fail the same way at the same entry, folded together.
 | `http.campaign.as_of.before_data` | GET /campaigns/{id} | as_of='1900-01-01' | OK_REFUSED | service.no_such_campaign: no campaign 'c1' has data as of 1900-01-01 |
 | `http.campaign.as_of.compact` | GET /campaigns/{id} | as_of='20260915' | INCONSISTENT | service.no_such_campaign: no campaign 'c1' has data as of 2026-09-15 [same input, different answers (service:accepts, Rust client… |
 | `http.campaign.as_of.empty` | GET /campaigns/{id} | as_of='' | OK_REFUSED | service.bad_date: as_of must be a day like 2026-03-02 |
-| `http.campaign.as_of.far_future` | GET /campaigns/{id} | as_of='9999-12-31' | SILENT | job j60 failed after 202: no campaign 'c1' as of 9999-12-31 |
+| `http.campaign.as_of.far_future` | GET /campaigns/{id} | as_of='9999-12-31' | SILENT | job j61 failed after 202: no campaign 'c1' as of 9999-12-31 |
 | `http.campaign.as_of.feb30` | GET /campaigns/{id} | as_of='2026-02-30' | INCONSISTENT | service.bad_date: as_of must be a day like 2026-03-02 [same input, different answers (service:refuses, Rust client:accepts)] |
 | `http.campaign.as_of.fullwidth` | GET /campaigns/{id} | as_of='２０２６-０９-１５' | OK_REFUSED | service.bad_date: as_of must be a day like 2026-03-02 |
-| `http.campaign.as_of.future` | GET /campaigns/{id} | as_of='2099-01-01' | SILENT | job j61 failed after 202: no campaign 'c1' as of 2099-01-01 |
+| `http.campaign.as_of.future` | GET /campaigns/{id} | as_of='2099-01-01' | SILENT | job j60 failed after 202: no campaign 'c1' as of 2099-01-01 |
 | `http.campaign.as_of.huge` | GET /campaigns/{id} | as_of='999999999999999999999999999999999999999999999999999999999999' | OK_REFUSED | service.bad_date: as_of must be a day like 2026-03-02 |
 | `http.campaign.as_of.iso_week` | GET /campaigns/{id} | as_of='2026-W37-1' | INCONSISTENT | service.no_such_campaign: no campaign 'c1' has data as of 2026-09-07 [same input, different answers (service:accepts, Rust client… |
 | `http.campaign.as_of.month13` | GET /campaigns/{id} | as_of='2026-13-01' | OK_REFUSED | service.bad_date: as_of must be a day like 2026-03-02 |
@@ -1501,15 +1500,15 @@ Cases that fail the same way at the same entry, folded together.
 | `http.changes.as_of.text` | GET /changes | as_of='not-a-date' | OK_REFUSED | service.bad_date: as_of must be a day like 2026-03-02 |
 | `http.changes.as_of.tz_offset` | GET /changes | as_of='2026-09-15T00:00:00+14:00' | OK_REFUSED | service.bad_date: as_of must be a day like 2026-03-02 |
 | `http.changes.as_of.unpadded` | GET /changes | as_of='2026-9-5' | INCONSISTENT | service.bad_date: as_of must be a day like 2026-03-02 [same input, different answers (command:accepts, service:refuses)] |
-| `http.changes.as_of.year_one` | GET /changes | as_of='0001-01-01' | SILENT | job j46 failed after 202: date value out of range |
+| `http.changes.as_of.year_one` | GET /changes | as_of='0001-01-01' | SILENT | job j47 failed after 202: date value out of range |
 | `http.changes.as_of.zero` | GET /changes | as_of='0000-00-00' | OK_REFUSED | service.bad_date: as_of must be a day like 2026-03-02 |
 | `http.changes.since.before_data` | GET /changes | since='1900-01-01' | OK_HANDLED | 202 then job done |
 | `http.changes.since.compact` | GET /changes | since='20260915' | INCONSISTENT | accepted, should have been refused: 202 then job done [same input, different answers (command:refuses, service:accepts, Rust clie… |
 | `http.changes.since.empty` | GET /changes | since='' | OK_REFUSED | service.bad_date: since must be a day like 2026-03-02 |
-| `http.changes.since.far_future` | GET /changes | since='9999-12-31' | SILENT | job j66 failed after 202: --since 9999-12-31 is after the day answered, 2026-12-08 |
+| `http.changes.since.far_future` | GET /changes | since='9999-12-31' | SILENT | job j67 failed after 202: --since 9999-12-31 is after the day answered, 2026-12-08 |
 | `http.changes.since.feb30` | GET /changes | since='2026-02-30' | INCONSISTENT | service.bad_date: since must be a day like 2026-03-02 [same input, different answers (command:refuses, service:refuses, Rust clie… |
 | `http.changes.since.fullwidth` | GET /changes | since='２０２６-０９-１５' | OK_REFUSED | service.bad_date: since must be a day like 2026-03-02 |
-| `http.changes.since.future` | GET /changes | since='2099-01-01' | INCONSISTENT | job j67 failed after 202: --since 2099-01-01 is after the day answered, 2026-12-08 [same input, different answers (command:refuse… |
+| `http.changes.since.future` | GET /changes | since='2099-01-01' | INCONSISTENT | job j66 failed after 202: --since 2099-01-01 is after the day answered, 2026-12-08 [same input, different answers (command:refuse… |
 | `http.changes.since.huge` | GET /changes | since='999999999999999999999999999999999999999999999999999999999999' | OK_REFUSED | service.bad_date: since must be a day like 2026-03-02 |
 | `http.changes.since.iso_week` | GET /changes | since='2026-W37-1' | INCONSISTENT | accepted, should have been refused: 202 then job done [same input, different answers (service:accepts, Rust client:refuses)] |
 | `http.changes.since.month13` | GET /changes | since='2026-13-01' | OK_REFUSED | service.bad_date: since must be a day like 2026-03-02 |
@@ -1521,9 +1520,9 @@ Cases that fail the same way at the same entry, folded together.
 | `http.changes.since.text` | GET /changes | since='not-a-date' | OK_REFUSED | service.bad_date: since must be a day like 2026-03-02 |
 | `http.changes.since.tz_offset` | GET /changes | since='2026-09-15T00:00:00+14:00' | OK_REFUSED | service.bad_date: since must be a day like 2026-03-02 |
 | `http.changes.since.unpadded` | GET /changes | since='2026-9-5' | INCONSISTENT | service.bad_date: since must be a day like 2026-03-02 [same input, different answers (command:accepts, service:refuses, Rust clie… |
-| `http.changes.since.year_one` | GET /changes | since='0001-01-01' | SILENT | job j64 failed after 202: date value out of range |
+| `http.changes.since.year_one` | GET /changes | since='0001-01-01' | SILENT | job j65 failed after 202: date value out of range |
 | `http.changes.since.zero` | GET /changes | since='0000-00-00' | OK_REFUSED | service.bad_date: since must be a day like 2026-03-02 |
-| `http.changes.since_after_as_of` | GET /changes | since later than as_of | CRASH | job.failed: --since 2099-01-01 is after the day answered, 2026-12-08 |
+| `http.changes.since_after_as_of` | GET /changes | since later than as_of | SILENT | job j71 failed after 202: --since 2098-06-01 is after the day answered, 2026-12-08 |
 | `http.commit.empty_body` | POST /uploads/commit | empty body | OK_REFUSED | service.bad_body: : Invalid JSON: EOF while parsing a value at line 1 column 0 |
 | `http.commit.extra` | POST /uploads/commit | extra | OK_REFUSED | service.bad_body: force: Extra inputs are not permitted |
 | `http.commit.id_empty` | POST /uploads/commit | id empty | OK_REFUSED | service.upload_unknown: Preview this upload again before writing it. |
@@ -1596,7 +1595,7 @@ Cases that fail the same way at the same entry, folded together.
 | `http.decision.field.verdict_empty` | POST /decision | verdict empty | OK_REFUSED | service.bad_body: verdict: Input should be 'pending', 'approved' or 'rejected' |
 | `http.decision.field.verdict_int` | POST /decision | verdict int | OK_REFUSED | service.bad_body: verdict: Input should be 'pending', 'approved' or 'rejected' |
 | `http.decision.field.verdict_null` | POST /decision | verdict null | OK_REFUSED | service.bad_body: verdict: Input should be 'pending', 'approved' or 'rejected' |
-| `http.decision.field.verdict_pending` | POST /decision | verdict pending | SILENT | accepted, should have been refused: rec.favour: For "Camp c2", favour device desktop over device mobile (click rate 2.25% vs 1.41… |
+| `http.decision.field.verdict_pending` | POST /decision | verdict pending | OK_HANDLED | rec.favour: For "Camp c2", favour device desktop over device mobile (click rate 2.25% vs 1.41%). |
 | `http.decision.field.verdict_unknown` | POST /decision | verdict unknown | OK_REFUSED | service.bad_body: verdict: Input should be 'pending', 'approved' or 'rejected' |
 | `http.decision.flip` | POST /decision | approve, then reject | OK_HANDLED | rec.favour: For "Camp c3", favour device desktop over device mobile (click rate 2.25% vs 1.41%). |
 | `http.decision.framing.chunked` | POST /decision | Transfer-Encoding chunked | OK_REFUSED | service.length: send a Content-Length |
@@ -1608,29 +1607,29 @@ Cases that fail the same way at the same entry, folded together.
 | `http.decision.framing.word_length` | POST /decision | word length | OK_REFUSED | service.length: send a Content-Length |
 | `http.decision.repeat_same` | POST /decision | the same decision twice | OK_HANDLED | rec.favour: For "Camp c3", favour device desktop over device mobile (click rate 2.25% vs 1.41%). |
 | `http.decision.valid` | POST /decision | a real recommendation, approved | OK_HANDLED | rec.favour: For "Camp c3", favour device desktop over device mobile (click rate 2.25% vs 1.41%). |
-| `http.events.after.arabic_digit` | GET /events | after='٣' | SILENT | accepted, should have been refused: {"contract":"1.10.0","command":"events","as_of":"2026-12-08","data":{"cursor":387,"events":[{… |
+| `http.events.after.arabic_digit` | GET /events | after='٣' | SILENT | accepted, should have been refused: {"contract":"1.10.0","command":"events","as_of":"2026-12-08","data":{"cursor":390,"events":[{… |
 | `http.events.after.empty` | GET /events | after='' | OK_REFUSED | service.bad_number: after must be a whole number |
 | `http.events.after.exponent` | GET /events | after='1e3' | OK_REFUSED | service.bad_number: after must be a whole number |
 | `http.events.after.float` | GET /events | after='1.5' | OK_REFUSED | service.bad_number: after must be a whole number |
 | `http.events.after.hex` | GET /events | after='0x10' | OK_REFUSED | service.bad_number: after must be a whole number |
-| `http.events.after.huge` | GET /events | after='99999999999999999999' | OK_HANDLED | {"contract":"1.10.0","command":"events","as_of":"2026-12-08","data":{"cursor":385,"events":[]}} |
-| `http.events.after.int32_over` | GET /events | after='2147483648' | OK_HANDLED | {"contract":"1.10.0","command":"events","as_of":"2026-12-08","data":{"cursor":385,"events":[]}} |
-| `http.events.after.leading_space` | GET /events | after=' 5' | SILENT | accepted, should have been refused: {"contract":"1.10.0","command":"events","as_of":"2026-12-08","data":{"cursor":387,"events":[{… |
+| `http.events.after.huge` | GET /events | after='99999999999999999999' | OK_HANDLED | {"contract":"1.10.0","command":"events","as_of":"2026-12-08","data":{"cursor":390,"events":[]}} |
+| `http.events.after.int32_over` | GET /events | after='2147483648' | OK_HANDLED | {"contract":"1.10.0","command":"events","as_of":"2026-12-08","data":{"cursor":390,"events":[]}} |
+| `http.events.after.leading_space` | GET /events | after=' 5' | SILENT | accepted, should have been refused: {"contract":"1.10.0","command":"events","as_of":"2026-12-08","data":{"cursor":390,"events":[{… |
 | `http.events.after.nan` | GET /events | after='NaN' | OK_REFUSED | service.bad_number: after must be a whole number |
-| `http.events.after.negative` | GET /events | after='-1' | OK_HANDLED | {"contract":"1.10.0","command":"events","as_of":"2026-12-08","data":{"cursor":382,"events":[{"kind":"job_changed","id":1 |
-| `http.events.after.negative_zero` | GET /events | after='-0' | OK_HANDLED | {"contract":"1.10.0","command":"events","as_of":"2026-12-08","data":{"cursor":387,"events":[{"kind":"job_changed","id":1 |
+| `http.events.after.negative` | GET /events | after='-1' | OK_HANDLED | {"contract":"1.10.0","command":"events","as_of":"2026-12-08","data":{"cursor":388,"events":[{"kind":"job_changed","id":1 |
+| `http.events.after.negative_zero` | GET /events | after='-0' | OK_HANDLED | {"contract":"1.10.0","command":"events","as_of":"2026-12-08","data":{"cursor":390,"events":[{"kind":"job_changed","id":1 |
 | `http.events.after.nul` | GET /events | after='\x00' | OK_REFUSED | service.bad_number: after must be a whole number |
-| `http.events.after.one` | GET /events | after='1' | OK_HANDLED | {"contract":"1.10.0","command":"events","as_of":"2026-12-08","data":{"cursor":385,"events":[{"kind":"job_changed","id":2 |
-| `http.events.after.plus_sign` | GET /events | after='+5' | SILENT | accepted, should have been refused: {"contract":"1.10.0","command":"events","as_of":"2026-12-08","data":{"cursor":387,"events":[{… |
-| `http.events.after.u32_over` | GET /events | after='4294967296' | OK_HANDLED | {"contract":"1.10.0","command":"events","as_of":"2026-12-08","data":{"cursor":387,"events":[]}} |
-| `http.events.after.underscore` | GET /events | after='5_0' | SILENT | accepted, should have been refused: {"contract":"1.10.0","command":"events","as_of":"2026-12-08","data":{"cursor":387,"events":[{… |
+| `http.events.after.one` | GET /events | after='1' | OK_HANDLED | {"contract":"1.10.0","command":"events","as_of":"2026-12-08","data":{"cursor":390,"events":[{"kind":"job_changed","id":2 |
+| `http.events.after.plus_sign` | GET /events | after='+5' | SILENT | accepted, should have been refused: {"contract":"1.10.0","command":"events","as_of":"2026-12-08","data":{"cursor":390,"events":[{… |
+| `http.events.after.u32_over` | GET /events | after='4294967296' | OK_HANDLED | {"contract":"1.10.0","command":"events","as_of":"2026-12-08","data":{"cursor":390,"events":[]}} |
+| `http.events.after.underscore` | GET /events | after='5_0' | SILENT | accepted, should have been refused: {"contract":"1.10.0","command":"events","as_of":"2026-12-08","data":{"cursor":390,"events":[{… |
 | `http.events.after.word` | GET /events | after='abc' | OK_REFUSED | service.bad_number: after must be a whole number |
-| `http.events.after.zero` | GET /events | after='0' | OK_HANDLED | {"contract":"1.10.0","command":"events","as_of":"2026-12-08","data":{"cursor":385,"events":[{"kind":"job_changed","id":1 |
+| `http.events.after.zero` | GET /events | after='0' | OK_HANDLED | {"contract":"1.10.0","command":"events","as_of":"2026-12-08","data":{"cursor":390,"events":[{"kind":"job_changed","id":1 |
 | `http.events.wait.empty` | GET /events | wait='' | OK_REFUSED | service.bad_number: wait must be a number of seconds, 0 or more |
 | `http.events.wait.inf` | GET /events | wait='inf' | OK_REFUSED | service.bad_number: wait must be a number of seconds, 0 or more |
 | `http.events.wait.nan` | GET /events | wait='nan' | OK_REFUSED | service.bad_number: wait must be a number of seconds, 0 or more |
 | `http.events.wait.negative` | GET /events | wait='-1' | OK_REFUSED | service.bad_number: wait must be a number of seconds, 0 or more |
-| `http.events.wait.one_billion` | GET /events | wait='1000000000' | OK_HANDLED | {"contract":"1.10.0","command":"events","as_of":"2026-12-08","data":{"cursor":520,"events":[]}} |
+| `http.events.wait.one_billion` | GET /events | wait='1000000000' | OK_HANDLED | {"contract":"1.10.0","command":"events","as_of":"2026-12-08","data":{"cursor":523,"events":[]}} |
 | `http.events.wait.overflow` | GET /events | wait='1e999' | OK_REFUSED | service.bad_number: wait must be a number of seconds, 0 or more |
 | `http.events.wait.short` | GET /events | wait='0.2' | OK_HANDLED | {"contract":"1.10.0","command":"events","as_of":"2026-12-08","data":{"cursor":77,"events":[]}} |
 | `http.events.wait.word` | GET /events | wait='abc' | OK_REFUSED | service.bad_number: wait must be a number of seconds, 0 or more |
@@ -1688,7 +1687,7 @@ Cases that fail the same way at the same entry, folded together.
 | `http.home.offset.negative_zero` | GET /home | offset='-0' | INCONSISTENT | {"contract":"1.10.0","command":"home","as_of":"2026-12-08","data":{"campaigns":[],"total":0,"waiting":2,"unavailable":[{ [same in… |
 | `http.home.offset.nul` | GET /home | offset='\x00' | OK_REFUSED | service.bad_number: offset must be a whole number |
 | `http.home.offset.one` | GET /home | offset='1' | OK_HANDLED | 202 then job done |
-| `http.home.offset.plus_sign` | GET /home | offset='+5' | INCONSISTENT | accepted, should have been refused: 202 then job done [same input, different answers (service:accepts, Rust client:refuses)] |
+| `http.home.offset.plus_sign` | GET /home | offset='+5' | INCONSISTENT | accepted, should have been refused: {"contract":"1.10.0","command":"home","as_of":"2026-12-08","data":{"campaigns":[],"total":0,"… |
 | `http.home.offset.u32_over` | GET /home | offset='4294967296' | INCONSISTENT | 202 then job done [same input, different answers (service:accepts, Rust client:refuses)] |
 | `http.home.offset.underscore` | GET /home | offset='5_0' | INCONSISTENT | accepted, should have been refused: 202 then job done [same input, different answers (service:accepts, Rust client:refuses)] |
 | `http.home.offset.word` | GET /home | offset='abc' | OK_REFUSED | service.bad_number: offset must be a whole number |
@@ -1786,16 +1785,16 @@ Cases that fail the same way at the same entry, folded together.
 | `http.preview.name.unicode` | POST /uploads/preview | name='広告データ.csv' | OK_HANDLED | upload.preview: 20 rows from 2026-09-01 to 2026-09-10 would be written. |
 | `http.preview.name.windows_traversal` | POST /uploads/preview | name='..\\..\\x.csv' | OK_HANDLED | upload.preview: 20 rows from 2026-09-01 to 2026-09-10 would be written. |
 | `http.preview.path.device_nul` | POST /uploads/preview | path = device nul | OK_REFUSED | service.no_such_file: NUL is not a file |
-| `http.preview.path.directory` | POST /uploads/preview | path = directory | OK_REFUSED | service.no_such_file: C:\Users\ching\AppData\Local\Temp\adperf-sweep-euqm7eix\fixtures is not a file |
+| `http.preview.path.directory` | POST /uploads/preview | path = directory | OK_REFUSED | service.no_such_file: C:\Users\ching\AppData\Local\Temp\adperf-sweep-vn6ftcrc\fixtures is not a file |
 | `http.preview.path.empty_file` | POST /uploads/preview | path = empty file | OK_REFUSED | service.unreadable_upload: no header row with at least two known columns was found in the first 15 rows for the generic mapping; … |
 | `http.preview.path.empty_string` | POST /uploads/preview | path = empty string | OK_REFUSED | service.no_such_file:  is not a file |
 | `http.preview.path.ledger_file` | POST /uploads/preview | path = ledger file | CRASH | service.error: The service could not answer that. |
 | `http.preview.path.long_path` | POST /uploads/preview | path = long path | OK_REFUSED | service.no_such_file: C:\a\a\a\a\a\a\a\a\a\a\a\a\a\a\a\a\a\a\a\a\a\a\a\a\a\a\a\a\a\a\a\a\a\a\a\a\a\a\a\a\a\a\a\a\a\a\a\a\a\a\a\a\… |
-| `http.preview.path.missing_file` | POST /uploads/preview | path = missing file | OK_REFUSED | service.no_such_file: C:\Users\ching\AppData\Local\Temp\adperf-sweep-euqm7eix\fixtures\absent.csv is not a file |
-| `http.preview.path.nul_in_path` | POST /uploads/preview | path = nul in path | OK_REFUSED | service.no_such_file: C:\Users\ching\AppData\Local\Temp\adperf-sweep-euqm7eix\fixtures\x\x00.csv is not a file |
+| `http.preview.path.missing_file` | POST /uploads/preview | path = missing file | OK_REFUSED | service.no_such_file: C:\Users\ching\AppData\Local\Temp\adperf-sweep-vn6ftcrc\fixtures\absent.csv is not a file |
+| `http.preview.path.nul_in_path` | POST /uploads/preview | path = nul in path | OK_REFUSED | service.no_such_file: C:\Users\ching\AppData\Local\Temp\adperf-sweep-vn6ftcrc\fixtures\x\x00.csv is not a file |
 | `http.preview.path.relative` | POST /uploads/preview | path = relative | OK_REFUSED | service.no_such_file: seed.csv is not a file |
 | `http.preview.path.service_state_file` | POST /uploads/preview | path = service state file | OK_REFUSED | service.unreadable_upload: no header row with at least two known columns was found in the first 15 rows for the generic mapping; … |
-| `http.preview.path.traversal` | POST /uploads/preview | path = traversal | OK_REFUSED | service.no_such_file: C:\Users\ching\AppData\Local\Temp\adperf-sweep-euqm7eix\fixtures\..\..\..\..\Windows\win.ini is not a file |
+| `http.preview.path.traversal` | POST /uploads/preview | path = traversal | OK_REFUSED | service.no_such_file: C:\Users\ching\AppData\Local\Temp\adperf-sweep-vn6ftcrc\fixtures\..\..\..\..\Windows\win.ini is not a file |
 | `http.preview.path.unc_dead_host` | POST /uploads/preview | path = unc dead host | OK_REFUSED | service.no_such_file: \\10.255.255.1\share\x.csv is not a file |
 | `http.preview.path.valid_file` | POST /uploads/preview | path = valid file | OK_HANDLED | upload.preview: 120 rows from 2026-11-18 to 2026-12-07 would be written. |
 | `http.preview.path.windows_ini` | POST /uploads/preview | path = windows ini | OK_REFUSED | service.unreadable_upload: no header row with at least two known columns was found in the first 15 rows for the generic mapping; … |
@@ -1857,10 +1856,10 @@ Cases that fail the same way at the same entry, folded together.
 | `http.segments.as_of.before_data` | GET /segments/{id} | as_of='1900-01-01' | OK_REFUSED | service.no_such_campaign: no campaign 'c1' has data as of 1900-01-01 |
 | `http.segments.as_of.compact` | GET /segments/{id} | as_of='20260915' | INCONSISTENT | service.no_such_campaign: no campaign 'c1' has data as of 2026-09-15 [same input, different answers (service:accepts, Rust client… |
 | `http.segments.as_of.empty` | GET /segments/{id} | as_of='' | OK_REFUSED | service.bad_date: as_of must be a day like 2026-03-02 |
-| `http.segments.as_of.far_future` | GET /segments/{id} | as_of='9999-12-31' | SILENT | job j62 failed after 202: no campaign 'c1' as of 9999-12-31 |
+| `http.segments.as_of.far_future` | GET /segments/{id} | as_of='9999-12-31' | SILENT | job j63 failed after 202: no campaign 'c1' as of 9999-12-31 |
 | `http.segments.as_of.feb30` | GET /segments/{id} | as_of='2026-02-30' | INCONSISTENT | service.bad_date: as_of must be a day like 2026-03-02 [same input, different answers (service:refuses, Rust client:accepts)] |
 | `http.segments.as_of.fullwidth` | GET /segments/{id} | as_of='２０２６-０９-１５' | OK_REFUSED | service.bad_date: as_of must be a day like 2026-03-02 |
-| `http.segments.as_of.future` | GET /segments/{id} | as_of='2099-01-01' | SILENT | job j63 failed after 202: no campaign 'c1' as of 2099-01-01 |
+| `http.segments.as_of.future` | GET /segments/{id} | as_of='2099-01-01' | SILENT | job j62 failed after 202: no campaign 'c1' as of 2099-01-01 |
 | `http.segments.as_of.huge` | GET /segments/{id} | as_of='999999999999999999999999999999999999999999999999999999999999' | OK_REFUSED | service.bad_date: as_of must be a day like 2026-03-02 |
 | `http.segments.as_of.iso_week` | GET /segments/{id} | as_of='2026-W37-1' | INCONSISTENT | service.no_such_campaign: no campaign 'c1' has data as of 2026-09-07 [same input, different answers (service:accepts, Rust client… |
 | `http.segments.as_of.month13` | GET /segments/{id} | as_of='2026-13-01' | OK_REFUSED | service.bad_date: as_of must be a day like 2026-03-02 |
@@ -2010,20 +2009,20 @@ Cases that fail the same way at the same entry, folded together.
 | `ledger.command.truncated_to_header` | ledger file | the ledger cut to 4096 bytes | CRASH | IOException: IO Error: Could not read file |
 | `ledger.command.wal_garbage` | ledger file | a valid ledger with a garbage write-ahead log | SILENT | accepted, should have been refused: {"contract":"1.10.0","command":"brief","as_of":"2026-12-08","data":{"items":[{"recommendation… |
 | `ledger.command.zero_bytes` | ledger file | a zero-byte ledger | CRASH | IOException: IO Error: The file |
-| `ledger.serve.directory_at_path` | ledger file | a directory where the ledger should be | OK_REFUSED | error: IO Error: Cannot open file "C:\Users\ching\AppData\Local\Temp\adperf-sweep-euqm7eix\led122\data\ledger.duckdb": Access is … |
-| `ledger.serve.locked_by_other_process` | ledger file | another process holds the ledger | OK_REFUSED | error: the ledger C:\Users\ching\AppData\Local\Temp\adperf-sweep-euqm7eix\led126\data\ledger.duckdb is in use by another process |
+| `ledger.serve.directory_at_path` | ledger file | a directory where the ledger should be | OK_REFUSED | error: IO Error: Cannot open file "C:\Users\ching\AppData\Local\Temp\adperf-sweep-vn6ftcrc\led122\data\ledger.duckdb": Access is … |
+| `ledger.serve.locked_by_other_process` | ledger file | another process holds the ledger | OK_REFUSED | error: the ledger C:\Users\ching\AppData\Local\Temp\adperf-sweep-vn6ftcrc\led126\data\ledger.duckdb is in use by another process |
 | `ledger.serve.missing` | ledger file | no ledger file | OK_HANDLED | {"contract":"1.10.0","command":"home","as_of":"2026-12-08","data":{"state":"empty","reason":{"code":"no_uploads","say":{ |
 | `ledger.serve.old_schema` | ledger file | tables from an older schema | SILENT | accepted, should have been refused: {"contract":"1.10.0","command":"home","as_of":"2026-12-08","data":{"state":"empty","reason":{… |
 | `ledger.serve.other_database` | ledger file | a DuckDB file with unrelated tables | SILENT | accepted, should have been refused: {"contract":"1.10.0","command":"home","as_of":"2026-12-08","data":{"state":"empty","reason":{… |
-| `ledger.serve.random_bytes` | ledger file | 8 KiB of noise | OK_REFUSED | error: IO Error: The file "C:\Users\ching\AppData\Local\Temp\adperf-sweep-euqm7eix\led112\data\ledger.duckdb" exists, but it is n… |
-| `ledger.serve.read_only` | ledger file | a read-only ledger file | OK_REFUSED | error: IO Error: Cannot open file "C:\Users\ching\AppData\Local\Temp\adperf-sweep-euqm7eix\led124\data\ledger.duckdb": Access is … |
+| `ledger.serve.random_bytes` | ledger file | 8 KiB of noise | OK_REFUSED | error: IO Error: The file "C:\Users\ching\AppData\Local\Temp\adperf-sweep-vn6ftcrc\led112\data\ledger.duckdb" exists, but it is n… |
+| `ledger.serve.read_only` | ledger file | a read-only ledger file | OK_REFUSED | error: IO Error: Cannot open file "C:\Users\ching\AppData\Local\Temp\adperf-sweep-vn6ftcrc\led124\data\ledger.duckdb": Access is … |
 | `ledger.serve.renamed_column` | ledger file | a ledger whose decisions table lost a column | CRASH | service.error: The service could not answer that. |
 | `ledger.serve.seeded_copy` | ledger file | an intact ledger (control) | OK_HANDLED | 202 then job done |
 | `ledger.serve.sqlite_file` | ledger file | a SQLite file | OK_REFUSED | error: Failed to prepare query "SELECT name FROM sqlite_master WHERE length(sql) > 0 AND type='table'": file is not a database |
-| `ledger.serve.truncated_half` | ledger file | the ledger cut in half | SILENT | job j1 failed after 202: IO Error: Could not read all bytes from file "C:\Users\ching\AppData\Local\Temp\adperf-sweep-euqm7eix\le… |
-| `ledger.serve.truncated_to_header` | ledger file | the ledger cut to 4096 bytes | OK_REFUSED | error: IO Error: Could not read file "C:\Users\ching\AppData\Local\Temp\adperf-sweep-euqm7eix\led116\data\ledger.duckdb" (error i… |
+| `ledger.serve.truncated_half` | ledger file | the ledger cut in half | SILENT | job j1 failed after 202: IO Error: Could not read all bytes from file "C:\Users\ching\AppData\Local\Temp\adperf-sweep-vn6ftcrc\le… |
+| `ledger.serve.truncated_to_header` | ledger file | the ledger cut to 4096 bytes | OK_REFUSED | error: IO Error: Could not read file "C:\Users\ching\AppData\Local\Temp\adperf-sweep-vn6ftcrc\led116\data\ledger.duckdb" (error i… |
 | `ledger.serve.wal_garbage` | ledger file | a valid ledger with a garbage write-ahead log | SILENT | accepted, should have been refused: 202 then job done |
-| `ledger.serve.zero_bytes` | ledger file | a zero-byte ledger | OK_REFUSED | error: IO Error: The file "C:\Users\ching\AppData\Local\Temp\adperf-sweep-euqm7eix\led110\data\ledger.duckdb" exists, but it is n… |
+| `ledger.serve.zero_bytes` | ledger file | a zero-byte ledger | OK_REFUSED | error: IO Error: The file "C:\Users\ching\AppData\Local\Temp\adperf-sweep-vn6ftcrc\led110\data\ledger.duckdb" exists, but it is n… |
 | `state.brief.bom` | service state file (brief) | UTF-8 BOM before the JSON | OK_HANDLED | Brief for 2026-12-08 |
 | `state.brief.closed_port` | service state file (brief) | pid alive, nothing listening | OK_HANDLED | Brief for 2026-12-08 |
 | `state.brief.directory` | service state file (brief) | a directory named service.json | OK_HANDLED | Brief for 2026-12-08 |
@@ -2053,31 +2052,31 @@ Cases that fail the same way at the same entry, folded together.
 | `state.brief.truncated` | service state file (brief) | truncated JSON | OK_HANDLED | Brief for 2026-12-08 |
 | `state.brief.wrong_types` | service state file (brief) | pid is a string | OK_HANDLED | Brief for 2026-12-08 |
 | `state.status.bom` | service state file (status) | UTF-8 BOM before the JSON | OK_REFUSED | no service is running |
-| `state.status.closed_port` | service state file (status) | pid alive, nothing listening | OK_REFUSED | service file found but pid 58392 is not answering; it is stale |
+| `state.status.closed_port` | service state file (status) | pid alive, nothing listening | OK_REFUSED | service file found but pid 89364 is not answering; it is stale |
 | `state.status.directory` | service state file (status) | a directory named service.json | OK_REFUSED | no service is running |
 | `state.status.empty` | service state file (status) | zero-byte state file | OK_REFUSED | no service is running |
 | `state.status.extra_field` | service state file (status) | an unknown extra field | OK_REFUSED | no service is running |
 | `state.status.garbage` | service state file (status) | random bytes | CRASH | UnicodeDecodeError: 'utf-8' codec can't decode byte 0x80 in position 128: |
 | `state.status.invalid_utf8` | service state file (status) | invalid UTF-8 inside JSON | CRASH | UnicodeDecodeError: 'utf-8' codec can't decode byte 0xff in position 9: invalid |
 | `state.status.json_array` | service state file (status) | a JSON array | OK_REFUSED | no service is running |
-| `state.status.listener_garbage` | service state file (status) | pid alive, port answers non-HTTP bytes | OK_REFUSED | service file found but port 58024 is answered by something else; it is stale |
-| `state.status.listener_junk200` | service state file (status) | pid alive, port answers 200 with a non-JSON body | OK_REFUSED | service file found but port 58036 is answered by something else; it is stale |
-| `state.status.listener_silent` | service state file (status) | pid alive, port accepts and never answers | OK_REFUSED | service pid 58392 is running but did not answer in time; it is busy |
-| `state.status.listener_wrong_contract` | service state file (status) | pid alive, port answers JSON of another contract | OK_REFUSED | service file found but port 58052 is answered by something else; it is stale |
+| `state.status.listener_garbage` | service state file (status) | pid alive, port answers non-HTTP bytes | OK_REFUSED | service file found but port 61403 is answered by something else; it is stale |
+| `state.status.listener_junk200` | service state file (status) | pid alive, port answers 200 with a non-JSON body | OK_REFUSED | service file found but port 61414 is answered by something else; it is stale |
+| `state.status.listener_silent` | service state file (status) | pid alive, port accepts and never answers | OK_REFUSED | service pid 89364 is running but did not answer in time; it is busy |
+| `state.status.listener_wrong_contract` | service state file (status) | pid alive, port answers JSON of another contract | OK_REFUSED | service file found but port 56065 is answered by something else; it is stale |
 | `state.status.missing_fields` | service state file (status) | only a pid | OK_REFUSED | no service is running |
 | `state.status.pid_beyond_int64` | service state file (status) | pid 2**70 | OK_REFUSED | service file found but pid 1180591620717411303424 is not answering; it is stale |
 | `state.status.pid_dead` | service state file (status) | a pid that is not running | OK_REFUSED | service file found but pid 999999 is not answering; it is stale |
 | `state.status.pid_huge` | service state file (status) | pid 2**40 | OK_REFUSED | service file found but pid 1099511627776 is not answering; it is stale |
 | `state.status.pid_negative` | service state file (status) | pid -1 | OK_REFUSED | service file found but pid -1 is not answering; it is stale |
 | `state.status.pid_zero` | service state file (status) | pid 0 | OK_REFUSED | service file found but pid 0 is not answering; it is stale |
-| `state.status.port_negative` | service state file (status) | port -5 | OK_REFUSED | service file found but pid 58392 is not answering; it is stale |
-| `state.status.port_one` | service state file (status) | port 1 | OK_REFUSED | service file found but pid 58392 is not answering; it is stale |
-| `state.status.port_too_big` | service state file (status) | port 70000 | OK_REFUSED | service file found but pid 58392 is not answering; it is stale |
-| `state.status.port_zero` | service state file (status) | port 0 | OK_REFUSED | service pid 58392 is running but did not answer in time; it is busy |
-| `state.status.size_5mb` | service state file (status) | a 5 MB state file | OK_REFUSED | service file found but pid 58392 is not answering; it is stale |
-| `state.status.token_crlf` | service state file (status) | token with CR LF | OK_REFUSED | service file found but pid 58392 is not answering; it is stale |
-| `state.status.token_empty` | service state file (status) | empty token | OK_REFUSED | service file found but pid 58392 is not answering; it is stale |
-| `state.status.token_unicode` | service state file (status) | non-ASCII token | OK_REFUSED | service file found but pid 58392 is not answering; it is stale |
+| `state.status.port_negative` | service state file (status) | port -5 | OK_REFUSED | service file found but pid 89364 is not answering; it is stale |
+| `state.status.port_one` | service state file (status) | port 1 | OK_REFUSED | service file found but pid 89364 is not answering; it is stale |
+| `state.status.port_too_big` | service state file (status) | port 70000 | OK_REFUSED | service file found but pid 89364 is not answering; it is stale |
+| `state.status.port_zero` | service state file (status) | port 0 | OK_REFUSED | service pid 89364 is running but did not answer in time; it is busy |
+| `state.status.size_5mb` | service state file (status) | a 5 MB state file | OK_REFUSED | service file found but pid 89364 is not answering; it is stale |
+| `state.status.token_crlf` | service state file (status) | token with CR LF | OK_REFUSED | service file found but pid 89364 is not answering; it is stale |
+| `state.status.token_empty` | service state file (status) | empty token | OK_REFUSED | service file found but pid 89364 is not answering; it is stale |
+| `state.status.token_unicode` | service state file (status) | non-ASCII token | OK_REFUSED | service file found but pid 89364 is not answering; it is stale |
 | `state.status.truncated` | service state file (status) | truncated JSON | OK_REFUSED | no service is running |
 | `state.status.wrong_types` | service state file (status) | pid is a string | OK_REFUSED | no service is running |
 | `state.stop.bom` | service state file (stop) | UTF-8 BOM before the JSON | OK_HANDLED | no service is running |
@@ -2088,10 +2087,10 @@ Cases that fail the same way at the same entry, folded together.
 | `state.stop.garbage` | service state file (stop) | random bytes | CRASH | UnicodeDecodeError: 'utf-8' codec can't decode byte 0x80 in position 128: |
 | `state.stop.invalid_utf8` | service state file (stop) | invalid UTF-8 inside JSON | CRASH | UnicodeDecodeError: 'utf-8' codec can't decode byte 0xff in position 9: invalid |
 | `state.stop.json_array` | service state file (stop) | a JSON array | OK_HANDLED | no service is running |
-| `state.stop.listener_garbage` | service state file (stop) | pid alive, port answers non-HTTP bytes | OK_HANDLED | removed a stale service file; port 58027 is answered by something else |
-| `state.stop.listener_junk200` | service state file (stop) | pid alive, port answers 200 with a non-JSON body | OK_HANDLED | removed a stale service file; port 58038 is answered by something else |
+| `state.stop.listener_garbage` | service state file (stop) | pid alive, port answers non-HTTP bytes | OK_HANDLED | removed a stale service file; port 61406 is answered by something else |
+| `state.stop.listener_junk200` | service state file (stop) | pid alive, port answers 200 with a non-JSON body | OK_HANDLED | removed a stale service file; port 61417 is answered by something else |
 | `state.stop.listener_silent` | service state file (stop) | pid alive, port accepts and never answers | OK_REFUSED | error: the service did not stop in time |
-| `state.stop.listener_wrong_contract` | service state file (stop) | pid alive, port answers JSON of another contract | OK_HANDLED | removed a stale service file; port 58054 is answered by something else |
+| `state.stop.listener_wrong_contract` | service state file (stop) | pid alive, port answers JSON of another contract | OK_HANDLED | removed a stale service file; port 56067 is answered by something else |
 | `state.stop.missing_fields` | service state file (stop) | only a pid | OK_HANDLED | no service is running |
 | `state.stop.pid_beyond_int64` | service state file (stop) | pid 2**70 | OK_HANDLED | removed a stale service file; no service was running |
 | `state.stop.pid_dead` | service state file (stop) | a pid that is not running | OK_HANDLED | removed a stale service file; no service was running |
