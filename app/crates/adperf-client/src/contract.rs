@@ -277,6 +277,7 @@ impl ::std::convert::TryFrom<::std::string::String> for AvailableGroupWhat {
 }
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 pub struct BriefPayload {
+    pub decided: ::std::vec::Vec<Pick>,
     pub follow_ups: ::std::vec::Vec<FollowUp>,
     pub held_back: i64,
     pub items: ::std::vec::Vec<Pick>,
@@ -980,6 +981,7 @@ pub struct ExplainPayload {
     pub caveats: ::std::vec::Vec<Say>,
     pub estimate_id: ::std::string::String,
     pub headline: Say,
+    pub sources: ::std::vec::Vec<UploadRow>,
     pub track_record: ExplainPayloadTrackRecord,
     pub uploads: ::std::vec::Vec<::std::string::String>,
 }
@@ -1527,6 +1529,8 @@ impl ::std::convert::TryFrom<::std::string::String> for HonestyCode {
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 pub struct InRange {
     pub corrected: f64,
+    pub hi: f64,
+    pub lo: f64,
     pub raw: f64,
     pub target: f64,
 }
@@ -2400,6 +2404,7 @@ impl ::std::convert::TryFrom<::std::string::String> for RankedClaimMetric {
 pub struct Reason {
     pub code: ReasonCode,
     pub next_steps: ::std::vec::Vec<NextStep>,
+    pub reminders: ::std::vec::Vec<Reminder>,
     pub say: Say,
 }
 #[derive(
@@ -2544,6 +2549,11 @@ impl ::std::convert::TryFrom<::std::string::String> for RecVerdict {
     ) -> ::std::result::Result<Self, self::error::ConversionError> {
         value.parse()
     }
+}
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+pub struct Reminder {
+    pub on: ::chrono::naive::NaiveDate,
+    pub say: Say,
 }
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 pub struct RunPayload {
@@ -3500,6 +3510,7 @@ pub struct UploadPreview {
 }
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 pub struct UploadRow {
+    pub breakdown: ::std::vec::Vec<::std::string::String>,
     pub file: ::std::string::String,
     pub known_at: ::chrono::naive::NaiveDate,
     pub platform: ::std::string::String,

@@ -19,6 +19,7 @@ from adperf.contract.types import (
     Range,
     RankedClaim,
     Reason,
+    Reminder,
     RunPayload,
     Say,
     SegmentRef,
@@ -92,6 +93,15 @@ def _envelope() -> Envelope[RunPayload]:
                                 NextStep(
                                     label="Upload the same dates again after 2026-03-02",
                                     command="adperf upload FILE --known-at 2026-03-02",
+                                )
+                            ],
+                            reminders=[
+                                Reminder(
+                                    on=date(2026, 3, 2),
+                                    say=Say(
+                                        code="remind.needs_restated_history",
+                                        text="Upload those dates again.",
+                                    ),
                                 )
                             ],
                         )

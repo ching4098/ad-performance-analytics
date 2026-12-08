@@ -101,11 +101,16 @@ export interface Reason {
     | "metric_substituted"
     | "no_uploads";
   next_steps: NextStep[];
+  reminders: Reminder[];
   say: Say;
 }
 export interface NextStep {
   command: string;
   label: string;
+}
+export interface Reminder {
+  on: string;
+  say: Say;
 }
 export interface SegmentRef {
   breakdown: string;
@@ -186,17 +191,11 @@ export interface EnvelopeBriefPayload {
   data: BriefPayload;
 }
 export interface BriefPayload {
+  decided: Pick[];
   follow_ups: FollowUp[];
   held_back: number;
   items: Pick[];
   notes: Say[];
-}
-export interface FollowUp {
-  favoured: Settled;
-  held: boolean;
-  other: Settled;
-  recommendation_id: string;
-  say: Say;
 }
 export interface Pick {
   confidence: Confidence;
@@ -224,6 +223,13 @@ export interface PickSide {
 export interface Volume {
   amount: number;
   unit: string;
+}
+export interface FollowUp {
+  favoured: Settled;
+  held: boolean;
+  other: Settled;
+  recommendation_id: string;
+  say: Say;
 }
 export interface EnvelopeChangesPayload {
   as_of: string;
@@ -300,8 +306,17 @@ export interface ExplainPayload {
   caveats: Say[];
   estimate_id: string;
   headline: Say;
+  sources: UploadRow[];
   track_record: NoRecord | Calibrated;
   uploads: string[];
+}
+export interface UploadRow {
+  breakdown: string[];
+  file: string;
+  known_at: string;
+  platform: string;
+  rows: number;
+  upload_id: string;
 }
 export interface NoRecord {
   state: "none";
@@ -342,6 +357,8 @@ export interface TrackRecordRow {
 }
 export interface InRange {
   corrected: number;
+  hi: number;
+  lo: number;
   raw: number;
   target: number;
 }
@@ -493,13 +510,6 @@ export interface EnvelopeUploadsPayload {
 }
 export interface UploadsPayload {
   uploads: UploadRow[];
-}
-export interface UploadRow {
-  file: string;
-  known_at: string;
-  platform: string;
-  rows: number;
-  upload_id: string;
 }
 export interface EnvelopeHelloPayload {
   as_of: string;

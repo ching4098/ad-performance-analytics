@@ -87,6 +87,13 @@
     "BriefPayload": {
       "additionalProperties": false,
       "properties": {
+        "decided": {
+          "items": {
+            "$ref": "#/$defs/Pick"
+          },
+          "title": "Decided",
+          "type": "array"
+        },
         "follow_ups": {
           "items": {
             "$ref": "#/$defs/FollowUp"
@@ -117,7 +124,8 @@
         "items",
         "held_back",
         "notes",
-        "follow_ups"
+        "follow_ups",
+        "decided"
       ],
       "title": "BriefPayload",
       "type": "object"
@@ -1379,6 +1387,13 @@
         "headline": {
           "$ref": "#/$defs/Say"
         },
+        "sources": {
+          "items": {
+            "$ref": "#/$defs/UploadRow"
+          },
+          "title": "Sources",
+          "type": "array"
+        },
         "track_record": {
           "discriminator": {
             "mapping": {
@@ -1411,7 +1426,8 @@
         "because",
         "caveats",
         "track_record",
-        "uploads"
+        "uploads",
+        "sources"
       ],
       "title": "ExplainPayload",
       "type": "object"
@@ -1718,6 +1734,14 @@
           "title": "Corrected",
           "type": "number"
         },
+        "hi": {
+          "title": "Hi",
+          "type": "number"
+        },
+        "lo": {
+          "title": "Lo",
+          "type": "number"
+        },
         "raw": {
           "title": "Raw",
           "type": "number"
@@ -1730,7 +1754,9 @@
       "required": [
         "target",
         "corrected",
-        "raw"
+        "raw",
+        "lo",
+        "hi"
       ],
       "title": "InRange",
       "type": "object"
@@ -2232,6 +2258,13 @@
           "title": "Next Steps",
           "type": "array"
         },
+        "reminders": {
+          "items": {
+            "$ref": "#/$defs/Reminder"
+          },
+          "title": "Reminders",
+          "type": "array"
+        },
         "say": {
           "$ref": "#/$defs/Say"
         }
@@ -2239,7 +2272,8 @@
       "required": [
         "code",
         "say",
-        "next_steps"
+        "next_steps",
+        "reminders"
       ],
       "title": "Reason",
       "type": "object"
@@ -2278,6 +2312,25 @@
         "basis"
       ],
       "title": "Rec",
+      "type": "object"
+    },
+    "Reminder": {
+      "additionalProperties": false,
+      "properties": {
+        "on": {
+          "format": "date",
+          "title": "On",
+          "type": "string"
+        },
+        "say": {
+          "$ref": "#/$defs/Say"
+        }
+      },
+      "required": [
+        "on",
+        "say"
+      ],
+      "title": "Reminder",
       "type": "object"
     },
     "RunPayload": {
@@ -3115,6 +3168,13 @@
     "UploadRow": {
       "additionalProperties": false,
       "properties": {
+        "breakdown": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Breakdown",
+          "type": "array"
+        },
         "file": {
           "title": "File",
           "type": "string"
@@ -3141,6 +3201,7 @@
         "upload_id",
         "file",
         "platform",
+        "breakdown",
         "known_at",
         "rows"
       ],

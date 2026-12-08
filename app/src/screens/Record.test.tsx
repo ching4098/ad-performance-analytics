@@ -4,7 +4,7 @@ import type { EnvelopeTrackRecordPayload } from "../../generated/contract";
 import empty from "../../fixtures/track_record_empty.json";
 import scored from "../../fixtures/track_record_scored.json";
 import { type TrackRecordAnswer, parseTrackRecord } from "../api";
-import { onePercent, wholePercent, wilson } from "../format";
+import { onePercent, wholePercent } from "../format";
 import { RecordView, coverageFormat, kindOf } from "./Record";
 
 const fresh = (body: unknown): TrackRecordAnswer => parseTrackRecord({ status: 200, body });
@@ -21,7 +21,7 @@ describe("Track Record with a payload from the real engine", () => {
     const rows = rowsOf(scoredEnv);
     const first = rows[0];
     if (!first) throw new Error("no rows");
-    const [lo, hi] = wilson(first.in_range.corrected, first.n);
+    const { lo, hi } = first.in_range;
     const bar = screen.getAllByRole("img")[0] as HTMLElement;
     expect(bar).toHaveAccessibleName(
       new RegExp(
@@ -48,8 +48,7 @@ describe("Track Record with a payload from the real engine", () => {
     for (const table of [scoredEnv.data.by_made_at, scoredEnv.data.by_size]) {
       if (table.kind !== "scored") continue;
       for (const row of table.rows) {
-        const [lo, hi] = wilson(row.in_range.corrected, row.n);
-        const target = row.in_range.target;
+        const { lo, hi, target } = row.in_range;
         const expected =
           hi - lo > 0.2 ? "too_few_to_judge" : lo <= target && target <= hi ? "about_right" : lo > target ? "too_wide" : "too_narrow";
         expect(row.label.code, `${row.stratum} n=${row.n}`).toBe(expected);
@@ -104,8 +103,8 @@ describe("Track Record with a payload from the real engine", () => {
     if (table.kind !== "scored" || !table.rows[0]) throw new Error("fixture is not scored");
     const row = table.rows[0];
     row.n = 20000;
-    row.in_range = { corrected: 0.79, raw: 0.79, target: 0.8 };
-    const [, hi] = wilson(0.79, 20000);
+    row.in_range = { corrected: 0.79, raw: 0.79, target: 0.8, lo: 0.7843, hi: 0.7956 };
+    const { hi } = row.in_range;
     expect(hi).toBeLessThan(0.8);
     expect(wholePercent(hi)).toBe("80%");
     expect(coverageFormat([row])).toBe(onePercent);
@@ -120,7 +119,7 @@ describe("Track Record with a payload from the real engine", () => {
     const pct = coverageFormat(rows);
     const cells = within(screen.getAllByRole("table")[0] as HTMLElement).getAllByRole("row").slice(1);
     for (const [i, row] of rows.entries()) {
-      const [lo, hi] = wilson(row.in_range.corrected, row.n);
+      const { lo, hi } = row.in_range;
       expect(cells[i]).toHaveTextContent(`${pct(row.in_range.corrected)} (${pct(lo)} to ${pct(hi)})`);
     }
   });
@@ -129,7 +128,7 @@ describe("Track Record with a payload from the real engine", () => {
     const row = structuredClone(rowsOf(scoredEnv)[0]);
     if (!row) throw new Error("no rows");
     row.n = 1000;
-    row.in_range = { corrected: 0.5, raw: 0.5, target: 0.8 };
+    row.in_range = { corrected: 0.5, raw: 0.5, target: 0.8, lo: 0.469, hi: 0.531 };
     expect(coverageFormat([row])).toBe(wholePercent);
   });
 });

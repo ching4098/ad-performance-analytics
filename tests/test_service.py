@@ -500,8 +500,8 @@ def test_the_uploads_route_lists_what_the_ledger_holds(served, settings):
     ledger = engine_ledger(settings)
     try:
         held = ledger.execute(
-            "SELECT upload_id, source_file, platform, known_at, rows FROM engine.uploads "
-            "ORDER BY known_at, upload_id"
+            "SELECT upload_id, source_file, platform, breakdown, known_at, rows "
+            "FROM engine.uploads ORDER BY known_at, upload_id"
         ).fetchall()
     finally:
         ledger.close()
@@ -510,10 +510,147 @@ def test_the_uploads_route_lists_what_the_ledger_holds(served, settings):
     assert isinstance(env.data, UploadsPayload)
     assert env.command == "uploads"
     assert held
-    assert [(u.upload_id, u.file, u.platform, u.known_at, u.rows) for u in env.data.uploads] == [
-        tuple(row) for row in held
-    ]
+    assert [
+        (u.upload_id, u.file, u.platform, "+".join(u.breakdown), u.known_at, u.rows)
+        for u in env.data.uploads
+    ] == [tuple(row) for row in held]
+    assert {tuple(u.breakdown) for u in env.data.uploads} == {(), ("device",)}
     assert env.as_of == max(u.known_at for u in env.data.uploads)
+
+
+def test_the_uploads_route_as_of_a_day_lists_only_what_was_known_by_then(served):
+    c = Client(served())
+    _, everything = c.get("/uploads")
+
+    status, early = c.get(f"/uploads?as_of={day(2).isoformat()}")
+
+    assert status == 200 and early.as_of == day(2)
+    assert early.data.uploads == [u for u in everything.data.uploads if u.known_at <= day(2)]
+    assert 0 < len(early.data.uploads) < len(everything.data.uploads)
+    assert c.get("/uploads?as_of=yesterday")[0] == 400
+
+
+def test_why_names_its_source_uploads_as_the_uploads_route_lists_them(served):
+    c = Client(served())
+    _, run = c.get(f"/run?as_of={AS_OF}")
+    estimate = run.data.totals[0].number.estimate_id
+
+    _, env = c.get(f"/why/{estimate}")
+    _, listed = c.get("/uploads")
+
+    by_id = {u.upload_id: u for u in listed.data.uploads}
+    assert env.data.sources
+    assert [s.upload_id for s in env.data.sources] == env.data.uploads
+    assert all(s == by_id[s.upload_id] for s in env.data.sources)
+
+
+def test_why_on_rows_without_an_upload_id_names_their_file_and_has_no_source_for_it(
+    served, settings, tmp_path
+):
+    from datetime import date, timedelta
+
+    from adperf.sources.base import get_source
+
+    today = date.today()
+    export = tmp_path / "legacy.csv"
+    export.write_text(
+        "date,campaign_id,campaign_name,impressions,clicks,spend,conversions\n"
+        + "".join(
+            f"{(today - timedelta(days=t)).isoformat()},legacy,Legacy,2000,100,10,5\n"
+            for t in range(1, 10)
+        ),
+        encoding="utf-8",
+    )
+    source = get_source("upload_csv", file=str(export), platform="generic", settings=settings)
+    ledger = engine_ledger(settings)
+    try:
+        (loaded,) = source.load(ledger, source.fetch(tmp_path / "landing"))
+        est = next(
+            e
+            for e in engine.run(ledger, as_of=today).totals
+            if e.finding.subject.entity.key == "legacy"
+        )
+    finally:
+        ledger.close()
+    legacy_file = loaded.file.name
+    c = Client(served())
+
+    status, env = c.get(f"/why/{est.estimate_id}")
+
+    assert status == 200
+    assert env.data.uploads == [legacy_file]
+    assert env.data.sources == []
+
+
+def _fresh(c: Client, path: str):
+    status, env = c.get(path)
+    if status == 202:
+        c.until_job_done(env.data.job.id)
+        status, env = c.get(path)
+    assert status == 200, path
+    return env.data
+
+
+def _thirty_day_reasons(c: Client, as_of: str):
+    data = _fresh(c, f"/campaigns/c1?as_of={as_of}")
+    (thirty,) = [g for g in data.unavailable if g.analysis.params == "horizon=30"]
+    return thirty.reasons
+
+
+def test_the_30_day_forecasts_reason_carries_the_day_to_upload_again(served):
+    c = Client(served())
+
+    reason = _thirty_day_reasons(c, AS_OF)[0]
+
+    (reminder,) = reason.reminders
+    assert reminder.on > day(8)
+    assert reason.next_steps[0].command.endswith(f"--known-at {reminder.on.isoformat()}")
+    assert reminder.say.code == f"remind.{reason.code}"
+    _, readiness = c.get(f"/readiness?as_of={AS_OF}")
+    rows = {r.analysis.params: r.availability for r in readiness.data.capabilities}
+    assert rows["horizon=30"].reasons[0].reminders == reason.reminders
+
+
+def test_a_reminder_as_of_an_earlier_day_is_unchanged_by_later_uploads(served, settings):
+    first = served()
+    before = [r.reminders for r in _thirty_day_reasons(Client(first), AS_OF)]
+    first.stop()
+    ledger = engine_ledger(settings)
+    try:
+        for d in range(9, 13):
+            ingest_day(ledger, d)
+    finally:
+        ledger.close()
+    c = Client(served())
+
+    after = [r.reminders for r in _thirty_day_reasons(c, AS_OF)]
+    latest = _thirty_day_reasons(c, day(12).isoformat())[0].reminders
+
+    assert before[0]
+    assert after == before
+    assert latest[0].on > before[0][0].on
+
+
+def test_a_decision_can_be_undone_and_the_brief_lists_what_was_decided(served):
+    c = Client(served())
+    _, env = c.get(f"/run?as_of={AS_OF}")
+    rec_id = env.data.recommendations[0].recommendation_id
+
+    status, approved = c.post("/decision", {"id": rec_id, "verdict": "approved", "as_of": AS_OF})
+    assert status == 200 and approved.data.verdict == "approved"
+    brief = _fresh(c, f"/recommendations?as_of={AS_OF}")
+    assert [(p.recommendation_id, p.verdict) for p in brief.decided] == [(rec_id, "approved")]
+    assert rec_id not in {p.recommendation_id for p in brief.items}
+
+    status, undone = c.post("/decision", {"id": rec_id, "verdict": "pending", "as_of": AS_OF})
+
+    assert status == 200 and undone.data.verdict == "pending"
+    _, env = c.get(f"/run?as_of={AS_OF}")
+    assert {r.recommendation_id: r.verdict for r in env.data.recommendations}[rec_id] == "pending"
+    brief = _fresh(c, f"/recommendations?as_of={AS_OF}")
+    assert brief.decided == []
+    assert rec_id in {p.recommendation_id for p in brief.items}
+    assert c.post("/decision", {"id": rec_id, "verdict": "undo", "as_of": AS_OF})[0] == 400
 
 
 def test_the_answers_match_the_engine(served, settings):

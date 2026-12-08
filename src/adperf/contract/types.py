@@ -5,7 +5,7 @@ from typing import Annotated, Any, Final, Literal
 
 from pydantic import BaseModel, ConfigDict, Discriminator, Field, Tag
 
-CONTRACT_VERSION: Final = "1.9.0"
+CONTRACT_VERSION: Final = "1.10.0"
 
 Flag = Literal["thin", "immature", "uncalibrated", "no_own_curve", "no_season_precedent", "final"]
 Metric = Literal["conversions", "clicks", "ctr", "cvr", "cpa"]
@@ -102,10 +102,16 @@ class Settled(Wire):
     say: Say
 
 
+class Reminder(Wire):
+    on: date
+    say: Say
+
+
 class Reason(Wire):
     code: ReasonCode
     say: Say
     next_steps: list[NextStep]
+    reminders: list[Reminder]
 
 
 Reasons = Annotated[list[Reason], Field(min_length=1)]
@@ -315,6 +321,7 @@ class BriefPayload(Wire):
     held_back: int
     notes: list[Say]
     follow_ups: list[FollowUp]
+    decided: list[Pick]
 
 
 class Window(Wire):
@@ -397,6 +404,15 @@ class Calibrated(Wire):
 Record = Annotated[NoRecord | Calibrated, Field(discriminator="state")]
 
 
+class UploadRow(Wire):
+    upload_id: str
+    file: str
+    platform: str
+    breakdown: list[str]
+    known_at: date
+    rows: int
+
+
 class ExplainPayload(Wire):
     estimate_id: str
     headline: Say
@@ -404,12 +420,15 @@ class ExplainPayload(Wire):
     caveats: list[Say]
     track_record: Record
     uploads: list[str]
+    sources: list[UploadRow]
 
 
 class InRange(Wire):
     target: float
     corrected: float
     raw: float
+    lo: float
+    hi: float
 
 
 class MedianError(Wire):
@@ -492,14 +511,6 @@ class UploadCommitted(Wire):
     rows_written: int
     already_loaded: bool
     say: Say
-
-
-class UploadRow(Wire):
-    upload_id: str
-    file: str
-    platform: str
-    known_at: date
-    rows: int
 
 
 class UploadsPayload(Wire):

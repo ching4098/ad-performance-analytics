@@ -146,20 +146,25 @@ export const parseExplain = (reply: Reply): ExplainAnswer =>
 
 export type Verdict = "approved" | "rejected";
 
+export type DecisionVerdict = Verdict | "pending";
+
 export interface DecisionInput {
   id: string;
-  verdict: Verdict;
+  verdict: DecisionVerdict;
   note?: string;
 }
 
 export type Decided =
-  | { kind: "recorded"; verdict: Verdict }
+  | { kind: "recorded"; verdict: DecisionVerdict }
   | { kind: "queued"; job: Job }
   | { kind: "refused"; status: number; say: Say | null };
 
 export function parseDecision(reply: Reply): Decided {
   const data = dataOf(reply.body);
-  if (reply.status === 200 && (data?.verdict === "approved" || data?.verdict === "rejected")) {
+  if (
+    reply.status === 200 &&
+    (data?.verdict === "approved" || data?.verdict === "rejected" || data?.verdict === "pending")
+  ) {
     return { kind: "recorded", verdict: data.verdict };
   }
   if (reply.status === 202 && data && typeof data.id === "string") {

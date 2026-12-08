@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Iterable
-from datetime import date
+from datetime import date, timedelta
 from statistics import NormalDist
 from typing import TYPE_CHECKING
 
@@ -13,7 +13,9 @@ from adperf.contract.types import (
     Honesty,
     NextStep,
     NoRecord,
+    Reminder,
     Say,
+    UploadRow,
 )
 
 from . import _delay
@@ -359,7 +361,9 @@ def record(est: Estimate) -> Calibrated | NoRecord:
     )
 
 
-def explanation_of(est: Estimate, upload_issues: Iterable[Issue]) -> ExplainPayload:
+def explanation_of(
+    est: Estimate, upload_issues: Iterable[Issue], sources: list[UploadRow]
+) -> ExplainPayload:
     f = est.finding
     because = [
         Say(code=f"step.{s.code}", text=STEP_TEMPLATES[s.code](s.values)) for s in f.evidence.steps
@@ -380,6 +384,7 @@ def explanation_of(est: Estimate, upload_issues: Iterable[Issue]) -> ExplainPayl
         caveats=caveats,
         track_record=record(est),
         uploads=list(f.evidence.upload_ids),
+        sources=sources,
     )
 
 
@@ -444,6 +449,27 @@ def unmet(u: Unmet) -> tuple[Say, tuple[NextStep, ...]]:
             has = "has" if chosen is Metric.CTR else "has no"
             text = f"Segments are ranked by {chosen.words} instead: the export {has} impressions."
     return Say(code=f"unmet.{u.code.value}", text=text), steps
+
+
+def reminders(u: Unmet) -> tuple[Reminder, ...]:
+    v = u.values
+    if u.code not in (Reason.SINGLE_UPLOAD, Reason.NEEDS_RESTATED_HISTORY) or not v["after"]:
+        return ()
+    on = _date(v["after"])
+    horizon = int(v["horizon"])
+    last = on - timedelta(days=horizon)
+    return (
+        Reminder(
+            on=on,
+            say=Say(
+                code=f"remind.{u.code.value}",
+                text=(
+                    f"Deliveries up to {last:%d %b} are now {horizon} days old. Upload those "
+                    "dates again so the engine can learn how late conversions arrive."
+                ),
+            ),
+        ),
+    )
 
 
 def _again(v: dict[str, float | int | str]) -> tuple[NextStep, ...]:
@@ -630,14 +656,16 @@ JUDGEABLE_WIDTH = 0.20
 
 
 def wilson(share: float, n: int) -> tuple[float, float]:
+    if n == 0:
+        return 0.0, 1.0
     z2 = WILSON_Z**2
     centre = (share + z2 / (2 * n)) / (1 + z2 / n)
     half = WILSON_Z * math.sqrt(share * (1 - share) / n + z2 / (4 * n * n)) / (1 + z2 / n)
     return centre - half, centre + half
 
 
-def honesty(n: int, share: float, target: float) -> Honesty:
-    lo, hi = wilson(share, n)
+def honesty(n: int, interval: tuple[float, float], target: float) -> Honesty:
+    lo, hi = interval
     if hi - lo > JUDGEABLE_WIDTH:
         return Honesty(
             code="too_few_to_judge",

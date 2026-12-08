@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from typing import TYPE_CHECKING, Literal
 
@@ -121,6 +121,7 @@ class Brief:
     items: tuple[Pick, ...]
     held_back: int
     follow_ups: tuple[FollowUp, ...]
+    decided: tuple[Pick, ...]
 
 
 def _picks_on(
@@ -142,7 +143,8 @@ def brief(con: duckdb.DuckDBPyConnection, *, as_of: date | None = None, limit: i
     decided = {u.pick.advice for u in ups} | {
         p.advice for p in _decided_picks(con, as_of, verdict="rejected")
     }
-    open_ = [p for p in _picks_on(con, as_of) if p.advice not in decided]
+    on_day = _picks_on(con, as_of)
+    open_ = [p for p in on_day if p.advice not in decided]
     ranked = sorted(
         open_, key=lambda p: (tuple(-k for k in p.rank_key), p.recommendation.recommendation_id)
     )
@@ -157,7 +159,32 @@ def brief(con: duckdb.DuckDBPyConnection, *, as_of: date | None = None, limit: i
             u.pick.recommendation.recommendation_id,
         ),
     )
-    return Brief(as_of, limit, tuple(ranked[:limit]), max(0, len(ranked) - limit), tuple(scored))
+    return Brief(
+        as_of,
+        limit,
+        tuple(ranked[:limit]),
+        max(0, len(ranked) - limit),
+        tuple(scored),
+        _decided_on(con, on_day),
+    )
+
+
+def _decided_on(con: duckdb.DuckDBPyConnection, on_day: list[Pick]) -> tuple[Pick, ...]:
+    verdicts = _ledger.decisions(con)
+    newest = {rid: i for i, rid in enumerate(verdicts)}
+    taken = sorted(
+        (p for p in on_day if p.recommendation.recommendation_id in verdicts),
+        key=lambda p: newest[p.recommendation.recommendation_id],
+    )
+    return tuple(
+        replace(
+            p,
+            recommendation=replace(
+                p.recommendation, verdict=verdicts[p.recommendation.recommendation_id]
+            ),
+        )
+        for p in taken
+    )
 
 
 def _decided_picks(

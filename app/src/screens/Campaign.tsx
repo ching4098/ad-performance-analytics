@@ -161,6 +161,7 @@ function Horizons({ data }: { data: CampaignPayload }) {
   const current = HORIZONS.find((h) => h.days === horizon) ?? HORIZONS[0];
   const group = groupFor(data, horizon);
   const missing = unavailableFor(data, horizon);
+  const reminder = missing?.reasons.flatMap((reason) => reason.reminders)[0];
   return (
     <>
       <div className="tabs" role="tablist" aria-label="Horizon">
@@ -191,6 +192,11 @@ function Horizons({ data }: { data: CampaignPayload }) {
           ) : (
             <p className="muted">The engine reported nothing for this horizon.</p>
           )}
+          {reminder ? (
+            <p data-testid="remind-on">
+              Earliest day to upload again: <b>{day(reminder.on)}</b>
+            </p>
+          ) : null}
         </div>
       )}
     </>

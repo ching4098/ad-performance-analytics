@@ -63,7 +63,7 @@ A finished job keeps its `result` for `RESULT_TTL` (60 s) and then drops it; the
 
 ## Routes
 
-Every response is an `Envelope` of the contract (`1.9.0`). Errors are `Envelope[Say]` with a code `service.<name>`, except auth failures, which have no body.
+Every response is an `Envelope` of the contract (`1.10.0`). Errors are `Envelope[Say]` with a code `service.<name>`, except auth failures, which have no body.
 
 | Route | Verb | Answer |
 |---|---|---|
@@ -73,12 +73,12 @@ Every response is an `Envelope` of the contract (`1.9.0`). Errors are `Envelope[
 | `campaigns/{id}?as_of=` | GET | `CampaignPayload`: the campaign's totals and, per delay-forecast horizon, one `DayForecast` per delivery day. 404 `no_such_campaign` for an id the ledger never logged or several campaigns share, before any job is queued |
 | `segments/{campaign}?as_of=` | GET | `SegmentsPayload`: each cut's ranked claims and a `Lead`: `Clear` carries the run's own `Rec` (its verdict follows decisions at once), `Unclear` says `too_close`, `thin` or `alone` in an engine sentence |
 | `readiness?as_of=` | GET | `CapabilitiesPayload` |
-| `recommendations?as_of=&limit=` | GET | `BriefPayload` |
+| `recommendations?as_of=&limit=` | GET | `BriefPayload`: the pending `items`, the follow-ups, and `decided`, the day's picks that have a verdict, newest decision first |
 | `changes?as_of=&since=` | GET | `ChangesPayload` |
 | `track-record?as_of=` | GET | `TrackRecordPayload` |
-| `uploads` | GET | `UploadsPayload{uploads}`: one `UploadRow{upload_id, file, platform, known_at, rows}` per upload the ledger holds, oldest `known_at` first. `as_of` is the latest `known_at`. An empty ledger answers `Empty` like every answer route |
-| `why/{estimate_id}` | GET | `ExplainPayload`; 404 for no or several matches |
-| `decision` | POST `{id, verdict, note?, as_of?}` | `Rec`. Waits up to 2 seconds for the write; otherwise 202 and a `Job`. Repeating a decision gives the same answer |
+| `uploads?as_of=` | GET | `UploadsPayload{uploads}`: one `UploadRow{upload_id, file, platform, breakdown, known_at, rows}` per upload the ledger holds, oldest `known_at` first. With `as_of`, only uploads known by that day, and the envelope `as_of` is that day. Without it, `as_of` is the latest `known_at`. An empty ledger answers `Empty` like every answer route |
+| `why/{estimate_id}` | GET | `ExplainPayload`, with `sources` naming each evidence upload the ledger records (an id with no upload row has none); 404 for no or several matches |
+| `decision` | POST `{id, verdict, note?, as_of?}` | `Rec`. `verdict` is `approved`, `rejected` or `pending`; `pending` undoes a decision (the row leaves `engine.decisions`, so the pick is back in the brief's `items`, and an approval's follow-up and note go with it) and is a no-op for one nobody decided. Waits up to 2 seconds for the write; otherwise 202 and a `Job`. Repeating a decision gives the same answer |
 | `uploads/preview` | POST | `UploadPreview`, nothing written. Body: JSON `{path, platform?, known_at?, currency?, dimensions?}` (`platform` is a key from `platforms.PLATFORMS` or `auto`, which scores each platform mapping's own headers against the file and falls back to `generic` on a tie or no match) for a local file, or the file's bytes as `application/octet-stream` with `?name=&platform=&known_at=&currency=&dimension=name=Header` |
 | `uploads/commit` | POST `{upload_id}` | 202 and a `Job`. It writes the object the preview built, kept in memory (the last four). An unknown or blocked upload is 409 |
 | `jobs`, `jobs/{id}` | GET | `JobsPayload`, `Job`; a done job with an envelope is a `FinishedJob` that adds `result` (the decision `Rec`, the `UploadCommitted` built from the commit's report, or the recompute's answer as first computed). Read routes keep returning the cached answer, whose `newly_logged` is 0 |

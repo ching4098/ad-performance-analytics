@@ -1,0 +1,214 @@
+{
+  "contract": "1.10.0",
+  "command": "brief",
+  "as_of": "2026-01-09",
+  "data": {
+    "items": [
+      {
+        "recommendation_id": "r-7ac3780239",
+        "verdict": "pending",
+        "say": {
+          "code": "rec.favour",
+          "text": "For \"C2\", favour device mobile over device desktop (click rate 5.00% vs 3.33%)."
+        },
+        "favoured": {
+          "estimate_id": "0e8b679413c98dc2",
+          "segment": {
+            "breakdown": "device",
+            "values": [
+              "mobile"
+            ]
+          }
+        },
+        "other": {
+          "estimate_id": "9f97fac96cee877c",
+          "segment": {
+            "breakdown": "device",
+            "values": [
+              "desktop"
+            ]
+          }
+        },
+        "volume": {
+          "amount": 189000.0,
+          "unit": "impressions"
+        },
+        "effect": {
+          "metric": "clicks",
+          "range": {
+            "point": 3149.224755154762,
+            "lo": 2967.4891986447606,
+            "hi": 3330.9603116647636,
+            "level": 0.8
+          },
+          "say": {
+            "code": "brief.effect",
+            "text": "Next week device desktop should get about 189,000 impressions; at device mobile's rate that would bring about 3,149 more clicks (80% range 2,967 to 3,331)."
+          }
+        },
+        "confidence": {
+          "value": 1.0,
+          "say": {
+            "code": "brief.confidence.over_95",
+            "text": "Chance it holds: over 95%."
+          }
+        }
+      },
+      {
+        "recommendation_id": "r-d53ad1dd68",
+        "verdict": "pending",
+        "say": {
+          "code": "rec.favour",
+          "text": "For \"C3\", favour device mobile over device desktop (click rate 5.00% vs 3.33%)."
+        },
+        "favoured": {
+          "estimate_id": "bf93e1ba8968f6f9",
+          "segment": {
+            "breakdown": "device",
+            "values": [
+              "mobile"
+            ]
+          }
+        },
+        "other": {
+          "estimate_id": "edbfaa0a43c94b4c",
+          "segment": {
+            "breakdown": "device",
+            "values": [
+              "desktop"
+            ]
+          }
+        },
+        "volume": {
+          "amount": 168000.0,
+          "unit": "impressions"
+        },
+        "effect": {
+          "metric": "clicks",
+          "range": {
+            "point": 2799.309487542482,
+            "lo": 2628.3904643180326,
+            "hi": 2970.228510766932,
+            "level": 0.8
+          },
+          "say": {
+            "code": "brief.effect",
+            "text": "Next week device desktop should get about 168,000 impressions; at device mobile's rate that would bring about 2,799 more clicks (80% range 2,628 to 2,970)."
+          }
+        },
+        "confidence": {
+          "value": 1.0,
+          "say": {
+            "code": "brief.confidence.over_95",
+            "text": "Chance it holds: over 95%."
+          }
+        }
+      }
+    ],
+    "held_back": 0,
+    "notes": [],
+    "follow_ups": [],
+    "decided": [
+      {
+        "recommendation_id": "r-3a3b2af6ac",
+        "verdict": "approved",
+        "say": {
+          "code": "rec.favour",
+          "text": "For \"C1\", favour device mobile over device desktop (click rate 5.00% vs 3.33%)."
+        },
+        "favoured": {
+          "estimate_id": "8d201520d4bdcd45",
+          "segment": {
+            "breakdown": "device",
+            "values": [
+              "mobile"
+            ]
+          }
+        },
+        "other": {
+          "estimate_id": "6c28ebb96f9e8b44",
+          "segment": {
+            "breakdown": "device",
+            "values": [
+              "desktop"
+            ]
+          }
+        },
+        "volume": {
+          "amount": 210000.0,
+          "unit": "impressions"
+        },
+        "effect": {
+          "metric": "clicks",
+          "range": {
+            "point": 3499.140366834867,
+            "lo": 3308.111409605865,
+            "hi": 3690.169324063869,
+            "level": 0.8
+          },
+          "say": {
+            "code": "brief.effect",
+            "text": "Next week device desktop should get about 210,000 impressions; at device mobile's rate that would bring about 3,499 more clicks (80% range 3,308 to 3,690)."
+          }
+        },
+        "confidence": {
+          "value": 1.0,
+          "say": {
+            "code": "brief.confidence.over_95",
+            "text": "Chance it holds: over 95%."
+          }
+        }
+      },
+      {
+        "recommendation_id": "r-ffda9ac459",
+        "verdict": "approved",
+        "say": {
+          "code": "rec.favour",
+          "text": "For \"C4\", favour device mobile over device desktop (click rate 5.00% vs 3.33%)."
+        },
+        "favoured": {
+          "estimate_id": "5420a6083df778f0",
+          "segment": {
+            "breakdown": "device",
+            "values": [
+              "mobile"
+            ]
+          }
+        },
+        "other": {
+          "estimate_id": "0f58aee8f590bcf4",
+          "segment": {
+            "breakdown": "device",
+            "values": [
+              "desktop"
+            ]
+          }
+        },
+        "volume": {
+          "amount": 441000.0,
+          "unit": "impressions"
+        },
+        "effect": {
+          "metric": "clicks",
+          "range": {
+            "point": 7348.234196234292,
+            "lo": 7069.2122436929185,
+            "hi": 7627.256148775665,
+            "level": 0.8
+          },
+          "say": {
+            "code": "brief.effect",
+            "text": "Next week device desktop should get about 441,000 impressions; at device mobile's rate that would bring about 7,348 more clicks (80% range 7,069 to 7,627)."
+          }
+        },
+        "confidence": {
+          "value": 1.0,
+          "say": {
+            "code": "brief.confidence.over_95",
+            "text": "Chance it holds: over 95%."
+          }
+        }
+      }
+    ]
+  }
+}

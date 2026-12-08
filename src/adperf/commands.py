@@ -331,6 +331,12 @@ def recommend_reject(recommendation_id: str, note: str | None = typer.Option(Non
     _decide(recommendation_id, "rejected", note)
 
 
+@recommend_app.command("undo")
+def recommend_undo(recommendation_id: str) -> None:
+    """Undo a decision: the recommendation is pending again."""
+    _decide(recommendation_id, "pending", None)
+
+
 def _decide(recommendation_id: str, verdict: str, note: str | None) -> None:
     with _friendly_errors():
         rec = backend.choose().decide(recommendation_id, verdict, note)  # type: ignore[arg-type]

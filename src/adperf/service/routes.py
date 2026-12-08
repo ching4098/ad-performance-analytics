@@ -293,11 +293,12 @@ def jobs(svc: Service, req: Request) -> Reply:
 
 
 def uploads(svc: Service, req: Request) -> Reply:
+    as_of = req.day("as_of")
     with svc.reader() as cur:
         try:
-            return Reply(200, engine.uploads_view(cur))
+            return Reply(200, engine.uploads_view(cur, as_of=as_of))
         except engine.EmptyLedger:
-            return Reply(200, _empty("uploads", None))
+            return Reply(200, _empty("uploads", as_of))
 
 
 def job(svc: Service, req: Request) -> Reply:
@@ -323,7 +324,7 @@ def events(svc: Service, req: Request) -> Reply:
 
 class DecisionRequest(Body):
     id: str
-    verdict: Literal["approved", "rejected"]
+    verdict: Literal["pending", "approved", "rejected"]
     note: str | None = None
     as_of: date | None = None
 
@@ -336,7 +337,7 @@ def decision(svc: Service, req: Request) -> Reply:
         day = body.as_of or engine.latest_estimates_day(con) or date.today()
         return Done(
             engine.decision_view(rec, day),
-            Say(code="decision.recorded", text=f"Recorded: {body.verdict}."),
+            say.decision(body.verdict),
             reread=lambda cur: engine.decision_view(rec, day),
         )
 

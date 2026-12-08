@@ -196,7 +196,7 @@ def track_record(
 def decide(
     con: duckdb.DuckDBPyConnection,
     recommendation_id: str,
-    verdict: Literal["approved", "rejected"],
+    verdict: Literal["pending", "approved", "rejected"],
     *,
     as_of: date | None = None,
     note: str | None = None,
@@ -214,7 +214,10 @@ def decide(
     if len(recs) != 1:
         raise ValueError(f"no single recommendation {recommendation_id!r} as of {as_of}")
     rec = recs[0]
-    _ledger.record_decision(con, rec.recommendation_id, verdict, rec.action, rec.basis, note)
+    if verdict == "pending":
+        _ledger.clear_decision(con, rec.recommendation_id)
+    else:
+        _ledger.record_decision(con, rec.recommendation_id, verdict, rec.action, rec.basis, note)
     return replace(rec, verdict=verdict)
 
 
