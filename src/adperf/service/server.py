@@ -6,7 +6,8 @@ from datetime import date
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import TYPE_CHECKING
 
-from adperf.contract.types import CONTRACT_VERSION, Envelope, Say
+from adperf import errors
+from adperf.contract.types import CONTRACT_VERSION, Envelope, RefusalPayload, Say
 
 from . import routes, say
 from .jobs import Stopping
@@ -124,6 +125,8 @@ class Handler(BaseHTTPRequestHandler):
             reply = route.handler(svc, request)
         except Refusal as refusal:
             return self._refuse(refusal, command)
+        except errors.Refusal as refusal:
+            return self._refuse_input(refusal, command)
         except Stopping:
             return self._refuse(Refusal(503, "stopping", say.STOPPING.text), command)
         self._reply(reply)
@@ -137,6 +140,19 @@ class Handler(BaseHTTPRequestHandler):
                     command=command,
                     as_of=date.today(),
                     data=refusal.say,
+                ),
+            )
+        )
+
+    def _refuse_input(self, refusal: errors.Refusal, command: str) -> None:
+        self._reply(
+            Reply(
+                refusal.status,
+                Envelope[RefusalPayload](
+                    contract=CONTRACT_VERSION,
+                    command=command,
+                    as_of=date.today(),
+                    data=refusal.payload(),
                 ),
             )
         )

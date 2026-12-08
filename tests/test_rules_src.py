@@ -7,6 +7,7 @@ import httpx
 import pytest
 
 from adperf.build import run_build
+from adperf.inputs import read_export
 from adperf.mapping import load_mapping, map_export
 from adperf.sources._files import extract_members
 from adperf.sources.base import get_source
@@ -21,7 +22,8 @@ def test_an_earlier_alias_wins_when_two_headers_map_to_one_column(tmp_path):
         encoding="utf-8",
     )
     export = b"Day,Clicks (all),Link clicks\n2024-01-01,90,7\n"
-    df = map_export(export, "generic", mapping=load_mapping("generic", custom)).frame
+    mapping = load_mapping("generic", custom)
+    df = map_export(read_export(export, "x.csv", mapping), "generic", mapping=mapping).frame
     assert df.iloc[0]["clicks"] == 7.0
 
 
