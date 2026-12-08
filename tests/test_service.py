@@ -1116,6 +1116,7 @@ def test_a_served_command_falls_back_to_local_when_the_service_never_answers(
 
     assert time.monotonic() - started < 10
     assert "timed out" not in result.output
+    assert "Nothing has been uploaded yet" in result.output
     assert state.read_info(script_state) is not None
 
 
