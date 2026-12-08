@@ -1,0 +1,9 @@
+{
+  "verdicts": {
+    "up": "the service answered /hello with a 200 and a hello body",
+    "stale": "the recorded pid is gone, or the port refuses the connection",
+    "foreign": "something else answers on the port: not HTTP, not a hello, or a non-200",
+    "silent": "the pid is alive and the port is not refused, but no hello came within the wait"
+  },
+  "probe_wait_secs": 2
+}

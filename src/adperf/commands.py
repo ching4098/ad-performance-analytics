@@ -19,6 +19,8 @@ from adperf.platforms import AUTO, PLATFORMS
 
 if TYPE_CHECKING:
     from adperf.loading import LoadResult
+    from adperf.service.client import Probe
+    from adperf.service.state import ServiceInfo
     from adperf.sources.base import Source
 
 app = typer.Typer(help="Local-first ad performance analytics.", no_args_is_help=True)
@@ -46,7 +48,7 @@ app.add_typer(recommend_app, name="recommend")
 _NOT_ANSWERING: dict[str, str] = {
     "stale": "service file found but pid {pid} is not answering; it is stale",
     "foreign": "service file found but port {port} is answered by something else; it is stale",
-    "busy": "service pid {pid} is running but did not answer in time; it is busy",
+    "silent": "service pid {pid} is running but has not answered yet; its file is kept",
 }
 _REMOVED: dict[str, str] = {
     "stale": "removed a stale service file; no service was running",
@@ -389,16 +391,26 @@ def _startup_failed(exc: Exception) -> NoReturn:
     raise typer.Exit(1) from None
 
 
+def _probe_patiently(info: ServiceInfo) -> Probe:
+    from adperf.service import client
+
+    found = client.probe(info, client.PROBE_WAIT)
+    if found.verdict != "silent":
+        return found
+    typer.secho(f"waiting for the service (up to {client.PATIENT_WAIT:.0f} s)", err=True)
+    return client.probe(info, client.PATIENT_WAIT)
+
+
 @service_app.command("status")
 def service_status(as_json: bool = JsonOpt) -> None:
     """Say whether the service is running, and which version."""
-    from adperf.service import client, state
+    from adperf.service import state
 
     info = state.read_info(get_settings())
     if info is None:
         typer.echo("no service is running")
         raise typer.Exit(1)
-    found = client.probe(info)
+    found = _probe_patiently(info)
     if found.hello is None:
         typer.echo(_NOT_ANSWERING[found.verdict].format(pid=info.pid, port=info.port))
         raise typer.Exit(1)
@@ -415,7 +427,12 @@ def service_stop() -> None:
     if info is None:
         typer.echo("no service is running")
         return
-    found = client.probe(info)
+    found = _probe_patiently(info)
+    if found.verdict == "silent":
+        typer.secho(
+            _NOT_ANSWERING["silent"].format(pid=info.pid, port=info.port), fg="red", err=True
+        )
+        raise typer.Exit(1)
     if found.verdict in ("stale", "foreign"):
         state.info_path(settings).unlink(missing_ok=True)
         typer.echo(_REMOVED[found.verdict].format(pid=info.pid, port=info.port))
