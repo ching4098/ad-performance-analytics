@@ -16,7 +16,7 @@ Use the desktop app (Tauri, Windows and macOS) to look through your campaigns, r
 
 ![The adperf terminal interface](docs/media/tui.gif)
 
-Run `adperf` with no arguments to open the terminal interface. Use it over SSH, or when you want the same screens as the app and a keyboard. The `?` key lists the keys.
+Run `adperf` with no arguments to open the terminal interface. Use it when you want the same screens as the app without leaving the terminal. It works with the keyboard or the mouse, and `?` lists the keys.
 
 ### Script commands
 
