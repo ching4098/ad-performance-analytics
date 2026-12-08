@@ -370,6 +370,6 @@ class Remote:
 def choose(*, served: bool = True) -> Backend:
     if served:
         info = state.read_info(get_settings())
-        if info is not None and client.alive(info):
+        if info is not None and client.probe(info).verdict == "up":
             return Remote(info)
     return Local(lambda line: typer.echo(line, err=True))

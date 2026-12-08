@@ -1106,33 +1106,17 @@ def test_a_live_service_answers_status_and_stop_without_a_waiting_notice(
     assert state.read_info(script_state) is None
 
 
-def test_alive_needs_only_a_live_pid_and_a_port_that_does_not_refuse(script_state, silent_port):
-    live = state.ServiceInfo(
-        pid=os.getpid(), port=silent_port, token="t", service_id="s", engine="0", contract="1.4.0"
-    )
-    dead = live.model_copy(update={"pid": _dead_pid()})
-    closed = socket.socket()
-    closed.bind(("127.0.0.1", 0))
-    refused = live.model_copy(update={"port": closed.getsockname()[1]})
-    closed.close()
-
-    assert service_client.alive(live, 0.5) is True
-    assert service_client.alive(dead, 0.5) is False
-    assert service_client.alive(refused, 5.0) is False
-
-
-def test_choose_uses_a_service_that_is_listening_without_waiting_for_it_to_answer(
-    script_state, silent_port
+def test_a_served_command_falls_back_to_local_when_the_service_never_answers(
+    script_state, silent_port, short_waits
 ):
-    from adperf import backend
-
     _record(script_state, pid=os.getpid(), port=silent_port)
     started = time.monotonic()
 
-    chosen = backend.choose()
+    result = CliRunner().invoke(app, ["brief"])
 
-    assert isinstance(chosen, backend.Remote)
-    assert time.monotonic() - started < service_client.PROBE_WAIT
+    assert time.monotonic() - started < 10
+    assert "timed out" not in result.output
+    assert state.read_info(script_state) is not None
 
 
 def test_choose_falls_back_to_local_for_a_dead_pid(script_state, silent_port):
