@@ -7,6 +7,7 @@ import socket
 import stat
 import subprocess
 import threading
+import uuid
 from collections.abc import Callable, Iterator
 from dataclasses import replace
 from pathlib import Path
@@ -354,7 +355,8 @@ def decision_cases() -> Iterator[Case]:
 
 def upload_cases() -> Iterator[Case]:
     def fixture(w: World, name: str, blob: bytes) -> str:
-        target = w.fixtures / name
+        stem, dot, suffix = name.rpartition(".")
+        target = w.fixtures / f"{stem}-{uuid.uuid4().hex[:12]}{dot}{suffix}"
         target.write_bytes(blob)
         return str(target)
 
