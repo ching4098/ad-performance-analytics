@@ -4,8 +4,9 @@ from pathlib import Path
 from typing import Any
 
 from adperf.duck import open_duckdb
-from adperf.sources._files import _lit, md5_of
+from adperf.sources._files import md5_of
 from adperf.sources.base import Capability, Route, Source, SourceError, register
+from adperf.sqlsafe import quote_ident, quote_literal
 
 ROOT_URL = "https://api.osf.io/v2/nodes/jd64p/files/osfstorage/"
 DATASETS_FOLDER = "upworthy-archive-datasets"
@@ -37,7 +38,9 @@ COLUMNS = (
 
 def packages_to_parquet(src: Path, dest: Path) -> Path:
     dest.parent.mkdir(parents=True, exist_ok=True)
-    reader = f"read_csv({_lit(str(src))}, header = true, sample_size = -1, all_varchar = true)"
+    reader = (
+        f"read_csv({quote_literal(str(src))}, header = true, sample_size = -1, all_varchar = true)"
+    )
     con = open_duckdb()
     try:
         present = {
@@ -49,11 +52,14 @@ def packages_to_parquet(src: Path, dest: Path) -> Path:
                 f"{src.name} has no clickability_test_id column; has {sorted(present)}"
             )
         select = ", ".join(
-            f'"{present[c]}" AS {c}' if c in present else f"NULL::VARCHAR AS {c}" for c in COLUMNS
+            f"{quote_ident(present[c])} AS {quote_ident(c)}"
+            if c in present
+            else f"NULL::VARCHAR AS {quote_ident(c)}"
+            for c in COLUMNS
         )
         con.execute(
             f"COPY (SELECT {select} FROM {reader}) "
-            f"TO {_lit(str(dest))} (FORMAT parquet, COMPRESSION zstd)"
+            f"TO {quote_literal(str(dest))} (FORMAT parquet, COMPRESSION zstd)"
         )
     finally:
         con.close()

@@ -7,10 +7,7 @@ import zipfile
 from pathlib import Path
 
 from adperf.duck import open_duckdb
-
-
-def _lit(value: str) -> str:
-    return "'" + value.replace("'", "''") + "'"
+from adperf.sqlsafe import quote_literal
 
 
 def md5_of(path: Path) -> str:
@@ -48,15 +45,15 @@ def csv_to_parquet(
 ) -> Path:
     opts = ["header = true", "sample_size = -1"]
     if delim is not None:
-        opts.append(f"delim = {_lit(delim)}")
+        opts.append(f"delim = {quote_literal(delim)}")
     if all_varchar:
         opts.append("all_varchar = true")
     dest.parent.mkdir(parents=True, exist_ok=True)
     con = open_duckdb()
     try:
         con.execute(
-            f"COPY (SELECT * FROM read_csv({_lit(str(src))}, {', '.join(opts)})) "
-            f"TO {_lit(str(dest))} (FORMAT parquet, COMPRESSION zstd)"
+            f"COPY (SELECT * FROM read_csv({quote_literal(str(src))}, {', '.join(opts)})) "
+            f"TO {quote_literal(str(dest))} (FORMAT parquet, COMPRESSION zstd)"
         )
     finally:
         con.close()
