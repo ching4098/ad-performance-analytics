@@ -239,7 +239,7 @@ Goal: make cold `run` faster without changing any answer, then do the same for `
 | `run` 2026-01-31 | 6 | 6.9 s (6.57 to 7.62), CPU 13.5 to 14.8 s, about 2 cores | 839,207 | `3a682a447ec937a5` |
 | `changes` 2026-01-31 | 5 | 7.8 s (7.49 to 8.17) | 551,734 | `892a5039de6cb225` |
 
-No field of either envelope varies between runs: the hash was equal in every run of every candidate, so no field needed excluding. (The cached `run` answer zeroes `newly_logged`; the cold answer used here does not.) `changes` on 2026-01-12, 21 and 27 also matched the old code byte for byte (`42d08746...`, `9dd22aab...`, `09aff16a...`), which exercises the day, segment and shift branches (267 day steps, 535 segment steps, 78 shifts in the 31 January answer).
+No field of either envelope varies between runs: the hash was equal in every run of every candidate, so no field needed excluding. `changes` on 2026-01-12, 21 and 27 also matched the old code byte for byte (`42d08746...`, `9dd22aab...`, `09aff16a...`), which exercises the day, segment and shift branches (267 day steps, 535 segment steps, 78 shifts in the 31 January answer).
 
 cProfile of the baseline `run` (8.7 s profiled): `scores` 0.67 s self and 1.37 s cumulative, building 69,232 `Score` objects only to feed `calibrate`; `_read_restatements` 0.54 s self for two reads; `_digest` 69,412 calls and 0.53 s cumulative; `CampaignTotal` re-running the whole 7-day `DelayForecast` (4,628 findings, 0.68 s). The machine was shared with other work: single runs reached 10 to 63 s while other jobs ran, so every comparison below is a pair measured back to back and the quiet-machine cluster is quoted.
 
@@ -268,7 +268,7 @@ Final head against the starting code, 10 interleaved pairs, quiet machine:
 | Before | 6.93 s | 5.83 to 7.30 | 839,207 B, `3a682a447ec937a5` |
 | After | 4.33 s | 3.95 to 4.42 | 839,207 B, `3a682a447ec937a5` |
 
-37% less wall time, 10 of 10 pairs faster, no overlap of the ranges. Process CPU fell from about 13.5 s to about 10.8 s, so the cores were not just kept busier. After: 2.4 cores in use, and the answer still spends most of it in DuckDB (`cut_stats`, `cells`, `totals`, the restatement read) and in building 14,755 estimate rows (`_to_row`, 0.75 s profiled).
+37% less wall time, 10 of 10 pairs faster, no overlap of the ranges. Process CPU fell from about 13.5 s to about 10.8 s, so the cores were not just kept busier. After: about 2.5 cores in use, and the answer still spends most of it in DuckDB (`cut_stats`, `cells`, `totals`, the restatement read) and in building 14,755 estimate rows (`_to_row`, 0.75 s profiled).
 
 ### Result, `changes`
 
@@ -280,6 +280,6 @@ No logged id or cache-key input changed. The hashed text of `estimate_key` and `
 
 ### Guards
 
-Counting tests, no clock: `tests/test_run_cost.py` fails on the previous code for each of: delay forecasts recomputed for one scope in a run, `Score` objects built by a run, more than two digests per estimate, and a shorter restatement read issuing its own query. `tests/test_changes_cost.py` fails on the previous code when a `changes` run groups frames in proportion to the number of campaigns (46 groupby calls with four campaigns against 40 with two; 40 and 40 after).
+Counting tests, no clock: `tests/test_run_cost.py` fails on the previous code for each of: delay forecasts recomputed for one scope in a run, `Score` objects built by a run, more than two digests per estimate, and a shorter restatement read issuing its own query. `tests/test_changes_cost.py` fails on the previous code when a `changes` run groups frames in proportion to the number of campaigns (46 groupby calls with four campaigns against 40 with two; equal after).
 
 Not done: sharing one `delivery_as_of` scan between `cut_stats`, `cells` and `totals` (a temporary table needs a lifetime the frozen `Snapshot` does not have), running analyses concurrently with each other, caching `profile(snap)` (called twice in `changes`).
