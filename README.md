@@ -112,7 +112,7 @@ adperf query "SELECT count(*) FROM raw.criteo_attribution"
 | `adperf load <source>...` | Appends the landed Parquet to `raw.*` tables |
 | `adperf build` | Creates `staging.*` views and `marts.*` tables from what is loaded |
 | `adperf query "<sql>"` | Runs SQL and prints the result |
-| `adperf analyze ctr`, `adperf analyze uplift` | Click-rate and uplift baselines |
+| `adperf analyze ctr`, `adperf analyze uplift` | Click-rate and uplift baselines (uplift needs `pip install -e ".[models]"`) |
 | `adperf secret set <name>` | Stores an API token in the OS credential store |
 
 [docs/data-sources.md](docs/data-sources.md) lists each source, its size, its licence and its options. The first full download needs about 20 GB of disk. Scripts in `scripts/` replay the engine on these datasets. Each file in `docs/findings/` names the script that reproduces it, and [docs/findings/2026-11-first-pass.md](docs/findings/2026-11-first-pass.md) has the full download sequence. Three kinds of source need something only you can supply: a Teads file, a Google Cloud project for the GA4 and GA360 samples, and a Meta Ad Library token. Scraping follows [docs/scraping-policy.md](docs/scraping-policy.md).

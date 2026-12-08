@@ -22,6 +22,7 @@ APP_DIRS = (
     "app/crates/adperf-tui/examples",
     "app/crates/gen-contract/src",
     "app/scripts",
+    "scripts/demo",
 )
 APP_SUFFIXES = (".ts", ".tsx", ".mjs", ".rs", ".css")
 TS_DIRECTIVE = re.compile(r"// @ts-expect-error: \S.*")

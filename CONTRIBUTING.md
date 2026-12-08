@@ -92,7 +92,7 @@ Pass `-Full` (PowerShell) or `--full` (shell) to run the full test suite. Code u
 
 ## Record the README GIFs
 
-The GIFs in `docs/media/` come from `scripts/demo/`. They show real data: the Conjura multi-region marketing dataset (Anderson 2024, CC BY 4.0, https://doi.org/10.6084/m9.figshare.25314841.v3), uploaded one day at a time through the real ingest path (`scripts/replay_conjura.py`'s `uploads` and `ingest`). Show this line next to the GIFs: "Demo data: Anderson, Anthony (2024). Multi-Region Marketing Mix Modelling (MMM) Dataset for Several eCommerce Brands. figshare. CC BY 4.0."
+The GIFs in `docs/media/` come from `scripts/demo/`. They show real data: the Conjura multi-region marketing dataset (Anderson 2024, CC BY 4.0, https://doi.org/10.6084/m9.figshare.25314841.v3), uploaded one day at a time through the real ingest path (`scripts/replay_conjura.py`'s `uploads` and `ingest`). Each Conjura series is a brand, shown as a campaign. Its display name is shortened from "All Territories / brand <brand id>" to "Brand <first 8 characters of the brand id>"; the ids and every number are the dataset's own. Show this line next to the GIFs: "Demo data: Anderson, Anthony (2024). Multi-Region Marketing Mix Modelling (MMM) Dataset for Several eCommerce Brands. figshare. CC BY 4.0."
 
 Windows only. The recorders never take focus or move the mouse. The terminal recordings run in their own console window placed off screen, driven with `WriteConsoleInputW` and captured with `PrintWindow`. The desktop recording starts the app without activating it and drives it over the Chrome DevTools Protocol.
 
