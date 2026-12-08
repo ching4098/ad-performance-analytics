@@ -227,3 +227,59 @@ Reading.
 - Fully contended cores cost 2x here, not 10x. Load alone does not account for 51 to 57 s.
 
 What stays unexplained: the 51 to 57 s. It was not reproduced with the profile's recipe, on the profile's commit or on main. The packaging runs did not record the machine load, whether other builds ran at the same time, or the file location of the copied ledger. A slow first `run` that recurs should be reported with those three facts and `python -X importtime` output; with the recipe above it takes about 8 s on this loaded machine and 6.6 s as measured on 7 Dec.
+
+## Cold `run` and `changes` made faster, answers unchanged (8 Dec 2026, #67)
+
+Goal: make cold `run` faster without changing any answer, then do the same for `changes` (issue #67, 10.1 s). Method: in-process `engine.answer_run(con, as_of=2026-01-31, show=10)` and `engine.answer_changes(con, as_of=2026-01-31)` in a fresh process per run, on a fresh copy of the Criteo replay ledger (1,028,506 observation rows, 212,427 logged estimates, empty answer cache and score memo), 16 logical cores, Windows 11, Python 3.12.7, duckdb 2.0.0. Sides alternate A, B, A, B. Answer identity is the sha256 of the envelope's JSON (`model_dump_json`) plus its byte length.
+
+### Baseline
+
+| Answer | Runs | Median (min to max) | Bytes | sha256, first 16 hex |
+|---|---|---|---|---|
+| `run` 2026-01-31 | 6 | 6.9 s (6.57 to 7.62), CPU 13.5 to 14.8 s, about 2 cores | 839,207 | `3a682a447ec937a5` |
+| `changes` 2026-01-31 | 5 | 7.8 s (7.49 to 8.17) | 551,734 | `892a5039de6cb225` |
+
+No field of either envelope varies between runs: the hash was equal in every run of every candidate, so no field needed excluding. (The cached `run` answer zeroes `newly_logged`; the cold answer used here does not.) `changes` on 2026-01-12, 21 and 27 also matched the old code byte for byte (`42d08746...`, `9dd22aab...`, `09aff16a...`), which exercises the day, segment and shift branches (267 day steps, 535 segment steps, 78 shifts in the 31 January answer).
+
+cProfile of the baseline `run` (8.7 s profiled): `scores` 0.67 s self and 1.37 s cumulative, building 69,232 `Score` objects only to feed `calibrate`; `_read_restatements` 0.54 s self for two reads; `_digest` 69,412 calls and 0.53 s cumulative; `CampaignTotal` re-running the whole 7-day `DelayForecast` (4,628 findings, 0.68 s). The machine was shared with other work: single runs reached 10 to 63 s while other jobs ran, so every comparison below is a pair measured back to back and the quiet-machine cluster is quoted.
+
+### Attempts
+
+All times are `engine.answer` seconds. "Pairs" is the number of interleaved A, B pairs.
+
+| # | Hypothesis (mantra) | Change | A to B | Verdict |
+|---|---|---|---|---|
+| 1 | Do less: `calibrate` needs six columns, not 69k dataclasses | `calibrate` reads `score_table` columns and groups them with numpy | 7.23 to 6.17 median, 6 pairs, 5 of 6 faster | kept; `Calibration` repr identical on 4 as_of and strictness combinations |
+| 2 | Don't do it again: `CampaignTotal` recomputes the delay forecast | `Snapshot.findings` keeps each (analysis, scope) | 6.37 to 5.67, 7 pairs | kept |
+| 3 | Do it concurrently: calibration does not read analysis output | fit calibration on its own cursor in one worker while analyses run | 5.53 to 5.20 (7 pairs); quiet cluster 5.15 to 5.35 to 4.77 to 4.93 (10 pairs, 8 of 10 faster) | kept |
+| 4 | Don't do it again: the 14-day restatement read is the 60-day read filtered | cut the shorter history from a longer one already read | first try 6 of 10 faster, median 0.16 s, not beyond spread; retried on the new head: quiet cluster 4.55 to 4.91 to 4.23 to 4.56, 9 of 12 faster | reverted once, then kept on the retry (see below) |
+| 5 | Do it once: `estimate_key` and `estimate_id` rehash on every access | `cached_property`; hashed text unchanged | 20 pairs, 14 faster, median 0.2 s (4%) | kept; call count 69k to 30k explains the size |
+| 6 | Do it less: `changes` slices and groups pandas frames 673 times | one groupby per sum for all campaigns, numpy slices per campaign | `changes` 7.34 (7.05 to 7.59) to 3.28 (2.95 to 3.34), 5 quiet pairs | kept |
+| 7 | Shared encoder instance in `_digest` | not built | microbenchmark of 70k digests: 0.32 s to 0.27 s | dropped, below noise |
+
+Attempt 4 is the one weak call. The first 10 pairs were inside the spread (median 0.16 s), so the change was reverted. The retry on the new head was run because the call count is exact (one 0.27 s query fewer) and 5 of 12 pairs fell in 40 to 60 s outliers from other jobs; the 4 quiet pairs and the quiet cluster agree with the predicted 0.28 s. It stays, with this caveat.
+
+### Result, `run`
+
+Final head against the starting code, 10 interleaved pairs, quiet machine:
+
+| | Median | Min to max | Envelope |
+|---|---|---|---|
+| Before | 6.93 s | 5.83 to 7.30 | 839,207 B, `3a682a447ec937a5` |
+| After | 4.33 s | 3.95 to 4.42 | 839,207 B, `3a682a447ec937a5` |
+
+37% less wall time, 10 of 10 pairs faster, no overlap of the ranges. Process CPU fell from about 13.5 s to about 10.8 s, so the cores were not just kept busier. After: 2.4 cores in use, and the answer still spends most of it in DuckDB (`cut_stats`, `cells`, `totals`, the restatement read) and in building 14,755 estimate rows (`_to_row`, 0.75 s profiled).
+
+### Result, `changes`
+
+Eight pairs; the first three overlapped with other jobs (old 48 to 56 s, new 30 to 38 s) and are not usable. The five quiet pairs: 7.34 s (7.05 to 7.59) before, 3.28 s (2.95 to 3.34) after, same envelope. The limit was per-campaign pandas overhead: 22,848 frame getitems and 2,019 groupby sums in the `_findings` loop. `groupby().sum()` uses compensated summation, so the new code keeps pandas for every sum that adds several rows and only moves them out of the loop; the same rows are added in the same order. The remaining 3 s are `DelayForecast` (1.1 s), `cut_stats` called twice, `totals`, and the restatement read.
+
+### Cache keys and ids
+
+No logged id or cache-key input changed. The hashed text of `estimate_key` and `estimate_id` is the same (the envelopes, which carry the estimate ids, are byte-identical). The answer cache key includes a hash of the engine sources (`docs/design/engine-core.md`, "The answer cache"), so these commits miss the cache once on first use after upgrade; no version bump is needed because no analysis output changed.
+
+### Guards
+
+Counting tests, no clock: `tests/test_run_cost.py` fails on the previous code for each of: delay forecasts recomputed for one scope in a run, `Score` objects built by a run, more than two digests per estimate, and a shorter restatement read issuing its own query. `tests/test_changes_cost.py` fails on the previous code when a `changes` run groups frames in proportion to the number of campaigns (46 groupby calls with four campaigns against 40 with two; 40 and 40 after).
+
+Not done: sharing one `delivery_as_of` scan between `cut_stats`, `cells` and `totals` (a temporary table needs a lifetime the frozen `Snapshot` does not have), running analyses concurrently with each other, caching `profile(snap)` (called twice in `changes`).
