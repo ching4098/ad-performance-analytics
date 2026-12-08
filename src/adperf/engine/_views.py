@@ -132,7 +132,14 @@ def reasons(unmet: Iterable[Unmet]) -> list[Reason]:
     out = []
     for u in dict.fromkeys(unmet):
         say, steps = _say.unmet(u)
-        out.append(Reason(code=u.code.value, say=say, next_steps=list(steps)))
+        out.append(
+            Reason(
+                code=u.code.value,
+                say=say,
+                next_steps=list(steps),
+                reminders=list(_say.reminders(u)),
+            )
+        )
     return out
 
 

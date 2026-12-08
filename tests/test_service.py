@@ -591,6 +591,46 @@ def _fresh(c: Client, path: str):
     return env.data
 
 
+def _thirty_day_reasons(c: Client, as_of: str):
+    data = _fresh(c, f"/campaigns/c1?as_of={as_of}")
+    (thirty,) = [g for g in data.unavailable if g.analysis.params == "horizon=30"]
+    return thirty.reasons
+
+
+def test_the_30_day_forecasts_reason_carries_the_day_to_upload_again(served):
+    c = Client(served())
+
+    reason = _thirty_day_reasons(c, AS_OF)[0]
+
+    (reminder,) = reason.reminders
+    assert reminder.on > day(8)
+    assert reason.next_steps[0].command.endswith(f"--known-at {reminder.on.isoformat()}")
+    assert reminder.say.code == f"remind.{reason.code}"
+    _, readiness = c.get(f"/readiness?as_of={AS_OF}")
+    rows = {r.analysis.params: r.availability for r in readiness.data.capabilities}
+    assert rows["horizon=30"].reasons[0].reminders == reason.reminders
+
+
+def test_a_reminder_as_of_an_earlier_day_is_unchanged_by_later_uploads(served, settings):
+    first = served()
+    before = [r.reminders for r in _thirty_day_reasons(Client(first), AS_OF)]
+    first.stop()
+    ledger = engine_ledger(settings)
+    try:
+        for d in range(9, 13):
+            ingest_day(ledger, d)
+    finally:
+        ledger.close()
+    c = Client(served())
+
+    after = [r.reminders for r in _thirty_day_reasons(c, AS_OF)]
+    latest = _thirty_day_reasons(c, day(12).isoformat())[0].reminders
+
+    assert before[0]
+    assert after == before
+    assert latest[0].on > before[0][0].on
+
+
 def test_a_decision_can_be_undone_and_the_brief_lists_what_was_decided(served):
     c = Client(served())
     _, env = c.get(f"/run?as_of={AS_OF}")

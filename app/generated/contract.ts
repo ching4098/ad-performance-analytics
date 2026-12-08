@@ -101,11 +101,16 @@ export interface Reason {
     | "metric_substituted"
     | "no_uploads";
   next_steps: NextStep[];
+  reminders: Reminder[];
   say: Say;
 }
 export interface NextStep {
   command: string;
   label: string;
+}
+export interface Reminder {
+  on: string;
+  say: Say;
 }
 export interface SegmentRef {
   breakdown: string;

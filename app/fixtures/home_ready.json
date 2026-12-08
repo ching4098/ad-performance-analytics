@@ -251,7 +251,8 @@
               "code": "unmet.metric_substituted",
               "text": "Segments are ranked by click rate instead: the export has impressions."
             },
-            "next_steps": []
+            "next_steps": [],
+            "reminders": []
           }
         ]
       },
@@ -274,6 +275,15 @@
               {
                 "label": "Upload the same dates again on or after 2026-02-08",
                 "command": "adperf ingest upload FILE --known-at 2026-02-08"
+              }
+            ],
+            "reminders": [
+              {
+                "on": "2026-02-08",
+                "say": {
+                  "code": "remind.needs_restated_history",
+                  "text": "Deliveries up to 09 Jan are now 30 days old. Upload those dates again so the engine can learn how late conversions arrive."
+                }
               }
             ]
           }

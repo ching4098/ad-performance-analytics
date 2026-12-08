@@ -2404,6 +2404,7 @@ impl ::std::convert::TryFrom<::std::string::String> for RankedClaimMetric {
 pub struct Reason {
     pub code: ReasonCode,
     pub next_steps: ::std::vec::Vec<NextStep>,
+    pub reminders: ::std::vec::Vec<Reminder>,
     pub say: Say,
 }
 #[derive(
@@ -2548,6 +2549,11 @@ impl ::std::convert::TryFrom<::std::string::String> for RecVerdict {
     ) -> ::std::result::Result<Self, self::error::ConversionError> {
         value.parse()
     }
+}
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+pub struct Reminder {
+    pub on: ::chrono::naive::NaiveDate,
+    pub say: Say,
 }
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 pub struct RunPayload {

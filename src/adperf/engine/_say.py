@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Iterable
-from datetime import date
+from datetime import date, timedelta
 from statistics import NormalDist
 from typing import TYPE_CHECKING
 
@@ -13,6 +13,7 @@ from adperf.contract.types import (
     Honesty,
     NextStep,
     NoRecord,
+    Reminder,
     Say,
     UploadRow,
 )
@@ -448,6 +449,27 @@ def unmet(u: Unmet) -> tuple[Say, tuple[NextStep, ...]]:
             has = "has" if chosen is Metric.CTR else "has no"
             text = f"Segments are ranked by {chosen.words} instead: the export {has} impressions."
     return Say(code=f"unmet.{u.code.value}", text=text), steps
+
+
+def reminders(u: Unmet) -> tuple[Reminder, ...]:
+    v = u.values
+    if u.code not in (Reason.SINGLE_UPLOAD, Reason.NEEDS_RESTATED_HISTORY) or not v["after"]:
+        return ()
+    on = _date(v["after"])
+    horizon = int(v["horizon"])
+    last = on - timedelta(days=horizon)
+    return (
+        Reminder(
+            on=on,
+            say=Say(
+                code=f"remind.{u.code.value}",
+                text=(
+                    f"Deliveries up to {last:%d %b} are now {horizon} days old. Upload those "
+                    "dates again so the engine can learn how late conversions arrive."
+                ),
+            ),
+        ),
+    )
 
 
 def _again(v: dict[str, float | int | str]) -> tuple[NextStep, ...]:

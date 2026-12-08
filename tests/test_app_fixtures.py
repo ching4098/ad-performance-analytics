@@ -115,6 +115,8 @@ def test_the_campaign_fixture_has_early_days_and_an_unavailable_30_day_forecast(
     assert data["horizons"][0]["days"]
     thirty = [u for u in data["unavailable"] if u["analysis"]["params"] == "horizon=30"]
     assert thirty and thirty[0]["reasons"][0]["next_steps"]
+    (reminder,) = thirty[0]["reasons"][0]["reminders"]
+    assert reminder["on"] > built["campaign_early"]["as_of"]
 
 
 def test_the_segments_fixtures_cover_a_clear_lead_and_each_way_to_be_unclear(built):
@@ -153,6 +155,7 @@ def test_an_empty_ledger_is_the_typed_first_run_state(built):
     assert data["state"] == "empty"
     assert data["reason"]["code"] == "no_uploads"
     assert [s["label"] for s in data["reason"]["next_steps"]] == ["Choose an export"]
+    assert data["reason"]["reminders"] == []
 
 
 def test_the_uploads_fixtures_list_each_upload_and_an_empty_ledger_is_the_first_run_state(built):

@@ -102,10 +102,16 @@ class Settled(Wire):
     say: Say
 
 
+class Reminder(Wire):
+    on: date
+    say: Say
+
+
 class Reason(Wire):
     code: ReasonCode
     say: Say
     next_steps: list[NextStep]
+    reminders: list[Reminder]
 
 
 Reasons = Annotated[list[Reason], Field(min_length=1)]

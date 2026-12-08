@@ -78,7 +78,8 @@
               "code": "unmet.metric_substituted",
               "text": "Segments are ranked by click rate instead: the export has impressions."
             },
-            "next_steps": []
+            "next_steps": [],
+            "reminders": []
           }
         ]
       }

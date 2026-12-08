@@ -2258,6 +2258,13 @@
           "title": "Next Steps",
           "type": "array"
         },
+        "reminders": {
+          "items": {
+            "$ref": "#/$defs/Reminder"
+          },
+          "title": "Reminders",
+          "type": "array"
+        },
         "say": {
           "$ref": "#/$defs/Say"
         }
@@ -2265,7 +2272,8 @@
       "required": [
         "code",
         "say",
-        "next_steps"
+        "next_steps",
+        "reminders"
       ],
       "title": "Reason",
       "type": "object"
@@ -2304,6 +2312,25 @@
         "basis"
       ],
       "title": "Rec",
+      "type": "object"
+    },
+    "Reminder": {
+      "additionalProperties": false,
+      "properties": {
+        "on": {
+          "format": "date",
+          "title": "On",
+          "type": "string"
+        },
+        "say": {
+          "$ref": "#/$defs/Say"
+        }
+      },
+      "required": [
+        "on",
+        "say"
+      ],
+      "title": "Reminder",
       "type": "object"
     },
     "RunPayload": {

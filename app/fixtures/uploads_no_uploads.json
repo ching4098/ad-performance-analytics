@@ -15,7 +15,8 @@
           "label": "Choose an export",
           "command": "adperf ingest upload FILE"
         }
-      ]
+      ],
+      "reminders": []
     }
   }
 }

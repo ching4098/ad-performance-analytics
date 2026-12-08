@@ -4,7 +4,7 @@ import type { EnvelopeCampaignPayload } from "../../generated/contract";
 import early from "../../fixtures/campaign_early.json";
 import segmentsClear from "../../fixtures/segments_clear.json";
 import { type CampaignAnswer, parseCampaign } from "../api";
-import { count, dayShort, money } from "../format";
+import { count, day, dayShort, money } from "../format";
 import { InspectProvider } from "../shared";
 import { CampaignScreen, CampaignView } from "./Campaign";
 
@@ -62,6 +62,22 @@ describe("Campaign with a payload from the real engine", () => {
     expect(box.getByText(reason?.say.text ?? "")).toBeInTheDocument();
     expect(box.getByText(reason?.next_steps[0]?.label ?? "")).toBeInTheDocument();
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
+  });
+
+  it("names the day the service gives for uploading again, not one the screen works out", () => {
+    const body = structuredClone(earlyEnv);
+    const thirty = body.data.unavailable.find((u) => u.analysis.params === "horizon=30");
+    const reminder = thirty?.reasons[0]?.reminders[0];
+    if (!thirty || !reminder) throw new Error("fixture has no 30-day reminder");
+    reminder.on = "2031-07-04";
+    const { unmount } = view(fresh(body));
+    fireEvent.click(screen.getByRole("tab", { name: "30-day forecast" }));
+    expect(screen.getByTestId("remind-on")).toHaveTextContent(day("2031-07-04"));
+    unmount();
+    for (const reason of thirty.reasons) reason.reminders = [];
+    view(fresh(body));
+    fireEvent.click(screen.getByRole("tab", { name: "30-day forecast" }));
+    expect(screen.queryByTestId("remind-on")).not.toBeInTheDocument();
   });
 
   it("keeps the early and 30-day forecasts apart when both exist", () => {
