@@ -311,6 +311,31 @@ def decision_cases() -> Iterator[Case]:
         "handle",
         lambda w: ["recommend", "reject", w.recs[1]],
     )
+    for name, value in ids:
+        yield cmd(
+            f"cmd.undo.{name}",
+            "command recommend undo",
+            "arg.id",
+            f"id={value[:30]!r}",
+            "refuse",
+            ["recommend", "undo", "--", value],
+        )
+    yield cmd(
+        "cmd.undo.pending",
+        "command recommend undo",
+        "arg.id",
+        "a recommendation with no decision",
+        "either",
+        lambda w: ["recommend", "undo", w.recs[0]],
+    )
+    yield cmd(
+        "cmd.undo.json_unknown",
+        "command recommend undo",
+        "option.json",
+        "unknown id with --json",
+        "refuse",
+        ["recommend", "undo", "--json", "r-0000000000"],
+    )
     yield cmd(
         "cmd.approve.then_reject",
         "command recommend approve",

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import sys
 import threading
@@ -180,21 +181,21 @@ def declared_commands() -> set[str]:
     return found
 
 
-def coverage(results: list[Result]) -> tuple[list[tuple[str, int]], list[tuple[str, int]]]:
+def coverage(cases: list[Case]) -> tuple[list[tuple[str, int]], list[tuple[str, int]]]:
     routes: Counter[str] = Counter({r: 0 for r in declared_routes()})
     commands: Counter[str] = Counter({c: 0 for c in declared_commands()})
-    for r in results:
-        entry = r.case.entry.replace("/*", "/{id}")
+    for case in cases:
+        entry = case.entry.replace("/*", "/{id}")
         if entry in routes:
             routes[entry] += 1
         name = entry.removeprefix("command ")
         if name in commands:
             commands[name] += 1
-        for extra in COVERS_EXTRA.get(r.case.family, ()):
+        for extra in COVERS_EXTRA.get(case.family, ()):
             if extra in commands:
                 commands[extra] += 1
-        if r.case.family == "usage":
-            words = " ".join(r.case.input.split()[:3])
+        if case.family == "usage":
+            words = " ".join(case.input.split()[:3])
             for c in commands:
                 if words.startswith(c):
                     commands[c] += 1
@@ -209,7 +210,6 @@ def cell(text: str, limit: int = 110) -> str:
 
 def write_report(
     sweep: Sweep,
-    world: World,
     out: Path,
     args: argparse.Namespace,
     seconds: float,
@@ -293,7 +293,7 @@ def write_report(
             + " | ".join(str(row.get(c, 0)) for c in CLASSES)
             + f" | {sum(row.values())} |"
         )
-    route_cover, command_cover = coverage(results)
+    route_cover, command_cover = coverage([r.case for r in results])
     lines += [
         "",
         "## Coverage derived from the code",
@@ -380,6 +380,9 @@ def parse() -> argparse.Namespace:
     p.add_argument(
         "--ids", type=Path, default=None, help="write the case id and outcome of every case"
     )
+    p.add_argument(
+        "--baseline", type=Path, default=None, help="write the failing case ids and their class"
+    )
     p.add_argument("--list", action="store_true")
     return p.parse_args()
 
@@ -400,22 +403,15 @@ def collect(args: argparse.Namespace) -> list[Case]:
     return cases
 
 
-def main() -> int:
-    args = parse()
-    cases = collect(args)
-    if args.list:
-        for c in cases:
-            print(c.id)
-        return 0
-    started = time.monotonic()
+def run_cases(
+    cases: list[Case], workers: int, quiet: bool = False
+) -> tuple[list[Result], Counter[str]]:
     root = scratch_root()
     world = World(root)
-    sweep = Sweep()
     try:
         problem = world.prepare()
         if problem:
-            print(f"setup failed: {problem}", file=sys.stderr)
-            return 1
+            raise RuntimeError(f"setup failed: {problem}")
         last = [c for c in cases if c.family == "liveness"]
         first = sorted((c for c in cases if c.family != "liveness"), key=lambda c: -c.deadline)
         total = len(first) + len(last)
@@ -427,34 +423,65 @@ def main() -> int:
             result = execute(case, world)
             with lock:
                 done += 1
-                print(
-                    f"[{done}/{total}] {result.outcome:<13} {case.id} ({result.seconds:.1f}s)",
-                    flush=True,
-                )
+                if not quiet:
+                    print(
+                        f"[{done}/{total}] {result.outcome:<13} {case.id} ({result.seconds:.1f}s)",
+                        flush=True,
+                    )
             return result
 
-        with ThreadPoolExecutor(max_workers=args.workers) as pool:
-            sweep.results = list(pool.map(one, first))
-        sweep.results += [one(c) for c in last]
-        mark_inconsistent(sweep.results)
-        traces = service_tracebacks(world)
-        write_report(sweep, world, args.out, args, time.monotonic() - started, traces)
-        counts = Counter(r.outcome for r in sweep.results)
-        ids = args.ids or args.out.with_suffix(".ids.txt")
-        ids.write_text(
-            "".join(
-                f"{r.case.id}\t{r.outcome}\n"
-                for r in sorted(sweep.results, key=lambda r: r.case.id)
-            ),
-            encoding="utf-8",
-        )
-        route_cover, command_cover = coverage(sweep.results)
-        print("uncovered:", [n for n, c in route_cover + command_cover if c == 0])
-        print("report:", args.out)
-        print({name: counts.get(name, 0) for name in CLASSES})
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            results = list(pool.map(one, first))
+        results += [one(c) for c in last]
+        mark_inconsistent(results)
+        return results, service_tracebacks(world)
     finally:
         world.close()
         drop(root)
+
+
+def baseline_of(results: list[Result]) -> dict[str, str]:
+    return {
+        r.case.id: r.outcome
+        for r in sorted(results, key=lambda r: r.case.id)
+        if r.outcome in PROBLEMS
+    }
+
+
+def write_baseline(results: list[Result], path: Path) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(baseline_of(results), indent=1) + "\n", encoding="utf-8")
+
+
+def main() -> int:
+    args = parse()
+    cases = collect(args)
+    if args.list:
+        for c in cases:
+            print(c.id)
+        return 0
+    started = time.monotonic()
+    try:
+        results, traces = run_cases(cases, args.workers)
+    except RuntimeError as exc:
+        print(exc, file=sys.stderr)
+        return 1
+    sweep = Sweep(results)
+    write_report(sweep, args.out, args, time.monotonic() - started, traces)
+    counts = Counter(r.outcome for r in sweep.results)
+    ids = args.ids or args.out.with_suffix(".ids.txt")
+    ids.write_text(
+        "".join(
+            f"{r.case.id}\t{r.outcome}\n" for r in sorted(sweep.results, key=lambda r: r.case.id)
+        ),
+        encoding="utf-8",
+    )
+    if args.baseline:
+        write_baseline(results, args.baseline)
+    route_cover, command_cover = coverage([r.case for r in sweep.results])
+    print("uncovered:", [n for n, c in route_cover + command_cover if c == 0])
+    print("report:", args.out)
+    print({name: counts.get(name, 0) for name in CLASSES})
     return 0
 
 

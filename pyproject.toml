@@ -30,7 +30,7 @@ mmm = ["pymc-marketing>=1.5"]
 hf = ["huggingface_hub>=2.6"]
 secrets = ["keyring>=25.7"]
 gcp = ["google-cloud-bigquery>=3.47.1", "db-dtypes>=1.9"]
-dev = ["pytest>=9.2", "ruff>=0.17.6", "scikit-learn>=1.9.1", "mypy>=2.4.1"]
+dev = ["pytest>=9.2", "hypothesis>=6.100", "ruff>=0.17.6", "scikit-learn>=1.9.1", "mypy>=2.4.1"]
 
 [project.scripts]
 adperf-engine = "adperf.commands:app"
@@ -41,7 +41,8 @@ packages = ["src/adperf"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src", "."]
-addopts = "-q"
+addopts = "-q -m 'not sweep'"
+markers = ["sweep: runs every abnormal input probe against real entry points (minutes)"]
 
 [tool.mypy]
 # The package is checked on every test run (tests/test_types.py) and in CI. The engine's
