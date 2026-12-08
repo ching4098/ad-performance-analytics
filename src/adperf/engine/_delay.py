@@ -174,7 +174,7 @@ class DelayForecast:
 
     @property
     def key(self) -> AnalysisKey:
-        return AnalysisKey("delay_forecast", 5, f"horizon={self.horizon_days}")
+        return AnalysisKey("delay_forecast", 6, f"horizon={self.horizon_days}")
 
     @property
     def requires(self) -> tuple[Requirement, ...]:

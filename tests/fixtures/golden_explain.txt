@@ -64,14 +64,14 @@ C2, 22 Jan to 28 Jan: 626 conversions by day 7 against 636 in the 7 days before 
   ! Recent days are still missing late conversions.
 
 === late-conversions ('delay_forecast', 'CONVERSIONS', True, False, ('immature',), '', True)
-C1, 28 Jan: about 81 conversions by day 7 (early forecast; 80% range 79 to 82). 27 so far.
+C1, 28 Jan: about 81 conversions by day 7 (early forecast; 80% range 79 to 83). 27 so far.
   - 27 conversions had arrived 0 day(s) after delivery.
   - By this age the campaign has usually seen 40% of its count at the horizon (from 1,896 of its own conversions, pulled toward the 40% seen across all campaigns).
   - Its 2,000 clicks at the campaign's usual 4.52% conversions per click would bring about 90.5.
   - Weighing the two: 80.8 conversions by day 7.
   - At that count the day's cost per conversion is 12.37, not the 37.04 it shows today.
   ! Recent days are still missing late conversions.
-  Track record: of 28 earlier forecasts made at age=0d, 100% landed inside their range. This one was scaled by 1.00 and its range widened x0.10.
+  Track record: of 28 earlier forecasts made at age=0d, 100% landed inside their range. This one was scaled by 1.00 and its range widened x0.11.
 
 === late-conversions ('segment_ranking', 'CTR', False, True, (), '', False)
 For C1, device desktop ranks 2 on click rate: 3.33% from 01 Jan to 28 Jan (80% range 3.33% to 3.34%).

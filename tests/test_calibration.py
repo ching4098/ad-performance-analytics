@@ -108,7 +108,7 @@ def test_a_baseline_missing_from_some_forecasts_is_left_out_of_the_scorecard(led
 
 
 def test_a_track_record_with_nothing_scored_is_empty(ledger):
-    _run(ledger, range(3), (engine.DelayForecast(),))
+    _run(ledger, range(12), (engine.DelayForecast(),))
     assert engine.track_record(ledger, as_of=day(2)) == []
     assert engine.track_record(ledger, as_of=day(2), by="size") == []
 
@@ -367,3 +367,55 @@ def test_a_stratum_where_nothing_ever_converted_gets_a_real_bounded_bias(ledger)
     assert all(0.1 < e.calibration.bias < 1.0 for e in unseen), (
         "an all-zero stratum is fitted from its zero outcomes, not floored toward zero"
     )
+
+
+_DELAY = engine.AnalysisKey("delay_forecast", 6, "horizon=7")
+_MISSES = (6.0, 8.0, 10.0, 12.0, 14.0, 16.0, 9.0, 11.0, 13.0, 10.0)
+
+
+def _scores(stratum: str, n: int, *, settled: bool) -> list[engine.Score]:
+    out = []
+    for i in range(n):
+        actual = 10.0 if settled else _MISSES[i % len(_MISSES)]
+        lo, hi = (9.0, 11.0) if settled else (8.0, 12.0)
+        out.append(
+            engine.Score(
+                estimate_id=f"{stratum}-{i}",
+                analysis=_DELAY,
+                stratum=stratum,
+                as_of=EPOCH,
+                resolved_on=EPOCH,
+                actual=actual,
+                raw=engine.Interval(10.0, lo, hi, 0.8),
+                corrected=engine.Interval(10.0, lo, hi, 0.8),
+                baselines={"naive": 5.0},
+                metric=engine.Metric.CONVERSIONS,
+                events=50.0,
+            )
+        )
+    return out
+
+
+def test_the_newest_stratum_is_not_dragged_down_by_settled_strata_in_its_size_band():
+    scores = (
+        _scores("age=0d", 100, settled=False)
+        + _scores("age=1d", 100, settled=False)
+        + _scores("age=0d,none_seen", 100, settled=False)
+        + _scores("age=5d", 1200, settled=True)
+    )
+    fitted = engine.calibration.calibrate(scores)
+    newest = fitted.for_(_DELAY, "age=0d", 50.0)
+    one_day_old = fitted.for_(_DELAY, "age=1d", 50.0)
+    unseen = fitted.for_(_DELAY, "age=0d,none_seen", 50.0)
+    assert newest.widen > 5 * one_day_old.widen, (
+        "age 0 takes its own size factor, shrunk toward the pooled one"
+    )
+    assert unseen.widen == one_day_old.widen, (
+        "only the newest stratum with something seen is exempt"
+    )
+
+
+def test_the_delay_forecast_names_its_newest_stratum_as_calibration_expects(ledger):
+    report = _run(ledger, range(12), (engine.DelayForecast(),))
+    strata = {e.finding.commitment.stratum for e in report.estimates if e.is_prediction}
+    assert engine.calibration.NEWEST_STRATUM in strata

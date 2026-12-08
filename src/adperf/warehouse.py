@@ -5,6 +5,7 @@ from pathlib import Path
 import duckdb
 
 from adperf.config import Settings, get_settings
+from adperf.duck import open_duckdb
 from adperf.engine import ensure_delivery_table
 from adperf.loading import LOAD_LOG_DDL, qualified
 
@@ -16,7 +17,7 @@ def connect(
 ) -> duckdb.DuckDBPyConnection:
     path = path or (settings or get_settings()).warehouse
     path.parent.mkdir(parents=True, exist_ok=True)
-    con = duckdb.connect(str(path))
+    con = open_duckdb(path)
     init_warehouse(con)
     return con
 

@@ -866,7 +866,7 @@
         "what": "forecasts",
         "analysis": {
           "name": "delay_forecast",
-          "version": 5,
+          "version": 6,
           "params": "horizon=7"
         },
         "title": "Conversions by day 7 after delivery (early forecast)",
@@ -888,7 +888,7 @@
             },
             "number": {
               "state": "estimated",
-              "estimate_id": "1bebdeb608ca5586",
+              "estimate_id": "12c3f93a9e7bd729",
               "value": {
                 "point": 92.20580176657822,
                 "lo": 73.0,
@@ -923,7 +923,7 @@
             },
             "number": {
               "state": "estimated",
-              "estimate_id": "ab9cb6fe528f1396",
+              "estimate_id": "f173af5dd120b6a5",
               "value": {
                 "point": 85.83788456573612,
                 "lo": 68.0,
@@ -958,7 +958,7 @@
             },
             "number": {
               "state": "estimated",
-              "estimate_id": "5ede72e80dbeeef7",
+              "estimate_id": "890d0798ba215a5d",
               "value": {
                 "point": 77.30465019345894,
                 "lo": 61.0,
@@ -993,7 +993,7 @@
             },
             "number": {
               "state": "estimated",
-              "estimate_id": "dc1c214b77f090d1",
+              "estimate_id": "5584ac1b16fec167",
               "value": {
                 "point": 59.772998842720106,
                 "lo": 47.0,
@@ -1028,7 +1028,7 @@
             },
             "number": {
               "state": "estimated",
-              "estimate_id": "c4d3cf87d5aab635",
+              "estimate_id": "1dfa28b215b35c3b",
               "value": {
                 "point": 91.68390471528882,
                 "lo": 74.0,
@@ -1063,7 +1063,7 @@
             },
             "number": {
               "state": "estimated",
-              "estimate_id": "7a02610cddbc1e2c",
+              "estimate_id": "fb8ecda83401800c",
               "value": {
                 "point": 90.4348076306219,
                 "lo": 73.0,
@@ -1098,7 +1098,7 @@
             },
             "number": {
               "state": "estimated",
-              "estimate_id": "526bb378e4e2b0fb",
+              "estimate_id": "291767a018d20092",
               "value": {
                 "point": 79.2872381201552,
                 "lo": 64.0,
@@ -1133,7 +1133,7 @@
             },
             "number": {
               "state": "estimated",
-              "estimate_id": "c496edb46e3a03df",
+              "estimate_id": "fa324fcc13b16015",
               "value": {
                 "point": 59.33219786207029,
                 "lo": 47.0,
@@ -1168,7 +1168,7 @@
             },
             "number": {
               "state": "estimated",
-              "estimate_id": "80dcd50ffab9b9c7",
+              "estimate_id": "4025c2c50747e2ea",
               "value": {
                 "point": 84.66221228357311,
                 "lo": 68.0,
@@ -1203,7 +1203,7 @@
             },
             "number": {
               "state": "estimated",
-              "estimate_id": "f75992c8cd634710",
+              "estimate_id": "56a45c5cb21996dd",
               "value": {
                 "point": 83.95047494923602,
                 "lo": 68.0,
@@ -1228,7 +1228,7 @@
         "kind": "unavailable",
         "analysis": {
           "name": "delay_forecast",
-          "version": 5,
+          "version": 6,
           "params": "horizon=30"
         },
         "title": "Conversions by day 30 after delivery (30-day forecast)",
