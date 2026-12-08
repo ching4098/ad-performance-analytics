@@ -16,6 +16,7 @@ from adperf import engine
 from adperf.engine import calibration as cal
 
 AGE = re.compile(r"age=(\d+)d")
+SEEN = re.compile(r"age=(\d+)d")
 HORIZON = re.compile(r"horizon=(\d+)")
 AGE_EDGES = (0, 1, 3, 7, 14)
 BAND_LOW, BAND_HIGH, MIN_STRATUM = 0.75, 0.85, 200
@@ -29,6 +30,8 @@ class Variant:
     skip_floored: bool = False
     age0_only: bool = False
     seen_only: bool = False
+    floored_weight: float = 1.0
+    own_to_age: int = 0
 
 
 VARIANTS: dict[str, Variant] = {
@@ -58,12 +61,37 @@ VARIANTS: dict[str, Variant] = {
     "age0_seen_shrunk_300": Variant(
         scope="stratum", age0_only=True, seen_only=True, shrink_k=300.0
     ),
+    "floored_weight_50": Variant(floored_weight=0.5),
+    "floored_weight_25": Variant(floored_weight=0.25),
+    "floored_weight_10": Variant(floored_weight=0.1),
+    "age0_seen_shrunk_300_floored_weight_25": Variant(
+        scope="stratum", age0_only=True, seen_only=True, shrink_k=300.0, floored_weight=0.25
+    ),
+    "age04_seen_shrunk_300": Variant(
+        scope="stratum", age0_only=True, seen_only=True, shrink_k=300.0, own_to_age=4
+    ),
+    "age04_seen_shrunk_300_drop_floored": Variant(
+        scope="stratum",
+        age0_only=True,
+        seen_only=True,
+        shrink_k=300.0,
+        own_to_age=4,
+        drop_floored=True,
+    ),
+    "age0_seen_shrunk_300_drop_floored": Variant(
+        scope="stratum", age0_only=True, seen_only=True, shrink_k=300.0, drop_floored=True
+    ),
 }
 
 
 def age_of(stratum: str) -> int | None:
     m = AGE.search(stratum)
     return int(m.group(1)) if m else None
+
+
+def seen_up_to(stratum: str, oldest: int) -> bool:
+    m = SEEN.fullmatch(stratum)
+    return m is not None and int(m.group(1)) <= oldest
 
 
 def age_band(stratum: str) -> str:
@@ -160,7 +188,7 @@ def fit_day(df, a, train: np.ndarray, variant: Variant):
                     ((analysis, stratum), a["band"][i], a["ageband"][i], zi / widen, floored)
                 )
     factors = factor_table(residual, variant, df)
-    return by_stratum, factors
+    return by_stratum, factors, residual
 
 
 def _quantile(ratios: list[float], level: float) -> float:
@@ -170,12 +198,16 @@ def _quantile(ratios: list[float], level: float) -> float:
 def factor_table(residual, variant: Variant, df):
     levels = {a: float(v) for a, v in df.groupby("analysis").interval_level.first().items()}
     pooled: dict[tuple, list[float]] = defaultdict(list)
+    weights: dict[tuple, list[float]] = defaultdict(list)
     child: dict[tuple, list[float]] = defaultdict(list)
     for (analysis, stratum), band, ageb, ratio, floored in residual:
         if variant.drop_floored and floored:
             continue
         pooled[(analysis, band)].append(ratio)
-        if variant.age0_only and (stratum != "age=0d" if variant.seen_only else ageb != "a0+"):
+        weights[(analysis, band)].append(variant.floored_weight if floored else 1.0)
+        if variant.age0_only and (
+            not seen_up_to(stratum, variant.own_to_age) if variant.seen_only else ageb != "a0+"
+        ):
             continue
         if variant.scope == "stratum":
             child[(analysis, stratum, band)].append(ratio)
@@ -184,9 +216,14 @@ def factor_table(residual, variant: Variant, df):
     out: dict[tuple, float] = {}
     base: dict[tuple, float] = {}
     for key, r in pooled.items():
-        n = len(r)
+        w = np.array(weights[key])
+        n = float(w.sum())
         if n >= cal.MIN_SCORED:
-            q = _quantile(r, levels[key[0]])
+            q = (
+                _quantile(r, levels[key[0]])
+                if variant.floored_weight == 1.0
+                else float(np.quantile(r, levels[key[0]], weights=w, method="inverted_cdf"))
+            )
             base[key] = 1.0 + (q - 1.0) * n / (n + cal.SHRINK)
     if variant.scope == "none":
         return {}
@@ -265,10 +302,64 @@ def simulate(df: pd.DataFrame, a: dict, variant: Variant) -> pd.DataFrame:
     for day in np.unique(as_of):
         train = (as_of < day) & (resolved <= day)
         test = as_of == day
-        by_stratum, factors = fit_day(df, a, train, variant) if train.any() else ({}, {})
+        by_stratum, factors, _ = fit_day(df, a, train, variant) if train.any() else ({}, {}, [])
         pt, lo, hi = corrected(df, a, test, by_stratum, factors, variant)
         c_point[test], c_lo[test], c_hi[test] = pt, lo, hi
     return df.assign(c_point=c_point, c_lo=c_lo, c_hi=c_hi)
+
+
+def pooled_by_day(df: pd.DataFrame, a: dict) -> pd.DataFrame:
+    levels = {k: float(v) for k, v in df.groupby("analysis").interval_level.first().items()}
+    as_of, resolved = df.as_of.to_numpy(), df.resolved_on.to_numpy()
+    rows = []
+    for day in np.unique(as_of):
+        train = (as_of < day) & (resolved <= day)
+        if not train.any():
+            continue
+        _, factors, residual = fit_day(df, a, train, VARIANTS["shipped"])
+        tab = pd.DataFrame(residual, columns=["key", "band", "ageband", "ratio", "floored"])
+        tab["analysis"] = [k[0] for k in tab.key]
+        tab["stratum"] = [k[1] for k in tab.key]
+        for (analysis, band), g in tab.groupby(["analysis", "band"]):
+            kept = g[~g.floored]
+            n = len(kept)
+            unfloored = (
+                1.0 + (_quantile(list(kept.ratio), levels[analysis]) - 1.0) * n / (n + cal.SHRINK)
+                if n >= cal.MIN_SCORED
+                else float("nan")
+            )
+            rows.append(
+                {
+                    "as_of": pd.Timestamp(day).date().isoformat(),
+                    "analysis": analysis,
+                    "band": band,
+                    "scores": len(g),
+                    "factor": factors.get((analysis, band), float("nan")),
+                    "floored_share": float(g.floored.mean()),
+                    "floored_strata": int(g[g.floored].stratum.nunique()),
+                    "strata": int(g.stratum.nunique()),
+                    "factor_without_floored": unfloored,
+                }
+            )
+    return pd.DataFrame(rows)
+
+
+def halves(r: pd.DataFrame) -> dict:
+    days = np.sort(r.as_of.unique())
+    median = days[len(days) // 2]
+    r = r.assign(
+        hit=covers(r.c_lo, r.c_hi, r.actual),
+        late=r.as_of >= median,
+        horizon=[int(m.group(1)) if (m := HORIZON.search(x)) else 0 for x in r.analysis],
+    )
+    delay = r[r.analysis.str.startswith("delay_forecast")]
+    age0 = delay[delay.stratum == "age=0d"].groupby(["horizon", "late"]).hit.mean()
+    strata = {}
+    for (an, st, late), g in r[~r.analysis.str.startswith("segment_ranking")].groupby(
+        ["analysis", "stratum", "late"]
+    ):
+        strata[(an, st, bool(late))] = (len(g), float(g.hit.mean()))
+    return {"age0": age0.to_dict(), "strata": strata}
 
 
 def covers(lo, hi, x) -> np.ndarray:
@@ -319,6 +410,7 @@ def run_variant(args: tuple[str, str]) -> tuple[str, dict, int]:
         r.c_hi, r.hi, rtol=1e-6, atol=1e-6
     )
     result = table(r)
+    result["halves"] = halves(r)
     result["logged_range_mismatch"] = int((~exact).sum())
     result["logged_coverage_flips"] = mismatch
     return name, result, len(df)
@@ -380,7 +472,59 @@ def render(dataset: str, results: dict[str, dict]) -> str:
     for name, res in results.items():
         cells = [f"{100 * pooled_cov(res, ks):.1f}" for ks in groups.values()]
         lines.append(f"| {name} | " + " | ".join(cells) + " |")
-    lines += ["", "Weighted error and sum ratio per age against shipped:", ""]
+    base_n: dict = {}
+    for (an, st, _late), (n, _c) in base["halves"]["strata"].items():
+        base_n[(an, st)] = base_n.get((an, st), 0) + n
+    lines += [
+        "",
+        "Out of sample, early and late halves of the as-of days (age 0 coverage in %):",
+        "",
+    ]
+    hs = sorted({h for res in results.values() for h, _ in res["halves"]["age0"]})
+    cols = [f"{h}d age 0 {w}" for h in hs for w in ("early", "late")]
+    lines += [
+        "| Variant | "
+        + " | ".join(cols)
+        + " | in band early/late | below early/late | leave early/late |",
+        "|" + "---|" * (len(cols) + 4),
+    ]
+    for name, res in results.items():
+        cells = [
+            f"{100 * res['halves']['age0'].get((h, late), float('nan')):.1f}"
+            for h in hs
+            for late in (False, True)
+        ]
+        counts = []
+        for late in (False, True):
+            now = {
+                k[:2]: band_state(c)
+                for k, (n, c) in res["halves"]["strata"].items()
+                if k[2] == late and base_n[k[:2]] >= MIN_STRATUM
+            }
+            was = {
+                k[:2]: band_state(c)
+                for k, (n, c) in base["halves"]["strata"].items()
+                if k[2] == late and base_n[k[:2]] >= MIN_STRATUM
+            }
+            counts.append(
+                (
+                    sum(v == "in" for v in now.values()),
+                    sum(v == "below" for v in now.values()),
+                    sum(was[k] == "in" and now[k] != "in" for k in now),
+                )
+            )
+        lines.append(
+            f"| {name} | "
+            + " | ".join(cells)
+            + " | "
+            + " | ".join(f"{counts[0][i]} / {counts[1][i]}" for i in range(3))
+            + " |"
+        )
+    lines += [
+        "",
+        "Weighted error and sum ratio per age against shipped:",
+        "",
+    ]
     for name, res in results.items():
         d_err = max(
             abs(res["per_age_seen"][k]["error"] - base["per_age_seen"][k]["error"]) for k in keys
@@ -418,9 +562,13 @@ def main() -> None:
     ap.add_argument("--variants", default=",".join(VARIANTS))
     ap.add_argument("--name", default="dataset")
     ap.add_argument("--out", type=Path)
+    ap.add_argument("--by-day", type=Path)
     args = ap.parse_args()
     if not args.cache.exists():
         load(args.warehouse).to_parquet(args.cache)
+    if args.by_day:
+        frame = pd.read_parquet(args.cache)
+        pooled_by_day(frame, prepare(frame)).to_csv(args.by_day, index=False)
     names = args.variants.split(",")
     if "shipped" not in names:
         names.insert(0, "shipped")
