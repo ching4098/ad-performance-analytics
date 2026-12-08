@@ -346,10 +346,10 @@ pub(crate) fn estimate_lines(
         return lines;
     };
     let to_come = f.value.point - f.so_far;
-    let (arrow, style) = if to_come >= 0.0 {
-        (up, theme.good)
-    } else {
-        (down, theme.bad)
+    let (to_come_text, style) = match to_come.round() as i64 {
+        0 => ("0 to come".to_owned(), theme.muted),
+        n if n > 0 => (format!("{up} {} to come", signed(to_come)), theme.good),
+        _ => (format!("{down} {} to come", signed(to_come)), theme.bad),
     };
     let cost = cpa.map(|c| {
         let (mark, style) = match shapes::percent(c.so_far, c.value.point) {
@@ -374,10 +374,7 @@ pub(crate) fn estimate_lines(
             ),
             theme.text,
         );
-        first.push(Span::styled(
-            format!("{arrow} {} to come  ", signed(to_come)),
-            style,
-        ));
+        first.push(Span::styled(format!("{to_come_text}  "), style));
         first.push(Span::styled(
             format!("80% range {} to {}", group(f.value.lo), group(f.value.hi)),
             theme.muted,
@@ -406,7 +403,7 @@ pub(crate) fn estimate_lines(
         "best estimate",
         vec![
             Span::styled(format!("{}  ", group(f.value.point)), bold(theme.text)),
-            Span::styled(format!("{arrow} {} to come", signed(to_come)), style),
+            Span::styled(to_come_text, style),
         ],
     ));
     lines.push(kv(

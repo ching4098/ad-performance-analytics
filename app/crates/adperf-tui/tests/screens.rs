@@ -647,3 +647,37 @@ fn the_cost_line_shows_a_direction_only_when_there_is_a_change_to_show() {
     }
     assert!(overview_with_cost(14.77, 10.99).contains("▼ -26% vs 14.77 so far"));
 }
+
+fn overview_with_to_come(so_far: f64, point: f64, width: u16, height: u16) -> String {
+    let mut body = common::fixture("home_ready");
+    for campaign in body["data"]["campaigns"].as_array_mut().expect("campaigns") {
+        for figure in campaign["figures"].as_array_mut().expect("figures") {
+            if figure["metric"] == "conversions" {
+                figure["number"]["so_far"] = json!(so_far);
+                figure["number"]["value"]["point"] = json!(point);
+            }
+        }
+    }
+    let mut session = Session::running();
+    session.model.motion.on = false;
+    session.send(Msg::Resize(width, height));
+    session.send(Msg::Answer(Box::new(Answer::Overview(reading::home(
+        Reply { status: 200, body },
+    )))));
+    session.screen(width, height)
+}
+
+#[test]
+fn nothing_to_come_draws_no_arrow() {
+    for (width, height) in [(120, 36), (80, 24)] {
+        for (so_far, point) in [(637.0, 637.0), (637.0, 637.3), (637.0, 636.8)] {
+            let text = overview_with_to_come(so_far, point, width, height);
+            assert!(text.contains("0 to come"), "{text}");
+            assert!(
+                !text.contains("▲ 0 to come") && !text.contains("▼ 0 to come"),
+                "arrow drawn for nothing to come:\n{text}"
+            );
+        }
+    }
+    assert!(overview_with_to_come(474.0, 637.0, 120, 36).contains("▲ +163 to come"));
+}

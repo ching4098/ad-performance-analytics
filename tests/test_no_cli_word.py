@@ -33,9 +33,7 @@ SUFFIXES = {
     ".ps1",
     ".sql",
 }
-THIRD_PARTY = {
-    "README.md": ("Google Cloud CLI",),
-}
+THIRD_PARTY: dict[str, tuple[str, ...]] = {}
 
 
 def files() -> list[Path]:
