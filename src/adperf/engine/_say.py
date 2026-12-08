@@ -630,14 +630,16 @@ JUDGEABLE_WIDTH = 0.20
 
 
 def wilson(share: float, n: int) -> tuple[float, float]:
+    if n == 0:
+        return 0.0, 1.0
     z2 = WILSON_Z**2
     centre = (share + z2 / (2 * n)) / (1 + z2 / n)
     half = WILSON_Z * math.sqrt(share * (1 - share) / n + z2 / (4 * n * n)) / (1 + z2 / n)
     return centre - half, centre + half
 
 
-def honesty(n: int, share: float, target: float) -> Honesty:
-    lo, hi = wilson(share, n)
+def honesty(n: int, interval: tuple[float, float], target: float) -> Honesty:
+    lo, hi = interval
     if hi - lo > JUDGEABLE_WIDTH:
         return Honesty(
             code="too_few_to_judge",

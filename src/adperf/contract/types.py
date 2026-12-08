@@ -410,6 +410,8 @@ class InRange(Wire):
     target: float
     corrected: float
     raw: float
+    lo: float
+    hi: float
 
 
 class MedianError(Wire):

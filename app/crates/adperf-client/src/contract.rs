@@ -1527,6 +1527,8 @@ impl ::std::convert::TryFrom<::std::string::String> for HonestyCode {
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 pub struct InRange {
     pub corrected: f64,
+    pub hi: f64,
+    pub lo: f64,
     pub raw: f64,
     pub target: f64,
 }

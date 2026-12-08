@@ -214,7 +214,12 @@ def test_brief_and_changes_json_validate_and_match_their_text(settings):
     ],
 )
 def test_the_honesty_label_follows_the_wilson_interval(n, share, code):
-    assert engine.say.honesty(n, share, 0.8).code == code
+    assert engine.say.honesty(n, engine.say.wilson(share, n), 0.8).code == code
+
+
+def test_no_scored_forecast_is_the_whole_interval_and_too_few_to_judge():
+    assert engine.say.wilson(0.0, 0) == (0.0, 1.0)
+    assert engine.say.honesty(0, engine.say.wilson(0.0, 0), 0.8).code == "too_few_to_judge"
 
 
 def test_a_ledger_with_no_scored_forecast_has_nothing_scored_in_both_tables(settings):
@@ -238,6 +243,10 @@ def test_track_record_json_labels_every_row_and_its_text_is_the_table(settings):
     assert isinstance(env.data.by_made_at, wire.Scored)
     rows = env.data.by_made_at.rows
     assert rows and all(r.label.code and r.say.text for r in rows)
+    for r in rows:
+        interval = (r.in_range.lo, r.in_range.hi)
+        assert interval == engine.say.wilson(r.in_range.corrected, r.n)
+        assert engine.say.honesty(r.n, interval, r.in_range.target).code == r.label.code
     text = _cmd("track-record")
     assert text.splitlines()[0].startswith("analysis")
     assert len(text.splitlines()) >= len(rows) + 1

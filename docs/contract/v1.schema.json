@@ -1718,6 +1718,14 @@
           "title": "Corrected",
           "type": "number"
         },
+        "hi": {
+          "title": "Hi",
+          "type": "number"
+        },
+        "lo": {
+          "title": "Lo",
+          "type": "number"
+        },
         "raw": {
           "title": "Raw",
           "type": "number"
@@ -1730,7 +1738,9 @@
       "required": [
         "target",
         "corrected",
-        "raw"
+        "raw",
+        "lo",
+        "hi"
       ],
       "title": "InRange",
       "type": "object"

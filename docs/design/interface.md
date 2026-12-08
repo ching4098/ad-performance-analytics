@@ -130,7 +130,7 @@ Not verified here: how Tauri's sidecar packaging bundles a relocatable Python en
 
 ### Track-record honesty label
 
-Each track-record row carries a label with a code, so a client never decides it. The rule uses a 95% Wilson interval on the share of forecasts that landed in range, over the `n` forecasts scored.
+Each track-record row carries a label with a code, so a client never decides it. The rule uses a 95% Wilson interval on the share of forecasts that landed in range, over the `n` forecasts scored. The row carries that interval as `in_range.lo` and `in_range.hi` (contract 1.10.0), so the app and the terminal interface draw it from the payload and never compute it.
 
 1. The interval is wider than 20 percentage points: `too_few_to_judge`.
 2. Otherwise, the interval contains the target (0.8 for an 80% range): `about_right`.

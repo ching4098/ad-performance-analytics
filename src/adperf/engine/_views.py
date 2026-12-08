@@ -463,17 +463,20 @@ def changes_view(r: ChangeReport) -> Envelope[ChangesPayload]:
 
 
 def _row(r: ScorecardRow, by_size: bool) -> TrackRecordRow:
+    lo, hi = _say.wilson(r.coverage, r.n)
     return TrackRecordRow(
         analysis=analysis_ref(r.analysis),
         stratum=r.stratum,
         n=r.n,
-        in_range=InRange(target=r.nominal, corrected=r.coverage, raw=r.coverage_raw),
+        in_range=InRange(
+            target=r.nominal, corrected=r.coverage, raw=r.coverage_raw, lo=lo, hi=hi
+        ),
         median_error=MedianError(
             corrected=r.median_ape_corrected,
             raw=r.median_ape_raw,
             baselines=dict(r.median_ape_baselines),
         ),
-        label=_say.honesty(r.n, r.coverage, r.nominal),
+        label=_say.honesty(r.n, (lo, hi), r.nominal),
         say=_say.coverage(r, by_size),
     )
 

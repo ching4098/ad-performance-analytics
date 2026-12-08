@@ -342,6 +342,8 @@ export interface TrackRecordRow {
 }
 export interface InRange {
   corrected: number;
+  hi: number;
+  lo: number;
   raw: number;
   target: number;
 }
