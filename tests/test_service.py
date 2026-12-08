@@ -799,7 +799,9 @@ def test_a_start_that_fails_after_the_ledger_opens_exits_one_and_frees_the_ledge
         proc.kill()
         raise AssertionError("serve kept running after it failed to start") from None
     assert proc.returncode == 1
-    assert len([line for line in err.splitlines() if line.strip()]) == 1
+    messages = [line for line in err.splitlines() if line.startswith("error:")]
+    assert len(messages) == 1
+    assert blocker.name in messages[0]
     assert "Traceback" not in err
 
     working = _service_env(settings, tmp_path / "state")
