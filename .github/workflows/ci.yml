@@ -44,6 +44,26 @@ jobs:
           cache-dependency-path: pyproject.toml
       - name: Install
         run: python -m pip install -e ".[dev]"
+      - name: Debug probe
+        run: |
+          python - <<'PY'
+          import sys, tempfile, pathlib
+          sys.path.insert(0, "scripts")
+          from abnormal_world import clean_env, run_command, ENGINE, PYTHON
+          print("python", PYTHON, "engine", ENGINE, ENGINE.exists())
+          d = pathlib.Path(tempfile.mkdtemp())
+          for label, extra, args in [
+              ("idle_nan", {"ADPERF_SERVICE_IDLE_SECONDS": "nan"}, ["init"]),
+              ("mapping_missing", {}, ["ingest", "upload", "x.csv", "--mapping", "nope.yml", "--yes"]),
+              ("ctr_neg", {}, ["analyze", "ctr", "--limit=-1"]),
+          ]:
+              env = clean_env(ADPERF_DATA_DIR=str(d / label / "data"), ADPERF_SERVICE_DIR=str(d / label / "state"), **extra)
+              (d / label).mkdir()
+              r = run_command(args, env, d / label, deadline=60)
+              print("=====", label, "code", r.code)
+              print("ERR", repr(r.err[:1500]))
+              print("OUT", repr(r.out[:800]))
+          PY
       - name: Sweep
         env:
           ADPERF_SWEEP_WORKERS: "4"
