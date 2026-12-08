@@ -9,7 +9,18 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
 
-EXECUTORS = {"execute", "executemany", "sql", "query"}
+EXECUTORS = {
+    "execute",
+    "executemany",
+    "sql",
+    "query",
+    "from_query",
+    "read_csv",
+    "read_parquet",
+    "read_json",
+    "from_csv_auto",
+    "table",
+}
 CONSTANT_NAME = re.compile(r"^_?[A-Z][A-Z0-9_]*$")
 SAFE_BUILDERS = {"quote_ident", "quote_literal", "sample_clause"}
 
