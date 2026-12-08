@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use crate::state::ServiceInfo;
 
 pub const SUPPORTED_MAJOR: u32 = 1;
+pub const PROBE_WAIT: Duration = Duration::from_secs(2);
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Reply {
@@ -37,7 +38,7 @@ struct HelloEnvelope {
 pub enum Probe {
     Up(Hello),
     Stale,
-    Busy,
+    Silent,
     Foreign,
 }
 
@@ -94,7 +95,7 @@ pub fn send(
 pub fn probe(info: &ServiceInfo, timeout: Duration) -> Probe {
     match send(info, "/hello", None, timeout) {
         Err(CallError::Unreachable { refused: true, .. }) => Probe::Stale,
-        Err(CallError::Unreachable { .. }) => Probe::Busy,
+        Err(CallError::Unreachable { .. }) => Probe::Silent,
         Err(_) => Probe::Foreign,
         Ok(reply) if reply.status != 200 => Probe::Foreign,
         Ok(reply) => match serde_json::from_value::<HelloEnvelope>(reply.body) {
@@ -267,6 +268,41 @@ mod tests {
             contract: "1.0.0".into(),
         };
         assert_eq!(probe(&info, WAIT), Probe::Stale);
+    }
+
+    #[test]
+    fn a_listener_that_never_answers_is_silent_not_stale() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+        let info = ServiceInfo {
+            pid: std::process::id(),
+            port: listener.local_addr().expect("addr").port(),
+            token: "x".into(),
+            service_id: "x".into(),
+            engine: "x".into(),
+            contract: "1.0.0".into(),
+        };
+        assert_eq!(probe(&info, Duration::from_millis(300)), Probe::Silent);
+    }
+
+    #[test]
+    fn the_verdicts_and_wait_match_the_shared_probe_contract() {
+        let shared: serde_json::Value =
+            serde_json::from_str(include_str!("../../../../docs/contract/service-probe.json"))
+                .expect("json");
+        let mut names: Vec<&str> = shared["verdicts"]
+            .as_object()
+            .expect("verdicts")
+            .keys()
+            .map(String::as_str)
+            .collect();
+        names.sort_unstable();
+        let mut ours = vec!["up", "stale", "foreign", "silent"];
+        ours.sort_unstable();
+        assert_eq!(names, ours);
+        assert_eq!(
+            shared["probe_wait_secs"].as_u64(),
+            Some(PROBE_WAIT.as_secs())
+        );
     }
 
     #[test]

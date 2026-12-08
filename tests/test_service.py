@@ -8,6 +8,7 @@ import subprocess
 import sys
 import threading
 import time
+import typing
 from pathlib import Path
 
 import pytest
@@ -730,6 +731,21 @@ def _wait_for_info(env_settings, proc, other_pid: int | None = None):
     raise AssertionError("service.json never appeared")
 
 
+def _wait_until_listening(info, proc, wait: float = 60.0) -> None:
+    deadline = time.monotonic() + wait
+    while time.monotonic() < deadline:
+        assert proc.poll() is None, proc.stderr.read()
+        if state.pid_alive(info.pid):
+            try:
+                socket.create_connection(("127.0.0.1", info.port), timeout=1.0).close()
+            except OSError:
+                pass
+            else:
+                return
+        time.sleep(0.1)
+    raise AssertionError(f"service pid {info.pid} never accepted a connection on {info.port}")
+
+
 def test_a_second_serve_refuses_a_stale_file_is_replaced_and_stop_cleans_up(settings, tmp_path):
     env = {
         "ADPERF_DATA_DIR": str(settings.data_dir),
@@ -740,6 +756,7 @@ def test_a_second_serve_refuses_a_stale_file_is_replaced_and_stop_cleans_up(sett
     first = _serve(env)
     try:
         info = _wait_for_info(config, first)
+        _wait_until_listening(info, first)
         status = _adperf(env, "service", "status", "--json")
         assert status.returncode == 0
         assert json.loads(status.stdout)["data"]["service_id"] == info.service_id
@@ -759,6 +776,7 @@ def test_a_second_serve_refuses_a_stale_file_is_replaced_and_stop_cleans_up(sett
         try:
             replaced = _wait_for_info(config, third, other_pid=info.pid)
             assert replaced.pid != info.pid and replaced.token != info.token
+            _wait_until_listening(replaced, third)
             stopped = _adperf(env, "service", "stop")
             assert stopped.returncode == 0 and "stopped" in stopped.stdout
             assert third.wait(30) == 0
@@ -989,15 +1007,125 @@ def foreign_port(request):
     sock.close()
 
 
-def test_a_service_that_is_slow_to_answer_is_busy_and_its_file_is_kept(script_state, silent_port):
+@pytest.fixture
+def short_waits(monkeypatch):
+    monkeypatch.setattr(service_client, "PROBE_WAIT", 0.2)
+    monkeypatch.setattr(service_client, "PATIENT_WAIT", 0.6)
+
+
+def test_a_service_that_has_not_answered_yet_is_silent_and_its_file_is_kept(
+    script_state, silent_port, short_waits
+):
     _record(script_state, pid=os.getpid(), port=silent_port)
+    runner = CliRunner()
 
-    status = CliRunner().invoke(app, ["service", "status"])
-    stop = CliRunner().invoke(app, ["service", "stop"])
+    status = runner.invoke(app, ["service", "status"])
+    stop = runner.invoke(app, ["service", "stop"])
 
-    assert status.exit_code == 1 and "busy" in status.stdout and "stale" not in status.stdout
+    assert status.exit_code == 1
+    assert "running but has not answered yet" in status.stdout
+    assert "stale" not in status.stdout and "busy" not in status.stdout
+    assert "waiting for the service (up to 1 s)" in status.stderr
     assert stop.exit_code == 1
+    assert "running but has not answered yet" in stop.stderr
+    assert "waiting for the service" in stop.stderr
     assert state.read_info(script_state) is not None
+
+
+def test_a_service_that_answers_after_the_first_wait_is_waited_for(
+    script_state, short_waits, monkeypatch
+):
+    monkeypatch.setattr(service_client, "PATIENT_WAIT", 10.0)
+    sock = socket.socket()
+    sock.bind(("127.0.0.1", 0))
+    sock.listen(8)
+    body = json.dumps(
+        {
+            "contract": "1.4.0",
+            "command": "hello",
+            "as_of": "2026-01-01",
+            "data": {"contract": "1.4.0", "engine": "0", "service_id": "late"},
+        }
+    ).encode()
+
+    def answer_late(peer: socket.socket) -> None:
+        try:
+            peer.recv(4096)
+            time.sleep(0.5)
+            head = "\r\n".join(["HTTP/1.1 200 OK", f"Content-Length: {len(body)}", "", ""])
+            peer.sendall(head.encode() + body)
+        except OSError:
+            pass
+        finally:
+            peer.close()
+
+    def accept_all() -> None:
+        while True:
+            try:
+                peer, _ = sock.accept()
+            except OSError:
+                return
+            threading.Thread(target=answer_late, args=(peer,), daemon=True).start()
+
+    threading.Thread(target=accept_all, daemon=True).start()
+    _record(script_state, pid=os.getpid(), port=sock.getsockname()[1])
+
+    status = CliRunner().invoke(app, ["service", "status", "--json"])
+    sock.close()
+
+    assert status.exit_code == 0, status.output
+    assert json.loads(status.stdout)["data"]["service_id"] == "late"
+
+
+def test_the_verdicts_and_wait_match_the_shared_probe_contract():
+    shared = json.loads(
+        (Path(__file__).resolve().parents[1] / "docs/contract/service-probe.json").read_text(
+            encoding="utf-8"
+        )
+    )
+
+    assert set(shared["verdicts"]) == set(typing.get_args(service_client.Verdict))
+    assert shared["probe_wait_secs"] == service_client.PROBE_WAIT
+
+
+def test_a_live_service_answers_status_and_stop_without_a_waiting_notice(
+    script_state, served, short_waits
+):
+    served()
+    info = state.read_info(script_state)
+    runner = CliRunner()
+
+    status = runner.invoke(app, ["service", "status", "--json"])
+    stop = runner.invoke(app, ["service", "stop"])
+
+    assert status.exit_code == 0
+    assert json.loads(status.stdout)["data"]["service_id"] == info.service_id
+    assert "waiting" not in status.stderr
+    assert stop.exit_code == 0 and "stopped" in stop.stdout
+    assert "waiting" not in stop.stderr
+    assert state.read_info(script_state) is None
+
+
+def test_a_served_command_falls_back_to_local_when_the_service_never_answers(
+    script_state, silent_port, short_waits
+):
+    _record(script_state, pid=os.getpid(), port=silent_port)
+    started = time.monotonic()
+
+    result = CliRunner().invoke(app, ["brief"])
+
+    assert time.monotonic() - started < 10
+    assert "timed out" not in result.output
+    assert "Nothing has been uploaded yet" in result.output
+    assert state.read_info(script_state) is not None
+
+
+def test_choose_falls_back_to_local_for_a_dead_pid(script_state, silent_port):
+    from adperf import backend
+
+    _record(script_state, pid=_dead_pid(), port=silent_port)
+
+    assert isinstance(backend.choose(), backend.Local)
 
 
 def test_a_file_whose_process_is_gone_is_stale_even_if_something_holds_the_port(

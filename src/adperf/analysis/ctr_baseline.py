@@ -10,6 +10,7 @@ import numpy as np
 import pandas as pd
 
 from adperf.sources.base import SourceError
+from adperf.sqlsafe import sample_clause
 
 LABEL_CANDIDATES = ("label", "click", "clk")
 
@@ -114,7 +115,7 @@ def run_on_warehouse(
         "WITH events_of_dataset AS ("
         "  SELECT * FROM marts.fct_ctr_events WHERE dataset = ?"
         ") SELECT label, split, features FROM events_of_dataset"
-        f" USING SAMPLE reservoir({int(limit)} ROWS) REPEATABLE ({int(seed)})",
+        f"{sample_clause(limit, seed)}",
         [dataset],
     ).fetchall()
     if not rows:
