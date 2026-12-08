@@ -403,7 +403,9 @@ def unmet(u: Unmet) -> tuple[Say, tuple[NextStep, ...]]:
             dims = [f"--dimension {d}=Header" for d in key.split("+") if d]
             steps = (_upload(f"Upload an export {what}", *dims),)
         case Reason.MISSING_COLUMN:
-            text = f"The export has no {v['columns']} column."
+            key = str(v.get("breakdown", ""))
+            where = f"The export broken down by {key}" if key else "The export"
+            text = f"{where} has no {v['columns']} column."
         case Reason.NEEDS_SEGMENT:
             text = (
                 "Upload an export broken down by a segment (device, age, placement, ...); "

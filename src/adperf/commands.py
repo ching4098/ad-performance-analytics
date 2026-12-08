@@ -320,26 +320,33 @@ def changes_cmd(
 
 
 @recommend_app.command("approve")
-def recommend_approve(recommendation_id: str, note: str | None = typer.Option(None)) -> None:
+def recommend_approve(
+    recommendation_id: str, note: str | None = typer.Option(None), as_json: bool = JsonOpt
+) -> None:
     """Approve a recommendation from the latest run."""
-    _decide(recommendation_id, "approved", note)
+    _decide(recommendation_id, "approved", note, as_json)
 
 
 @recommend_app.command("reject")
-def recommend_reject(recommendation_id: str, note: str | None = typer.Option(None)) -> None:
+def recommend_reject(
+    recommendation_id: str, note: str | None = typer.Option(None), as_json: bool = JsonOpt
+) -> None:
     """Reject a recommendation from the latest run."""
-    _decide(recommendation_id, "rejected", note)
+    _decide(recommendation_id, "rejected", note, as_json)
 
 
 @recommend_app.command("undo")
-def recommend_undo(recommendation_id: str) -> None:
+def recommend_undo(recommendation_id: str, as_json: bool = JsonOpt) -> None:
     """Undo a decision: the recommendation is pending again."""
-    _decide(recommendation_id, "pending", None)
+    _decide(recommendation_id, "pending", None, as_json)
 
 
-def _decide(recommendation_id: str, verdict: str, note: str | None) -> None:
+def _decide(recommendation_id: str, verdict: str, note: str | None, as_json: bool) -> None:
     with _friendly_errors():
         rec = backend.choose().decide(recommendation_id, verdict, note)  # type: ignore[arg-type]
+    if as_json:
+        _emit(rec, True)
+        return
     typer.echo(f"{rec.data.recommendation_id}  {rec.data.say.text}  [{rec.data.verdict}]")
 
 

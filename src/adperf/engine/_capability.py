@@ -105,7 +105,12 @@ def has(*columns: str) -> Requirement:
         if cut is None:
             return _missing_cut(scope)
         missing = [c for c in columns if c not in cut.present]
-        return Unmet(Reason.MISSING_COLUMN, {"columns": ", ".join(missing)}) if missing else None
+        if not missing:
+            return None
+        return Unmet(
+            Reason.MISSING_COLUMN,
+            {"columns": ", ".join(missing), "breakdown": scope.breakdown.key},
+        )
 
     return Requirement(f"has({', '.join(columns)})", check)
 
@@ -134,6 +139,8 @@ def min_events(column: str, n: float) -> Requirement:
         cut = prof.cut(scope.breakdown)
         if cut is None:
             return _missing_cut(scope)
+        if column not in cut.present:
+            return None
         have = cut.conversions if column == "conversions" else cut.clicks
         if have >= n:
             return None
