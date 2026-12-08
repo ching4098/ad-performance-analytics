@@ -8,7 +8,7 @@ Issue #63. Under the pooled rule, GA360 30-day age-0 coverage was 78.3% in the e
 |---|---|
 | Is the drift real? | Yes. GA360 30-day age 0 falls 10.8 points (day-bootstrap 95% interval -16.3 to -5.4) and falls at every split point from 30% to 70% (-7.2 to -11.0). Criteo age 0 falls 8.1 points (-10.7 to -5.0). GA360 7-day age 0 does not (+0.2). |
 | Is it the floor? | On GA360, yes, for ages 0 to 4. On Criteo, no. |
-| Is there a clean fix? | No. Every variant that removes the GA360 drift pushes 6 to 9 in-band strata above 85% in the late half or breaks a 7-day stratum. |
+| Is there a clean fix? | None of the tested variants is clean. Each one that removes the GA360 drift pushes 6 to 9 in-band strata above 85% in the late half or breaks a 7-day stratum. |
 
 ## The pooled factor by day
 
