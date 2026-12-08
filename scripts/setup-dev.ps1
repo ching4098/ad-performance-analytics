@@ -43,10 +43,28 @@ graphify update .
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 graphify hook status
 
+function Read-Sha256([string]$Path) {
+    $stream = [System.IO.File]::OpenRead($Path)
+    try {
+        $bytes = [System.Security.Cryptography.SHA256]::Create().ComputeHash($stream)
+    } finally {
+        $stream.Dispose()
+    }
+    if ($null -eq $bytes -or $bytes.Length -ne 32) { throw "setup-dev: could not hash $Path" }
+    [System.BitConverter]::ToString($bytes)
+}
+
 $venvScripts = Join-Path $root ".venv\Scripts"
 $cargoBin = Join-Path $env:USERPROFILE ".cargo\bin"
 if (Test-Path $cargoBin) { $env:PATH = "$cargoBin;$env:PATH" }
 if ((Test-Path $venvScripts) -and (Get-Command cargo -ErrorAction SilentlyContinue)) {
+    $venvPython = Join-Path $venvScripts "python.exe"
+    if (Get-Command uv -ErrorAction SilentlyContinue) {
+        uv pip install --python $venvPython -e $root --no-deps --quiet
+    } else {
+        & $venvPython -m pip install -e $root --no-deps --quiet
+    }
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     Push-Location (Join-Path $root "app")
     try {
         cargo build --release -p adperf-tui --bin adperf
@@ -56,7 +74,7 @@ if ((Test-Path $venvScripts) -and (Get-Command cargo -ErrorAction SilentlyContin
     }
     $built = Join-Path $root "app\target\release\adperf.exe"
     $placed = Join-Path $venvScripts "adperf.exe"
-    $same = (Test-Path $placed) -and ((Get-FileHash $built).Hash -eq (Get-FileHash $placed).Hash)
+    $same = (Test-Path $placed) -and ((Read-Sha256 $built) -eq (Read-Sha256 $placed))
     if ($same) {
         Write-Host "setup-dev: $placed is already the front binary"
     } else {

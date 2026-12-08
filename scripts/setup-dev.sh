@@ -43,6 +43,11 @@ if [ -d .venv ] && command -v cargo >/dev/null 2>&1; then
     MINGW*|MSYS*|CYGWIN*) scripts_dir=.venv/Scripts; suffix=.exe ;;
     *) scripts_dir=.venv/bin; suffix= ;;
   esac
+  if command -v uv >/dev/null 2>&1; then
+    uv pip install --python "$scripts_dir/python$suffix" -e . --no-deps --quiet
+  else
+    "$scripts_dir/python$suffix" -m pip install -e . --no-deps --quiet
+  fi
   (cd app && cargo build --release -p adperf-tui --bin adperf)
   built="app/target/release/adperf$suffix"
   target="$scripts_dir/adperf$suffix"
