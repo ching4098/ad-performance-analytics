@@ -267,11 +267,25 @@ def parse_dates(values: pd.Series, formats: list[str]) -> pd.Series:
         missing = out.isna()
         if not missing.any():
             break
-        try:
-            out[missing] = pd.to_datetime(text[missing], format=fmt, errors="coerce")
-        except pd.errors.OutOfBoundsDatetime:
-            continue
+        out[missing] = _parse_each(text[missing], fmt)
     return out.dt.date
+
+
+def _parse_each(text: pd.Series, fmt: str) -> pd.Series:
+    import pandas as pd
+
+    def one(value: str) -> pd.Timestamp:
+        try:
+            return pd.to_datetime(value, format=fmt, errors="coerce")
+        except pd.errors.OutOfBoundsDatetime:
+            return pd.NaT
+
+    try:
+        parsed = pd.to_datetime(text, format=fmt, errors="coerce")
+    except pd.errors.OutOfBoundsDatetime:
+        return pd.Series([one(v) for v in text], index=text.index, dtype="datetime64[ns]")
+    inside = (parsed >= pd.Timestamp.min.ceil("s")) & (parsed <= pd.Timestamp.max.floor("s"))
+    return parsed.where(inside).astype("datetime64[ns]")
 
 
 def normalise_value(value: object) -> str:

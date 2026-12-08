@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from adperf.contract.types import Code
-from adperf.errors import Refusal
+from adperf.errors import NextStepKind, Refusal
 
 from .limits import (
     BINARY_CONTROL_SHARE,
@@ -75,20 +75,37 @@ def _recognised(rows: Rows, mapping: PlatformMapping | None) -> bool:
 
 
 def _decode_single_byte(
-    raw: bytes, mapping: PlatformMapping | None, tried: list[str]
-) -> tuple[str, str, Rows] | None:
+    raw: bytes, name: str, mapping: PlatformMapping | None
+) -> tuple[str, str, Rows]:
+    tried = ["utf-8"]
+    decoded: list[str] = []
     for encoding in ("cp932", "cp1252"):
         tried.append(encoding)
         try:
             text = raw.decode(encoding)
         except UnicodeDecodeError:
             continue
+        decoded.append(encoding)
         delimiter, rows = _split(text)
         if encoding == "cp932" and not CJK.search(text):
             return encoding, delimiter, rows
         if _recognised(rows, mapping):
             return encoding, delimiter, rows
-    return None
+    if decoded:
+        raise Refusal(
+            Code.unreadable_file,
+            text=(
+                f"{name} decoded as {' and '.join(decoded)}, but no known headers were found. "
+                "Map its headers with a mapping file."
+            ),
+            field="upload",
+            step=NextStepKind.map_headers,
+        )
+    raise Refusal(
+        Code.unreadable_file,
+        f"{name} did not read as any of these encodings: {', '.join(tried)}.",
+        field="upload",
+    )
 
 
 def read_export(raw: bytes, name: str, mapping: PlatformMapping | None = None) -> Table:
@@ -115,18 +132,10 @@ def read_export(raw: bytes, name: str, mapping: PlatformMapping | None = None) -
         raise Refusal(
             Code.binary_file, f"{name} is a binary file, not a text export.", field="upload"
         )
-    tried = ["utf-8"]
     try:
         text = raw.decode("utf-8-sig")
     except UnicodeDecodeError:
-        found = _decode_single_byte(raw.removeprefix(UTF8_MARK), mapping, tried)
-        if found is None:
-            raise Refusal(
-                Code.unreadable_file,
-                f"{name} did not read as any of these encodings: {', '.join(tried)}.",
-                field="upload",
-            ) from None
-        encoding, delimiter, rows = found
+        encoding, delimiter, rows = _decode_single_byte(raw.removeprefix(UTF8_MARK), name, mapping)
         return _checked(Table(encoding, delimiter, rows), name)
     delimiter, rows = _split(text)
     return _checked(Table("utf-8", delimiter, rows), name)

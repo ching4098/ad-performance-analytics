@@ -69,7 +69,7 @@ def test_a_cp1252_export_decodes_through_the_check():
 def test_a_file_whose_encoding_the_check_guesses_wrong_is_refused_naming_the_encodings():
     refusal = refused((FIXTURES / "unmapped_ja_export.csv").read_bytes())
     assert refusal.code is Code.unreadable_file
-    assert "utf-8, cp932, cp1252" in str(refusal)
+    assert "decoded as" in str(refusal)
 
 
 @pytest.mark.parametrize(
@@ -149,3 +149,39 @@ def test_a_dimension_name_adperf_does_not_know_is_a_refusal(tmp_path):
             path, platform="auto", known_at=date(2026, 12, 1), dimensions={"bogus name!": "X"}
         )
     assert caught.value.code is Code.bad_text and caught.value.field == "dimensions"
+
+
+def test_one_out_of_range_day_drops_only_its_own_row(tmp_path):
+    path = tmp_path / "sentinel.csv"
+    path.write_bytes((HEADER + ROW + "9999-12-31,c1,10.5,1000,20\n").encode())
+    prepared = engine.prepare_upload(path, platform="auto", known_at=date(2026, 12, 1))
+    assert len(prepared.rows) == 1 and str(prepared.rows["date"].iloc[0]) == "2026-09-01"
+    dropped = [i for i in prepared.quality.issues if i.code is engine.IssueCode.DROPPED_ROWS]
+    assert dropped and dropped[0].count == 1 and "undated" in dropped[0].detail
+
+
+def test_the_row_cap_is_derived_from_the_byte_cap_and_refuses_one_row_past_it(monkeypatch):
+    from adperf.inputs import limits, reader
+
+    assert limits.MAX_ROWS == limits.MAX_UPLOAD // limits.MIN_ROW_BYTES
+    monkeypatch.setattr(reader, "MAX_ROWS", 5)
+    assert len(read_export(b"a,b\n" + b"1,2\n" * 4, "e.csv").rows) == 5
+    assert refused_rows(b"a,b\n" + b"1,2\n" * 5).code is Code.file_too_large
+
+
+def refused_rows(raw: bytes) -> Refusal:
+    with pytest.raises(Refusal) as caught:
+        read_export(raw, "e.csv")
+    return caught.value
+
+
+def test_a_file_that_decodes_but_has_no_known_headers_says_so_and_offers_a_mapping_file():
+    refusal = refused((FIXTURES / "unmapped_ja_export.csv").read_bytes())
+    assert "decoded as" in str(refusal) and "no known headers" in str(refusal)
+    assert "did not read" not in str(refusal)
+    assert "mapping" in refusal.next_steps[0].label.lower()
+
+
+def test_a_file_no_encoding_can_decode_names_the_encodings_tried():
+    refusal = refused(b"\x81\x8d\x8f date\n\xfd\xfe,a\n")
+    assert "did not read as any of these encodings: utf-8, cp932, cp1252" in str(refusal)

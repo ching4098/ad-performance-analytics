@@ -32,9 +32,14 @@ class NextStepKind(StrEnum):
     move_ledger_aside = "move_ledger_aside"
     update_adperf = "update_adperf"
     create_ledger = "create_ledger"
+    map_headers = "map_headers"
 
 
 STEPS: Mapping[NextStepKind, NextStep] = {
+    NextStepKind.map_headers: NextStep(
+        label="Map the file's headers with a mapping file",
+        command="adperf ingest upload FILE --mapping MAPPING.yaml",
+    ),
     NextStepKind.correct_input: NextStep(label="Correct the input and try again", command=""),
     NextStepKind.choose_file: NextStep(
         label="Choose a different export file", command="adperf ingest upload FILE"
@@ -191,7 +196,13 @@ class Refusal(ValueError):
     next_steps: tuple[NextStep, ...]
 
     def __init__(
-        self, code: Code, detail: str = "", *, field: str = "", text: str | None = None
+        self,
+        code: Code,
+        detail: str = "",
+        *,
+        field: str = "",
+        text: str | None = None,
+        step: NextStepKind | None = None,
     ) -> None:
         rule = RULES[code]
         shown = text if text is not None else rule.template.format(detail=detail).strip()
@@ -199,7 +210,7 @@ class Refusal(ValueError):
         self.code = code
         self.field = field
         self.say = Say(code=f"{family(code)}.{code}", text=shown)
-        self.next_steps = (STEPS[rule.step],)
+        self.next_steps = (STEPS[step or rule.step],)
 
     @property
     def status(self) -> int:

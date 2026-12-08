@@ -150,17 +150,13 @@ def test_binary_junk_is_refused_as_binary():
 
 def test_an_unreadable_file_says_what_was_looked_for_and_how_to_go_on():
     with pytest.raises(Refusal, match=r"first 15 rows.*mapping file"):
-        map_export(read_export(b"a,b
-1,2
-", "x.csv"), "generic")
+        map_export(read_export(b"a,b\n1,2\n", "x.csv"), "generic")
 
 
 def test_an_export_with_only_a_total_row_maps_to_an_empty_frame_without_pandas_warnings():
     import warnings
 
-    raw = b"Day,Amount spent (JPY),Impressions,Link clicks
-Total,100,10,1
-"
+    raw = b"Day,Amount spent (JPY),Impressions,Link clicks\nTotal,100,10,1\n"
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         mapped = map_export(read_export(raw, "t.csv"), "meta")
