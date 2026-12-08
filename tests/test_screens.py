@@ -378,3 +378,32 @@ def test_a_cut_with_one_ranked_segment_has_no_one_to_lead_over(start, monkeypatc
     assert isinstance(cut.lead, Unclear)
     assert cut.lead.why == "alone"
     assert cut.lead.say.code == "lead.alone"
+
+
+def test_a_second_account_sharing_a_cached_campaign_id_is_not_found_and_queues_nothing(start):
+    c = start()
+    read(c, f"/campaigns/c1?as_of={AS_OF}")
+    read(c, f"/segments/c1?as_of={AS_OF}")
+
+    def second_account(con):
+        for s in synthetic.day_exports(9):
+            engine.ingest_rows(
+                con,
+                s.frame,
+                platform="google_ads",
+                breakdown=s.breakdown,
+                known_at=s.known_at,
+                source_file=f"other_{s.source_file}",
+            )
+        engine.answer_run(con, as_of=day(9))
+        return Done(None)
+
+    assert c.svc.jobs.submit("recompute", second_account, reason="recompute").finished.wait(120)
+    before = c.get("/jobs")[1].data.jobs
+
+    for path in ("campaigns", "segments"):
+        status, env = c.get(f"/{path}/c1?as_of={AS_OF}")
+        assert status == 404, path
+        assert env.data.code == "service.no_such_campaign"
+        assert "several campaigns share the id" in env.data.text
+    assert c.get("/jobs")[1].data.jobs == before
