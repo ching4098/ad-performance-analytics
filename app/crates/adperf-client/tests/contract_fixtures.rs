@@ -62,6 +62,26 @@ fn the_job_states_and_the_empty_state_land_on_their_own_types() {
 }
 
 #[test]
+fn each_envelope_the_service_and_the_engine_send_lands_on_its_own_type() {
+    let expect = [
+        ("hello", "HelloPayload"),
+        ("version", "VersionPayload"),
+        ("jobs", "JobsPayload"),
+        ("events", "EventsPayload"),
+        ("upload_committed", "UploadCommitted"),
+        ("run_ready", "RunPayload"),
+        ("readiness_early", "CapabilitiesPayload"),
+        ("uploads_ready", "UploadsPayload"),
+    ];
+    let all = fixtures();
+    for (name, want) in expect {
+        let (_, value) = all.iter().find(|(n, _)| n == name).expect(name);
+        let parsed: AdperfContract = serde_json::from_value(value.clone()).expect("parse");
+        assert_eq!(variant(&parsed), want, "{name}");
+    }
+}
+
+#[test]
 fn readers_ignore_fields_they_do_not_know() {
     let all = fixtures();
     let (_, original) = all

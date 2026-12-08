@@ -232,7 +232,7 @@ One row per kind, a range bar with the aim line at 80%, and the engine's honesty
 
 ### Data (`readiness` -> `CapabilitiesPayload`, `uploads`)
 
-Built (digit `5`). Each capability is a two-line row: the title, then `ready` or every reason's `say` joined and cut to the width. The detail panel shows the title, the scope (`scope.level` and `scope.breakdown`), and every reason with its next-step labels, never a command line. The uploads panel states that the service has no route that lists uploads, shows no row, and offers `u`. The `uploads` list route is still not served (engine work 2), so the table in the sketch below cannot be drawn.
+Built (digit `5`). Each capability is a two-line row: the title, then `ready` or every reason's `say` joined and cut to the width. The detail panel shows the title, the scope (`scope.level` and `scope.breakdown`), and every reason with its next-step labels, never a command line. The uploads panel reads `uploads` (contract 1.9.0) after the readiness answer and lists the newest files first, one per line: the file, the day it became known and its row count, then `N more` when the panel is too short for them all. While the list loads it says so, and an empty ledger shows the reason's sentence.
 
 ```
  What have I given it, and what would unlock more?
@@ -240,7 +240,8 @@ Built (digit `5`). Each capability is a two-line row: the title, then `ready` or
  Campaign totals, day 7       ready
  Segment ranking, conv. rate  Upload a breakdown with conversions.
  30-day forecast              Upload the same dates again on or after 3 Mar.
- Uploads (route not served yet)                                  u upload a file
+ Uploads                                                         u upload a file
+ total_8.csv  2026-01-09  32 rows
 ```
 
 Each unmet row is one row with all its `reasons` inside, as the contract's rule says.

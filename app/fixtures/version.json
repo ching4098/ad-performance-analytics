@@ -1,0 +1,36 @@
+{
+  "contract": "1.9.0",
+  "command": "version",
+  "as_of": "2026-01-09",
+  "data": {
+    "contract": "1.9.0",
+    "engine": "0.1.0",
+    "analyses": [
+      {
+        "name": "segment_ranking",
+        "version": 6,
+        "params": "metric=ctr,window=28"
+      },
+      {
+        "name": "segment_ranking",
+        "version": 6,
+        "params": "metric=cvr,window=28"
+      },
+      {
+        "name": "delay_forecast",
+        "version": 5,
+        "params": "horizon=7"
+      },
+      {
+        "name": "delay_forecast",
+        "version": 5,
+        "params": "horizon=30"
+      },
+      {
+        "name": "campaign_total",
+        "version": 4,
+        "params": "horizon=7"
+      }
+    ]
+  }
+}

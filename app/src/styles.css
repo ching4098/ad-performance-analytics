@@ -785,9 +785,6 @@ td.r .figbtn {
   bottom: -3px;
   border-left: 1px dashed var(--secondary);
 }
-.card.gap {
-  border: 1px dashed var(--sep);
-}
 .insp {
   width: 320px;
   flex: none;

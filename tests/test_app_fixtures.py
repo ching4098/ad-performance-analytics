@@ -64,6 +64,9 @@ def test_the_committed_web_fixtures_are_what_the_real_service_serves_now(built):
         "home_ready",
         "brief_ready",
         "home_no_uploads",
+        "uploads_ready",
+        "uploads_no_uploads",
+        "run_ready",
         "home_no_totals",
         "brief_followups",
         "changes_shift",
@@ -143,6 +146,16 @@ def test_an_empty_ledger_is_the_typed_first_run_state(built):
     assert [s["label"] for s in data["reason"]["next_steps"]] == ["Choose an export"]
 
 
+def test_the_uploads_fixtures_list_each_upload_and_an_empty_ledger_is_the_first_run_state(built):
+    listed = built["uploads_ready"]["data"]["uploads"]
+    assert listed
+    assert all(
+        u.keys() == {"upload_id", "file", "platform", "known_at", "rows"} and u["rows"] > 0
+        for u in listed
+    )
+    assert built["uploads_no_uploads"]["data"]["state"] == "empty"
+
+
 def test_a_breakdown_only_ledger_answers_home_with_no_campaigns_and_a_no_cut_reason(built):
     data = built["home_no_totals"]["data"]
     assert data["campaigns"] == []
@@ -172,6 +185,10 @@ def test_the_committed_upload_fixtures_are_what_the_real_service_serves_now(uplo
         "upload_preview_already_loaded",
         "upload_commit_queued",
         "upload_commit_done",
+        "upload_committed",
+        "hello",
+        "jobs",
+        "events",
     }
     for name, payload in uploads.items():
         assert same_payload(committed(name), payload), name
@@ -194,6 +211,20 @@ def test_the_upload_fixtures_cover_each_state_the_sheet_draws(uploads):
     assert not data["upload_preview_clean"]["already_loaded"]
     assert data["upload_commit_queued"]["state"] in ("queued", "running")
     assert data["upload_commit_done"]["state"] == "done"
+
+
+def test_the_committed_version_fixture_is_what_the_engine_builds_now():
+    from scripts import app_fixtures
+
+    assert same_payload(committed("version"), app_fixtures.version_case())
+
+
+def test_the_service_fixtures_hold_the_commit_job_and_its_events(uploads):
+    committed_upload = uploads["upload_committed"]["data"]
+    assert committed_upload["rows_written"] > 0
+    assert [j["kind"] for j in uploads["jobs"]["data"]["jobs"]] == ["commit_upload"]
+    kinds = [e["kind"] for e in uploads["events"]["data"]["events"]]
+    assert kinds == ["job_changed"] * 3 + ["ledger_changed"]
 
 
 def test_the_committed_export_csvs_are_what_the_script_writes(tmp_path):

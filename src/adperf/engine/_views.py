@@ -68,6 +68,8 @@ from adperf.contract.types import (
     Unclear,
     UploadCommitted,
     UploadPreview,
+    UploadRow,
+    UploadsPayload,
     Verdict,
     VersionPayload,
     Volume,
@@ -275,6 +277,22 @@ def explain_view(con: duckdb.DuckDBPyConnection, estimate_id: str) -> Envelope[E
         command="explain",
         as_of=est.as_of,
         data=_say.explanation_of(est, quality.issues),
+    )
+
+
+def uploads_view(con: duckdb.DuckDBPyConnection) -> Envelope[UploadsPayload]:
+    ensure_schema(con)
+    as_of = _ledger.latest_upload_day(con)
+    return Envelope[UploadsPayload](
+        contract=CONTRACT_VERSION,
+        command="uploads",
+        as_of=as_of,
+        data=UploadsPayload(
+            uploads=[
+                UploadRow(upload_id=u, file=f, platform=p, known_at=k, rows=n)
+                for u, f, p, k, n in _ledger.upload_rows(con)
+            ]
+        ),
     )
 
 

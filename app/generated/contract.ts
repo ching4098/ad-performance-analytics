@@ -11,6 +11,7 @@ export type AdperfContract =
   | EnvelopeVersionPayload
   | EnvelopeUploadPreview
   | EnvelopeUploadCommitted
+  | EnvelopeUploadsPayload
   | EnvelopeHelloPayload
   | EnvelopeJob
   | EnvelopeFinishedJob
@@ -482,6 +483,22 @@ export interface UploadCommitted {
   already_loaded: boolean;
   rows_written: number;
   say: Say;
+  upload_id: string;
+}
+export interface EnvelopeUploadsPayload {
+  as_of: string;
+  command: string;
+  contract: string;
+  data: UploadsPayload;
+}
+export interface UploadsPayload {
+  uploads: UploadRow[];
+}
+export interface UploadRow {
+  file: string;
+  known_at: string;
+  platform: string;
+  rows: number;
   upload_id: string;
 }
 export interface EnvelopeHelloPayload {

@@ -2,7 +2,7 @@ use adperf_client::contract::{
     EnvelopeBriefPayload, EnvelopeCampaignPayload, EnvelopeCapabilitiesPayload,
     EnvelopeChangesPayload, EnvelopeComputing, EnvelopeEmpty, EnvelopeFailed, EnvelopeHomePayload,
     EnvelopeSay, EnvelopeSegmentsPayload, EnvelopeStaleAnswer, EnvelopeTrackRecordPayload,
-    StaleAnswerAnswer,
+    EnvelopeUploadsPayload, StaleAnswerAnswer,
 };
 use adperf_client::contract::{EnvelopeJob, EnvelopeRec, EnvelopeUploadPreview, Job, JobState};
 use adperf_client::service::{CallError, Reply};
@@ -109,6 +109,10 @@ pub fn data(reply: Reply) -> Load<EnvelopeCapabilitiesPayload> {
         StaleAnswerAnswer::CapabilitiesPayload(data) => Some(data),
         _ => None,
     })
+}
+
+pub fn uploads(reply: Reply) -> Load<EnvelopeUploadsPayload> {
+    classify(reply, |_| None)
 }
 
 fn refusal<T>(reply: Reply) -> Load<T> {

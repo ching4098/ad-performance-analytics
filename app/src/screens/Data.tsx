@@ -1,7 +1,14 @@
-import type { CapabilityRow } from "../../generated/contract";
-import { type ReadinessAnswer, type Reply, call, parseReadiness } from "../api";
-import { day } from "../format";
-import { Body, ReasonList, useAnswer } from "../shared";
+import type { CapabilityRow, UploadRow } from "../../generated/contract";
+import {
+  type ReadinessAnswer,
+  type Reply,
+  type UploadsAnswer,
+  call,
+  parseReadiness,
+  parseUploads,
+} from "../api";
+import { count, day } from "../format";
+import { Body, NotAnswered, ReasonList, useAnswer } from "../shared";
 
 function Capability({ row }: { row: CapabilityRow }) {
   const ok = row.availability.state === "supported";
@@ -24,7 +31,59 @@ function Capability({ row }: { row: CapabilityRow }) {
   );
 }
 
-export function DataView({ answer }: { answer: ReadinessAnswer | null }) {
+function UploadTable({ rows }: { rows: UploadRow[] }) {
+  return (
+    <table>
+      <thead>
+        <tr>
+          <th>File</th>
+          <th>Known at</th>
+          <th>Platform</th>
+          <th className="r">Rows</th>
+        </tr>
+      </thead>
+      <tbody>
+        {[...rows].reverse().map((row) => (
+          <tr key={row.upload_id}>
+            <td className="cname">{row.file}</td>
+            <td>{day(row.known_at)}</td>
+            <td>{row.platform}</td>
+            <td className="r num">{count(row.rows)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+function UploadsSection({ answer }: { answer: UploadsAnswer | null }) {
+  if (answer === null) {
+    return (
+      <p className="muted" role="status">
+        Loading
+      </p>
+    );
+  }
+  if (answer.kind === "fresh" || answer.kind === "stale") {
+    return <UploadTable rows={answer.env.data.uploads} />;
+  }
+  if (answer.kind === "empty") {
+    return (
+      <p className="muted" data-testid="uploads-empty">
+        {answer.reason.say.text}
+      </p>
+    );
+  }
+  return <NotAnswered answer={answer} />;
+}
+
+export function DataView({
+  answer,
+  uploads,
+}: {
+  answer: ReadinessAnswer | null;
+  uploads: UploadsAnswer | null;
+}) {
   return (
     <>
       <h2 className="page-q">What have I given it, and what would unlock more?</h2>
@@ -39,13 +98,7 @@ export function DataView({ answer }: { answer: ReadinessAnswer | null }) {
               <Capability key={`${row.analysis.name}/${row.analysis.params}`} row={row} />
             ))}
             <div className="sec">Uploads</div>
-            <div className="card gap" data-testid="uploads-gap">
-              <div className="eyebrow">Not served yet</div>
-              <p>
-                The engine has no route that lists the files you have uploaded, so they cannot be
-                shown here. This is an engine gap: it needs an <code>uploads</code> list route.
-              </p>
-            </div>
+            <UploadsSection answer={uploads} />
           </>
         )}
       </Body>
@@ -58,11 +111,20 @@ export interface DataScreenProps {
   onActivity: (text: string | null) => void;
   onLost: () => void;
   load?: () => Promise<Reply>;
+  loadUploads?: () => Promise<Reply>;
 }
 
 const loadReadiness = () => call({ route: "readiness" });
+const loadUploadList = () => call({ route: "uploads" });
 
-export function DataScreen({ refreshKey, onActivity, onLost, load = loadReadiness }: DataScreenProps) {
+export function DataScreen({
+  refreshKey,
+  onActivity,
+  onLost,
+  load = loadReadiness,
+  loadUploads = loadUploadList,
+}: DataScreenProps) {
   const [answer] = useAnswer({ load, parse: parseReadiness, refreshKey, onActivity, onLost });
-  return <DataView answer={answer} />;
+  const [uploads] = useAnswer({ load: loadUploads, parse: parseUploads, refreshKey, onLost });
+  return <DataView answer={answer} uploads={uploads} />;
 }

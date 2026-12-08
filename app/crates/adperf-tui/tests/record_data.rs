@@ -203,16 +203,38 @@ mod data {
     }
 
     #[test]
-    fn the_uploads_gap_is_stated_and_no_upload_row_is_invented() {
+    fn the_uploads_panel_lists_the_newest_files_the_service_holds_and_counts_the_rest() {
+        let held = fixture("uploads_ready")["data"]["uploads"]
+            .as_array()
+            .expect("uploads")
+            .clone();
         for size in [NARROW, WIDE] {
-            let session = at(size, Screen::Data, "readiness_early");
+            let mut session = at(size, Screen::Data, "readiness_early");
+            session.load_uploads("uploads_ready");
             let text = squeezed(&session);
-            assert!(
-                text.contains("The service has no route that lists the files you have uploaded")
-            );
-            assert!(text.contains("This needs an uploads list route."));
-            assert!(!text.contains(".csv"));
+            for upload in held.iter().rev().take(2) {
+                let file = upload["file"].as_str().expect("file");
+                let row = format!(
+                    "{} {} rows",
+                    upload["known_at"].as_str().expect("known_at"),
+                    upload["rows"]
+                );
+                assert!(text.contains(file), "{file} in {text}");
+                assert!(text.contains(&row), "{row} in {text}");
+            }
+            assert!(text.contains(&format!("{} more", held.len() - 2)), "{text}");
+            assert!(!text.contains("no route that lists"));
         }
+    }
+
+    #[test]
+    fn the_uploads_panel_says_so_while_the_list_is_loading_and_when_nothing_is_uploaded() {
+        let mut session = at(WIDE, Screen::Data, "readiness_early");
+        assert!(squeezed(&session).contains("loading"));
+        session.load_uploads("uploads_no_uploads");
+        let text = squeezed(&session);
+        assert!(text.contains("Nothing has been uploaded yet."), "{text}");
+        assert!(!text.contains("loading"), "{text}");
     }
 
     #[test]

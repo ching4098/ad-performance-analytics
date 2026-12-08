@@ -132,6 +132,7 @@ def _picks_on(
 
 def brief(con: duckdb.DuckDBPyConnection, *, as_of: date | None = None, limit: int = 5) -> Brief:
     ensure_schema(con)
+    _ledger.latest_upload_day(con)
     if as_of is None:
         row = con.execute("SELECT max(as_of) FROM engine.estimates").fetchone()
         as_of = row[0] if row else None

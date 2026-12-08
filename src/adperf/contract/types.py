@@ -5,7 +5,7 @@ from typing import Annotated, Any, Final, Literal
 
 from pydantic import BaseModel, ConfigDict, Discriminator, Field, Tag
 
-CONTRACT_VERSION: Final = "1.8.0"
+CONTRACT_VERSION: Final = "1.9.0"
 
 Flag = Literal["thin", "immature", "uncalibrated", "no_own_curve", "no_season_precedent", "final"]
 Metric = Literal["conversions", "clicks", "ctr", "cvr", "cpa"]
@@ -494,6 +494,18 @@ class UploadCommitted(Wire):
     say: Say
 
 
+class UploadRow(Wire):
+    upload_id: str
+    file: str
+    platform: str
+    known_at: date
+    rows: int
+
+
+class UploadsPayload(Wire):
+    uploads: list[UploadRow]
+
+
 class HelloPayload(Wire):
     contract: str
     engine: str
@@ -610,6 +622,7 @@ AnyEnvelope = (
     | Envelope[VersionPayload]
     | Envelope[UploadPreview]
     | Envelope[UploadCommitted]
+    | Envelope[UploadsPayload]
     | Envelope[HelloPayload]
     | Envelope[Job]
     | Envelope[FinishedJob]

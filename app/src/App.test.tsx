@@ -6,6 +6,7 @@ import changes from "../fixtures/changes_shift.json";
 import home from "../fixtures/home_ready.json";
 import brief from "../fixtures/brief_ready.json";
 import why from "../fixtures/why_calibrated.json";
+import uploads from "../fixtures/uploads_ready.json";
 import readiness from "../fixtures/readiness_early.json";
 
 const bodies: Record<string, unknown> = {
@@ -14,6 +15,7 @@ const bodies: Record<string, unknown> = {
   changes,
   why,
   recommendations: brief,
+  uploads,
 };
 
 vi.mock("./api", async (importActual) => {

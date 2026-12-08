@@ -16,6 +16,7 @@ pub enum AdperfContract {
     VersionPayload(EnvelopeVersionPayload),
     UploadPreview(EnvelopeUploadPreview),
     UploadCommitted(EnvelopeUploadCommitted),
+    UploadsPayload(EnvelopeUploadsPayload),
     HelloPayload(EnvelopeHelloPayload),
     Job(EnvelopeJob),
     JobsPayload(EnvelopeJobsPayload),
@@ -90,6 +91,11 @@ impl ::std::convert::From<EnvelopeUploadPreview> for AdperfContract {
 impl ::std::convert::From<EnvelopeUploadCommitted> for AdperfContract {
     fn from(value: EnvelopeUploadCommitted) -> Self {
         Self::UploadCommitted(value)
+    }
+}
+impl ::std::convert::From<EnvelopeUploadsPayload> for AdperfContract {
+    fn from(value: EnvelopeUploadsPayload) -> Self {
+        Self::UploadsPayload(value)
     }
 }
 impl ::std::convert::From<EnvelopeHelloPayload> for AdperfContract {
@@ -810,6 +816,13 @@ pub struct EnvelopeUploadPreview {
     pub command: ::std::string::String,
     pub contract: ::std::string::String,
     pub data: UploadPreview,
+}
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+pub struct EnvelopeUploadsPayload {
+    pub as_of: ::chrono::naive::NaiveDate,
+    pub command: ::std::string::String,
+    pub contract: ::std::string::String,
+    pub data: UploadsPayload,
 }
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 pub struct EnvelopeVersionPayload {
@@ -3484,6 +3497,18 @@ pub struct UploadPreview {
     pub rows: i64,
     pub say: Say,
     pub upload_id: ::std::string::String,
+}
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+pub struct UploadRow {
+    pub file: ::std::string::String,
+    pub known_at: ::chrono::naive::NaiveDate,
+    pub platform: ::std::string::String,
+    pub rows: i64,
+    pub upload_id: ::std::string::String,
+}
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+pub struct UploadsPayload {
+    pub uploads: ::std::vec::Vec<UploadRow>,
 }
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 pub struct VersionPayload {

@@ -160,6 +160,7 @@ pub enum Route {
     Job {
         id: Segment,
     },
+    Uploads,
 }
 
 fn query(pairs: &[(&str, Option<String>)]) -> String {
@@ -221,6 +222,7 @@ impl Route {
             }
             Route::Why { estimate_id } => format!("/why/{}", estimate_id.0),
             Route::Jobs => "/jobs".into(),
+            Route::Uploads => "/uploads".into(),
             Route::Job { id } => format!("/jobs/{}", id.0),
         }
     }
@@ -253,6 +255,7 @@ mod tests {
             "/why/",
             "/jobs",
             "/jobs/",
+            "/uploads",
         ];
         let routes = [
             json!({"route": "hello"}),
@@ -266,6 +269,7 @@ mod tests {
             json!({"route": "why", "estimate_id": "abc"}),
             json!({"route": "jobs"}),
             json!({"route": "job", "id": "j1"}),
+            json!({"route": "uploads"}),
         ];
         for route in routes {
             let path = target(route);

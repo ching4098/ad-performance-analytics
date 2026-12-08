@@ -130,3 +130,129 @@ fn main() -> ExitCode {
     println!("wrote {}", out_path.display());
     ExitCode::SUCCESS
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+    use std::collections::BTreeSet;
+
+    fn resolve<'a>(root: &'a Value, node: &'a Value) -> &'a Value {
+        match node
+            .get("$ref")
+            .and_then(Value::as_str)
+            .and_then(|target| target.strip_prefix("#/"))
+        {
+            Some(path) => resolve(root, path.split('/').fold(root, |at, key| &at[key])),
+            None => node,
+        }
+    }
+
+    fn signature(root: &Value, node: &Value) -> Option<BTreeSet<String>> {
+        let node = resolve(root, node);
+        let properties = node.get("properties")?.as_object()?;
+        let mut found = BTreeSet::new();
+        for key in node
+            .get("required")?
+            .as_array()?
+            .iter()
+            .filter_map(Value::as_str)
+        {
+            let property = resolve(root, properties.get(key)?);
+            if let Some(constant) = property.get("const") {
+                found.insert(format!("{key}={constant}"));
+            } else if key == "data" {
+                found.extend(
+                    signature(root, property)?
+                        .into_iter()
+                        .map(|inner| format!("data.{inner}")),
+                );
+            } else {
+                found.insert(key.to_string());
+            }
+        }
+        Some(found)
+    }
+
+    fn shadowed(root: &Value, variants: &[Value]) -> Vec<(usize, usize)> {
+        let signatures: Option<Vec<_>> = variants.iter().map(|v| signature(root, v)).collect();
+        let Some(signatures) = signatures else {
+            return Vec::new();
+        };
+        let mut found = Vec::new();
+        for later in 1..signatures.len() {
+            for earlier in 0..later {
+                if signatures[earlier].is_subset(&signatures[later]) {
+                    found.push((earlier, later));
+                }
+            }
+        }
+        found
+    }
+
+    fn unions<'a>(node: &'a Value, found: &mut Vec<&'a Vec<Value>>) {
+        match node {
+            Value::Object(map) => {
+                if let Some(Value::Array(variants)) = map.get("oneOf") {
+                    found.push(variants);
+                }
+                map.values().for_each(|inner| unions(inner, found));
+            }
+            Value::Array(items) => items.iter().for_each(|inner| unions(inner, found)),
+            _ => {}
+        }
+    }
+
+    #[test]
+    fn no_union_variant_has_required_fields_an_earlier_variant_already_matches() {
+        let text = fs::read_to_string(
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../docs/contract/v1.schema.json"),
+        )
+        .expect("schema");
+        let mut schema: Value = serde_json::from_str(&text).expect("json");
+        tolerate_unknown_fields(&mut schema);
+        let mut found = Vec::new();
+        unions(&schema, &mut found);
+        assert!(found.len() > 5, "found only {} unions", found.len());
+        for variants in found {
+            let hidden = shadowed(&schema, variants);
+            assert!(
+                hidden.is_empty(),
+                "an untagged read would pick an earlier variant for a later one: {:?}",
+                hidden
+                    .iter()
+                    .map(|(earlier, later)| (&variants[*earlier], &variants[*later]))
+                    .collect::<Vec<_>>()
+            );
+        }
+    }
+
+    #[test]
+    fn a_later_variant_holding_every_field_of_an_earlier_one_is_caught() {
+        let root = json!({
+            "$defs": {
+                "Plain": {"properties": {"id": {}}, "required": ["id"]},
+                "Finished": {"properties": {"id": {}, "result": {}}, "required": ["id", "result"]}
+            }
+        });
+        let plain = json!({"$ref": "#/$defs/Plain"});
+        let finished = json!({"$ref": "#/$defs/Finished"});
+        assert_eq!(
+            shadowed(&root, &[plain.clone(), finished.clone()]),
+            vec![(0, 1)]
+        );
+        assert!(shadowed(&root, &[finished, plain]).is_empty());
+    }
+
+    #[test]
+    fn a_constant_tells_two_variants_with_the_same_field_names_apart() {
+        let root = json!({
+            "$defs": {
+                "A": {"properties": {"state": {"const": "a"}}, "required": ["state"]},
+                "B": {"properties": {"state": {"const": "b"}}, "required": ["state"]}
+            }
+        });
+        let both = [json!({"$ref": "#/$defs/A"}), json!({"$ref": "#/$defs/B"})];
+        assert!(shadowed(&root, &both).is_empty());
+    }
+}

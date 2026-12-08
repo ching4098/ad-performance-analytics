@@ -292,6 +292,14 @@ def jobs(svc: Service, req: Request) -> Reply:
     )
 
 
+def uploads(svc: Service, req: Request) -> Reply:
+    with svc.reader() as cur:
+        try:
+            return Reply(200, engine.uploads_view(cur))
+        except engine.EmptyLedger:
+            return Reply(200, _empty("uploads", None))
+
+
 def job(svc: Service, req: Request) -> Reply:
     assert req.arg is not None
     record = svc.jobs.get(req.arg)
@@ -462,6 +470,7 @@ ROUTES: dict[tuple[str, str], Route] = {
     ("GET", "why/*"): Route(why),
     ("GET", "jobs"): Route(jobs),
     ("GET", "jobs/*"): Route(job),
+    ("GET", "uploads"): Route(uploads),
     ("GET", "events"): Route(events),
     ("POST", "decision"): Route(decision, ("application/json",)),
     ("POST", "uploads/preview"): Route(
