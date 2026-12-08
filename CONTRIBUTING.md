@@ -89,3 +89,27 @@ sh scripts/check.sh
 ```
 
 Pass `-Full` (PowerShell) or `--full` (shell) to run the full test suite. Code under `scripts/`, `src/` and `tests/` carries no comments. `tests/test_no_comments.py` enforces it.
+
+## Record the README GIFs
+
+The GIFs in `docs/media/` come from `scripts/demo/`. They show real data: the Conjura multi-region marketing dataset (Anderson 2024, CC BY 4.0, https://doi.org/10.6084/m9.figshare.25314841.v3), uploaded one day at a time through the real ingest path (`scripts/replay_conjura.py`'s `uploads` and `ingest`). Show this line next to the GIFs: "Demo data: Anderson, Anthony (2024). Multi-Region Marketing Mix Modelling (MMM) Dataset for Several eCommerce Brands. figshare. CC BY 4.0."
+
+Windows only. The recorders never take focus or move the mouse. The terminal recordings run in their own console window placed off screen, driven with `WriteConsoleInputW` and captured with `PrintWindow`. The desktop recording starts the app without activating it and drives it over the Chrome DevTools Protocol.
+
+You need `.venv` with Pillow, Node 22, `pnpm install --frozen-lockfile` in `app/`, and both binaries built from this checkout. Build one at a time, since each is heavy:
+
+```powershell
+cd app
+cargo build -p adperf-tui --bin adperf
+pnpm tauri build --debug --no-bundle
+```
+
+Then record one GIF per command, from the repository root:
+
+```powershell
+.venv\Scripts\python.exe scripts\demo\record_tui.py
+.venv\Scripts\python.exe scripts\demo\record_commands.py
+.venv\Scripts\python.exe scripts\demo\record_desktop.py
+```
+
+Each command builds the demo ledger first when it is missing, then records, then writes `docs/media/tui.gif`, `docs/media/script-commands.gif` or `docs/media/desktop.gif`. The work folder is `%TEMP%\adperf-demo` (`--work` changes it). It holds the downloaded dataset, the warehouse, the ledger and the frames, and the main checkout's `data/` is never touched. `scripts/demo/build_ledger.py --rebuild` redoes the ledger alone. `scripts/demo/make_gif.py <frames> <out>` rebuilds a GIF from saved frames.
