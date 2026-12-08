@@ -5,6 +5,7 @@ from typing import Any
 
 from adperf.duck import open_duckdb
 from adperf.sources.base import Capability, Route, Source, SourceError, register
+from adperf.sqlsafe import quote_literal
 
 HUB = "https://huggingface.co/datasets/zozonext/open-bandit/resolve/main"
 CAMPAIGNS = ("all", "men", "women")
@@ -68,8 +69,8 @@ class OpenBandit(Source):
         try:
             con.execute("set memory_limit='2GB'; set preserve_insertion_order=false")
             con.execute(
-                f"COPY (SELECT {columns} FROM read_csv('{src}', header = true)) "
-                f"TO '{dest}' (FORMAT parquet, COMPRESSION zstd)"
+                f"COPY (SELECT {columns} FROM read_csv({quote_literal(str(src))}, header = true)) "
+                f"TO {quote_literal(str(dest))} (FORMAT parquet, COMPRESSION zstd)"
             )
         finally:
             con.close()

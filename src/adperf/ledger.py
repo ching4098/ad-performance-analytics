@@ -9,6 +9,7 @@ import duckdb
 from adperf.config import Settings, get_settings
 from adperf.duck import open_duckdb
 from adperf.engine import ensure_schema
+from adperf.sqlsafe import quote_literal
 
 MOVED_TABLES = (
     "raw.upload_delivery",
@@ -79,9 +80,7 @@ def _move_from_warehouse(warehouse: Path, ledger: Path) -> bool:
 
 def _copy_rows(con: duckdb.DuckDBPyConnection, warehouse: Path) -> bool:
     try:
-        con.execute(
-            f"ATTACH '{str(warehouse).replace(chr(39), chr(39) * 2)}' AS research (READ_ONLY)"
-        )
+        con.execute(f"ATTACH {quote_literal(str(warehouse))} AS research (READ_ONLY)")
     except duckdb.IOException as exc:
         raise LedgerError(
             f"{warehouse} is open in another process; close it once so the ledger can be "
