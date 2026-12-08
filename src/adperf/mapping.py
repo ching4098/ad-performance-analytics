@@ -299,7 +299,7 @@ def map_export(
     for col in NUMERIC_COLUMNS:
         out[col] = frame[col].map(parse_number).astype("float64") if col in frame else float("nan")
         if col in frame:
-            blank = frame[col].map(lambda v: normalise_value(v) in NULL_TOKENS)
+            blank = frame[col].map(lambda v: normalise_value(v) in NULL_TOKENS).astype(bool)
             bad = out[col].isna() & ~blank
             if bad.any():
                 unparsed[col] = (int(bad.sum()), str(frame[col][bad].iloc[0]))
