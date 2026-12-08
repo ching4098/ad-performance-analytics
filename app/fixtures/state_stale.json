@@ -274,7 +274,7 @@
             "kind": "unavailable",
             "analysis": {
               "name": "delay_forecast",
-              "version": 5,
+              "version": 6,
               "params": "horizon=30"
             },
             "title": "Conversions by day 30 after delivery (30-day forecast)",

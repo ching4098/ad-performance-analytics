@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+import os
 from collections.abc import Callable
 from pathlib import Path
 
 import httpx
 import pytest
 
+import adperf
 from adperf import engine
 from adperf.config import Settings, get_settings
 from adperf.contract.render import text_of
@@ -14,6 +16,19 @@ from adperf.ledger import connect_ledger
 from adperf.warehouse import connect
 
 FIXTURES = Path(__file__).parent / "fixtures"
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    root = Path(config.rootpath).resolve()
+    imported = Path(adperf.__file__).resolve().parent
+    if imported != root / "src" / "adperf":
+        raise pytest.UsageError(
+            f"tests imported adperf from {imported}, not from this checkout ({root}); "
+            "run pytest from the checkout under test"
+        )
+    inherited = os.environ.get("PYTHONPATH")
+    paths = [str(root / "src"), str(root), *([inherited] if inherited else [])]
+    os.environ["PYTHONPATH"] = os.pathsep.join(paths)
 
 
 def explain_data(con, estimate_id: str):

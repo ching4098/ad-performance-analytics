@@ -5,8 +5,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-import duckdb
-
+from adperf.duck import open_duckdb
 from adperf.secrets import SecretError, require_secret
 from adperf.sources.base import Capability, Route, Source, SourceError, register
 
@@ -97,7 +96,7 @@ class MetaAdLibrary(Source):
         target = dest_dir / f"meta_ads__{stamp}.parquet"
         src = dest_dir / f"_meta_ads_{stamp}.jsonl"
         src.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in rows), "utf-8")
-        con = duckdb.connect()
+        con = open_duckdb()
         try:
             con.execute(
                 f"COPY (SELECT * FROM read_json('{src.as_posix()}', format='newline_delimited',"
