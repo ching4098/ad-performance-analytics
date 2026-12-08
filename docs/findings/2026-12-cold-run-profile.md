@@ -195,3 +195,35 @@ What was done.
 4. Lazy pandas: the engine modules and `mapping` import pandas inside the functions that use it. A test fails if the CLI, the ledger, or the service imports pandas. The first answer that needs pandas pays about 0.3 s, once per process.
 
 Not measured: Linux or macOS, the first answer after an upload commit, concurrent requests, other ledgers.
+
+## Rerun on main, 8 Dec 2026 (issue #59: 51 to 57 s reported)
+
+Issue #59 reported 51 to 57 s for the first `run` on a copy of `data/replay.duckdb`. The 5.4 s above and that figure do not time the same thing, and the figure was not reproduced.
+
+What each number times.
+
+| Number | Times | Not included |
+|---|---|---|
+| 5.40 s (table above) | `engine.answer` in one process, ledger already open | Python imports (about 0.35 s now), ledger open (0.05 s), the JSON write |
+| 6.56 to 6.61 s (fix results) | import plus ledger open plus answer, in process | Interpreter start, the front binary, printing |
+| 51 to 57 s (issue) | first `run` in the packaging comparison of PR #58 | Setup and machine state were not recorded |
+
+Rerun, same ledger (1,028,506 observation rows, 212,427 estimates, no `engine.score_memo`, so a cold memo), same as-of (2026-01-31, which is also the latest day, so omitting `--as-of` gives the same work), fresh copy of the ledger per run in `%TEMP%`, 16 logical cores, Windows 11, venv Python 3.12.7, duckdb 2.0.0.
+
+| Measurement | Result |
+|---|---|
+| `adperf-engine run --as-of 2026-01-31`, wall, as a separate process, commit 5294cf3 (the profile's commit), 5 runs | median 8.71 s (8.33 to 10.61) |
+| Same, main at 9a243dc, 5 runs, interleaved with the line above | median 8.71 s (7.93 to 10.52) |
+| `adperf run` (front binary) and `adperf-engine run`, 2 runs each, no `--as-of` | 8.12 to 9.06 s |
+| In process on main, 5 runs: import, ledger open, answer | 0.35 s, 0.05 s, 7.35 to 7.64 s (median 7.52) |
+| In process on main with 16 busy processes competing for the cores, 2 runs | answer 15.1 and 15.4 s |
+
+The envelope is 839,207 bytes in every in-process run, the same size as in the table above, so each run did the same work.
+
+Reading.
+
+- There is no code regression between the profile's commit and main: the two medians are equal, and every difference is inside the run spread. Every timed run here was a first run on a fresh ledger copy, so these numbers do not compare a first run with later ones; a review rerun gave 8.46, 8.25 and 7.95 s on three fresh copies.
+- The answer is 7.5 s here against 5.4 s in the profile, 1.4x. The machine had background load (Windows reported 46% CPU use with nothing of mine running), and the same answer takes 2x longer with the cores contended. So a 1.4x gap is within what load explains (inferred, not rerun on an idle machine). The Python profile is still flat and led by `scores`, `_read_restatements` and the JSON key hashing, with 14.3 s of process CPU in 8.1 s of wall time, so the run uses about 1.8 cores.
+- Fully contended cores cost 2x here, not 10x. Load alone does not account for 51 to 57 s.
+
+What stays unexplained: the 51 to 57 s. It was not reproduced with the profile's recipe, on the profile's commit or on main. The packaging runs did not record the machine load, whether other builds ran at the same time, or the file location of the copied ledger. A slow first `run` that recurs should be reported with those three facts and `python -X importtime` output; with the recipe above it takes about 8 s on this loaded machine and 6.6 s as measured on 7 Dec.
