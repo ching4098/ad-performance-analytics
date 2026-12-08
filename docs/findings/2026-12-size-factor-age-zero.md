@@ -100,3 +100,19 @@ Only the three age-0 strata moved. Three more rows differ in the last digit of `
 
 1. `python scripts/replay_ga360.py --source source.duckdb --scratch replay.duckdb --out replay.json` and `python scripts/replay_criteo.py --warehouse replay.duckdb` on a checkout before the change (copies, never the main `data/`).
 2. `python scripts/size_factor_bakeoff.py replay.duckdb --cache scored.parquet --name GA360` prints the table above. Pass `--variants` to run a subset. Scoring writes `engine.score_memo`, so pass a scratch copy.
+
+## Out of sample: early and late halves
+
+An independent review split the as-of days at the median and scored each half on its own, with the same harness. The parameter k=300 and the "something seen" shape had been chosen on the full sample, and this checks that choice. Each cell shows coverage in %, early half / late half.
+
+| | Pooled rule (before) | Shipped rule |
+|---|---|---|
+| GA360 7-day age 0 | 79.8 / 80.0 | 81.2 / 83.1 |
+| GA360 30-day age 0 | 78.3 / 67.5 | 80.5 / 77.1 |
+| Criteo 7-day age 0 | 86.4 / 78.3 | 86.6 / 81.8 |
+| GA360 strata leaving the band | n/a | 0 / 0 |
+
+- The shipped rule beats the pooled rule in both halves, and it pushes no stratum out of the band in either half.
+- k=300 is the only one of the three passing values that keeps GA360 7-day age 0 inside 75–85 in both halves. k=30 reaches 86.3 in the late half.
+- The full-sample 30-day figure of 78.8 averages a stable early half with a late half that the pooled rule had already let fall to 67.5. The late-half 95% interval for the shipped rule is 73–80, which still reaches below 75.
+- The pooled factor's drift over time is the larger defect. It is tracked as its own issue. This change only lifts age 0.
