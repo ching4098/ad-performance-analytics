@@ -3,6 +3,7 @@ from __future__ import annotations
 import math
 from datetime import timedelta
 
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -396,6 +397,29 @@ def _scores(stratum: str, n: int, *, settled: bool) -> list[engine.Score]:
     return out
 
 
+def _table(scores: list[engine.Score]) -> engine.calibration.ScoreTable:
+    def column(values, dtype=float):
+        return np.array(list(values), dtype=dtype)
+
+    return engine.calibration.ScoreTable(
+        analysis=column((str(s.analysis) for s in scores), object),
+        stratum=column((s.stratum for s in scores), object),
+        size=column((engine.calibration.size_band(s.events) for s in scores), object),
+        metric=column((s.metric.name for s in scores), object),
+        events=column(s.events or 0.0 for s in scores),
+        has_events=column((s.events is not None for s in scores), bool),
+        actual=column(s.actual for s in scores),
+        level=column(s.raw.level for s in scores),
+        raw_point=column(s.raw.point for s in scores),
+        raw_lo=column(s.raw.lo for s in scores),
+        raw_hi=column(s.raw.hi for s in scores),
+        point=column(s.corrected.point for s in scores),
+        lo=column(s.corrected.lo for s in scores),
+        hi=column(s.corrected.hi for s in scores),
+        baselines={"naive": column(s.baselines["naive"] for s in scores)},
+    )
+
+
 def test_the_newest_stratum_is_not_dragged_down_by_settled_strata_in_its_size_band():
     scores = (
         _scores("age=0d", 100, settled=False)
@@ -403,7 +427,7 @@ def test_the_newest_stratum_is_not_dragged_down_by_settled_strata_in_its_size_ba
         + _scores("age=0d,none_seen", 100, settled=False)
         + _scores("age=5d", 1200, settled=True)
     )
-    fitted = engine.calibration.calibrate(scores)
+    fitted = engine.calibration.calibrate(_table(scores))
     newest = fitted.for_(_DELAY, "age=0d", 50.0)
     one_day_old = fitted.for_(_DELAY, "age=1d", 50.0)
     unseen = fitted.for_(_DELAY, "age=0d,none_seen", 50.0)

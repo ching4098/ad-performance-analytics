@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from datetime import date
 from itertools import groupby
@@ -74,13 +75,11 @@ def run(
     ensure_schema(con)
     snap = _ledger.snapshot(con, as_of)
     caps = _capability.detect(_capability.profile(snap), analyses)
-    cal = _calibration.calibrate(_ledger.scores(con, as_of=snap.as_of, strictly_before=True))
-    estimates = [
-        _finalise(f, cap.analysis, snap, cal)
-        for cap in caps
-        if cap.supported
-        for f in cap.analysis.run(snap, cap.scope)
-    ]
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        fitted = pool.submit(_fit, con.cursor(), snap.as_of)
+        found = [(cap, snap.findings(cap.analysis, cap.scope)) for cap in caps if cap.supported]
+        cal = fitted.result()
+    estimates = [_finalise(f, cap.analysis, snap, cal) for cap, findings in found for f in findings]
     added, drift = _ledger.append_estimates(con, estimates)
     issues: tuple[Issue, ...] = ()
     if drift:
@@ -107,6 +106,13 @@ def run(
         recommendations=tuple(_with_verdicts(con, recommend(estimates))),
         newly_logged=added,
     )
+
+
+def _fit(con: duckdb.DuckDBPyConnection, as_of: date) -> _calibration.Calibration:
+    try:
+        return _calibration.calibrate(_ledger.score_table(con, as_of=as_of, strictly_before=True))
+    finally:
+        con.close()
 
 
 def _finalise(

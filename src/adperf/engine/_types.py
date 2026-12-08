@@ -6,6 +6,7 @@ import json
 import math
 from dataclasses import dataclass, field
 from datetime import date
+from functools import cached_property
 from typing import Literal, NewType
 
 Dimension = NewType("Dimension", str)
@@ -290,7 +291,7 @@ class Estimate:
     value: Interval
     calibration: CalibrationUsed
 
-    @property
+    @cached_property
     def estimate_key(self) -> str:
         s, c = self.finding.subject, self.finding.commitment
         window = (c.target.date_from, c.target.date_to) if c else None
@@ -307,7 +308,7 @@ class Estimate:
             self.as_of,
         )
 
-    @property
+    @cached_property
     def estimate_id(self) -> str:
         cal = self.calibration
         return _digest(

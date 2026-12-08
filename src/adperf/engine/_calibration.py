@@ -25,6 +25,9 @@ class ScoreTable:
     analysis: np.ndarray
     stratum: np.ndarray
     size: np.ndarray
+    metric: np.ndarray
+    events: np.ndarray
+    has_events: np.ndarray
     actual: np.ndarray
     level: np.ndarray
     raw_point: np.ndarray
@@ -69,6 +72,7 @@ class Calibration:
 
 
 _COUNT, _RATE, _PER_EVENT = 0, 1, 2
+_COUNT_METRICS = [m.name for m in Metric if m.is_count]
 
 
 def _is_rate(metric: Metric) -> bool:
@@ -111,54 +115,97 @@ def _total_ratio(observed: np.ndarray, point: np.ndarray, weight: float) -> floa
     return math.exp(math.log(ratio) * weight)
 
 
-def calibrate(scores: list[Score]) -> Calibration:
-    groups: dict[tuple[AnalysisKey, str], list[Score]] = defaultdict(list)
-    for s in scores:
-        groups[(s.analysis, s.stratum)].append(s)
+def _scale_columns(table: ScoreTable) -> tuple[np.ndarray, np.ndarray]:
+    plain = (
+        np.isin(table.metric, _COUNT_METRICS)
+        | ~table.has_events
+        | (table.events <= 0)
+        | (table.raw_point <= 0)
+    )
+    per_event = table.metric == Metric.CPA.name
+    with np.errstate(all="ignore"):
+        scale = np.where(
+            plain,
+            1.0,
+            np.where(per_event, table.events * table.raw_point, table.events / table.raw_point),
+        )
+    kind = np.where(plain, _COUNT, np.where(per_event, _PER_EVENT, _RATE))
+    return kind, scale
+
+
+def _grouped(analysis: np.ndarray, labels: np.ndarray) -> dict[tuple[AnalysisKey, str], np.ndarray]:
+    import pandas as pd
+
+    analysis_codes, analyses = pd.factorize(analysis)
+    label_codes, label_names = pd.factorize(labels)
+    combined = analysis_codes.astype(np.int64) * len(label_names) + label_codes
+    order = np.argsort(combined, kind="stable")
+    sorted_codes = combined[order]
+    cuts = np.flatnonzero(np.diff(sorted_codes)) + 1
+    found = [
+        (
+            (
+                AnalysisKey.parse(str(analyses[int(c) // len(label_names)])),
+                str(label_names[int(c) % len(label_names)]),
+            ),
+            idx,
+        )
+        for c, idx in zip(sorted_codes[np.r_[0, cuts]], np.split(order, cuts), strict=True)
+    ]
+    return dict(sorted(found, key=lambda item: int(item[1][0])))
+
+
+def calibrate(table: ScoreTable) -> Calibration:
+    if len(table.actual) == 0:
+        return Calibration({})
+    kind, scale = _scale_columns(table)
+    raw_covered = _covers(table.raw_lo, table.raw_hi, table.actual)
     by_stratum: dict[tuple[AnalysisKey, str], CalibrationUsed] = {}
-    residual: dict[tuple[AnalysisKey, str], list[float]] = defaultdict(list)
-    newest: dict[tuple[AnalysisKey, str, str], list[float]] = defaultdict(list)
+    residual: dict[tuple[AnalysisKey, str], list[np.ndarray]] = defaultdict(list)
+    newest: dict[tuple[AnalysisKey, str, str], list[np.ndarray]] = defaultdict(list)
     level: dict[AnalysisKey, float] = {}
-    for key, group in groups.items():
-        n = len(group)
-        coverage = sum(s.covered_raw for s in group) / n
+    for key, idx in _grouped(table.analysis, table.stratum).items():
+        n = len(idx)
+        coverage = int(np.count_nonzero(raw_covered[idx])) / n
         if n < MIN_SCORED:
             by_stratum[key] = CalibrationUsed(1.0, 1.0, n, coverage)
             continue
         weight = n / (n + SHRINK)
-        scale = [_scale(s.metric, s.events, s.raw.point) for s in group]
-        kind = np.array([k for k, _ in scale])
-        c = np.array([v for _, v in scale])
-        point, lo, hi = (
-            np.array([getattr(s.raw, f) for s in group]) for f in ("point", "lo", "hi")
-        )
-        observed = np.array([s.actual for s in group])
-        bias = 1.0 if _is_rate(group[0].metric) else _total_ratio(observed, point, weight)
-        down, up = _sides(kind, c, point, lo, hi)
-        actual = _cell_edge(group[0].metric, observed, bias * point)
-        gap = _h(kind, c, actual) - _h(kind, c, bias * point)
+        metric = Metric[str(table.metric[idx[0]])]
+        c = scale[idx]
+        group_kind = kind[idx]
+        point, lo, hi = table.raw_point[idx], table.raw_lo[idx], table.raw_hi[idx]
+        observed = table.actual[idx]
+        bias = 1.0 if _is_rate(metric) else _total_ratio(observed, point, weight)
+        down, up = _sides(group_kind, c, point, lo, hi)
+        actual = _cell_edge(metric, observed, bias * point)
+        gap = _h(group_kind, c, actual) - _h(group_kind, c, bias * point)
         z = np.where(gap >= 0, gap / up, -gap / down)
-        level[key[0]] = group[0].raw.level
+        level[key[0]] = float(table.level[idx[0]])
         widen = max(1.0 + (float(np.quantile(z, level[key[0]])) - 1.0) * weight, 0.05)
         by_stratum[key] = CalibrationUsed(bias, widen, n, coverage)
-        for s, zi in zip(group, z, strict=True):
-            if s.events is not None:
-                ratio = float(zi) / widen
-                residual[(key[0], size_band(s.events))].append(ratio)
-                if key[1] == NEWEST_STRATUM:
-                    newest[(key[0], key[1], size_band(s.events))].append(ratio)
+        sized = table.has_events[idx]
+        ratio = z[sized] / widen
+        band = np.searchsorted(SIZE_EDGES, table.events[idx][sized], side="right")
+        for b in np.unique(band):
+            part = ratio[band == b]
+            residual[(key[0], SIZE_BANDS[b])].append(part)
+            if key[1] == NEWEST_STRATUM:
+                newest[(key[0], key[1], SIZE_BANDS[b])].append(part)
     by_size = {}
-    for key, ratios in residual.items():
+    for key, parts in residual.items():
+        ratios = np.concatenate(parts)
         n = len(ratios)
         if n >= MIN_SCORED:
             q = float(np.quantile(ratios, level[key[0]]))
             by_size[key] = 1.0 + (q - 1.0) * n / (n + SHRINK)
     by_newest = {}
-    for (analysis, stratum, band), ratios in newest.items():
+    for (analysis, stratum, band_name), parts in newest.items():
+        ratios = np.concatenate(parts)
         n = len(ratios)
-        pooled = by_size.get((analysis, band), 1.0)
+        pooled = by_size.get((analysis, band_name), 1.0)
         q = float(np.quantile(ratios, level[analysis]))
-        by_newest[(analysis, stratum, band)] = pooled + (q - pooled) * n / (n + NEWEST_SHRINK)
+        by_newest[(analysis, stratum, band_name)] = pooled + (q - pooled) * n / (n + NEWEST_SHRINK)
     return Calibration(by_stratum, by_size, by_newest)
 
 
@@ -247,24 +294,10 @@ def _covers(lo: np.ndarray, hi: np.ndarray, x: np.ndarray) -> np.ndarray:
 def scorecard_table(
     table: ScoreTable, *, by: Literal["stratum", "size"] = "stratum"
 ) -> list[ScorecardRow]:
-    import pandas as pd
-
     labels = table.stratum if by == "stratum" else table.size
     if len(labels) == 0:
         return []
-    analysis_codes, analyses = pd.factorize(table.analysis)
-    label_codes, label_names = pd.factorize(labels)
-    combined = analysis_codes.astype(np.int64) * len(label_names) + label_codes
-    order = np.argsort(combined, kind="stable")
-    sorted_codes = combined[order]
-    cuts = np.flatnonzero(np.diff(sorted_codes)) + 1
-    groups = {
-        (
-            AnalysisKey.parse(str(analyses[int(c) // len(label_names)])),
-            str(label_names[int(c) % len(label_names)]),
-        ): idx
-        for c, idx in zip(sorted_codes[np.r_[0, cuts]], np.split(order, cuts), strict=True)
-    }
+    groups = _grouped(table.analysis, labels)
     actual = table.actual
     scale = np.maximum(actual, 1.0)
     covered = _covers(table.lo, table.hi, actual)
