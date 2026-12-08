@@ -1,15 +1,15 @@
 analysis                     made at                                n  in range (target)  median error: engine / uncorrected / naive / own_curve / pooled_curve   ranges
 campaign_total@4[horizon=7]  conversions,short_history             12    67% (raw 67%, 80%)   5% / 5% / 28% / 9% / 8%   too few to judge
 campaign_total@4[horizon=7]  cost_per_conversion,short_history     12    67% (raw 67%, 80%)   5% / 5% / 40%   too few to judge
-delay_forecast@5[horizon=7]  age=0d                                12    42% (raw 42%, 80%)   21% / 21% / 84% / 60% / 60%   too few to judge
-delay_forecast@5[horizon=7]  age=1d                                16    50% (raw 50%, 80%)   17% / 17% / 52% / 20% / 20%   too few to judge
-delay_forecast@5[horizon=7]  age=2d                                20    60% (raw 60%, 80%)   4% / 4% / 28% / 0% / 0%   too few to judge
-delay_forecast@5[horizon=7]  age=3d                                24    67% (raw 67%, 80%)   2% / 2% / 21% / 1% / 1%   too few to judge
-delay_forecast@5[horizon=7]  age=4d                                28    71% (raw 71%, 80%)   1% / 1% / 14% / 1% / 1%   too few to judge
-delay_forecast@5[horizon=7]  age=5d                                32    75% (raw 78%, 80%)   1% / 1% / 9% / 1% / 1%   too few to judge
-delay_forecast@5[horizon=7]  age=6d                                36    78% (raw 89%, 80%)   1% / 1% / 5% / 1% / 1%   too few to judge
+delay_forecast@6[horizon=7]  age=0d                                12    42% (raw 42%, 80%)   21% / 21% / 84% / 60% / 60%   too few to judge
+delay_forecast@6[horizon=7]  age=1d                                16    50% (raw 50%, 80%)   17% / 17% / 52% / 20% / 20%   too few to judge
+delay_forecast@6[horizon=7]  age=2d                                20    60% (raw 60%, 80%)   4% / 4% / 28% / 0% / 0%   too few to judge
+delay_forecast@6[horizon=7]  age=3d                                24    67% (raw 67%, 80%)   2% / 2% / 21% / 1% / 1%   too few to judge
+delay_forecast@6[horizon=7]  age=4d                                28    71% (raw 71%, 80%)   1% / 1% / 14% / 1% / 1%   too few to judge
+delay_forecast@6[horizon=7]  age=5d                                32    75% (raw 78%, 80%)   1% / 1% / 9% / 1% / 1%   too few to judge
+delay_forecast@6[horizon=7]  age=6d                                36    78% (raw 89%, 80%)   1% / 1% / 5% / 1% / 1%   too few to judge
 
 by size: the events each forecast expected (conversions, or clicks for click rate)
 analysis                     size          n  in range (target)  median error: engine / uncorrected / naive   ranges
 campaign_total@4[horizon=7]  100-1000     24    67% (raw 67%, 80%)   5% / 5% / 33%   too few to judge
-delay_forecast@5[horizon=7]  25-100      168    67% (raw 70%, 80%)   2% / 2% / 17% / 1% / 1%   too narrow
+delay_forecast@6[horizon=7]  25-100      168    67% (raw 70%, 80%)   2% / 2% / 17% / 1% / 1%   too narrow

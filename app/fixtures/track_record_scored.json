@@ -141,7 +141,7 @@
         {
           "analysis": {
             "name": "delay_forecast",
-            "version": 5,
+            "version": 6,
             "params": "horizon=7"
           },
           "stratum": "age=0d",
@@ -175,7 +175,7 @@
         {
           "analysis": {
             "name": "delay_forecast",
-            "version": 5,
+            "version": 6,
             "params": "horizon=7"
           },
           "stratum": "age=1d",
@@ -186,7 +186,7 @@
             "raw": 1.0
           },
           "median_error": {
-            "corrected": 0.01648326139479472,
+            "corrected": 0.016483261394794786,
             "raw": 0.016273748092561546,
             "baselines": {
               "naive": 0.4,
@@ -209,7 +209,7 @@
         {
           "analysis": {
             "name": "delay_forecast",
-            "version": 5,
+            "version": 6,
             "params": "horizon=7"
           },
           "stratum": "age=2d",
@@ -243,7 +243,7 @@
         {
           "analysis": {
             "name": "delay_forecast",
-            "version": 5,
+            "version": 6,
             "params": "horizon=7"
           },
           "stratum": "age=3d",
@@ -277,7 +277,7 @@
         {
           "analysis": {
             "name": "delay_forecast",
-            "version": 5,
+            "version": 6,
             "params": "horizon=7"
           },
           "stratum": "age=4d",
@@ -311,7 +311,7 @@
         {
           "analysis": {
             "name": "delay_forecast",
-            "version": 5,
+            "version": 6,
             "params": "horizon=7"
           },
           "stratum": "age=5d",
@@ -322,7 +322,7 @@
             "raw": 1.0
           },
           "median_error": {
-            "corrected": 0.0060261568740167335,
+            "corrected": 0.0060261568740166685,
             "raw": 0.006188144223603527,
             "baselines": {
               "naive": 0.09090909090909091,
@@ -345,7 +345,7 @@
         {
           "analysis": {
             "name": "delay_forecast",
-            "version": 5,
+            "version": 6,
             "params": "horizon=7"
           },
           "stratum": "age=6d",
@@ -449,7 +449,7 @@
         {
           "analysis": {
             "name": "delay_forecast",
-            "version": 5,
+            "version": 6,
             "params": "horizon=7"
           },
           "stratum": "25-100",

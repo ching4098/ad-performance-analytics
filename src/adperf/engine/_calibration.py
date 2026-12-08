@@ -38,6 +38,8 @@ class ScoreTable:
 
 MIN_SCORED = 20
 SHRINK = 30.0
+NEWEST_STRATUM = "age=0d"
+NEWEST_SHRINK = 300.0
 PSEUDO_TOTAL = 1.0
 SIZE_EDGES = (1.0, 5.0, 25.0, 100.0, 1000.0)
 SIZE_BANDS = ("<1", "1-5", "5-25", "25-100", "100-1000", "1000+")
@@ -52,10 +54,14 @@ def size_band(events: float | None) -> str:
 class Calibration:
     by_stratum: dict[tuple[AnalysisKey, str], CalibrationUsed]
     by_size: dict[tuple[AnalysisKey, str], float] = field(default_factory=dict)
+    by_newest: dict[tuple[AnalysisKey, str, str], float] = field(default_factory=dict)
 
     def for_(self, analysis: AnalysisKey, stratum: str, events: float | None) -> CalibrationUsed:
         used = self.by_stratum.get((analysis, stratum), IDENTITY)
-        factor = self.by_size.get((analysis, size_band(events)), 1.0)
+        band = size_band(events)
+        factor = self.by_newest.get(
+            (analysis, stratum, band), self.by_size.get((analysis, band), 1.0)
+        )
         stratum_is_corrected = used.n_scored >= MIN_SCORED
         if not stratum_is_corrected:
             return used
@@ -111,6 +117,7 @@ def calibrate(scores: list[Score]) -> Calibration:
         groups[(s.analysis, s.stratum)].append(s)
     by_stratum: dict[tuple[AnalysisKey, str], CalibrationUsed] = {}
     residual: dict[tuple[AnalysisKey, str], list[float]] = defaultdict(list)
+    newest: dict[tuple[AnalysisKey, str, str], list[float]] = defaultdict(list)
     level: dict[AnalysisKey, float] = {}
     for key, group in groups.items():
         n = len(group)
@@ -136,14 +143,23 @@ def calibrate(scores: list[Score]) -> Calibration:
         by_stratum[key] = CalibrationUsed(bias, widen, n, coverage)
         for s, zi in zip(group, z, strict=True):
             if s.events is not None:
-                residual[(key[0], size_band(s.events))].append(float(zi) / widen)
+                ratio = float(zi) / widen
+                residual[(key[0], size_band(s.events))].append(ratio)
+                if key[1] == NEWEST_STRATUM:
+                    newest[(key[0], key[1], size_band(s.events))].append(ratio)
     by_size = {}
     for key, ratios in residual.items():
         n = len(ratios)
         if n >= MIN_SCORED:
             q = float(np.quantile(ratios, level[key[0]]))
             by_size[key] = 1.0 + (q - 1.0) * n / (n + SHRINK)
-    return Calibration(by_stratum, by_size)
+    by_newest = {}
+    for (analysis, stratum, band), ratios in newest.items():
+        n = len(ratios)
+        pooled = by_size.get((analysis, band), 1.0)
+        q = float(np.quantile(ratios, level[analysis]))
+        by_newest[(analysis, stratum, band)] = pooled + (q - pooled) * n / (n + NEWEST_SHRINK)
+    return Calibration(by_stratum, by_size, by_newest)
 
 
 def _floor(finding: Finding) -> float:

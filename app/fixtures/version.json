@@ -18,12 +18,12 @@
       },
       {
         "name": "delay_forecast",
-        "version": 5,
+        "version": 6,
         "params": "horizon=7"
       },
       {
         "name": "delay_forecast",
-        "version": 5,
+        "version": 6,
         "params": "horizon=30"
       },
       {

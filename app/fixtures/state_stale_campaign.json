@@ -77,7 +77,7 @@
           {
             "analysis": {
               "name": "delay_forecast",
-              "version": 5,
+              "version": 6,
               "params": "horizon=7"
             },
             "title": "Conversions by day 7 after delivery (early forecast)",
@@ -86,7 +86,7 @@
                 "day": "2026-01-03",
                 "number": {
                   "state": "estimated",
-                  "estimate_id": "c487adc1abe156e9",
+                  "estimate_id": "b0069c03e6dab381",
                   "value": {
                     "point": 91.58355020458009,
                     "lo": 87.0,
@@ -109,7 +109,7 @@
                 "day": "2026-01-04",
                 "number": {
                   "state": "estimated",
-                  "estimate_id": "eea31418889c2a3d",
+                  "estimate_id": "c0c1ae5ec9a5c209",
                   "value": {
                     "point": 93.6851473141601,
                     "lo": 85.0,
@@ -132,7 +132,7 @@
                 "day": "2026-01-05",
                 "number": {
                   "state": "estimated",
-                  "estimate_id": "b8c09fc624b150b3",
+                  "estimate_id": "28a32d3693e037ed",
                   "value": {
                     "point": 88.24328258545277,
                     "lo": 75.0,
@@ -155,7 +155,7 @@
                 "day": "2026-01-06",
                 "number": {
                   "state": "estimated",
-                  "estimate_id": "d68493f7c32618c0",
+                  "estimate_id": "0087884675f0319b",
                   "value": {
                     "point": 95.05282150847665,
                     "lo": 77.0,
@@ -178,7 +178,7 @@
                 "day": "2026-01-07",
                 "number": {
                   "state": "estimated",
-                  "estimate_id": "80dcd50ffab9b9c7",
+                  "estimate_id": "4025c2c50747e2ea",
                   "value": {
                     "point": 84.66221228357311,
                     "lo": 68.0,
@@ -201,7 +201,7 @@
                 "day": "2026-01-08",
                 "number": {
                   "state": "estimated",
-                  "estimate_id": "c4d3cf87d5aab635",
+                  "estimate_id": "1dfa28b215b35c3b",
                   "value": {
                     "point": 91.68390471528882,
                     "lo": 74.0,
@@ -224,7 +224,7 @@
                 "day": "2026-01-09",
                 "number": {
                   "state": "estimated",
-                  "estimate_id": "1bebdeb608ca5586",
+                  "estimate_id": "12c3f93a9e7bd729",
                   "value": {
                     "point": 92.20580176657822,
                     "lo": 73.0,
@@ -251,7 +251,7 @@
             "kind": "unavailable",
             "analysis": {
               "name": "delay_forecast",
-              "version": 5,
+              "version": 6,
               "params": "horizon=30"
             },
             "title": "Conversions by day 30 after delivery (30-day forecast)",
