@@ -7,6 +7,7 @@ from pathlib import Path
 import duckdb
 
 from adperf.config import Settings, get_settings
+from adperf.duck import open_duckdb
 from adperf.engine import ensure_schema
 
 MOVED_TABLES = (
@@ -45,7 +46,7 @@ def connect_ledger(
                 announce(f"ledger: moved your uploads and answers to {path.resolve()}")
     path.parent.mkdir(parents=True, exist_ok=True)
     try:
-        con = duckdb.connect(str(path))
+        con = open_duckdb(path)
     except duckdb.IOException as exc:
         if any(text in str(exc) for text in LOCK_TEXT):
             raise LedgerInUse(f"the ledger {path} is in use by another process") from exc
@@ -63,7 +64,7 @@ def _move_from_warehouse(warehouse: Path, ledger: Path) -> bool:
     partial = ledger.with_name(ledger.name + ".partial")
     for stale in (partial, partial.with_name(partial.name + ".wal")):
         stale.unlink(missing_ok=True)
-    con = duckdb.connect(str(partial))
+    con = open_duckdb(partial)
     try:
         ensure_schema(con)
         copied = _copy_rows(con, warehouse)

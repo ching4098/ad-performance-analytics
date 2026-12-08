@@ -3,8 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-import duckdb
-
+from adperf.duck import open_duckdb
 from adperf.sources.base import Capability, Route, Source, SourceError, register
 
 HUB = "https://huggingface.co/datasets/zozonext/open-bandit/resolve/main"
@@ -65,7 +64,7 @@ class OpenBandit(Source):
 
     @staticmethod
     def _convert(src: Path, dest: Path, columns: str) -> Path:
-        con = duckdb.connect()
+        con = open_duckdb()
         try:
             con.execute("set memory_limit='2GB'; set preserve_insertion_order=false")
             con.execute(

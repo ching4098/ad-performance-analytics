@@ -3,8 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-import duckdb
-
+from adperf.duck import open_duckdb
 from adperf.sources._files import _lit, md5_of
 from adperf.sources.base import Capability, Route, Source, SourceError, register
 
@@ -39,7 +38,7 @@ COLUMNS = (
 def packages_to_parquet(src: Path, dest: Path) -> Path:
     dest.parent.mkdir(parents=True, exist_ok=True)
     reader = f"read_csv({_lit(str(src))}, header = true, sample_size = -1, all_varchar = true)"
-    con = duckdb.connect()
+    con = open_duckdb()
     try:
         present = {
             RENAMED.get(r[0], r[0]): r[0]

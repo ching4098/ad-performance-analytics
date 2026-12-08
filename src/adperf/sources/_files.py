@@ -6,7 +6,7 @@ import shutil
 import zipfile
 from pathlib import Path
 
-import duckdb
+from adperf.duck import open_duckdb
 
 
 def _lit(value: str) -> str:
@@ -52,7 +52,7 @@ def csv_to_parquet(
     if all_varchar:
         opts.append("all_varchar = true")
     dest.parent.mkdir(parents=True, exist_ok=True)
-    con = duckdb.connect()
+    con = open_duckdb()
     try:
         con.execute(
             f"COPY (SELECT * FROM read_csv({_lit(str(src))}, {', '.join(opts)})) "
