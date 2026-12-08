@@ -303,7 +303,9 @@ export function BriefView({
   }, [refreshKey]);
 
   useEffect(() => {
-    setSettling(new Set());
+    if (answer?.kind !== "fresh") return;
+    const decided = new Set(answer.env.data.decided.map((pick) => pick.recommendation_id));
+    setSettling((s) => (s.size === 0 ? s : new Set([...s].filter((id) => decided.has(id)))));
   }, [answer]);
 
   useEffect(() => {

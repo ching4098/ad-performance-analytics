@@ -161,6 +161,43 @@ describe("Brief decisions", () => {
     field.remove();
   });
 
+  it("keeps an undo waiting through a stale brief, so Ctrl+Z never undoes the same pick twice", async () => {
+    const send = vi.fn(async (): Promise<Reply> => ({ status: 200, body: decisionUndone }));
+    const reload = vi.fn();
+    const brief = (answer: BriefAnswer) => (
+      <BriefView answer={answer} refreshKey={0} reload={reload} send={send} />
+    );
+    const { rerender } = render(brief(fresh(decidedBrief)));
+    const [target, next] = decidedEnv.data.decided;
+    if (!target || !next) throw new Error("fixture needs two decided picks");
+    fireEvent.keyDown(window, { key: "z", ctrlKey: true });
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+    expect(send).toHaveBeenCalledWith({ id: target.recommendation_id, verdict: "pending" });
+    const targetCard = () =>
+      within(
+        within(screen.getByTestId("decided"))
+          .getAllByTestId("pick")
+          .find((c) => within(c).queryByText(target.say.text)) as HTMLElement,
+      );
+
+    rerender(brief(parseBrief({ status: 202, body: { data: { state: "stale", job, answer: decidedBrief } } })));
+    expect(targetCard().getByText("Undoing…")).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "z", ctrlKey: true });
+    expect(send).toHaveBeenCalledTimes(1);
+
+    rerender(brief(fresh(decidedBrief)));
+    expect(targetCard().getByText("Undoing…")).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "z", ctrlKey: true });
+    expect(send).toHaveBeenCalledTimes(1);
+
+    const reloaded = { ...decidedEnv, data: { ...decidedEnv.data, decided: [next] } };
+    rerender(brief(fresh(reloaded)));
+    expect(screen.queryByText("Undoing…")).not.toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "z", ctrlKey: true });
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(2));
+    expect(send).toHaveBeenLastCalledWith({ id: next.recommendation_id, verdict: "pending" });
+  });
+
   it("leaves a Ctrl+Z that something else already handled", () => {
     const send = vi.fn(async (): Promise<Reply> => ({ status: 200, body: decisionUndone }));
     view(fresh(decidedBrief), { send });
