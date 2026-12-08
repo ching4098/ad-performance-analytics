@@ -73,6 +73,7 @@ impl TryFrom<String> for RecommendationId {
 pub enum Verdict {
     Approved,
     Rejected,
+    Pending,
 }
 
 impl Verdict {
@@ -80,6 +81,7 @@ impl Verdict {
         match self {
             Verdict::Approved => "approved",
             Verdict::Rejected => "rejected",
+            Verdict::Pending => "pending",
         }
     }
 }
@@ -335,8 +337,15 @@ mod tests {
     }
 
     #[test]
-    fn a_decision_takes_only_approved_or_rejected() {
-        for bad in ["pending", "Approved", "approve", "", "undo"] {
+    fn a_decision_takes_approved_rejected_or_pending_to_undo() {
+        for good in ["approved", "rejected", "pending"] {
+            let made = decision(json!({"id": "r-1", "verdict": good})).expect(good);
+            assert_eq!(
+                serde_json::from_str::<serde_json::Value>(&made.body()).expect("json"),
+                json!({"id": "r-1", "verdict": good})
+            );
+        }
+        for bad in ["Pending", "Approved", "approve", "", "undo"] {
             assert!(
                 decision(json!({"id": "r-1", "verdict": bad})).is_err(),
                 "{bad:?}"

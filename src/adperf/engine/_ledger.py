@@ -276,6 +276,11 @@ def _count(con: duckdb.DuckDBPyConnection) -> int:
     return int(row[0]) if row else 0
 
 
+_LATER_THAN_EVERY_DECISION = (
+    "greatest(CAST(current_timestamp AS TIMESTAMP), max(decided_at) + INTERVAL 1 MICROSECOND)"
+)
+
+
 def record_decision(
     con: duckdb.DuckDBPyConnection,
     recommendation_id: str,
@@ -286,9 +291,14 @@ def record_decision(
 ) -> None:
     con.execute(
         "INSERT OR REPLACE INTO engine.decisions "
-        "(recommendation_id, verdict, action, basis, note) VALUES (?, ?, ?, ?, ?)",
+        "(recommendation_id, verdict, action, basis, note, decided_at) "
+        f"SELECT ?, ?, ?, ?, ?, {_LATER_THAN_EVERY_DECISION} FROM engine.decisions",
         [recommendation_id, verdict, action, list(basis), note],
     )
+
+
+def clear_decision(con: duckdb.DuckDBPyConnection, recommendation_id: str) -> None:
+    con.execute("DELETE FROM engine.decisions WHERE recommendation_id = ?", [recommendation_id])
 
 
 def uploaded(con: duckdb.DuckDBPyConnection, upload_id: str) -> tuple[date, int]:
@@ -327,7 +337,10 @@ def upload_rows(
 def decisions(
     con: duckdb.DuckDBPyConnection,
 ) -> dict[str, Literal["approved", "rejected"]]:
-    rows = con.execute("SELECT recommendation_id, verdict FROM engine.decisions").fetchall()
+    rows = con.execute(
+        "SELECT recommendation_id, verdict FROM engine.decisions "
+        "ORDER BY decided_at DESC, recommendation_id"
+    ).fetchall()
     return {str(rid): _parse_verdict(str(rid), str(verdict)) for rid, verdict in rows}
 
 

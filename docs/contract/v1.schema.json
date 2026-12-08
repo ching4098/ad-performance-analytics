@@ -87,6 +87,13 @@
     "BriefPayload": {
       "additionalProperties": false,
       "properties": {
+        "decided": {
+          "items": {
+            "$ref": "#/$defs/Pick"
+          },
+          "title": "Decided",
+          "type": "array"
+        },
         "follow_ups": {
           "items": {
             "$ref": "#/$defs/FollowUp"
@@ -117,7 +124,8 @@
         "items",
         "held_back",
         "notes",
-        "follow_ups"
+        "follow_ups",
+        "decided"
       ],
       "title": "BriefPayload",
       "type": "object"

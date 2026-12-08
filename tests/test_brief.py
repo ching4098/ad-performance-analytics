@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 from dataclasses import replace
 
+import pytest
 from typer.testing import CliRunner
 
 from adperf import engine
@@ -100,6 +101,118 @@ def test_rejected_advice_is_not_shown_again(ledger):
     b = engine.brief(ledger, as_of=day(9))
     assert "c4" not in {_campaign(p) for p in b.items}
     assert not b.follow_ups
+
+
+def _ids(picks) -> list[str]:
+    return [p.recommendation.recommendation_id for p in picks]
+
+
+def _decided(ledger, as_of=day(8)) -> list[tuple[str, str]]:
+    b = engine.brief(ledger, as_of=as_of, limit=2)
+    return [(p.recommendation.recommendation_id, p.recommendation.verdict) for p in b.decided]
+
+
+def test_the_brief_lists_its_decided_picks_newest_first_and_undo_returns_one(ledger):
+    _ingest(ledger, range(9))
+    engine.run(ledger, as_of=day(8))
+    first, second = _ids(engine.brief(ledger, as_of=day(8), limit=2).items)
+    engine.decide(ledger, first, "approved", as_of=day(8))
+    engine.decide(ledger, second, "rejected", as_of=day(8))
+
+    b = engine.brief(ledger, as_of=day(8), limit=2)
+
+    assert _decided(ledger) == [(second, "rejected"), (first, "approved")]
+    assert not {first, second} & set(_ids(b.items))
+
+    undone = engine.decide(ledger, first, "pending", as_of=day(8))
+
+    assert undone.verdict == "pending"
+    after = engine.brief(ledger, as_of=day(8), limit=2)
+    assert first in _ids(after.items)
+    assert _ids(after.decided) == [second]
+    assert not engine.follow_ups(ledger, as_of=day(8))
+
+
+def test_undoing_a_pick_nobody_decided_leaves_it_pending(ledger):
+    _ingest(ledger, range(9))
+    engine.run(ledger, as_of=day(8))
+    top = engine.brief(ledger, as_of=day(8), limit=1).items[0]
+
+    rec = engine.decide(ledger, top.recommendation.recommendation_id, "pending", as_of=day(8))
+
+    assert rec.verdict == "pending"
+    assert engine.brief(ledger, as_of=day(8), limit=1).items == (top,)
+
+
+def test_changing_a_verdict_makes_that_pick_the_newest_decision(ledger):
+    _ingest(ledger, range(9))
+    engine.run(ledger, as_of=day(8))
+    a, b = _ids(engine.brief(ledger, as_of=day(8), limit=2).items)
+    engine.decide(ledger, a, "approved", as_of=day(8))
+    engine.decide(ledger, b, "approved", as_of=day(8))
+    engine.decide(ledger, a, "rejected", as_of=day(8))
+
+    assert _decided(ledger) == [(a, "rejected"), (b, "approved")]
+
+    for verdict in ("approved", "rejected", "approved", "rejected"):
+        for rid in (b, a, b):
+            engine.decide(ledger, rid, verdict, as_of=day(8))
+            assert _decided(ledger)[0] == (rid, verdict)
+
+
+def test_a_decision_belongs_to_its_advice_day_so_an_earlier_brief_never_shows_it(ledger):
+    _ingest(ledger, range(10))
+    engine.run(ledger, as_of=day(8))
+    engine.run(ledger, as_of=day(9))
+    (on_8,) = _ids(engine.brief(ledger, as_of=day(8), limit=1).items)
+    (on_9,) = _ids(engine.brief(ledger, as_of=day(9), limit=1).items)
+    with pytest.raises(ValueError, match="no single recommendation"):
+        engine.decide(ledger, on_8, "approved", as_of=day(9))
+
+    engine.decide(ledger, on_9, "approved", as_of=day(9))
+    engine.decide(ledger, on_8, "approved", as_of=day(8))
+
+    assert on_8 != on_9
+    assert _ids(engine.brief(ledger, as_of=day(8)).decided) == [on_8]
+    assert _ids(engine.brief(ledger, as_of=day(9)).decided) == [on_9]
+    assert _ids(u.pick for u in engine.follow_ups(ledger, as_of=day(8))) == [on_8]
+
+
+def test_undo_means_the_decision_never_happened_so_its_follow_up_and_note_go(ledger):
+    _ingest(ledger, range(23))
+    engine.run(ledger, as_of=day(8))
+    kept, undone = _ids(engine.brief(ledger, as_of=day(8), limit=2).items)
+    for rid in (kept, undone):
+        engine.decide(ledger, rid, "approved", as_of=day(8), note="try it for a week")
+    engine.run(ledger, as_of=day(15))
+    assert {_ids([u.pick])[0] for u in engine.follow_ups(ledger, as_of=day(15)) if u.resolved} == {
+        kept,
+        undone,
+    }
+
+    engine.decide(ledger, undone, "pending", as_of=day(8))
+
+    assert _ids(u.pick for u in engine.follow_ups(ledger, as_of=day(15))) == [kept]
+    assert _ids(u.pick for u in engine.brief(ledger, as_of=day(15)).follow_ups) == [kept]
+    notes = dict(ledger.execute("SELECT recommendation_id, note FROM engine.decisions").fetchall())
+    assert notes == {kept: "try it for a week"}
+
+
+def test_recommend_undo_puts_an_approved_recommendation_back_to_pending(settings):
+    ledger = connect_ledger(settings=settings)
+    _ingest(ledger, range(9))
+    ledger.close()
+    runner = CliRunner()
+    assert runner.invoke(app, ["run", "--as-of", day(8).isoformat()]).exit_code == 0
+    brief = runner.invoke(app, ["brief", "--limit", "1"]).output
+    rid = next(line.split()[1] for line in brief.splitlines() if line.strip().startswith("id "))
+
+    approved = runner.invoke(app, ["recommend", "approve", rid])
+    undone = runner.invoke(app, ["recommend", "undo", rid])
+
+    assert approved.exit_code == 0 and approved.output.rstrip().endswith("[approved]")
+    assert undone.exit_code == 0 and undone.output.rstrip().endswith("[pending]")
+    assert rid in runner.invoke(app, ["brief", "--limit", "1"]).output
 
 
 PointLoHi = tuple[float, float, float]

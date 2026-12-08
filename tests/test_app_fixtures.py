@@ -69,6 +69,7 @@ def test_the_committed_web_fixtures_are_what_the_real_service_serves_now(built):
         "run_ready",
         "home_no_totals",
         "brief_followups",
+        "brief_decided",
         "changes_shift",
         "changes_too_early",
         "campaign_early",
@@ -90,6 +91,14 @@ def test_the_brief_fixtures_cover_items_and_follow_ups(built):
     ready, follow = (built[n]["data"] for n in ("brief_ready", "brief_followups"))
     assert ready["items"] and ready["held_back"] > 0 and ready["notes"]
     assert follow["follow_ups"] and all(i["verdict"] == "pending" for i in follow["items"])
+
+
+def test_the_decided_brief_fixture_lists_what_was_decided_apart_from_the_items(built):
+    data = built["brief_decided"]["data"]
+    assert data["decided"] and {p["verdict"] for p in data["decided"]} == {"approved"}
+    decided = {p["recommendation_id"] for p in data["decided"]}
+    assert data["items"] and not decided & {p["recommendation_id"] for p in data["items"]}
+    assert all(not built[n]["data"]["decided"] for n in ("brief_ready", "brief_followups"))
 
 
 def test_the_changes_fixtures_cover_a_real_shift_and_all_too_early(built):

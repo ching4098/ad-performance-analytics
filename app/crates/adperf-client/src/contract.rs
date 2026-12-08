@@ -277,6 +277,7 @@ impl ::std::convert::TryFrom<::std::string::String> for AvailableGroupWhat {
 }
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 pub struct BriefPayload {
+    pub decided: ::std::vec::Vec<Pick>,
     pub follow_ups: ::std::vec::Vec<FollowUp>,
     pub held_back: i64,
     pub items: ::std::vec::Vec<Pick>,

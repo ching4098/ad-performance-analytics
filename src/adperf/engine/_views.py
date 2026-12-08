@@ -406,6 +406,7 @@ def brief_view(b: Brief) -> Envelope[BriefPayload]:
             held_back=b.held_back,
             notes=_say.brief_notes(b),
             follow_ups=[_follow_up(u) for u in b.follow_ups[: b.limit]],
+            decided=[_pick(p) for p in b.decided],
         ),
     )
 
@@ -468,9 +469,7 @@ def _row(r: ScorecardRow, by_size: bool) -> TrackRecordRow:
         analysis=analysis_ref(r.analysis),
         stratum=r.stratum,
         n=r.n,
-        in_range=InRange(
-            target=r.nominal, corrected=r.coverage, raw=r.coverage_raw, lo=lo, hi=hi
-        ),
+        in_range=InRange(target=r.nominal, corrected=r.coverage, raw=r.coverage_raw, lo=lo, hi=hi),
         median_error=MedianError(
             corrected=r.median_ape_corrected,
             raw=r.median_ape_raw,

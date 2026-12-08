@@ -126,6 +126,7 @@ CASES = {
     "home_no_totals": Case("/home", breakdown_only, 9, (), 8),
     "brief_ready": Case("/recommendations?limit=2", big_c4, 9, (8,), 8),
     "brief_followups": Case("/recommendations", big_c4, 23, (8, 15), 15, True),
+    "brief_decided": Case("/recommendations?limit=2", big_c4, 9, (8,), 8, True),
     "changes_shift": Case("/changes", stepped, 28, (27,), 27),
     "changes_too_early": Case("/changes?since=" + day(4).isoformat(), plain, 7, (6,), 6),
     "campaign_early": Case("/campaigns/c1", plain, 9, (8,), 8),
@@ -225,7 +226,7 @@ def build(name: str) -> dict:
     return build_all([name])[name]
 
 
-def decision_reply() -> dict:
+def decision_replies() -> dict[str, dict]:
     with tempfile.TemporaryDirectory() as tmp:
         settings = settings_in(Path(tmp))
         ledger = connect_ledger(settings=settings)
@@ -235,12 +236,12 @@ def decision_reply() -> dict:
         ledger.close()
         svc = Service(settings)
         svc.start()
+        rid = top.recommendation.recommendation_id
         try:
-            return fetch(
-                svc,
-                "/decision",
-                {"id": top.recommendation.recommendation_id, "verdict": "approved"},
-            )
+            return {
+                "decision_approved": fetch(svc, "/decision", {"id": rid, "verdict": "approved"}),
+                "decision_undone": fetch(svc, "/decision", {"id": rid, "verdict": "pending"}),
+            }
         finally:
             svc.stop()
 
@@ -449,11 +450,9 @@ def main(out: Path) -> None:
         (out / f"{name}.json").write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
         print(name, file=sys.stderr)
     write_exports(out / "exports")
-    reply = decision_reply()
-    (out / "decision_approved.json").write_text(
-        json.dumps(reply, indent=2) + "\n", encoding="utf-8"
-    )
-    print("decision_approved", file=sys.stderr)
+    for name, payload in decision_replies().items():
+        (out / f"{name}.json").write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+        print(name, file=sys.stderr)
 
 
 if __name__ == "__main__":

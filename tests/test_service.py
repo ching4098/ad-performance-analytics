@@ -530,6 +530,37 @@ def test_the_uploads_route_as_of_a_day_lists_only_what_was_known_by_then(served)
     assert c.get("/uploads?as_of=yesterday")[0] == 400
 
 
+def _fresh(c: Client, path: str):
+    status, env = c.get(path)
+    if status == 202:
+        c.until_job_done(env.data.job.id)
+        status, env = c.get(path)
+    assert status == 200, path
+    return env.data
+
+
+def test_a_decision_can_be_undone_and_the_brief_lists_what_was_decided(served):
+    c = Client(served())
+    _, env = c.get(f"/run?as_of={AS_OF}")
+    rec_id = env.data.recommendations[0].recommendation_id
+
+    status, approved = c.post("/decision", {"id": rec_id, "verdict": "approved", "as_of": AS_OF})
+    assert status == 200 and approved.data.verdict == "approved"
+    brief = _fresh(c, f"/recommendations?as_of={AS_OF}")
+    assert [(p.recommendation_id, p.verdict) for p in brief.decided] == [(rec_id, "approved")]
+    assert rec_id not in {p.recommendation_id for p in brief.items}
+
+    status, undone = c.post("/decision", {"id": rec_id, "verdict": "pending", "as_of": AS_OF})
+
+    assert status == 200 and undone.data.verdict == "pending"
+    _, env = c.get(f"/run?as_of={AS_OF}")
+    assert {r.recommendation_id: r.verdict for r in env.data.recommendations}[rec_id] == "pending"
+    brief = _fresh(c, f"/recommendations?as_of={AS_OF}")
+    assert brief.decided == []
+    assert rec_id in {p.recommendation_id for p in brief.items}
+    assert c.post("/decision", {"id": rec_id, "verdict": "undo", "as_of": AS_OF})[0] == 400
+
+
 def test_the_answers_match_the_engine(served, settings):
     svc = served()
     c = Client(svc)

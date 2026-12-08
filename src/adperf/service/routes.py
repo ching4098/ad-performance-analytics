@@ -324,7 +324,7 @@ def events(svc: Service, req: Request) -> Reply:
 
 class DecisionRequest(Body):
     id: str
-    verdict: Literal["approved", "rejected"]
+    verdict: Literal["pending", "approved", "rejected"]
     note: str | None = None
     as_of: date | None = None
 
@@ -337,7 +337,7 @@ def decision(svc: Service, req: Request) -> Reply:
         day = body.as_of or engine.latest_estimates_day(con) or date.today()
         return Done(
             engine.decision_view(rec, day),
-            Say(code="decision.recorded", text=f"Recorded: {body.verdict}."),
+            say.decision(body.verdict),
             reread=lambda cur: engine.decision_view(rec, day),
         )
 

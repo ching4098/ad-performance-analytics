@@ -280,6 +280,7 @@ fn spawn_decide(shared: &Arc<Shared>, tx: &Sender<Msg>, id: String, verdict: Ver
     let word = match verdict {
         Verdict::Approved => "approved",
         Verdict::Rejected => "rejected",
+        Verdict::Pending => "pending",
     };
     let decision =
         serde_json::from_value::<Decision>(serde_json::json!({"id": id, "verdict": word}));

@@ -315,6 +315,7 @@ class BriefPayload(Wire):
     held_back: int
     notes: list[Say]
     follow_ups: list[FollowUp]
+    decided: list[Pick]
 
 
 class Window(Wire):

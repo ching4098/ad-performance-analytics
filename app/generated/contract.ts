@@ -186,17 +186,11 @@ export interface EnvelopeBriefPayload {
   data: BriefPayload;
 }
 export interface BriefPayload {
+  decided: Pick[];
   follow_ups: FollowUp[];
   held_back: number;
   items: Pick[];
   notes: Say[];
-}
-export interface FollowUp {
-  favoured: Settled;
-  held: boolean;
-  other: Settled;
-  recommendation_id: string;
-  say: Say;
 }
 export interface Pick {
   confidence: Confidence;
@@ -224,6 +218,13 @@ export interface PickSide {
 export interface Volume {
   amount: number;
   unit: string;
+}
+export interface FollowUp {
+  favoured: Settled;
+  held: boolean;
+  other: Settled;
+  recommendation_id: string;
+  say: Say;
 }
 export interface EnvelopeChangesPayload {
   as_of: string;

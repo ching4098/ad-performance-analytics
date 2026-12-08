@@ -41,7 +41,7 @@ if TYPE_CHECKING:
 
 E = TypeVar("E", bound=Envelope)  # type: ignore[type-arg]
 
-Verdict = Literal["approved", "rejected"]
+Verdict = Literal["pending", "approved", "rejected"]
 EVENT_WAIT = 20.0
 REQUEST_TIMEOUT = 60.0
 REFUSED = TypeAdapter(Envelope[Failed] | Envelope[Say])

@@ -1,0 +1,17 @@
+{
+  "contract": "1.10.0",
+  "command": "decision",
+  "as_of": "2026-01-09",
+  "data": {
+    "recommendation_id": "r-ffda9ac459",
+    "verdict": "pending",
+    "say": {
+      "code": "rec.favour",
+      "text": "For \"C4\", favour device mobile over device desktop (click rate 5.00% vs 3.33%)."
+    },
+    "basis": [
+      "d5a66dfbd3595337",
+      "9d9fe8c0bf638c97"
+    ]
+  }
+}
