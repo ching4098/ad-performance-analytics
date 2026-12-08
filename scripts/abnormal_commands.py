@@ -857,7 +857,7 @@ def config_cases() -> Iterator[Case]:
         ("data_dir_invalid_chars", {"ADPERF_DATA_DIR": "a<b>c|d"}, "refuse"),
         ("data_dir_unicode", {"ADPERF_DATA_DIR": "{base}/データ/دیتا"}, "handle"),
         ("data_dir_long_path", {"ADPERF_DATA_DIR": "{base}/" + "/".join(["d" * 50] * 8)}, "either"),
-        ("data_dir_traversal", {"ADPERF_DATA_DIR": "{base}/../../../outside-sweep"}, "either"),
+        ("data_dir_traversal", {"ADPERF_DATA_DIR": "{base}/../outside-sweep"}, "either"),
         ("ledger_path_is_dir", {"ADPERF_LEDGER_PATH": "{base}"}, "refuse"),
         ("ledger_under_file", {"ADPERF_LEDGER_PATH": "{file}/ledger.duckdb"}, "refuse"),
         ("warehouse_path_is_dir", {"ADPERF_WAREHOUSE_PATH": "{base}"}, "refuse"),
