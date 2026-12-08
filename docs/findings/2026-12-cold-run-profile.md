@@ -222,7 +222,7 @@ The envelope is 839,207 bytes in every in-process run, the same size as in the t
 
 Reading.
 
-- There is no code regression between the profile's commit and main: the two medians are equal, and every difference is inside the run spread. The first run is not slower than later runs for any reason in the code: the ledger and the work are the same.
+- There is no code regression between the profile's commit and main: the two medians are equal, and every difference is inside the run spread. Every timed run here was a first run on a fresh ledger copy, so these numbers do not compare a first run with later ones; a review rerun gave 8.46, 8.25 and 7.95 s on three fresh copies.
 - The answer is 7.5 s here against 5.4 s in the profile, 1.4x. The machine had background load (Windows reported 46% CPU use with nothing of mine running), and the same answer takes 2x longer with the cores contended. So a 1.4x gap is within what load explains (inferred, not rerun on an idle machine). The Python profile is still flat and led by `scores`, `_read_restatements` and the JSON key hashing, with 14.3 s of process CPU in 8.1 s of wall time, so the run uses about 1.8 cores.
 - Fully contended cores cost 2x here, not 10x. Load alone does not account for 51 to 57 s.
 
