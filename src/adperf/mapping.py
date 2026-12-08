@@ -158,7 +158,7 @@ def _decode(raw: bytes) -> str:
 def _rows(text: str) -> list[list[str]]:
     sample = "\n".join(text.splitlines()[:20])
     delim = "\t" if sample.count("\t") > sample.count(",") else ","
-    return [row for row in csv.reader(io.StringIO(text), delimiter=delim)]
+    return [row for row in csv.reader(io.StringIO(text, newline=""), delimiter=delim)]
 
 
 @dataclass
