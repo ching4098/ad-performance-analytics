@@ -94,7 +94,7 @@ class CampaignTotal:
     def run(self, snap: Snapshot, scope: Scope) -> list[Finding]:
         import pandas as pd
 
-        days = [f for f in self.delay.run(snap, scope) if f.commitment]
+        days = [f for f in snap.findings(self.delay, scope) if f.commitment]
         if not days:
             return []
         h = self.delay.horizon_days
