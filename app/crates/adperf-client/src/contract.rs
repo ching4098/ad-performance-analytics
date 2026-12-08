@@ -981,6 +981,7 @@ pub struct ExplainPayload {
     pub caveats: ::std::vec::Vec<Say>,
     pub estimate_id: ::std::string::String,
     pub headline: Say,
+    pub sources: ::std::vec::Vec<UploadRow>,
     pub track_record: ExplainPayloadTrackRecord,
     pub uploads: ::std::vec::Vec<::std::string::String>,
 }

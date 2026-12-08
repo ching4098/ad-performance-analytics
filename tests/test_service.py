@@ -530,6 +530,58 @@ def test_the_uploads_route_as_of_a_day_lists_only_what_was_known_by_then(served)
     assert c.get("/uploads?as_of=yesterday")[0] == 400
 
 
+def test_why_names_its_source_uploads_as_the_uploads_route_lists_them(served):
+    c = Client(served())
+    _, run = c.get(f"/run?as_of={AS_OF}")
+    estimate = run.data.totals[0].number.estimate_id
+
+    _, env = c.get(f"/why/{estimate}")
+    _, listed = c.get("/uploads")
+
+    by_id = {u.upload_id: u for u in listed.data.uploads}
+    assert env.data.sources
+    assert [s.upload_id for s in env.data.sources] == env.data.uploads
+    assert all(s == by_id[s.upload_id] for s in env.data.sources)
+
+
+def test_why_on_rows_without_an_upload_id_names_their_file_and_has_no_source_for_it(
+    served, settings, tmp_path
+):
+    from datetime import date, timedelta
+
+    from adperf.sources.base import get_source
+
+    today = date.today()
+    export = tmp_path / "legacy.csv"
+    export.write_text(
+        "date,campaign_id,campaign_name,impressions,clicks,spend,conversions\n"
+        + "".join(
+            f"{(today - timedelta(days=t)).isoformat()},legacy,Legacy,2000,100,10,5\n"
+            for t in range(1, 10)
+        ),
+        encoding="utf-8",
+    )
+    source = get_source("upload_csv", file=str(export), platform="generic", settings=settings)
+    ledger = engine_ledger(settings)
+    try:
+        (loaded,) = source.load(ledger, source.fetch(tmp_path / "landing"))
+        est = next(
+            e
+            for e in engine.run(ledger, as_of=today).totals
+            if e.finding.subject.entity.key == "legacy"
+        )
+    finally:
+        ledger.close()
+    legacy_file = loaded.file.name
+    c = Client(served())
+
+    status, env = c.get(f"/why/{est.estimate_id}")
+
+    assert status == 200
+    assert env.data.uploads == [legacy_file]
+    assert env.data.sources == []
+
+
 def _fresh(c: Client, path: str):
     status, env = c.get(path)
     if status == 202:

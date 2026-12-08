@@ -1,9 +1,30 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { ExplainPayload } from "../generated/contract";
+import type { ExplainPayload, UploadRow } from "../generated/contract";
 import { type ExplainAnswer, type Reply, call, parseExplain } from "./api";
+import { count, day } from "./format";
 import { type OpenInspector, Body, useAnswer } from "./shared";
 
+function Source({ id, upload }: { id: string; upload: UploadRow | undefined }) {
+  if (!upload) {
+    return (
+      <li>
+        <code>{id}</code>
+      </li>
+    );
+  }
+  return (
+    <li title={id}>
+      <span className="file">{upload.file}</span>
+      <span className="muted">
+        {" "}
+        known {day(upload.known_at)}, {count(upload.rows)} rows
+      </span>
+    </li>
+  );
+}
+
 function Explained({ data }: { data: ExplainPayload }) {
+  const sources = new Map(data.sources.map((upload) => [upload.upload_id, upload]));
   return (
     <>
       <h3>{data.headline.text}</h3>
@@ -33,9 +54,7 @@ function Explained({ data }: { data: ExplainPayload }) {
       {data.uploads.length > 0 ? (
         <ul className="uploads">
           {data.uploads.map((id) => (
-            <li key={id}>
-              <code>{id}</code>
-            </li>
+            <Source key={id} id={id} upload={sources.get(id)} />
           ))}
         </ul>
       ) : (

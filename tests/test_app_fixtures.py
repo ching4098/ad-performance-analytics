@@ -177,6 +177,10 @@ def test_the_why_fixtures_cover_an_uncalibrated_and_a_calibrated_track_record(bu
     assert built["why_uncalibrated"]["data"]["track_record"]["state"] == "none"
     assert built["why_calibrated"]["data"]["track_record"]["state"] == "calibrated"
     assert built["why_calibrated"]["data"]["uploads"]
+    for name in ("why_calibrated", "why_uncalibrated"):
+        data = built[name]["data"]
+        assert [s["upload_id"] for s in data["sources"]] == data["uploads"]
+        assert all(s["file"] and s["known_at"] for s in data["sources"])
 
 
 @pytest.fixture(scope="module")

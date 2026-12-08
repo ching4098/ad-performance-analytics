@@ -301,8 +301,17 @@ export interface ExplainPayload {
   caveats: Say[];
   estimate_id: string;
   headline: Say;
+  sources: UploadRow[];
   track_record: NoRecord | Calibrated;
   uploads: string[];
+}
+export interface UploadRow {
+  breakdown: string[];
+  file: string;
+  known_at: string;
+  platform: string;
+  rows: number;
+  upload_id: string;
 }
 export interface NoRecord {
   state: "none";
@@ -496,14 +505,6 @@ export interface EnvelopeUploadsPayload {
 }
 export interface UploadsPayload {
   uploads: UploadRow[];
-}
-export interface UploadRow {
-  breakdown: string[];
-  file: string;
-  known_at: string;
-  platform: string;
-  rows: number;
-  upload_id: string;
 }
 export interface EnvelopeHelloPayload {
   as_of: string;

@@ -10,7 +10,7 @@ from datetime import date
 from itertools import groupby
 from operator import itemgetter
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 import numpy as np
 
@@ -320,18 +320,35 @@ class LoggedUpload:
     rows: int
 
 
-def upload_rows(
-    con: duckdb.DuckDBPyConnection, *, known_by: date | None = None
-) -> list[LoggedUpload]:
-    rows = con.execute(
-        "SELECT upload_id, source_file, platform, breakdown, known_at, rows FROM engine.uploads "
-        "WHERE ? IS NULL OR known_at <= ? ORDER BY known_at, upload_id",
-        [known_by, known_by],
-    ).fetchall()
+_LOGGED_UPLOADS = (
+    "SELECT upload_id, source_file, platform, breakdown, known_at, rows FROM engine.uploads "
+)
+
+
+def _logged(rows: list[Any]) -> list[LoggedUpload]:
     return [
         LoggedUpload(str(u), str(f), str(p), Breakdown.parse(str(b)), k, int(n))
         for u, f, p, b, k, n in rows
     ]
+
+
+def upload_rows(
+    con: duckdb.DuckDBPyConnection, *, known_by: date | None = None
+) -> list[LoggedUpload]:
+    rows = con.execute(
+        _LOGGED_UPLOADS + "WHERE ? IS NULL OR known_at <= ? ORDER BY known_at, upload_id",
+        [known_by, known_by],
+    ).fetchall()
+    return _logged(rows)
+
+
+def uploads_named(
+    con: duckdb.DuckDBPyConnection, upload_ids: tuple[str, ...]
+) -> dict[str, LoggedUpload]:
+    rows = con.execute(
+        _LOGGED_UPLOADS + "WHERE list_contains(?::VARCHAR[], upload_id)", [list(upload_ids)]
+    ).fetchall()
+    return {u.upload_id: u for u in _logged(rows)}
 
 
 def decisions(

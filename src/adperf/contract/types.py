@@ -398,6 +398,15 @@ class Calibrated(Wire):
 Record = Annotated[NoRecord | Calibrated, Field(discriminator="state")]
 
 
+class UploadRow(Wire):
+    upload_id: str
+    file: str
+    platform: str
+    breakdown: list[str]
+    known_at: date
+    rows: int
+
+
 class ExplainPayload(Wire):
     estimate_id: str
     headline: Say
@@ -405,6 +414,7 @@ class ExplainPayload(Wire):
     caveats: list[Say]
     track_record: Record
     uploads: list[str]
+    sources: list[UploadRow]
 
 
 class InRange(Wire):
@@ -495,15 +505,6 @@ class UploadCommitted(Wire):
     rows_written: int
     already_loaded: bool
     say: Say
-
-
-class UploadRow(Wire):
-    upload_id: str
-    file: str
-    platform: str
-    breakdown: list[str]
-    known_at: date
-    rows: int
 
 
 class UploadsPayload(Wire):

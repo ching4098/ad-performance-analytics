@@ -33,6 +33,16 @@
     },
     "uploads": [
       "c6137dc00930be48"
+    ],
+    "sources": [
+      {
+        "upload_id": "c6137dc00930be48",
+        "file": "total_8.csv",
+        "platform": "generic",
+        "breakdown": [],
+        "known_at": "2026-01-09",
+        "rows": 32
+      }
     ]
   }
 }

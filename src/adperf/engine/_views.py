@@ -271,12 +271,15 @@ def run_view(report: RunReport, *, show: int) -> Envelope[RunPayload]:
 def explain_view(con: duckdb.DuckDBPyConnection, estimate_id: str) -> Envelope[ExplainPayload]:
     ensure_schema(con)
     est = _ledger.get_estimate(con, estimate_id)
-    quality = _ledger.upload_quality(con, est.finding.evidence.upload_ids)
+    ids = est.finding.evidence.upload_ids
+    quality = _ledger.upload_quality(con, ids)
+    logged = _ledger.uploads_named(con, ids)
+    sources = [upload_row(logged[i]) for i in ids if i in logged]
     return Envelope[ExplainPayload](
         contract=CONTRACT_VERSION,
         command="explain",
         as_of=est.as_of,
-        data=_say.explanation_of(est, quality.issues),
+        data=_say.explanation_of(est, quality.issues, sources),
     )
 
 

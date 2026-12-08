@@ -14,6 +14,7 @@ from adperf.contract.types import (
     NextStep,
     NoRecord,
     Say,
+    UploadRow,
 )
 
 from . import _delay
@@ -359,7 +360,9 @@ def record(est: Estimate) -> Calibrated | NoRecord:
     )
 
 
-def explanation_of(est: Estimate, upload_issues: Iterable[Issue]) -> ExplainPayload:
+def explanation_of(
+    est: Estimate, upload_issues: Iterable[Issue], sources: list[UploadRow]
+) -> ExplainPayload:
     f = est.finding
     because = [
         Say(code=f"step.{s.code}", text=STEP_TEMPLATES[s.code](s.values)) for s in f.evidence.steps
@@ -380,6 +383,7 @@ def explanation_of(est: Estimate, upload_issues: Iterable[Issue]) -> ExplainPayl
         caveats=caveats,
         track_record=record(est),
         uploads=list(f.evidence.upload_ids),
+        sources=sources,
     )
 
 

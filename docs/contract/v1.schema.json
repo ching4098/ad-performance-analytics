@@ -1387,6 +1387,13 @@
         "headline": {
           "$ref": "#/$defs/Say"
         },
+        "sources": {
+          "items": {
+            "$ref": "#/$defs/UploadRow"
+          },
+          "title": "Sources",
+          "type": "array"
+        },
         "track_record": {
           "discriminator": {
             "mapping": {
@@ -1419,7 +1426,8 @@
         "because",
         "caveats",
         "track_record",
-        "uploads"
+        "uploads",
+        "sources"
       ],
       "title": "ExplainPayload",
       "type": "object"

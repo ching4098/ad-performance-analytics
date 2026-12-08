@@ -160,7 +160,7 @@ It is not a screen. It opens as a side panel at 100 columns or wider and as a fu
  Track record: none yet.   Uploads: 2 files          y copy id   Esc close
 ```
 
-`y` copies the `estimate_id` (an OSC 52 write, which no terminal confirms; see [Terminal support](#terminal-support)). `ExplainPayload.track_record` is `NoRecord` or `Calibrated{say, calibration}`; the panel prints the `say`.
+`y` copies the `estimate_id` (an OSC 52 write, which no terminal confirms; see [Terminal support](#terminal-support)). `ExplainPayload.track_record` is `NoRecord` or `Calibrated{say, calibration}`; the panel prints the `say`. Not built yet. When it is, the uploads line names each source from `ExplainPayload.sources` (contract 1.10.0), one per line: the file, the day it became known and its row count, as the Data screen lists uploads. An id in `uploads` with no source (rows that carry no `upload_id`, see [contract.md](contract.md)) prints as the bare id.
 
 ### Campaign (`campaigns/{id}`, `segments/{campaign}`)
 
