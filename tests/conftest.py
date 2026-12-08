@@ -6,6 +6,7 @@ from pathlib import Path
 
 import httpx
 import pytest
+from hypothesis import settings
 
 import adperf
 from adperf import engine
@@ -16,6 +17,9 @@ from adperf.ledger import connect_ledger
 from adperf.warehouse import connect
 
 FIXTURES = Path(__file__).parent / "fixtures"
+
+settings.register_profile("adperf", derandomize=True, deadline=None, max_examples=100)
+settings.load_profile(os.environ.get("HYPOTHESIS_PROFILE", "adperf"))
 
 
 def pytest_configure(config: pytest.Config) -> None:

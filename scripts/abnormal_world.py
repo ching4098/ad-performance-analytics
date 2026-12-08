@@ -3,6 +3,7 @@ from __future__ import annotations
 import contextlib
 import json
 import os
+import re
 import shutil
 import socket
 import stat
@@ -48,6 +49,14 @@ class Case:
     group: str | None = None
     client: Expect | None = None
     deadline: float = HTTP_DEADLINE
+    platforms: tuple[str, ...] = ()
+
+
+ANSI = re.compile(r"\[[0-9;?]*[ -/]*[@-~]")
+
+
+def plain(text: str) -> str:
+    return ANSI.sub("", text)
 
 
 def clean_env(**overrides: str) -> dict[str, str]:
@@ -55,6 +64,9 @@ def clean_env(**overrides: str) -> dict[str, str]:
     env["PYTHONPATH"] = str(SRC)
     env["PYTHONIOENCODING"] = "utf-8"
     env["PYTHONUTF8"] = "1"
+    env["NO_COLOR"] = "1"
+    env.pop("FORCE_COLOR", None)
+    env["TERM"] = "dumb"
     env["ADPERF_CONTACT"] = "sweep@example.invalid"
     env.update(overrides)
     return env
@@ -171,12 +183,15 @@ def run_command(
         proc.kill()
         out, err = proc.communicate()
         return CommandRun(
-            None, out.decode("utf-8", "replace"), err.decode("utf-8", "replace"), deadline
+            None,
+            plain(out.decode("utf-8", "replace")),
+            plain(err.decode("utf-8", "replace")),
+            deadline,
         )
     return CommandRun(
         proc.returncode,
-        out.decode("utf-8", "replace"),
-        err.decode("utf-8", "replace"),
+        plain(out.decode("utf-8", "replace")),
+        plain(err.decode("utf-8", "replace")),
         time.monotonic() - started,
     )
 
@@ -233,8 +248,8 @@ class Service:
             self.proc.wait()
         self.exit = CommandRun(
             self.proc.returncode,
-            self.out_file.read_text(encoding="utf-8", errors="replace"),
-            self.err_file.read_text(encoding="utf-8", errors="replace"),
+            plain(self.out_file.read_text(encoding="utf-8", errors="replace")),
+            plain(self.err_file.read_text(encoding="utf-8", errors="replace")),
             0.0,
         )
         return self.exit

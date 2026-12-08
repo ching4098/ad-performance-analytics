@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import json
+import os
 import threading
 from collections.abc import Callable, Iterator
+from dataclasses import replace
 from datetime import timedelta
 from typing import Any
 from urllib.parse import quote, unquote
@@ -20,6 +22,16 @@ from abnormal_world import (
     seen_http,
 )
 
+if os.name == "nt":
+    SYSTEM_FILE = "C:\\Windows\\win.ini"
+    TRAVERSAL_TAIL = "\\..\\..\\..\\..\\Windows\\win.ini"
+    LONG_PREFIX = "C:\\"
+    LONG_SEP = "\\"
+else:
+    SYSTEM_FILE = "/etc/passwd"
+    TRAVERSAL_TAIL = "/../../../../etc/passwd"
+    LONG_PREFIX = "/"
+    LONG_SEP = "/"
 U32_MAX = 4294967295
 NOTE_LIMIT = 500
 ID_LIMIT = 64
@@ -954,14 +966,17 @@ def json_path_cases() -> Iterator[Case]:
         ("directory", lambda w: str(w.fixtures), "refuse"),
         ("empty_string", lambda w: "", "refuse"),
         ("nul_in_path", lambda w: str(w.fixtures / "x") + "\x00.csv", "refuse"),
-        ("windows_ini", lambda w: "C:\\Windows\\win.ini", "refuse"),
-        ("traversal", lambda w: str(w.fixtures) + "\\..\\..\\..\\..\\Windows\\win.ini", "refuse"),
+        ("windows_ini", lambda w: SYSTEM_FILE, "refuse"),
+        ("traversal", lambda w: str(w.fixtures) + TRAVERSAL_TAIL, "refuse"),
         ("relative", lambda w: "seed.csv", "refuse"),
         ("service_state_file", lambda w: str(w.svc.state / "service.json"), "refuse"),
         ("ledger_file", lambda w: str(w.svc.data / "ledger.duckdb"), "refuse"),
-        ("long_path", lambda w: "C:\\" + "a\\" * 5000 + "x.csv", "refuse"),
+        (
+            "long_path",
+            lambda w: LONG_PREFIX + LONG_SEP.join(["a"] * 5000) + LONG_SEP + "x.csv",
+            "refuse",
+        ),
         ("device_nul", lambda w: "NUL", "refuse"),
-        ("unc_dead_host", lambda w: "\\\\10.255.255.1\\share\\x.csv", "refuse"),
         ("valid_file", fixture("valid.csv", seed_text(20).encode()), "handle"),
         ("empty_file", fixture("empty.csv", b""), "refuse"),
     ]
@@ -976,6 +991,19 @@ def json_path_cases() -> Iterator[Case]:
             follow=False,
             deadline=60,
         )
+    yield replace(
+        case(
+            "http.preview.path.unc_dead_host",
+            "POST /uploads/preview",
+            "body.path",
+            "path = unc dead host",
+            "refuse",
+            post(lambda w: {"path": "\\\\10.255.255.1\\share\\x.csv", "platform": "generic"}),
+            follow=False,
+            deadline=60,
+        ),
+        platforms=("nt",),
+    )
     shapes: list[tuple[str, object, Expect]] = [
         ("path_int", {"path": 5}, "refuse"),
         ("path_null", {"path": None}, "refuse"),

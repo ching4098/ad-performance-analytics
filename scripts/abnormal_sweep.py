@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sys
 import threading
@@ -387,7 +388,7 @@ def parse() -> argparse.Namespace:
     return p.parse_args()
 
 
-def collect(args: argparse.Namespace) -> list[Case]:
+def collect(args: argparse.Namespace, every_platform: bool = False) -> list[Case]:
     cases = (
         abnormal_http.all_cases()
         + abnormal_files.cases_for_files()
@@ -400,6 +401,8 @@ def collect(args: argparse.Namespace) -> list[Case]:
         cases = [c for c in cases if pattern.search(c.id)]
     ids = [c.id for c in cases]
     assert len(ids) == len(set(ids)), "duplicate case ids"
+    if not every_platform:
+        return [c for c in cases if not c.platforms or os.name in c.platforms]
     return cases
 
 
@@ -453,6 +456,13 @@ def write_baseline(results: list[Result], path: Path) -> None:
     path.write_text(json.dumps(baseline_of(results), indent=1) + "\n", encoding="utf-8")
 
 
+def write_ids(results: list[Result], path: Path) -> None:
+    path.write_text(
+        "".join(f"{r.case.id}\t{r.outcome}\n" for r in sorted(results, key=lambda r: r.case.id)),
+        encoding="utf-8",
+    )
+
+
 def main() -> int:
     args = parse()
     cases = collect(args)
@@ -469,13 +479,7 @@ def main() -> int:
     sweep = Sweep(results)
     write_report(sweep, args.out, args, time.monotonic() - started, traces)
     counts = Counter(r.outcome for r in sweep.results)
-    ids = args.ids or args.out.with_suffix(".ids.txt")
-    ids.write_text(
-        "".join(
-            f"{r.case.id}\t{r.outcome}\n" for r in sorted(sweep.results, key=lambda r: r.case.id)
-        ),
-        encoding="utf-8",
-    )
+    write_ids(sweep.results, args.ids or args.out.with_suffix(".ids.txt"))
     if args.baseline:
         write_baseline(results, args.baseline)
     route_cover, command_cover = coverage([r.case for r in sweep.results])

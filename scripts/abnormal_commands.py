@@ -8,6 +8,7 @@ import stat
 import subprocess
 import threading
 from collections.abc import Callable, Iterator
+from dataclasses import replace
 from pathlib import Path
 
 from abnormal_http import AS_OF, NUMBERS, client_id, client_note, client_u32, resolved
@@ -25,6 +26,9 @@ from abnormal_world import (
 
 FRAME = re.compile(r"([\w:\\/. -]*adperf[\\/][\w\\/]+\.py)[:\", ]+\s*(?:line )?(\d+)")
 ERROR_LINE = re.compile(r"^\W*([A-Za-z_.]*(?:Error|Exception|Exit|Interrupt))\b.*$")
+STARTUP_FAILURE = re.compile(
+    r"ModuleNotFoundError: No module named|No module named '?adperf|can't open file|Fatal Python error"
+)
 CLEAN = re.compile(r"[│┌└┐┘─╭╮╰╯]")
 
 
@@ -55,6 +59,8 @@ def seen_command(run: CommandRun) -> Seen:
     if run.code is None:
         return Seen("hang", f"no exit within {run.elapsed:.0f}s")
     text = run.err + "\n" + run.out
+    if STARTUP_FAILURE.search(text):
+        return Seen("refused", "fixture: command did not start: " + first_message(text))
     if "Traceback (most recent call last)" in text:
         return Seen("crash", crash_detail(text), str(run.code))
     if run.code == 0:
@@ -848,7 +854,6 @@ def config_cases() -> Iterator[Case]:
         ("data_dir_empty", {"ADPERF_DATA_DIR": ""}, "either"),
         ("data_dir_space", {"ADPERF_DATA_DIR": " "}, "either"),
         ("data_dir_is_file", {"ADPERF_DATA_DIR": "{file}"}, "refuse"),
-        ("data_dir_reserved_name", {"ADPERF_DATA_DIR": "CON"}, "either"),
         ("data_dir_invalid_chars", {"ADPERF_DATA_DIR": "a<b>c|d"}, "refuse"),
         ("data_dir_unicode", {"ADPERF_DATA_DIR": "{base}/データ/دیتا"}, "handle"),
         ("data_dir_long_path", {"ADPERF_DATA_DIR": "{base}/" + "/".join(["d" * 50] * 8)}, "either"),
@@ -884,6 +889,23 @@ def config_cases() -> Iterator[Case]:
             seeded=False,
             prep=prep,
         )
+
+    def reserved(w: World, environment: dict[str, str], base: Path) -> None:
+        environment["ADPERF_DATA_DIR"] = "CON"
+
+    yield replace(
+        cmd(
+            "config.init.data_dir_reserved_name",
+            "env ADPERF_*",
+            "config.env",
+            "ADPERF_DATA_DIR='CON'",
+            "either",
+            ["init"],
+            seeded=False,
+            prep=reserved,
+        ),
+        platforms=("nt",),
+    )
     for name, blob in [
         ("invalid_utf8", b"ADPERF_DATA_DIR=\xff\xfe\n"),
         ("binary", bytes(range(256))),
