@@ -17,13 +17,15 @@ Its users run ads and export data: an in-house marketer, a small agency, an anal
 
 ## Next
 
-Items 1 to 3 build on each other. Items 4 and 5 can start in parallel.
+Items 1 to 3 build on each other. Items 4 and 5 can start in parallel. Item 6 can start after item 1's service exists, which it does.
 
 1. **The service and the JSON contract.** One local service owns the DuckDB file, and the terminal interface, the script commands and the app are all clients. Every command gains `--json`, and `upload` previews the mapping before it writes. Design in `docs/design/interface.md`. It is designed and not built, and the script commands still use today's command names.
 2. **Pacing, reports and annotations.** Pacing forecasts to the end of the period. Reports export a period's totals, changes and decisions in plain sentences. Annotations let a person mark a date such as "budget doubled", so changes near it are explained first. These reuse the totals, the brief and change detection (`docs/design/workflows.md`).
 3. **The app.** A prototype in HTML first, then the shipped app. The first screen, the platform and the name are open (see the decisions below).
 4. **A real export.** The mapper has only seen synthetic files. One anonymised export from the product owner is needed. No public dataset stands in for it.
 5. **Longer real data.** Criteo covers 30 days and GA4 one season. They cannot separate a weak change detector from a world where shifts do not persist, and the 30-day forecast learned late on GA4. A longer export retests both.
+
+6. **Abnormal input.** Every entry point refuses bad input in one typed way, early, in words that name the fix. Nine phases, each gated by the abnormal-input sweep counts reaching zero for its entry points: baseline and ratchet, the refusal type and upload reader (crashes), the upload verdict with explicit override (#65), the input types and service routes (#68 items 1 to 3), the script commands (#66, #68 items 3 and 4), retracting an upload (#65), ledger and configuration states, the clients, then the lock. Design and phase table in `docs/design/abnormal-input.md`.
 
 Open engine gaps, from `docs/design/engine-core.md`: segment click-rate ranges and change-detection ranges still under-cover on Criteo, and totals that expect under one event cannot reach 80% coverage. `_pooled_share_by_age` is still duplicated.
 
