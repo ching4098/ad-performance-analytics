@@ -3500,6 +3500,7 @@ pub struct UploadPreview {
 }
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 pub struct UploadRow {
+    pub breakdown: ::std::vec::Vec<::std::string::String>,
     pub file: ::std::string::String,
     pub known_at: ::chrono::naive::NaiveDate,
     pub platform: ::std::string::String,

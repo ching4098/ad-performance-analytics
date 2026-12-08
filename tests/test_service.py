@@ -500,8 +500,8 @@ def test_the_uploads_route_lists_what_the_ledger_holds(served, settings):
     ledger = engine_ledger(settings)
     try:
         held = ledger.execute(
-            "SELECT upload_id, source_file, platform, known_at, rows FROM engine.uploads "
-            "ORDER BY known_at, upload_id"
+            "SELECT upload_id, source_file, platform, breakdown, known_at, rows "
+            "FROM engine.uploads ORDER BY known_at, upload_id"
         ).fetchall()
     finally:
         ledger.close()
@@ -510,10 +510,24 @@ def test_the_uploads_route_lists_what_the_ledger_holds(served, settings):
     assert isinstance(env.data, UploadsPayload)
     assert env.command == "uploads"
     assert held
-    assert [(u.upload_id, u.file, u.platform, u.known_at, u.rows) for u in env.data.uploads] == [
-        tuple(row) for row in held
-    ]
+    assert [
+        (u.upload_id, u.file, u.platform, "+".join(u.breakdown), u.known_at, u.rows)
+        for u in env.data.uploads
+    ] == [tuple(row) for row in held]
+    assert {tuple(u.breakdown) for u in env.data.uploads} == {(), ("device",)}
     assert env.as_of == max(u.known_at for u in env.data.uploads)
+
+
+def test_the_uploads_route_as_of_a_day_lists_only_what_was_known_by_then(served):
+    c = Client(served())
+    _, everything = c.get("/uploads")
+
+    status, early = c.get(f"/uploads?as_of={day(2).isoformat()}")
+
+    assert status == 200 and early.as_of == day(2)
+    assert early.data.uploads == [u for u in everything.data.uploads if u.known_at <= day(2)]
+    assert 0 < len(early.data.uploads) < len(everything.data.uploads)
+    assert c.get("/uploads?as_of=yesterday")[0] == 400
 
 
 def test_the_answers_match_the_engine(served, settings):

@@ -3115,6 +3115,13 @@
     "UploadRow": {
       "additionalProperties": false,
       "properties": {
+        "breakdown": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Breakdown",
+          "type": "array"
+        },
         "file": {
           "title": "File",
           "type": "string"
@@ -3141,6 +3148,7 @@
         "upload_id",
         "file",
         "platform",
+        "breakdown",
         "known_at",
         "rows"
       ],

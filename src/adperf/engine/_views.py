@@ -280,18 +280,28 @@ def explain_view(con: duckdb.DuckDBPyConnection, estimate_id: str) -> Envelope[E
     )
 
 
-def uploads_view(con: duckdb.DuckDBPyConnection) -> Envelope[UploadsPayload]:
+def upload_row(u: _ledger.LoggedUpload) -> UploadRow:
+    return UploadRow(
+        upload_id=u.upload_id,
+        file=u.file,
+        platform=u.platform,
+        breakdown=list(u.breakdown.dims),
+        known_at=u.known_at,
+        rows=u.rows,
+    )
+
+
+def uploads_view(
+    con: duckdb.DuckDBPyConnection, *, as_of: date | None = None
+) -> Envelope[UploadsPayload]:
     ensure_schema(con)
-    as_of = _ledger.latest_upload_day(con)
+    latest = _ledger.latest_upload_day(con)
     return Envelope[UploadsPayload](
         contract=CONTRACT_VERSION,
         command="uploads",
-        as_of=as_of,
+        as_of=as_of or latest,
         data=UploadsPayload(
-            uploads=[
-                UploadRow(upload_id=u, file=f, platform=p, known_at=k, rows=n)
-                for u, f, p, k, n in _ledger.upload_rows(con)
-            ]
+            uploads=[upload_row(u) for u in _ledger.upload_rows(con, known_by=as_of)]
         ),
     )
 

@@ -293,11 +293,12 @@ def jobs(svc: Service, req: Request) -> Reply:
 
 
 def uploads(svc: Service, req: Request) -> Reply:
+    as_of = req.day("as_of")
     with svc.reader() as cur:
         try:
-            return Reply(200, engine.uploads_view(cur))
+            return Reply(200, engine.uploads_view(cur, as_of=as_of))
         except engine.EmptyLedger:
-            return Reply(200, _empty("uploads", None))
+            return Reply(200, _empty("uploads", as_of))
 
 
 def job(svc: Service, req: Request) -> Reply:

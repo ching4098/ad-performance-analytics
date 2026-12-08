@@ -495,6 +495,7 @@ export interface UploadsPayload {
   uploads: UploadRow[];
 }
 export interface UploadRow {
+  breakdown: string[];
   file: string;
   known_at: string;
   platform: string;

@@ -300,12 +300,28 @@ def uploaded(con: duckdb.DuckDBPyConnection, upload_id: str) -> tuple[date, int]
     return row[0], int(row[1])
 
 
-def upload_rows(con: duckdb.DuckDBPyConnection) -> list[tuple[str, str, str, date, int]]:
+@dataclass(frozen=True)
+class LoggedUpload:
+    upload_id: str
+    file: str
+    platform: str
+    breakdown: Breakdown
+    known_at: date
+    rows: int
+
+
+def upload_rows(
+    con: duckdb.DuckDBPyConnection, *, known_by: date | None = None
+) -> list[LoggedUpload]:
     rows = con.execute(
-        "SELECT upload_id, source_file, platform, known_at, rows FROM engine.uploads "
-        "ORDER BY known_at, upload_id"
+        "SELECT upload_id, source_file, platform, breakdown, known_at, rows FROM engine.uploads "
+        "WHERE ? IS NULL OR known_at <= ? ORDER BY known_at, upload_id",
+        [known_by, known_by],
     ).fetchall()
-    return [(str(u), str(f), str(p), k, int(n)) for u, f, p, k, n in rows]
+    return [
+        LoggedUpload(str(u), str(f), str(p), Breakdown.parse(str(b)), k, int(n))
+        for u, f, p, b, k, n in rows
+    ]
 
 
 def decisions(

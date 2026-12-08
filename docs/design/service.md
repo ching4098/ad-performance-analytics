@@ -63,7 +63,7 @@ A finished job keeps its `result` for `RESULT_TTL` (60 s) and then drops it; the
 
 ## Routes
 
-Every response is an `Envelope` of the contract (`1.9.0`). Errors are `Envelope[Say]` with a code `service.<name>`, except auth failures, which have no body.
+Every response is an `Envelope` of the contract (`1.10.0`). Errors are `Envelope[Say]` with a code `service.<name>`, except auth failures, which have no body.
 
 | Route | Verb | Answer |
 |---|---|---|
@@ -76,7 +76,7 @@ Every response is an `Envelope` of the contract (`1.9.0`). Errors are `Envelope[
 | `recommendations?as_of=&limit=` | GET | `BriefPayload` |
 | `changes?as_of=&since=` | GET | `ChangesPayload` |
 | `track-record?as_of=` | GET | `TrackRecordPayload` |
-| `uploads` | GET | `UploadsPayload{uploads}`: one `UploadRow{upload_id, file, platform, known_at, rows}` per upload the ledger holds, oldest `known_at` first. `as_of` is the latest `known_at`. An empty ledger answers `Empty` like every answer route |
+| `uploads?as_of=` | GET | `UploadsPayload{uploads}`: one `UploadRow{upload_id, file, platform, breakdown, known_at, rows}` per upload the ledger holds, oldest `known_at` first. With `as_of`, only uploads known by that day, and the envelope `as_of` is that day. Without it, `as_of` is the latest `known_at`. An empty ledger answers `Empty` like every answer route |
 | `why/{estimate_id}` | GET | `ExplainPayload`; 404 for no or several matches |
 | `decision` | POST `{id, verdict, note?, as_of?}` | `Rec`. Waits up to 2 seconds for the write; otherwise 202 and a `Job`. Repeating a decision gives the same answer |
 | `uploads/preview` | POST | `UploadPreview`, nothing written. Body: JSON `{path, platform?, known_at?, currency?, dimensions?}` (`platform` is a key from `platforms.PLATFORMS` or `auto`, which scores each platform mapping's own headers against the file and falls back to `generic` on a tie or no match) for a local file, or the file's bytes as `application/octet-stream` with `?name=&platform=&known_at=&currency=&dimension=name=Header` |

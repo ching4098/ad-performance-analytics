@@ -5,7 +5,7 @@ from typing import Annotated, Any, Final, Literal
 
 from pydantic import BaseModel, ConfigDict, Discriminator, Field, Tag
 
-CONTRACT_VERSION: Final = "1.9.0"
+CONTRACT_VERSION: Final = "1.10.0"
 
 Flag = Literal["thin", "immature", "uncalibrated", "no_own_curve", "no_season_precedent", "final"]
 Metric = Literal["conversions", "clicks", "ctr", "cvr", "cpa"]
@@ -498,6 +498,7 @@ class UploadRow(Wire):
     upload_id: str
     file: str
     platform: str
+    breakdown: list[str]
     known_at: date
     rows: int
 
