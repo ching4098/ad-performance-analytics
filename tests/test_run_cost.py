@@ -1,12 +1,15 @@
 from __future__ import annotations
 
+from importlib import import_module
+
 import pandas as pd
 import pytest
 
 from adperf import engine
-from adperf.engine import _ledger, _types
 from tests.synthetic import day, ingest_day
 
+_ledger = import_module("adperf.engine._ledger")
+_types = import_module("adperf.engine._types")
 DAYS = 14
 ANALYSES = (engine.DelayForecast(), engine.CampaignTotal())
 
