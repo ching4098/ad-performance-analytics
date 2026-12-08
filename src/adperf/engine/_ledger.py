@@ -44,6 +44,8 @@ if TYPE_CHECKING:
     import duckdb
     import pandas as pd
 
+    from ._capability import Analysis, Scope
+
 
 ColumnRole = Literal["key", "label", "time", "measure"]
 DELIVERY_SCHEMA: tuple[tuple[str, str, ColumnRole], ...] = (
@@ -432,6 +434,15 @@ class Snapshot:
     _history: dict[tuple[EntityLevel, int], pd.DataFrame] = field(
         default_factory=dict, compare=False, repr=False
     )
+    _findings: dict[tuple[Analysis, Scope], list[Finding]] = field(
+        default_factory=dict, compare=False, repr=False
+    )
+
+    def findings(self, analysis: Analysis, scope: Scope) -> list[Finding]:
+        key = (analysis, scope)
+        if key not in self._findings:
+            self._findings[key] = analysis.run(self, scope)
+        return list(self._findings[key])
 
     def _d(self) -> str:
         return f"DATE '{self.as_of.isoformat()}'"

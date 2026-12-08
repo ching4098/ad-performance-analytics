@@ -79,7 +79,7 @@ def run(
         _finalise(f, cap.analysis, snap, cal)
         for cap in caps
         if cap.supported
-        for f in cap.analysis.run(snap, cap.scope)
+        for f in snap.findings(cap.analysis, cap.scope)
     ]
     added, drift = _ledger.append_estimates(con, estimates)
     issues: tuple[Issue, ...] = ()

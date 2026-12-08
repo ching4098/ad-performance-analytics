@@ -1,0 +1,50 @@
+from __future__ import annotations
+
+import pytest
+
+from adperf import engine
+from adperf.engine import _ledger
+from tests.synthetic import day, ingest_day
+
+DAYS = 14
+ANALYSES = (engine.DelayForecast(), engine.CampaignTotal())
+
+
+@pytest.fixture
+def filled(ledger):
+    for d in range(DAYS):
+        ingest_day(ledger, d)
+        engine.run(ledger, as_of=day(d), analyses=ANALYSES)
+    ingest_day(ledger, DAYS)
+    return ledger
+
+
+def test_a_run_forecasts_each_scope_once_even_when_two_analyses_need_it(filled, monkeypatch):
+    calls: list[tuple[int, object]] = []
+    original = engine.DelayForecast.run
+
+    def counted(self, snap, scope):
+        calls.append((self.horizon_days, scope))
+        return original(self, snap, scope)
+
+    monkeypatch.setattr(engine.DelayForecast, "run", counted)
+    report = engine.run(filled, as_of=day(DAYS), analyses=ANALYSES)
+
+    assert any(str(e.analysis).startswith("campaign_total") for e in report.estimates)
+    assert any(str(e.analysis).startswith("delay_forecast") for e in report.estimates)
+    assert len(calls) == len(set(calls)), "a delay forecast was recomputed for the same scope"
+
+
+def test_a_run_reads_scores_as_columns_not_objects(filled, monkeypatch):
+    built: list[int] = []
+    original = _ledger.Score
+
+    def counted(*args, **kwargs):
+        built.append(1)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(_ledger, "Score", counted)
+    report = engine.run(filled, as_of=day(DAYS), analyses=ANALYSES)
+
+    assert report.estimates
+    assert not built, "the calibration read one Score object per scored forecast"
