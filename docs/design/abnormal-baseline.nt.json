@@ -1,0 +1,6 @@
+{
+ "config.init.data_dir_invalid_chars": "CRASH",
+ "config.init.data_dir_reserved_name": "CRASH",
+ "config.init.data_dir_space": "CRASH",
+ "http.preview.path.ledger_file": "CRASH"
+}
