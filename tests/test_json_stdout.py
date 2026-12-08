@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-import os
 import re
 import subprocess
 import sys
@@ -59,7 +58,6 @@ def _adperf(*args: str) -> subprocess.CompletedProcess[str]:
         errors="replace",
         timeout=300,
         cwd=ROOT,
-        env={**os.environ, "PYTHONPATH": str(ROOT / "src")},
     )
 
 
