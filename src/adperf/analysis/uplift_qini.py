@@ -7,6 +7,8 @@ from typing import Any, Literal, Protocol
 import numpy as np
 import pandas as pd
 
+from adperf.sqlsafe import sample_clause
+
 Array = np.ndarray
 
 
@@ -190,12 +192,25 @@ def evaluate_uplift(
 
 ID_COLUMNS = ("dataset", "unit_id", "treatment_arm", "treatment")
 
+UPLIFT_OUTCOMES: dict[str, tuple[str, ...]] = {
+    "criteo": ("visit",),
+    "hillstrom": ("visit", "conversion", "spend"),
+    "lenta": ("response_att",),
+    "x5": ("target",),
+}
+_STAGING_SELECT = {name: f"SELECT * FROM staging.stg_uplift_{name}" for name in UPLIFT_OUTCOMES}
+
 
 def load_uplift_frame(
     con: Any, dataset: str, outcome: str, *, limit: int = 200_000, seed: int = 0
 ) -> tuple[pd.DataFrame, list[str]]:
-    if not dataset.isidentifier():
-        raise ValueError(f"bad dataset name {dataset!r}")
+    if dataset not in UPLIFT_OUTCOMES:
+        raise ValueError(f"unknown uplift dataset {dataset!r}; choose from {list(UPLIFT_OUTCOMES)}")
+    if outcome not in UPLIFT_OUTCOMES[dataset]:
+        raise ValueError(
+            f"{dataset} outcomes are {list(UPLIFT_OUTCOMES[dataset])}; got {outcome!r}"
+        )
+    sample = sample_clause(limit, seed)
     outcomes = [
         r[0]
         for r in con.execute(
@@ -204,10 +219,7 @@ def load_uplift_frame(
     ]
     if outcome not in outcomes:
         raise ValueError(f"{dataset} outcomes are {outcomes}; got {outcome!r}")
-    df = con.execute(
-        f"SELECT * FROM staging.stg_uplift_{dataset} "
-        f"USING SAMPLE reservoir({int(limit)} ROWS) REPEATABLE ({int(seed)})"
-    ).df()
+    df = con.execute(_STAGING_SELECT[dataset] + sample).df()
     features = [
         c for c in df.columns if c not in (*ID_COLUMNS, *outcomes) and not c.startswith("_")
     ]

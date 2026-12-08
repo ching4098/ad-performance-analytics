@@ -111,7 +111,7 @@ adperf query "SELECT count(*) FROM raw.criteo_attribution"
 | `adperf fetch <source> [-o key=value]` | Lands files in `data/raw/<source>/<YYYY-MM-DD>/` |
 | `adperf load <source>...` | Appends the landed Parquet to `raw.*` tables |
 | `adperf build` | Creates `staging.*` views and `marts.*` tables from what is loaded |
-| `adperf query "<sql>"` | Runs SQL and prints the result |
+| `adperf query "<sql>"` | Runs your SQL as written and prints the result. The warehouse opens read-only, but the SQL can still read and write local files (`read_csv`, `COPY ... TO`) |
 | `adperf analyze ctr`, `adperf analyze uplift` | Click-rate and uplift baselines (uplift needs `pip install -e ".[models]"`) |
 | `adperf secret set <name>` | Stores an API token in the OS credential store |
 

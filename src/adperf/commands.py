@@ -447,9 +447,21 @@ def build() -> None:
 @app.command()
 def query(sql: str, max_rows: int = typer.Option(50, help="Rows to print.")) -> None:
     """Run SQL against the warehouse and print the result."""
-    from adperf.warehouse import connect
+    import duckdb
 
-    con = connect()
+    from adperf.duck import open_duckdb
+
+    path = get_settings().warehouse
+    if not path.exists():
+        typer.secho(
+            f"error: no warehouse at {path}; run `adperf init`", fg=typer.colors.RED, err=True
+        )
+        raise typer.Exit(1)
+    try:
+        con = open_duckdb(path, read_only=True)
+    except duckdb.IOException as exc:
+        typer.secho(f"error: cannot open {path} read-only: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(1) from exc
     try:
         rel = con.sql(sql)
         if rel is None:
@@ -466,7 +478,7 @@ def query(sql: str, max_rows: int = typer.Option(50, help="Rows to print.")) -> 
 @analyze_app.command("ctr")
 def analyze_ctr(
     dataset: str = typer.Option("avazu_x1"),
-    limit: int = typer.Option(500_000, help="Reservoir sample size."),
+    limit: int = typer.Option(500_000, help="Reservoir sample size, 1 to 10,000,000."),
 ) -> None:
     """Hashed logistic-regression CTR baseline on marts.fct_ctr_events."""
     from adperf.analysis.ctr_baseline import run_on_warehouse
@@ -487,7 +499,7 @@ def analyze_uplift(
     dataset: str = typer.Option("hillstrom"),
     outcome: str = typer.Option("visit"),
     method: str = typer.Option("two_model", help="two_model or s_learner"),
-    limit: int = typer.Option(200_000),
+    limit: int = typer.Option(200_000, help="Reservoir sample size, 1 to 10,000,000."),
 ) -> None:
     """Two-model or S-learner uplift baseline, scored by the Qini coefficient."""
     from adperf.analysis.uplift_qini import evaluate_uplift, load_uplift_frame
