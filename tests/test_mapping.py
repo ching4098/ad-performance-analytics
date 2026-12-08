@@ -141,5 +141,5 @@ def test_binary_junk_is_refused_with_a_mapping_error():
 
 
 def test_an_unreadable_file_says_what_was_looked_for_and_how_to_go_on():
-    with pytest.raises(MappingError, match=r"first 15 rows.*--mapping"):
+    with pytest.raises(MappingError, match=r"first 15 rows.*mapping file"):
         map_export(b"a,b\n1,2\n", "generic")

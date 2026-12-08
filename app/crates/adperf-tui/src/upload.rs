@@ -621,7 +621,7 @@ pub fn draw(model: &Model, upload: &Upload, frame: &mut Frame, rect: Rect) {
             (
                 format!(
                     "2  is this file read the way I meant?  {}, {} rows",
-                    left(&chosen.name, 24).trim_end(),
+                    crate::text::keep_ends(&chosen.name, 24),
                     crate::text::group(preview.rows as f64)
                 ),
                 tone,

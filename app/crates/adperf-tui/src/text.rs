@@ -53,6 +53,17 @@ pub fn clip(text: &str, width: usize) -> String {
     text.chars().take(width).collect()
 }
 
+pub fn keep_ends(text: &str, width: usize) -> String {
+    let count = text.chars().count();
+    if count <= width || width < 8 {
+        return clip(text, width);
+    }
+    let tail = 6;
+    let head = width - tail - 3;
+    let end: String = text.chars().skip(count - tail).collect();
+    format!("{}...{end}", clip(text, head))
+}
+
 pub fn left(text: &str, width: usize) -> String {
     format!("{:<width$}", clip(text, width))
 }
@@ -156,6 +167,14 @@ pub fn ellipsis(text: &str, width: usize, ascii: bool) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_long_file_name_keeps_its_extension_when_clipped() {
+        assert_eq!(keep_ends("short.csv", 24), "short.csv");
+        let long = keep_ends("Campaign performance report 2026-03.csv", 24);
+        assert_eq!(long.chars().count(), 24);
+        assert!(long.ends_with("03.csv") && long.contains("..."), "{long}");
+    }
 
     fn spread() -> Spread {
         Spread {
