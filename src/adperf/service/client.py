@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import http.client
+import socket
 import time
 from dataclasses import dataclass
 from typing import Literal
@@ -13,8 +14,10 @@ from adperf.contract.types import Envelope, HelloPayload
 from . import state
 
 CONNECT_WAIT = 10.0
+PROBE_WAIT = 2.0
+PATIENT_WAIT = 15.0
 
-Verdict = Literal["up", "busy", "stale", "foreign"]
+Verdict = Literal["up", "silent", "stale", "foreign"]
 
 
 @dataclass(frozen=True)
@@ -23,7 +26,19 @@ class Probe:
     hello: Envelope[HelloPayload] | None = None
 
 
-def probe(info: state.ServiceInfo, timeout: float = 2.0) -> Probe:
+def alive(info: state.ServiceInfo, timeout: float = PROBE_WAIT) -> bool:
+    if not state.pid_alive(info.pid):
+        return False
+    try:
+        socket.create_connection(("127.0.0.1", info.port), timeout).close()
+    except ConnectionRefusedError:
+        return False
+    except OSError:
+        return True
+    return True
+
+
+def probe(info: state.ServiceInfo, timeout: float = PROBE_WAIT) -> Probe:
     if not state.pid_alive(info.pid):
         return Probe("stale")
     conn = http.client.HTTPConnection("127.0.0.1", info.port, timeout=CONNECT_WAIT)
@@ -36,7 +51,7 @@ def probe(info: state.ServiceInfo, timeout: float = 2.0) -> Probe:
     except ConnectionRefusedError:
         return Probe("stale")
     except OSError:
-        return Probe("busy")
+        return Probe("silent")
     except http.client.HTTPException:
         return Probe("foreign")
     finally:
@@ -50,7 +65,7 @@ def probe(info: state.ServiceInfo, timeout: float = 2.0) -> Probe:
 
 
 def stop(settings: Settings, info: state.ServiceInfo, wait: float = 30.0) -> bool:
-    conn = http.client.HTTPConnection("127.0.0.1", info.port, timeout=5.0)
+    conn = http.client.HTTPConnection("127.0.0.1", info.port, timeout=PATIENT_WAIT)
     headers = {"Authorization": f"Bearer {info.token}", "Content-Type": "application/json"}
     try:
         conn.request("POST", "/shutdown", body=b"{}", headers=headers)

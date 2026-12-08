@@ -88,7 +88,7 @@ fn live(settings: &Settings) -> Option<(ServiceInfo, service::Hello)> {
     }
     match service::probe(&info, settings.probe_timeout) {
         Probe::Up(hello) => Some((info, hello)),
-        Probe::Stale | Probe::Busy | Probe::Foreign => None,
+        Probe::Stale | Probe::Silent | Probe::Foreign => None,
     }
 }
 
@@ -320,7 +320,7 @@ mod tests {
             state_dir: dir.to_path_buf(),
             timeout: Duration::from_millis(1500),
             interval: Duration::from_millis(10),
-            probe_timeout: Duration::from_secs(2),
+            probe_timeout: service::PROBE_WAIT,
         }
     }
 
