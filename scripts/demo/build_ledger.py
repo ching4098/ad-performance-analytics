@@ -70,9 +70,12 @@ def build(days: int, count: int, restate: int) -> str:
     first = max(total["date"]) - timedelta(days=days - 1)
     total, channel = total[total["date"] >= first], channel[channel["date"] >= first]
     last = max(total["date"])
-    total = total.assign(
-        campaign_name=total["campaign_name"].str.replace("All Territories / brand ", "Brand ")
-    )
+    names = {
+        row.campaign_id: row.campaign_name.replace("All Territories / brand ", "Brand ")
+        for row in total.drop_duplicates("campaign_id").itertuples()
+    }
+    total = total.assign(campaign_name=total["campaign_id"].map(names))
+    channel = channel.assign(campaign_name=channel["campaign_id"].map(names))
     for stale in (settings.ledger_path, settings.ledger_path.with_suffix(".duckdb.wal")):
         stale.unlink(missing_ok=True)
     con = connect_ledger(settings.ledger_path)

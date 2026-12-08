@@ -17,8 +17,7 @@ def script(rec: Recorder) -> None:
     rec.wait(0.8)
     for index, (command, hold) in enumerate(STEPS):
         if index:
-            rec.type("cls", 0.05)
-            rec.press("enter", 0.4)
+            rec.quietly("cls")
         rec.type(command)
         rec.wait(0.5)
         rec.press("enter", hold)

@@ -89,6 +89,10 @@ async function click(text, after = 2000) {
   await sleep(250);
   await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: spot.x, y: spot.y, button: 'left', clickCount: 1 });
   await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: spot.x, y: spot.y, button: 'left', clickCount: 1 });
+  for (let i = 0; i < 40; i++) {
+    await sleep(250);
+    if (!(await evaluate("document.body.innerText.includes('Waiting to update the answer')"))) break;
+  }
   await sleep(after);
 }
 

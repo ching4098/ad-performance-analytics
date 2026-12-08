@@ -71,6 +71,13 @@ class Recorder:
             self.console.type_char(char)
             self.wait(delay)
 
+    def quietly(self, text: str) -> None:
+        for char in text:
+            self.console.type_char(char)
+            time.sleep(0.02)
+        self.console.press("enter")
+        time.sleep(0.5)
+
     def save(self, folder: Path) -> None:
         if folder.exists():
             shutil.rmtree(folder)
