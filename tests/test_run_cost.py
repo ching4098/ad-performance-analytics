@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import pandas as pd
 import pytest
 
 from adperf import engine
@@ -65,3 +66,22 @@ def test_a_run_hashes_each_estimate_a_fixed_number_of_times(filled, monkeypatch)
     assert len(hashed) <= 2 * len(report.estimates) + len(report.recommendations), (
         "an estimate key or id was hashed again instead of reused"
     )
+
+
+def test_a_shorter_restatement_history_is_cut_from_a_longer_one_already_read(filled, monkeypatch):
+    snap = _ledger.snapshot(filled, day(DAYS))
+    fresh = _ledger.snapshot(filled, day(DAYS))._read_restatements("campaign", 3)
+    reads: list[int] = []
+    original = _ledger.Snapshot._read_restatements
+
+    def counted(self, level, max_age_days):
+        reads.append(max_age_days)
+        return original(self, level, max_age_days)
+
+    monkeypatch.setattr(_ledger.Snapshot, "_read_restatements", counted)
+    longer = snap.restatements("campaign", max_age_days=30)
+    shorter = snap.restatements("campaign", max_age_days=3)
+
+    assert reads == [30]
+    assert len(shorter) < len(longer)
+    pd.testing.assert_frame_equal(shorter, fresh, check_exact=True)

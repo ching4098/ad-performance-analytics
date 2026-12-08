@@ -536,7 +536,16 @@ class Snapshot:
     def restatements(self, level: EntityLevel, *, max_age_days: int) -> pd.DataFrame:
         key = (level, max_age_days)
         if key not in self._history:
-            self._history[key] = self._read_restatements(level, max_age_days)
+            wider = [
+                frame
+                for (kept_level, kept_age), frame in self._history.items()
+                if kept_level == level and kept_age > max_age_days
+            ]
+            self._history[key] = (
+                wider[0][wider[0]["age_days"] <= max_age_days].reset_index(drop=True)
+                if wider
+                else self._read_restatements(level, max_age_days)
+            )
         return self._history[key].copy()
 
     def _read_restatements(self, level: EntityLevel, max_age_days: int) -> pd.DataFrame:
