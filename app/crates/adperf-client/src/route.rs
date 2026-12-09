@@ -8,6 +8,16 @@ impl TryFrom<String> for Day {
     type Error = String;
 
     fn try_from(text: String) -> Result<Self, String> {
+        if Day::accepts(&text) {
+            Ok(Day(text))
+        } else {
+            Err(format!("{text:?} is not a day like 2026-03-02"))
+        }
+    }
+}
+
+impl Day {
+    fn accepts(text: &str) -> bool {
         let bytes = text.as_bytes();
         let shaped = bytes.len() == 10
             && bytes.iter().enumerate().all(|(i, b)| match i {
@@ -15,11 +25,7 @@ impl TryFrom<String> for Day {
                 _ => b.is_ascii_digit(),
             });
         let number = |range: std::ops::Range<usize>| text[range].parse::<u32>().unwrap_or(0);
-        if shaped && (1..=12).contains(&number(5..7)) && (1..=31).contains(&number(8..10)) {
-            Ok(Day(text))
-        } else {
-            Err(format!("{text:?} is not a day like 2026-03-02"))
-        }
+        shaped && (1..=12).contains(&number(5..7)) && (1..=31).contains(&number(8..10))
     }
 }
 
