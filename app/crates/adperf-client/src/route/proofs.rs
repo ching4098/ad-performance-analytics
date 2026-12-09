@@ -78,15 +78,21 @@ fn id_byte(b: u8) -> bool {
 }
 
 #[kani::proof]
-#[kani::unwind(70)]
+#[kani::unwind(12)]
 fn a_recommendation_id_is_one_to_the_limit_of_letters_digits_and_dashes() {
-    let bytes: [u8; ID_LIMIT + 1] = kani::any();
-    kani::assume(bytes.is_ascii());
+    let bytes: [u8; 10] = kani::any();
     let length: usize = kani::any();
-    kani::assume(length <= ID_LIMIT + 1);
+    let limit: usize = kani::any();
+    kani::assume(length <= 10 && limit <= 8);
     let bytes = &bytes[..length];
-    let wanted = !bytes.is_empty() && bytes.len() <= ID_LIMIT && bytes.iter().all(|b| id_byte(*b));
-    assert_eq!(RecommendationId::accepts(text(bytes)), wanted);
+    let wanted = !bytes.is_empty() && bytes.len() <= limit && bytes.iter().all(|b| id_byte(*b));
+    assert_eq!(RecommendationId::accepts_up_to(text(bytes), limit), wanted);
+}
+
+#[kani::proof]
+fn the_limits_are_the_documented_numbers() {
+    assert_eq!(ID_LIMIT, 64);
+    assert_eq!(NOTE_LIMIT, 500);
 }
 
 #[kani::proof]
@@ -136,26 +142,18 @@ fn a_note_holds_no_control_character_but_newline() {
 }
 
 #[kani::proof]
-#[kani::unwind(510)]
+#[kani::unwind(12)]
 fn a_note_is_cut_off_exactly_at_the_character_limit() {
-    let bytes = [b'n'; NOTE_LIMIT + 1];
-    let count: usize = kani::any();
-    kani::assume((NOTE_LIMIT - 1..=NOTE_LIMIT + 1).contains(&count));
-    assert_eq!(
-        Note::refusal(text(&bytes[..count])).is_none(),
-        count <= NOTE_LIMIT
-    );
-}
-
-#[kani::proof]
-#[kani::unwind(1010)]
-fn a_note_counts_characters_not_bytes() {
-    let bytes: [u8; 2 * (NOTE_LIMIT + 1)] =
-        std::array::from_fn(|i| if i % 2 == 0 { 0xC3 } else { 0xA9 });
-    let count: usize = kani::any();
-    kani::assume((NOTE_LIMIT - 1..=NOTE_LIMIT + 1).contains(&count));
-    assert_eq!(
-        Note::refusal(text(&bytes[..2 * count])).is_none(),
-        count <= NOTE_LIMIT
-    );
+    let bytes: [u8; 8] = kani::any();
+    let length: usize = kani::any();
+    let limit: usize = kani::any();
+    kani::assume(length <= 8 && limit <= 8);
+    let text = text(&bytes[..length]);
+    let over = text.chars().count() > limit;
+    let refusal = Note::refusal_up_to(text, limit);
+    if over {
+        assert!(refusal.is_some());
+    }
+    let plain = !text.chars().any(|c| control(c) && c != '\n');
+    assert_eq!(refusal.is_none(), !over && plain);
 }

@@ -113,8 +113,12 @@ pub struct RecommendationId(String);
 
 impl RecommendationId {
     fn accepts(text: &str) -> bool {
+        RecommendationId::accepts_up_to(text, ID_LIMIT)
+    }
+
+    fn accepts_up_to(text: &str, limit: usize) -> bool {
         let allowed = |c: char| c.is_ascii_alphanumeric() || c == '-';
-        !text.is_empty() && text.len() <= ID_LIMIT && text.chars().all(allowed)
+        !text.is_empty() && text.len() <= limit && text.chars().all(allowed)
     }
 }
 
@@ -156,8 +160,12 @@ pub struct Note(String);
 
 impl Note {
     fn refusal(text: &str) -> Option<String> {
-        if text.chars().count() > NOTE_LIMIT {
-            Some(format!("a note is at most {NOTE_LIMIT} characters"))
+        Note::refusal_up_to(text, NOTE_LIMIT)
+    }
+
+    fn refusal_up_to(text: &str, limit: usize) -> Option<String> {
+        if text.chars().count() > limit {
+            Some(format!("a note is at most {limit} characters"))
         } else if text.chars().any(|c| c.is_control() && c != '\n') {
             Some("a note cannot hold control characters".into())
         } else {
