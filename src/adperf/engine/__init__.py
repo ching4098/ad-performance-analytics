@@ -39,7 +39,9 @@ from ._ingest import (
     commit_upload,
     ingest_rows,
     is_loaded,
+    note_overlap,
     prepare_upload,
+    refuse_unaccepted,
 )
 from ._ledger import (
     EmptyLedger,
@@ -66,11 +68,13 @@ from ._types import (
     ScorecardRow,
 )
 from ._types import IDENTITY as IDENTITY
+from ._types import POLICY as POLICY
 from ._types import AnalysisKey as AnalysisKey
 from ._types import EntityLevel as EntityLevel
 from ._types import Finding as Finding
 from ._types import Interval as Interval
 from ._types import Issue as Issue
+from ._types import PreviewLevel as PreviewLevel
 from ._types import QualityReport as QualityReport
 from ._types import Reason as Reason
 from ._types import Score as Score
@@ -78,6 +82,7 @@ from ._types import Segment as Segment
 from ._types import Severity as Severity
 from ._types import Unmet as Unmet
 from ._types import Verdict as Verdict
+from ._types import level_of as level_of
 from ._views import (
     brief_view,
     capabilities_view,
@@ -97,6 +102,7 @@ from ._views import (
 __all__ = [
     "ANALYSES",
     "DIMENSIONS",
+    "POLICY",
     "TOTAL",
     "Breakdown",
     "Brief",
@@ -151,6 +157,8 @@ __all__ = [
     "is_loaded",
     "latest_estimates_day",
     "latest_upload_day",
+    "level_of",
+    "note_overlap",
     "peek",
     "plan_brief",
     "plan_campaign",
@@ -161,6 +169,7 @@ __all__ = [
     "plan_segments",
     "plan_track_record",
     "prepare_upload",
+    "refuse_unaccepted",
     "replay",
     "run",
     "run_view",

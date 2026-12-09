@@ -26,7 +26,6 @@ from ._types import (
     QualityReport,
     Recommendation,
     ScorecardRow,
-    Severity,
     Verdict,
     _digest,
 )
@@ -88,9 +87,8 @@ def run(
         issues: tuple[Issue, ...] = ()
         if drift:
             issues = (
-                Issue(
+                Issue.of(
                     IssueCode.BACKFILL_DRIFT,
-                    Severity.WARN,
                     drift,
                     f"{drift} answer(s) for {snap.as_of} differ from the ones logged earlier, "
                     "because an upload dated on or before that day arrived later. "

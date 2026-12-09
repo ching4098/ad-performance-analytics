@@ -59,7 +59,9 @@ def test_preview_on_a_fresh_data_dir_creates_nothing(settings):
 def test_commit_stores_exactly_the_previewed_rows_even_if_the_file_changes(ledger, tmp_path):
     export = tmp_path / "e.csv"
     export.write_bytes((FIXTURES / "meta_export.csv").read_bytes())
-    prepared = engine.prepare_upload(export, platform="meta", known_at=KNOWN)
+    prepared = engine.prepare_upload(
+        export, platform="meta", known_at=KNOWN, today=date(2026, 12, 9)
+    )
     previewed = engine.upload_preview_view(prepared, already_loaded=False).data
     export.write_text("Day,Impressions\n2026-01-01,1\n", encoding="utf-8")
     report = engine.commit_upload(ledger, prepared)

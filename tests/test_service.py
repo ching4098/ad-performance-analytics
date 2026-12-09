@@ -437,6 +437,23 @@ def test_a_blocked_or_unknown_upload_cannot_be_committed_and_a_bad_file_is_refus
     assert status == 400
 
 
+def test_a_lossy_upload_commits_only_with_its_code_accepted(served):
+    svc = served()
+    c = Client(svc)
+    status, env = c.post("/uploads/preview", {"path": str(META), "platform": "google_ads"})
+    assert status == 200 and env.data.level == "block" and env.data.blocked
+    upload_id = env.data.upload_id
+    status, env = c.post("/uploads/commit", {"upload_id": upload_id})
+    assert status == 409 and "measure_lost" in env.data.text
+    status, env = c.post(
+        "/uploads/commit", {"upload_id": upload_id, "accepted": ["negative_spend"]}
+    )
+    assert status == 409
+    status, env = c.post("/uploads/commit", {"upload_id": upload_id, "accepted": ["measure_lost"]})
+    assert status == 202
+    assert c.until_job_done(env.data.id).state == "done"
+
+
 @pytest.mark.parametrize(
     ("body", "kind", "status"),
     [

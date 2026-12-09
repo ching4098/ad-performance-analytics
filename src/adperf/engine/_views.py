@@ -94,6 +94,7 @@ from ._types import (
     Estimate,
     Interval,
     Metric,
+    PreviewLevel,
     QualityReport,
     Recommendation,
     ScorecardRow,
@@ -211,7 +212,13 @@ def decision_view(recommendation: Recommendation, as_of: date) -> Envelope[Rec]:
 
 def issues(quality: QualityReport) -> list[Issue]:
     return [
-        Issue(code=i.code.value, severity=i.severity.value, count=i.count, detail=i.detail)  # type: ignore[arg-type]
+        Issue(
+            code=i.code.value,  # type: ignore[arg-type]
+            severity=i.severity.value,  # type: ignore[arg-type]
+            count=i.count,
+            detail=i.detail,
+            overridable=i.overridable,
+        )
         for i in quality.issues
     ]
 
@@ -534,7 +541,8 @@ def upload_preview_view(
             matched=[MatchedField(field=f, header=h) for f, h in prepared.matched.items()],
             ignored_headers=list(prepared.ignored_headers),
             quality=issues(prepared.quality),
-            blocked=prepared.blocked,
+            level=prepared.level.value,  # type: ignore[arg-type]
+            blocked=prepared.level is PreviewLevel.BLOCK,
             already_loaded=already_loaded,
             say=_say.upload_preview(prepared, already_loaded),
             next_steps=list(_say.upload_steps(prepared, already_loaded)),
