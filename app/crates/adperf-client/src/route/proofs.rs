@@ -131,29 +131,50 @@ fn control(c: char) -> bool {
 }
 
 #[kani::proof]
-#[kani::unwind(8)]
+#[kani::unwind(10)]
 fn a_note_holds_no_control_character_but_newline() {
     let bytes: [u8; 4] = kani::any();
     let length: usize = kani::any();
     kani::assume(length <= 4);
     let text = text(&bytes[..length]);
-    let wanted = !text.chars().any(|c| control(c) && c != '\n');
-    assert_eq!(Note::refusal(text).is_none(), wanted);
+    let wanted = !text.chars().any(|c| control(c) && c != '
+');
+    assert_eq!(!Note::has_control(text), wanted);
+}
+
+fn characters(bytes: &[u8]) -> usize {
+    bytes.iter().filter(|b| **b & 0xC0 != 0x80).count()
 }
 
 #[kani::proof]
-#[kani::unwind(8)]
-fn a_note_is_cut_off_exactly_at_the_character_limit() {
+#[kani::unwind(10)]
+fn a_note_counts_characters_against_any_limit() {
     let bytes: [u8; 4] = kani::any();
     let length: usize = kani::any();
     let limit: usize = kani::any();
-    kani::assume(length <= 4 && limit <= 3);
-    let text = text(&bytes[..length]);
-    let over = text.chars().count() > limit;
-    let refusal = Note::refusal_up_to(text, limit);
-    if over {
-        assert!(refusal.is_some());
-    }
-    let plain = !text.chars().any(|c| control(c) && c != '\n');
-    assert_eq!(refusal.is_none(), !over && plain);
+    kani::assume(length <= 4 && limit <= 4);
+    let bytes = &bytes[..length];
+    assert_eq!(Note::over(text(bytes), limit), characters(bytes) > limit);
+}
+
+#[kani::proof]
+#[kani::unwind(510)]
+fn a_note_is_cut_off_exactly_at_the_character_limit() {
+    let bytes = [b'n'; NOTE_LIMIT + 1];
+    let count: usize = kani::any();
+    kani::assume((NOTE_LIMIT - 1..=NOTE_LIMIT + 1).contains(&count));
+    assert_eq!(Note::over(text(&bytes[..count]), NOTE_LIMIT), count > NOTE_LIMIT);
+}
+
+#[kani::proof]
+#[kani::unwind(1010)]
+fn a_note_counts_characters_not_bytes() {
+    let bytes: [u8; 2 * (NOTE_LIMIT + 1)] =
+        std::array::from_fn(|i| if i % 2 == 0 { 0xC3 } else { 0xA9 });
+    let count: usize = kani::any();
+    kani::assume((NOTE_LIMIT - 1..=NOTE_LIMIT + 1).contains(&count));
+    assert_eq!(
+        Note::over(text(&bytes[..2 * count]), NOTE_LIMIT),
+        count > NOTE_LIMIT
+    );
 }

@@ -159,18 +159,13 @@ impl Verdict {
 pub struct Note(String);
 
 impl Note {
-    fn refusal(text: &str) -> Option<String> {
-        Note::refusal_up_to(text, NOTE_LIMIT)
+    fn over(text: &str, limit: usize) -> bool {
+        text.chars().count() > limit
     }
 
-    fn refusal_up_to(text: &str, limit: usize) -> Option<String> {
-        if text.chars().count() > limit {
-            Some(format!("a note is at most {limit} characters"))
-        } else if text.chars().any(|c| c.is_control() && c != '\n') {
-            Some("a note cannot hold control characters".into())
-        } else {
-            None
-        }
+    fn has_control(text: &str) -> bool {
+        text.chars().any(|c| c.is_control() && c != '
+')
     }
 }
 
@@ -178,9 +173,12 @@ impl TryFrom<String> for Note {
     type Error = String;
 
     fn try_from(text: String) -> Result<Self, String> {
-        match Note::refusal(&text) {
-            Some(refusal) => Err(refusal),
-            None => Ok(Note(text)),
+        if Note::over(&text, NOTE_LIMIT) {
+            Err(format!("a note is at most {NOTE_LIMIT} characters"))
+        } else if Note::has_control(&text) {
+            Err("a note cannot hold control characters".into())
+        } else {
+            Ok(Note(text))
         }
     }
 }
