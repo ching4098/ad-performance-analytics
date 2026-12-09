@@ -19,19 +19,152 @@ fn number(bytes: &[u8]) -> u32 {
         .fold(0, |total, b| total * 10 + u32::from(b - b'0'))
 }
 
+fn text(bytes: &[u8]) -> &str {
+    let Ok(text) = std::str::from_utf8(bytes) else {
+        kani::assume(false);
+        unreachable!()
+    };
+    text
+}
+
 #[kani::proof]
 #[kani::unwind(12)]
 fn day_accepts_only_real_calendar_dates() {
     let bytes: [u8; 10] = kani::any();
-    let Ok(text) = std::str::from_utf8(&bytes) else {
-        return;
-    };
-    if Day::accepts(text) {
+    if Day::parse(text(&bytes)).is_some() {
         let year = number(&bytes[0..4]);
         let month = number(&bytes[5..7]);
         let day = number(&bytes[8..10]);
+        assert!(bytes[4] == b'-' && bytes[7] == b'-');
         assert!(year >= 1);
         assert!((1..=12).contains(&month));
         assert!(day >= 1 && day <= month_length(year, month));
     }
+}
+
+#[kani::proof]
+#[kani::unwind(14)]
+fn day_refuses_every_length_but_ten() {
+    let bytes: [u8; 12] = kani::any();
+    let length: usize = kani::any();
+    kani::assume(length <= 12 && length != 10);
+    assert!(Day::parse(text(&bytes[..length])).is_none());
+}
+
+#[kani::proof]
+#[kani::unwind(12)]
+fn an_accepted_day_formats_back_to_its_input() {
+    let bytes: [u8; 10] = kani::any();
+    if let Some(day) = Day::parse(text(&bytes)) {
+        assert_eq!(day.bytes(), bytes);
+    }
+}
+
+#[kani::proof]
+#[kani::unwind(12)]
+fn every_real_calendar_date_is_accepted_and_survives_a_round_trip() {
+    let year: u16 = kani::any();
+    let month: u8 = kani::any();
+    let day: u8 = kani::any();
+    kani::assume((1..=9999).contains(&year));
+    kani::assume((1..=12).contains(&month));
+    kani::assume(day >= 1 && u32::from(day) <= month_length(u32::from(year), u32::from(month)));
+    let real = Day { year, month, day };
+    assert_eq!(Day::parse(text(&real.bytes())), Some(real));
+}
+
+fn id_byte(b: u8) -> bool {
+    b.is_ascii_digit() || b.is_ascii_lowercase() || b.is_ascii_uppercase() || b == b'-'
+}
+
+#[kani::proof]
+#[kani::unwind(70)]
+fn a_recommendation_id_is_one_to_the_limit_of_letters_digits_and_dashes() {
+    let bytes: [u8; ID_LIMIT + 1] = kani::any();
+    kani::assume(bytes.is_ascii());
+    let length: usize = kani::any();
+    kani::assume(length <= ID_LIMIT + 1);
+    let bytes = &bytes[..length];
+    let wanted = !bytes.is_empty() && bytes.len() <= ID_LIMIT && bytes.iter().all(|b| id_byte(*b));
+    assert_eq!(RecommendationId::accepts(text(bytes)), wanted);
+}
+
+#[kani::proof]
+#[kani::unwind(10)]
+fn a_recommendation_id_is_decided_by_bytes_for_any_short_utf8_text() {
+    let bytes: [u8; 8] = kani::any();
+    let length: usize = kani::any();
+    kani::assume(length <= 8);
+    let bytes = &bytes[..length];
+    let wanted = !bytes.is_empty() && bytes.iter().all(|b| id_byte(*b));
+    assert_eq!(RecommendationId::accepts(text(bytes)), wanted);
+}
+
+fn segment_byte(b: u8) -> bool {
+    b.is_ascii_digit()
+        || b.is_ascii_lowercase()
+        || b.is_ascii_uppercase()
+        || matches!(b, b'-' | b'_' | b'.' | b':' | b'~')
+}
+
+#[kani::proof]
+#[kani::unwind(10)]
+fn a_segment_is_a_nonempty_run_of_path_safe_bytes_that_is_not_all_dots() {
+    let bytes: [u8; 8] = kani::any();
+    let length: usize = kani::any();
+    kani::assume(length <= 8);
+    let bytes = &bytes[..length];
+    let wanted = !bytes.is_empty()
+        && bytes.iter().all(|b| segment_byte(*b))
+        && !bytes.iter().all(|b| *b == b'.');
+    assert_eq!(Segment::accepts(text(bytes)), wanted);
+}
+
+fn control(c: char) -> bool {
+    matches!(u32::from(c), 0..=0x1f | 0x7f..=0x9f)
+}
+
+#[kani::proof]
+#[kani::unwind(10)]
+fn a_note_holds_no_control_character_but_newline() {
+    let bytes: [u8; 6] = kani::any();
+    let length: usize = kani::any();
+    kani::assume(length <= 6);
+    let text = text(&bytes[..length]);
+    let wanted = !text.chars().any(|c| control(c) && c != '\n');
+    assert_eq!(Note::refusal(text).is_none(), wanted);
+}
+
+#[kani::proof]
+#[kani::unwind(510)]
+fn a_note_is_cut_off_exactly_at_the_character_limit() {
+    let bytes = [b'n'; NOTE_LIMIT + 1];
+    let count: usize = kani::any();
+    kani::assume((NOTE_LIMIT - 1..=NOTE_LIMIT + 1).contains(&count));
+    assert_eq!(
+        Note::refusal(text(&bytes[..count])).is_none(),
+        count <= NOTE_LIMIT
+    );
+}
+
+#[kani::proof]
+#[kani::unwind(1010)]
+fn a_note_counts_characters_not_bytes() {
+    let bytes: [u8; 2 * (NOTE_LIMIT + 1)] =
+        std::array::from_fn(|i| if i % 2 == 0 { 0xC3 } else { 0xA9 });
+    let count: usize = kani::any();
+    kani::assume((NOTE_LIMIT - 1..=NOTE_LIMIT + 1).contains(&count));
+    assert_eq!(
+        Note::refusal(text(&bytes[..2 * count])).is_none(),
+        count <= NOTE_LIMIT
+    );
+}
+
+#[kani::proof]
+#[kani::unwind(12)]
+fn a_query_number_is_digits_that_read_back_as_the_same_u32() {
+    let limit: u32 = kani::any();
+    let shown = limit.to_string();
+    assert!(!shown.is_empty() && shown.bytes().all(|b| b.is_ascii_digit()));
+    assert_eq!(shown.parse::<u32>(), Ok(limit));
 }
