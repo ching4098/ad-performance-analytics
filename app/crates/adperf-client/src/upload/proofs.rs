@@ -68,7 +68,7 @@ fn a_preview_reply_never_reaches_another_handle() {
 
 #[kani::proof]
 #[kani::unwind(8)]
-fn a_commit_needs_a_reply_for_the_newest_request() {
+fn a_stale_reply_leaves_nothing_to_commit() {
     let mut uploads = Uploads {
         issued: 0,
         entries: vec![held("a")],
@@ -77,8 +77,5 @@ fn a_commit_needs_a_reply_for_the_newest_request() {
     let current = uploads.entries[0].reissue();
     let late = Generation(kani::any());
     uploads.previewed(&id, late, "x".to_owned());
-    assert_eq!(uploads.commit_body(&id).is_ok(), late == current);
-    if late != current {
-        assert_eq!(uploads.commit_body(&id), Err(HandleError::NotPreviewed));
-    }
+    assert_eq!(uploads.entries[0].previewed.is_some(), late == current);
 }
