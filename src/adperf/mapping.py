@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import csv
-import io
 import re
 import unicodedata
 from dataclasses import dataclass, field
@@ -10,12 +8,16 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import yaml
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 
+from adperf.contract.types import Code
+from adperf.errors import Refusal
 from adperf.platforms import PLATFORMS as PLATFORMS
 
 if TYPE_CHECKING:
     import pandas as pd
+
+    from adperf.inputs import Table
 
 UNIFIED_COLUMNS = (
     "date",
@@ -57,10 +59,6 @@ _CURRENCY_SUFFIX = re.compile(r"^(.*?)\s*\(\s*([A-Za-z]{3})\s*\)\s*$")
 _NUMBER_JUNK = re.compile(r"[,\s¥$€£₩]")
 
 
-class MappingError(ValueError):
-    pass
-
-
 class PlatformMapping(BaseModel):
     platform: str
     columns: dict[str, list[str]]
@@ -74,18 +72,18 @@ class PlatformMapping(BaseModel):
 
         unknown = set(self.columns) - set(UNIFIED_COLUMNS)
         if unknown:
-            raise MappingError(f"{self.platform}: unknown target columns {sorted(unknown)}")
-        try:
-            Breakdown.parse("+".join(self.dimensions))
-        except ValueError as exc:
-            raise MappingError(f"{self.platform}: {exc}") from exc
+            raise ValueError(f"unknown target columns {sorted(unknown)}")
+        Breakdown.parse("+".join(self.dimensions))
 
     def with_dimensions(self, extra: dict[str, str]) -> PlatformMapping:
         dims = {k: list(v) for k, v in self.dimensions.items()}
         for raw_name, header in extra.items():
             name = raw_name.strip().casefold()
             dims[name] = [header, *(a for a in dims.get(name, []) if a != header)]
-        return PlatformMapping(**{**self.model_dump(), "dimensions": dims})
+        try:
+            return PlatformMapping(**{**self.model_dump(), "dimensions": dims})
+        except ValidationError as exc:
+            raise Refusal(Code.bad_text, _first_error(exc), field="dimensions") from None
 
 
 def normalise_header(text: str) -> tuple[str, str | None]:
@@ -102,11 +100,53 @@ def _read_yaml(name: str) -> dict[str, Any]:
     return yaml.safe_load(ref.read_text(encoding="utf-8"))
 
 
+def _first_error(exc: ValidationError) -> str:
+    first = exc.errors()[0]
+    where = ".".join(str(part) for part in first["loc"])
+    message = str(first["msg"]).removeprefix("Value error, ")
+    return f"{where}: {message}." if where else f"{message}."
+
+
+def _mapping_from_file(path: Path) -> PlatformMapping:
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, yaml.YAMLError) as exc:
+        raise Refusal(
+            Code.unreadable_file,
+            f"The mapping file {path.name} could not be read as YAML ({type(exc).__name__}).",
+            field="mapping",
+        ) from None
+    if not isinstance(data, dict):
+        raise Refusal(
+            Code.unreadable_file,
+            f"The mapping file {path.name} must hold a YAML mapping with a platform and columns.",
+            field="mapping",
+        )
+    try:
+        return PlatformMapping(**data)
+    except ValidationError as exc:
+        raise Refusal(
+            Code.unreadable_file,
+            f"The mapping file {path.name} is not a valid mapping: {_first_error(exc)}",
+            field="mapping",
+        ) from None
+    except TypeError:
+        raise Refusal(
+            Code.unreadable_file,
+            f"The mapping file {path.name} is not a valid mapping.",
+            field="mapping",
+        ) from None
+
+
 def load_mapping(platform: str, path: Path | None = None) -> PlatformMapping:
     if path is not None:
-        return PlatformMapping(**yaml.safe_load(path.read_text(encoding="utf-8")))
+        return _mapping_from_file(path)
     if platform not in PLATFORMS:
-        raise MappingError(f"unknown platform {platform!r}; choose from {PLATFORMS}")
+        raise Refusal(
+            Code.bad_choice,
+            f"{platform!r} is not a platform adperf knows. Choose from {', '.join(PLATFORMS)}.",
+            field="platform",
+        )
     data = _read_yaml(platform)
     if platform == "generic":
         merged: dict[str, list[str]] = {k: list(v) for k, v in data["columns"].items()}
@@ -135,30 +175,12 @@ def _specific_headers(platform: str) -> set[str]:
     return _header_keys(platform) - _header_keys("generic")
 
 
-def detect_platform(raw: bytes) -> str:
-    rows = _rows(_decode(raw))
-    cells = {normalise_header(c)[0] for row in rows[:HEADER_SCAN] for c in row}
+def detect_platform(table: Table) -> str:
+    cells = {normalise_header(c)[0] for row in table.rows[:HEADER_SCAN] for c in row}
     scores = {p: len(_specific_headers(p) & cells) for p in PLATFORMS if p != "generic"}
     best = max(scores.values())
     leaders = [p for p, n in scores.items() if n == best]
     return leaders[0] if best > 0 and len(leaders) == 1 else "generic"
-
-
-def _decode(raw: bytes) -> str:
-    if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
-        return raw.decode("utf-16")
-    for encoding in ("utf-8-sig", "cp932"):
-        try:
-            return raw.decode(encoding)
-        except UnicodeDecodeError:
-            continue
-    return raw.decode("latin-1")
-
-
-def _rows(text: str) -> list[list[str]]:
-    sample = "\n".join(text.splitlines()[:20])
-    delim = "\t" if sample.count("\t") > sample.count(",") else ","
-    return [row for row in csv.reader(io.StringIO(text, newline=""), delimiter=delim)]
 
 
 @dataclass
@@ -189,13 +211,19 @@ def match_header(rows: list[list[str]], mapping: PlatformMapping, scan: int = 15
         if len(cols) >= 2 and (best is None or len(cols) > len(best.columns)):
             best = HeaderMatch(i, cols, currencies)
     if best is None:
-        raise MappingError(
-            f"no header row with at least two known columns was found in the first {scan} rows "
-            f"for the {mapping.platform} mapping; check the file is an ad platform export, "
-            "or map its headers with a mapping file"
+        raise Refusal(
+            Code.unreadable_file,
+            f"No header row with at least two known columns was found in the first {scan} rows "
+            f"for the {mapping.platform} mapping. Check the file is an ad platform export, "
+            "or map its headers with a mapping file.",
+            field="upload",
         )
     if "date" not in best.columns:
-        raise MappingError("export has no recognisable date column; export with a daily breakdown")
+        raise Refusal(
+            Code.unreadable_file,
+            "The export has no recognisable date column. Export it with a daily breakdown.",
+            field="upload",
+        )
     taken = set(best.columns.values())
     for dim, aliases in mapping.dimensions.items():
         wanted = [normalise_header(a)[0] for a in aliases]
@@ -207,6 +235,14 @@ def match_header(rows: list[list[str]], mapping: PlatformMapping, scan: int = 15
                 taken.add(hit)
                 break
     return best
+
+
+def has_known_headers(rows: list[list[str]], mapping: PlatformMapping | None = None) -> bool:
+    try:
+        match_header(rows, mapping or load_mapping("generic"))
+    except Refusal:
+        return False
+    return True
 
 
 def parse_number(value: object) -> float | None:
@@ -231,8 +267,25 @@ def parse_dates(values: pd.Series, formats: list[str]) -> pd.Series:
         missing = out.isna()
         if not missing.any():
             break
-        out[missing] = pd.to_datetime(text[missing], format=fmt, errors="coerce")
+        out[missing] = _parse_each(text[missing], fmt)
     return out.dt.date
+
+
+def _parse_each(text: pd.Series, fmt: str) -> pd.Series:
+    import pandas as pd
+
+    def one(value: str) -> pd.Timestamp:
+        try:
+            return pd.to_datetime(value, format=fmt, errors="coerce")
+        except pd.errors.OutOfBoundsDatetime:
+            return pd.NaT
+
+    try:
+        parsed = pd.to_datetime(text, format=fmt, errors="coerce")
+    except pd.errors.OutOfBoundsDatetime:
+        return pd.Series([one(v) for v in text], index=text.index, dtype="datetime64[ns]")
+    inside = (parsed >= pd.Timestamp.min.ceil("s")) & (parsed <= pd.Timestamp.max.floor("s"))
+    return parsed.where(inside).astype("datetime64[ns]")
 
 
 def normalise_value(value: object) -> str:
@@ -256,7 +309,7 @@ class MappedExport:
 
 
 def map_export(
-    raw: bytes,
+    table: Table,
     platform: str,
     *,
     currency: str | None = None,
@@ -265,9 +318,15 @@ def map_export(
     import pandas as pd
 
     mapping = mapping or load_mapping(platform)
-    rows = _rows(_decode(raw))
+    rows = table.rows
     header = match_header(rows, mapping)
     body = [r for r in rows[header.row_index + 1 :] if any(c.strip() for c in r)]
+    if not body:
+        raise Refusal(
+            Code.empty_file,
+            "The export has a header row and no data rows.",
+            field="upload",
+        )
     width = max(header.columns.values()) + 1
     body = [r + [""] * (width - len(r)) for r in body]
 

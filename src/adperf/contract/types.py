@@ -1,11 +1,12 @@
 from __future__ import annotations
 
 from datetime import date
+from enum import StrEnum
 from typing import Annotated, Any, Final, Literal
 
 from pydantic import BaseModel, ConfigDict, Discriminator, Field, Tag
 
-CONTRACT_VERSION: Final = "1.10.0"
+CONTRACT_VERSION: Final = "1.11.0"
 
 Flag = Literal["thin", "immature", "uncalibrated", "no_own_curve", "no_season_precedent", "final"]
 Metric = Literal["conversions", "clicks", "ctr", "cvr", "cpa"]
@@ -43,6 +44,36 @@ JobState = Literal["queued", "running", "done", "failed"]
 LedgerReason = Literal["upload", "decision", "recompute"]
 
 
+class Code(StrEnum):
+    bad_day = "bad_day"
+    future_day = "future_day"
+    since_after_answer = "since_after_answer"
+    bad_number = "bad_number"
+    out_of_range = "out_of_range"
+    bad_id = "bad_id"
+    bad_text = "bad_text"
+    bad_choice = "bad_choice"
+    bad_body = "bad_body"
+    unknown_recommendation = "unknown_recommendation"
+    unknown_upload = "unknown_upload"
+    already_decided = "already_decided"
+    unreadable_file = "unreadable_file"
+    binary_file = "binary_file"
+    empty_file = "empty_file"
+    file_too_large = "file_too_large"
+    upload_blocked = "upload_blocked"
+    ledger_missing = "ledger_missing"
+    ledger_corrupt = "ledger_corrupt"
+    ledger_locked = "ledger_locked"
+    ledger_read_only = "ledger_read_only"
+    ledger_too_old = "ledger_too_old"
+    ledger_too_new = "ledger_too_new"
+    ledger_full = "ledger_full"
+    config_invalid = "config_invalid"
+    service_not_running = "service_not_running"
+    service_state_corrupt = "service_state_corrupt"
+
+
 class Wire(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid", strict=True, allow_inf_nan=False)
 
@@ -62,6 +93,12 @@ class Range(Wire):
 class NextStep(Wire):
     label: str
     command: str
+
+
+class RefusalPayload(Say):
+    kind: Code
+    field: str
+    next_steps: list[NextStep]
 
 
 class AnalysisRef(Wire):
@@ -644,5 +681,6 @@ AnyEnvelope = (
     | Envelope[Failed]
     | Envelope[Empty]
     | Envelope[Rec]
+    | Envelope[RefusalPayload]
     | Envelope[Say]
 )

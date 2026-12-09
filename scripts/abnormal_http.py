@@ -1243,12 +1243,13 @@ def stress_cases() -> Iterator[Case]:
         header = b"date,campaign_id,campaign_name,impressions,clicks,spend,currency\n"
         row = b"2026-09-01,c1,Camp,100,5,2.5,USD\n"
         target = 40 * 1024 * 1024
+        blocks = target // (len(row) * 4096)
         reply = svc.call(
             "POST",
             "/uploads/preview?platform=generic&name=big.csv",
             content_type="application/octet-stream",
-            length=str(len(header) + target // len(row) * len(row)),
-            stream=iter([header] + [row * 4096] * (target // (len(row) * 4096))),
+            length=str(len(header) + blocks * len(row) * 4096),
+            stream=iter([header] + [row * 4096] * blocks),
             deadline=170,
         )
         seen = seen_http(svc, reply, follow=False)

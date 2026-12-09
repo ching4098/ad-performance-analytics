@@ -5,9 +5,11 @@ import math
 
 import pytest
 
+from adperf.contract.types import Code
+from adperf.errors import Refusal
+from adperf.inputs import read_export
 from adperf.mapping import (
     UNIFIED_COLUMNS,
-    MappingError,
     load_mapping,
     map_export,
     normalise_header,
@@ -17,7 +19,7 @@ from tests.conftest import FIXTURES
 
 
 def _map(name: str, platform: str, **kw):
-    return map_export((FIXTURES / name).read_bytes(), platform, **kw)
+    return map_export(read_export((FIXTURES / name).read_bytes(), name), platform, **kw)
 
 
 def test_normalise_header_extracts_currency():
@@ -114,35 +116,41 @@ def test_custom_mapping_file(tmp_path):
         encoding="utf-8",
     )
     export = '日付,imp,費用\n2024-02-01,"1,000",500\n'.encode()
-    df = map_export(export, "generic", mapping=load_mapping("generic", custom)).frame
+    mapping = load_mapping("generic", custom)
+    df = map_export(read_export(export, "line.csv", mapping), "generic", mapping=mapping).frame
     assert df.iloc[0]["platform"] == "line" and df.iloc[0]["currency"] == "JPY"
     assert df.iloc[0]["impressions"] == 1000.0
 
 
 def test_missing_date_column_is_an_error():
-    with pytest.raises(MappingError, match="date"):
-        map_export(b"Campaign,Impr.,Clicks\nA,1,1\n", "google_ads")
+    with pytest.raises(Refusal, match="date") as caught:
+        map_export(read_export(b"Campaign,Impr.,Clicks\nA,1,1\n", "x.csv"), "google_ads")
+    assert caught.value.code is Code.unreadable_file
 
 
 def test_unknown_platform():
-    with pytest.raises(MappingError):
+    with pytest.raises(Refusal) as caught:
         load_mapping("myspace")
+    assert caught.value.code is Code.bad_choice and caught.value.field == "platform"
 
 
 def test_an_export_with_bare_carriage_returns_reads_like_one_with_newlines():
     lf = (FIXTURES / "meta_export.csv").read_bytes().replace(b"\r\n", b"\n")
     cr = lf.replace(b"\n", b"\r")
-    assert map_export(cr, "meta").frame.equals(map_export(lf, "meta").frame)
+    from_cr = map_export(read_export(cr, "m.csv"), "meta")
+    from_lf = map_export(read_export(lf, "m.csv"), "meta")
+    assert from_cr.frame.equals(from_lf.frame)
 
 
-def test_binary_junk_is_refused_with_a_mapping_error():
-    with pytest.raises(MappingError):
-        map_export(bytes(range(256)) * 3, "generic")
+def test_binary_junk_is_refused_as_binary():
+    with pytest.raises(Refusal) as caught:
+        read_export(bytes(range(256)) * 3, "junk.csv")
+    assert caught.value.code is Code.binary_file
 
 
 def test_an_unreadable_file_says_what_was_looked_for_and_how_to_go_on():
-    with pytest.raises(MappingError, match=r"first 15 rows.*mapping file"):
-        map_export(b"a,b\n1,2\n", "generic")
+    with pytest.raises(Refusal, match=r"first 15 rows.*mapping file"):
+        map_export(read_export(b"a,b\n1,2\n", "x.csv"), "generic")
 
 
 def test_an_export_with_only_a_total_row_maps_to_an_empty_frame_without_pandas_warnings():
@@ -151,6 +159,6 @@ def test_an_export_with_only_a_total_row_maps_to_an_empty_frame_without_pandas_w
     raw = b"Day,Amount spent (JPY),Impressions,Link clicks\nTotal,100,10,1\n"
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        mapped = map_export(raw, "meta")
+        mapped = map_export(read_export(raw, "t.csv"), "meta")
     assert mapped.frame.empty
     assert mapped.unparsed == {}

@@ -427,6 +427,39 @@
       "title": "Clear",
       "type": "object"
     },
+    "Code": {
+      "enum": [
+        "bad_day",
+        "future_day",
+        "since_after_answer",
+        "bad_number",
+        "out_of_range",
+        "bad_id",
+        "bad_text",
+        "bad_choice",
+        "bad_body",
+        "unknown_recommendation",
+        "unknown_upload",
+        "already_decided",
+        "unreadable_file",
+        "binary_file",
+        "empty_file",
+        "file_too_large",
+        "upload_blocked",
+        "ledger_missing",
+        "ledger_corrupt",
+        "ledger_locked",
+        "ledger_read_only",
+        "ledger_too_old",
+        "ledger_too_new",
+        "ledger_full",
+        "config_invalid",
+        "service_not_running",
+        "service_state_corrupt"
+      ],
+      "title": "Code",
+      "type": "string"
+    },
     "Computing": {
       "additionalProperties": false,
       "properties": {
@@ -1009,6 +1042,35 @@
         "data"
       ],
       "title": "Envelope[Rec]",
+      "type": "object"
+    },
+    "Envelope_RefusalPayload_": {
+      "additionalProperties": false,
+      "properties": {
+        "as_of": {
+          "format": "date",
+          "title": "As Of",
+          "type": "string"
+        },
+        "command": {
+          "title": "Command",
+          "type": "string"
+        },
+        "contract": {
+          "title": "Contract",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/RefusalPayload"
+        }
+      },
+      "required": [
+        "contract",
+        "command",
+        "as_of",
+        "data"
+      ],
+      "title": "Envelope[RefusalPayload]",
       "type": "object"
     },
     "Envelope_RunPayload_": {
@@ -2314,6 +2376,42 @@
       "title": "Rec",
       "type": "object"
     },
+    "RefusalPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "title": "Code",
+          "type": "string"
+        },
+        "field": {
+          "title": "Field",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/Code"
+        },
+        "next_steps": {
+          "items": {
+            "$ref": "#/$defs/NextStep"
+          },
+          "title": "Next Steps",
+          "type": "array"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "text",
+        "kind",
+        "field",
+        "next_steps"
+      ],
+      "title": "RefusalPayload",
+      "type": "object"
+    },
     "Reminder": {
       "additionalProperties": false,
       "properties": {
@@ -3363,6 +3461,9 @@
     },
     {
       "$ref": "#/$defs/Envelope_Rec_"
+    },
+    {
+      "$ref": "#/$defs/Envelope_RefusalPayload_"
     },
     {
       "$ref": "#/$defs/Envelope_Say_"

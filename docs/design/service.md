@@ -63,7 +63,7 @@ A finished job keeps its `result` for `RESULT_TTL` (60 s) and then drops it; the
 
 ## Routes
 
-Every response is an `Envelope` of the contract (`1.10.0`). Errors are `Envelope[Say]` with a code `service.<name>`, except auth failures, which have no body.
+Every response is an `Envelope` of the contract (`1.11.0`). Errors are `Envelope[Say]` with a code `service.<name>`, except auth failures, which have no body. A refusal of an upload (`uploads/preview`, `uploads/commit`) is `Envelope[RefusalPayload]`: the `Say` plus `kind`, `field` and `next_steps`, with the status from `adperf.errors.RULES`.
 
 | Route | Verb | Answer |
 |---|---|---|

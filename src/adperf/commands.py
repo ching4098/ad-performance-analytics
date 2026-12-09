@@ -15,6 +15,7 @@ from adperf import backend
 from adperf.config import get_settings
 from adperf.contract.render import text_of
 from adperf.contract.types import AnyEnvelope
+from adperf.errors import Refusal
 from adperf.platforms import AUTO, PLATFORMS
 
 if TYPE_CHECKING:
@@ -65,6 +66,9 @@ JsonOpt = typer.Option(False, "--json", help="Print the versioned JSON contract,
 def _friendly_errors() -> Iterator[None]:
     try:
         yield
+    except Refusal as refusal:
+        typer.secho(f"error: {refusal}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(refusal.exit) from refusal
     except Exception as exc:
         if not _reportable(exc):
             raise
@@ -91,10 +95,9 @@ def _reportable(exc: Exception) -> bool:
         return True
     from adperf.http import HttpError
     from adperf.ledger import LedgerInUse
-    from adperf.mapping import MappingError
     from adperf.sources.base import SourceError
 
-    return isinstance(exc, SourceError | HttpError | MappingError | LedgerInUse)
+    return isinstance(exc, SourceError | HttpError | LedgerInUse)
 
 
 def _parse_options(options: list[str] | None) -> dict[str, str]:

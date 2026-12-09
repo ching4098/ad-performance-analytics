@@ -222,9 +222,9 @@ describe("Brief decisions", () => {
     await waitFor(() => expect(screen.getByText("Today (1 waiting)")).toBeInTheDocument());
     fireEvent.keyDown(window, { key: "z", ctrlKey: true });
     await waitFor(() => expect(screen.getByText("Today (2 waiting)")).toBeInTheDocument());
-    expect(send).toHaveBeenLastCalledWith({ id: first.recommendation_id, verdict: "pending" });
+    await waitFor(() => expect(send).toHaveBeenLastCalledWith({ id: first.recommendation_id, verdict: "pending" }));
     expect(card.getByText("Undoing…")).toBeInTheDocument();
-    expect(reload).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(2));
     rerender(<BriefView answer={fresh(ready)} refreshKey={0} reload={reload} send={send} />);
     expect(card.getByRole("button", { name: "Approve" })).toBeEnabled();
   });
@@ -316,7 +316,7 @@ describe("Brief decisions", () => {
     fireEvent.click(card.getByRole("button", { name: "Approve" }));
     await waitFor(() => expect(screen.getByText("Today (1 waiting)")).toBeInTheDocument());
     const first = readyEnv.data.items[0]?.recommendation_id as string;
-    expect(onRecorded).toHaveBeenLastCalledWith(new Set([first]));
+    await waitFor(() => expect(onRecorded).toHaveBeenLastCalledWith(new Set([first])));
     expect(waitingCount(stale, new Set([first]))).toBe(1);
     expect(waitingCount(stale, new Set())).toBe(2);
   });

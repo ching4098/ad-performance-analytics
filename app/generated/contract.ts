@@ -22,7 +22,36 @@ export type AdperfContract =
   | EnvelopeFailed
   | EnvelopeEmpty
   | EnvelopeRec
+  | EnvelopeRefusalPayload
   | EnvelopeSay;
+export type Code =
+  | "bad_day"
+  | "future_day"
+  | "since_after_answer"
+  | "bad_number"
+  | "out_of_range"
+  | "bad_id"
+  | "bad_text"
+  | "bad_choice"
+  | "bad_body"
+  | "unknown_recommendation"
+  | "unknown_upload"
+  | "already_decided"
+  | "unreadable_file"
+  | "binary_file"
+  | "empty_file"
+  | "file_too_large"
+  | "upload_blocked"
+  | "ledger_missing"
+  | "ledger_corrupt"
+  | "ledger_locked"
+  | "ledger_read_only"
+  | "ledger_too_old"
+  | "ledger_too_new"
+  | "ledger_full"
+  | "config_invalid"
+  | "service_not_running"
+  | "service_state_corrupt";
 
 export interface EnvelopeRunPayload {
   as_of: string;
@@ -642,6 +671,19 @@ export interface EnvelopeEmpty {
 export interface Empty {
   reason: Reason;
   state: "empty";
+}
+export interface EnvelopeRefusalPayload {
+  as_of: string;
+  command: string;
+  contract: string;
+  data: RefusalPayload;
+}
+export interface RefusalPayload {
+  code: string;
+  field: string;
+  kind: Code;
+  next_steps: NextStep[];
+  text: string;
 }
 export interface EnvelopeSay {
   as_of: string;

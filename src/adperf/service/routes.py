@@ -11,10 +11,11 @@ from urllib.parse import parse_qs
 
 from pydantic import BaseModel, ConfigDict, ValidationError
 
-from adperf import __version__, engine
+from adperf import __version__, engine, errors
 from adperf.contract.types import (
     CONTRACT_VERSION,
     AnyEnvelope,
+    Code,
     Computing,
     Empty,
     Envelope,
@@ -28,6 +29,7 @@ from adperf.contract.types import (
     StaleAnswer,
     UploadCommitted,
 )
+from adperf.inputs.limits import MAX_UPLOAD
 from adperf.platforms import AUTO
 
 from . import say
@@ -39,7 +41,6 @@ if TYPE_CHECKING:
     from .app import Service
 
 MAX_BODY = 1024 * 1024
-MAX_UPLOAD = 256 * 1024 * 1024
 DECISION_WAIT = 2.0
 
 
@@ -372,17 +373,14 @@ def _dimensions(items: list[str]) -> dict[str, str]:
 
 
 def _prepared(svc: Service, file: Path, request: PreviewRequest) -> Reply:
-    try:
-        prepared = engine.prepare_upload(
-            file,
-            platform=request.platform,
-            known_at=request.known_at or date.today(),
-            currency=request.currency,
-            mapping=None,
-            dimensions=request.dimensions,
-        )
-    except ValueError as exc:
-        raise Refusal(400, "unreadable_upload", str(exc)) from None
+    prepared = engine.prepare_upload(
+        file,
+        platform=request.platform,
+        known_at=request.known_at or date.today(),
+        currency=request.currency,
+        mapping=None,
+        dimensions=request.dimensions,
+    )
     svc.keep(prepared)
     with svc.reader() as cur:
         loaded = engine.is_loaded(cur, prepared.upload_id)
@@ -397,7 +395,9 @@ def preview(svc: Service, req: Request) -> Reply:
         request = req.json(PreviewRequest)
         file = Path(request.path)
         if not file.is_file():
-            raise Refusal(400, "no_such_file", f"{request.path} is not a file")
+            raise errors.Refusal(
+                Code.unreadable_file, f"{request.path} is not a file.", field="path"
+            )
         return _prepared(svc, file, request)
     request = PreviewRequest(
         path="",
@@ -435,9 +435,9 @@ def commit(svc: Service, req: Request) -> Reply:
     body = req.json(CommitRequest)
     prepared = svc.prepared(body.upload_id)
     if prepared is None:
-        raise Refusal(409, "upload_unknown", "Preview this upload again before writing it.")
+        raise errors.Refusal(Code.unknown_upload, "That upload is not waiting to be written.")
     if prepared.blocked:
-        raise Refusal(409, "upload_blocked", "Nothing is written. The file has a problem to fix.")
+        raise errors.Refusal(Code.upload_blocked, "The file has a problem to fix.")
 
     def work(con: duckdb.DuckDBPyConnection) -> Done:
         report = engine.commit_upload(con, prepared)
