@@ -60,3 +60,40 @@ def test_an_upload_committed_mid_run_is_not_half_seen(settings, tmp_path, monkey
     finally:
         for con in (before, after, racing):
             con.close()
+
+
+def test_a_failure_while_the_run_starts_leaves_the_connection_usable(
+    settings, tmp_path, monkeypatch
+):
+    con = _history(tmp_path / "ledger.duckdb")
+    try:
+        original = _ledger.row_count
+        calls: list[int] = []
+
+        def failing(cursor):
+            calls.append(1)
+            if len(calls) == 2:
+                raise RuntimeError("boom")
+            return original(cursor)
+
+        monkeypatch.setattr(_ledger, "row_count", failing)
+        with pytest.raises(RuntimeError, match="boom"):
+            engine.run(con, as_of=day(DAYS))
+        monkeypatch.setattr(_ledger, "row_count", original)
+        assert engine.run(con, as_of=day(DAYS)).estimates
+    finally:
+        con.close()
+
+
+def test_a_ledger_that_never_settles_stops_after_a_few_attempts(settings, tmp_path, monkeypatch):
+    con = _history(tmp_path / "ledger.duckdb")
+    try:
+        original = _ledger.row_count
+        counter = iter(range(10**6))
+        monkeypatch.setattr(_ledger, "row_count", lambda cursor: next(counter))
+        with pytest.raises(RuntimeError, match="kept changing"):
+            engine.run(con, as_of=day(DAYS))
+        monkeypatch.setattr(_ledger, "row_count", original)
+        assert engine.run(con, as_of=day(DAYS)).estimates
+    finally:
+        con.close()

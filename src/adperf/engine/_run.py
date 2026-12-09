@@ -113,16 +113,34 @@ def run(
     )
 
 
+LEDGER_STATE_ATTEMPTS = 8
+
+
+def _begin_both(con: duckdb.DuckDBPyConnection, reader: duckdb.DuckDBPyConnection) -> bool:
+    con.begin()
+    try:
+        reader.begin()
+        return _ledger.row_count(con) == _ledger.row_count(reader)
+    except BaseException:
+        con.rollback()
+        raise
+
+
 @contextmanager
 def _one_ledger_state(con: duckdb.DuckDBPyConnection) -> Iterator[duckdb.DuckDBPyConnection]:
-    while True:
+    for _ in range(LEDGER_STATE_ATTEMPTS):
         reader = con.cursor()
-        con.begin()
-        reader.begin()
-        if _ledger.row_count(con) == _ledger.row_count(reader):
+        try:
+            same = _begin_both(con, reader)
+        except BaseException:
+            reader.close()
+            raise
+        if same:
             break
         con.rollback()
         reader.close()
+    else:
+        raise RuntimeError("the ledger kept changing as the run started; run it again")
     try:
         yield reader
         con.commit()
