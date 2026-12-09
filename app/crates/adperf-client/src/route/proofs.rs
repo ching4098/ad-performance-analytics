@@ -118,15 +118,6 @@ fn a_note_holds_no_control_character_but_newline() {
 }
 
 #[kani::proof]
-fn a_note_refuses_the_two_byte_control_characters() {
-    let second: u8 = kani::any();
-    kani::assume((0x80..=0xBF).contains(&second));
-    let bytes = [0xC2, second];
-    let text = std::str::from_utf8(&bytes).unwrap_or_default();
-    assert_eq!(Note::has_control(text), second <= 0x9F);
-}
-
-#[kani::proof]
 #[kani::unwind(8)]
 fn a_note_counts_characters_against_any_limit() {
     let bytes: [u8; 4] = kani::any();

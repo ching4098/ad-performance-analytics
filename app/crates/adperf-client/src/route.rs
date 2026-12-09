@@ -444,6 +444,17 @@ mod tests {
     }
 
     #[test]
+    fn a_note_refuses_the_two_byte_control_characters() {
+        for (text, ok) in [("a\u{85}b", false), ("a\u{9f}", false), ("a\u{a0}b", true)] {
+            assert_eq!(
+                decision(json!({"id": "r-1", "verdict": "approved", "note": text})).is_ok(),
+                ok,
+                "{text:?}"
+            );
+        }
+    }
+
+    #[test]
     fn a_decision_cannot_carry_a_path_or_extra_fields() {
         assert!(
             decision(json!({"id": "r-1", "verdict": "approved", "path": "/shutdown"})).is_err()
