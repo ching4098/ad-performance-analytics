@@ -593,6 +593,11 @@ def latest_upload_day(con: duckdb.DuckDBPyConnection) -> date:
     return row[0]
 
 
+def row_count(con: duckdb.DuckDBPyConnection) -> int:
+    row = con.execute("SELECT count(*) FROM raw.upload_delivery").fetchone()
+    return int(row[0]) if row else 0
+
+
 def snapshot(con: duckdb.DuckDBPyConnection, as_of: date | None = None) -> Snapshot:
     if as_of is None:
         as_of = latest_upload_day(con)
