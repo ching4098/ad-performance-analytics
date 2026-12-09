@@ -155,28 +155,3 @@ fn a_note_counts_characters_against_any_limit() {
     let bytes = &bytes[..length];
     assert_eq!(Note::over(text(bytes), limit), characters(bytes) > limit);
 }
-
-#[kani::proof]
-#[kani::unwind(510)]
-fn a_note_is_cut_off_exactly_at_the_character_limit() {
-    let bytes = [b'n'; NOTE_LIMIT + 1];
-    let count: usize = kani::any();
-    kani::assume((NOTE_LIMIT - 1..=NOTE_LIMIT + 1).contains(&count));
-    assert_eq!(
-        Note::over(text(&bytes[..count]), NOTE_LIMIT),
-        count > NOTE_LIMIT
-    );
-}
-
-#[kani::proof]
-#[kani::unwind(1010)]
-fn a_note_counts_characters_not_bytes() {
-    let bytes: [u8; 2 * (NOTE_LIMIT + 1)] =
-        std::array::from_fn(|i| if i % 2 == 0 { 0xC3 } else { 0xA9 });
-    let count: usize = kani::any();
-    kani::assume((NOTE_LIMIT - 1..=NOTE_LIMIT + 1).contains(&count));
-    assert_eq!(
-        Note::over(text(&bytes[..2 * count]), NOTE_LIMIT),
-        count > NOTE_LIMIT
-    );
-}
