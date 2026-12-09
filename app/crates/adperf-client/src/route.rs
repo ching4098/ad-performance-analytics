@@ -164,8 +164,7 @@ impl Note {
     }
 
     fn has_control(text: &str) -> bool {
-        text.chars().any(|c| c.is_control() && c != '
-')
+        text.chars().any(|c| c.is_control() && c != '\n')
     }
 }
 

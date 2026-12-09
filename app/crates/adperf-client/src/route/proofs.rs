@@ -137,8 +137,7 @@ fn a_note_holds_no_control_character_but_newline() {
     let length: usize = kani::any();
     kani::assume(length <= 4);
     let text = text(&bytes[..length]);
-    let wanted = !text.chars().any(|c| control(c) && c != '
-');
+    let wanted = !text.chars().any(|c| control(c) && c != '\n');
     assert_eq!(!Note::has_control(text), wanted);
 }
 
@@ -163,7 +162,10 @@ fn a_note_is_cut_off_exactly_at_the_character_limit() {
     let bytes = [b'n'; NOTE_LIMIT + 1];
     let count: usize = kani::any();
     kani::assume((NOTE_LIMIT - 1..=NOTE_LIMIT + 1).contains(&count));
-    assert_eq!(Note::over(text(&bytes[..count]), NOTE_LIMIT), count > NOTE_LIMIT);
+    assert_eq!(
+        Note::over(text(&bytes[..count]), NOTE_LIMIT),
+        count > NOTE_LIMIT
+    );
 }
 
 #[kani::proof]
