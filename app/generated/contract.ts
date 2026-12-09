@@ -180,9 +180,14 @@ export interface Issue {
     | "mixed_currency"
     | "cut_mismatch"
     | "restated_down"
-    | "backfill_drift";
+    | "backfill_drift"
+    | "measure_lost"
+    | "negative_spend"
+    | "future_rows"
+    | "overlaps_upload";
   count: number;
   detail: string;
+  overridable: boolean;
   severity: "block" | "warn" | "info";
 }
 export interface Rec {
@@ -501,6 +506,7 @@ export interface UploadPreview {
   ignored_headers: string[];
   known_at: string;
   last_day: string;
+  level: "ok" | "warn" | "block";
   matched: MatchedField[];
   next_steps: NextStep[];
   platform: string;

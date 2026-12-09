@@ -14,7 +14,7 @@ import typer
 from adperf import backend
 from adperf.config import get_settings
 from adperf.contract.render import text_of
-from adperf.contract.types import AnyEnvelope
+from adperf.contract.types import AnyEnvelope, Code
 from adperf.errors import Refusal
 from adperf.platforms import AUTO, PLATFORMS
 
@@ -196,6 +196,11 @@ def ingest_upload(
         None, "--dimension", help='Segment column as name=Header, e.g. age="Age" (repeatable).'
     ),
     yes: bool = typer.Option(False, "--yes", help="Write without asking."),
+    accept: list[str] | None = typer.Option(
+        None,
+        "--accept",
+        help="Write the file although it has this problem, by issue code (repeatable).",
+    ),
     as_json: bool = JsonOpt,
 ) -> None:
     """Show how an ad platform export is read, then (after you confirm) append it to the ledger."""
@@ -208,7 +213,13 @@ def ingest_upload(
             mapping=mapping,
             dimensions=_parse_options(dimension),
         )
-        blocked, loaded = up.preview.data.blocked, up.preview.data.already_loaded
+        accepted = _accepted_codes(accept)
+        preview = up.preview.data
+        blocked = any(
+            i.severity == "block" and not (i.overridable and i.code in accepted)
+            for i in preview.quality
+        )
+        loaded = preview.already_loaded
         if as_json and (blocked or not yes):
             _emit(up.preview, True)
             raise typer.Exit(1 if blocked else 0)
@@ -223,8 +234,22 @@ def ingest_upload(
             if not _confirmed("Write them?"):
                 typer.secho("not written", err=True)
                 raise typer.Exit(2)
-        committed = up.commit()
+        committed = up.commit(accepted)
     _emit(committed, as_json)
+
+
+def _accepted_codes(codes: list[str] | None) -> list[str]:
+    from adperf.engine import POLICY
+
+    overridable = [c.value for c, p in POLICY.items() if p.overridable]
+    for code in codes or []:
+        if code not in overridable:
+            raise Refusal(
+                Code.bad_choice,
+                f"{code!r} is not a problem you can accept. Choose from {', '.join(overridable)}.",
+                field="accept",
+            )
+    return list(codes or [])
 
 
 def _interactive() -> bool:
