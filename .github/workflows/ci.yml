@@ -71,7 +71,7 @@ jobs:
         with:
           kani-version: "0.68.0"
           working-directory: app
-          args: --package adperf-client --package adperf-tui -Z concrete-playback --concrete-playback=print
+          args: --package adperf-client --package adperf-tui -Z concrete-playback --concrete-playback=print --jobs 4 --output-format terse
 
   docker:
     name: docker engine (test, serve-smoke)
