@@ -24,8 +24,8 @@ fn days_in_month(year: u16, month: u8) -> u8 {
 }
 
 impl Day {
-    fn parse(text: &str) -> Option<Day> {
-        let bytes: [u8; 10] = text.as_bytes().try_into().ok()?;
+    fn parse(bytes: &[u8]) -> Option<Day> {
+        let bytes: [u8; 10] = bytes.try_into().ok()?;
         if bytes[4] != b'-' || bytes[7] != b'-' {
             return None;
         }
@@ -73,7 +73,7 @@ impl TryFrom<String> for Day {
     type Error = String;
 
     fn try_from(text: String) -> Result<Self, String> {
-        Day::parse(&text).ok_or_else(|| format!("{text:?} is not a day like 2026-03-02"))
+        Day::parse(text.as_bytes()).ok_or_else(|| format!("{text:?} is not a day like 2026-03-02"))
     }
 }
 
@@ -82,9 +82,9 @@ impl TryFrom<String> for Day {
 pub struct Segment(String);
 
 impl Segment {
-    fn accepts(text: &str) -> bool {
-        let allowed = |c: char| c.is_ascii_alphanumeric() || "-_.:~".contains(c);
-        !text.is_empty() && text.chars().all(allowed) && !text.chars().all(|c| c == '.')
+    fn accepts(bytes: &[u8]) -> bool {
+        let allowed = |b: &u8| b.is_ascii_alphanumeric() || b"-_.:~".contains(b);
+        !bytes.is_empty() && bytes.iter().all(allowed) && !bytes.iter().all(|b| *b == b'.')
     }
 
     pub fn as_str(&self) -> &str {
@@ -96,7 +96,7 @@ impl TryFrom<String> for Segment {
     type Error = String;
 
     fn try_from(text: String) -> Result<Self, String> {
-        if Segment::accepts(&text) {
+        if Segment::accepts(text.as_bytes()) {
             Ok(Segment(text))
         } else {
             Err(format!("{text:?} cannot be used in a route path"))
@@ -112,13 +112,9 @@ pub const ID_LIMIT: usize = 64;
 pub struct RecommendationId(String);
 
 impl RecommendationId {
-    fn accepts(text: &str) -> bool {
-        RecommendationId::accepts_up_to(text, ID_LIMIT)
-    }
-
-    fn accepts_up_to(text: &str, limit: usize) -> bool {
-        let allowed = |c: char| c.is_ascii_alphanumeric() || c == '-';
-        !text.is_empty() && text.len() <= limit && text.chars().all(allowed)
+    fn accepts(bytes: &[u8]) -> bool {
+        let allowed = |b: &u8| b.is_ascii_alphanumeric() || *b == b'-';
+        !bytes.is_empty() && bytes.len() <= ID_LIMIT && bytes.iter().all(allowed)
     }
 }
 
@@ -126,7 +122,7 @@ impl TryFrom<String> for RecommendationId {
     type Error = String;
 
     fn try_from(text: String) -> Result<Self, String> {
-        if RecommendationId::accepts(&text) {
+        if RecommendationId::accepts(text.as_bytes()) {
             Ok(RecommendationId(text))
         } else {
             Err(format!(
@@ -532,7 +528,7 @@ mod tests {
                         u32::from(day),
                     )
                     .is_some();
-                    assert_eq!(Day::parse(&text).is_some(), real, "{text}");
+                    assert_eq!(Day::parse(text.as_bytes()).is_some(), real, "{text}");
                 }
             }
         }
