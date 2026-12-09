@@ -183,7 +183,7 @@ def test_decisions_through_the_service_print_what_the_in_process_commands_print(
     ]
     local = {v: _cmd("recommend", v, rec_id) for v in ("approve", "reject")}
     unknown = _cmd("recommend", "approve", "zzzz")
-    assert all(r.exit_code == 0 for r in local.values()) and unknown.exit_code == 1
+    assert all(r.exit_code == 0 for r in local.values()) and unknown.exit_code == 2
 
     start_service()
     hold_ledger(monkeypatch)
@@ -191,7 +191,7 @@ def test_decisions_through_the_service_print_what_the_in_process_commands_print(
         served = _cmd("recommend", verb, rec_id)
         assert (served.exit_code, served.stdout) == (0, expected.stdout)
     refused = _cmd("recommend", "approve", "zzzz")
-    assert (refused.exit_code, refused.stderr) == (1, unknown.stderr)
+    assert (refused.exit_code, refused.stderr) == (2, unknown.stderr)
 
 
 def test_a_decision_that_outlives_the_wait_prints_the_recommendation_as_recorded(

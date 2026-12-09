@@ -63,7 +63,7 @@ A finished job keeps its `result` for `RESULT_TTL` (60 s) and then drops it; the
 
 ## Routes
 
-Every response is an `Envelope` of the contract (`1.11.0`). Errors are `Envelope[Say]` with a code `service.<name>`, except auth failures, which have no body. A refusal of an upload (`uploads/preview`, `uploads/commit`) is `Envelope[RefusalPayload]`: the `Say` plus `kind`, `field` and `next_steps`, with the status from `adperf.errors.RULES`.
+Every response is an `Envelope` of the contract (`1.12.0`). A refusal of a value the caller sent, in the query, the path or the body, is `Envelope[RefusalPayload]`: the `Say` plus `kind`, `field` and `next_steps`, with the status from `adperf.errors.RULES` (400 for a bad value, 404 for an unknown recommendation, 409 for an upload that is unknown or blocked). Other errors (an unknown route, a missing campaign, a body over its limit) are `Envelope[Say]` with a code `service.<name>`. Auth failures have no body. Each route declares the parameter model it takes (`Route(handler, params=...)` in `service/routes.py`, built from the types in `adperf.inputs`), the dispatcher builds it before the handler runs, and a handler never sees a raw string.
 
 | Route | Verb | Answer |
 |---|---|---|
@@ -82,10 +82,10 @@ Every response is an `Envelope` of the contract (`1.11.0`). Errors are `Envelope
 | `uploads/preview` | POST | `UploadPreview`, nothing written. Body: JSON `{path, platform?, known_at?, currency?, dimensions?}` (`platform` is a key from `platforms.PLATFORMS` or `auto`, which scores each platform mapping's own headers against the file and falls back to `generic` on a tie or no match) for a local file, or the file's bytes as `application/octet-stream` with `?name=&platform=&known_at=&currency=&dimension=name=Header` |
 | `uploads/commit` | POST `{upload_id}` | 202 and a `Job`. It writes the object the preview built, kept in memory (the last four). An unknown or blocked upload is 409 |
 | `jobs`, `jobs/{id}` | GET | `JobsPayload`, `Job`; a done job with an envelope is a `FinishedJob` that adds `result` (the decision `Rec`, the `UploadCommitted` built from the commit's report, or the recompute's answer as first computed). Read routes keep returning the cached answer, whose `newly_logged` is 0 |
-| `events?after=N&wait=25` | GET | `EventsPayload{cursor, events}`. Holds up to `wait` seconds (a finite number, 0 or more, else 400; cap 30) until something newer than `after` exists. A `cursor` lower than the `after` you sent means the service restarted |
+| `events?after=N&wait=25` | GET | `EventsPayload{cursor, events}`. Holds up to `wait` seconds (a plain number, 0 or more, written like `2.5`, else 400; a larger value is capped at 30) until something newer than `after` exists. A `cursor` lower than the `after` you sent means the service restarted |
 | `shutdown` | POST `{}` | 202; the service drains its queue and exits |
 
-`as_of` is `YYYY-MM-DD`. Each distinct `as_of` is its own cached question and costs a recompute the first time.
+`as_of`, `since` and `known_at` are `YYYY-MM-DD` and a real calendar day on or after 2000-01-01. `as_of` and `known_at` are at most the machine's local date plus one day (`future_day`). `since` is not after the day answered, which is `as_of` or the latest upload day (`since_after_answer`), and the check runs before a job is queued. `show` is 0 to 1000, `limit` 1 to 1000, `offset` 0 to 10 000 000 and `after` 0 to 2^53, as plain digits. A route id is 1 to 128 characters of letters, digits and `- _ . : ~`, not only dots. Each distinct `as_of` is its own cached question and costs a recompute the first time.
 
 `replay` from the interface sketch is not served; it stays a research command.
 

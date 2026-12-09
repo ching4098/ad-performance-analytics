@@ -18,6 +18,7 @@ from adperf.contract.types import (
     BriefPayload,
     CapabilitiesPayload,
     ChangesPayload,
+    Code,
     Empty,
     Envelope,
     ExplainPayload,
@@ -169,7 +170,12 @@ class Local:
         from adperf import engine
 
         with self.ledger() as con:
-            rec = engine.decide(con, recommendation_id, verdict, note=note)
+            try:
+                rec = engine.decide(con, recommendation_id, verdict, note=note)
+            except EmptyLedger:
+                raise
+            except ValueError as exc:
+                raise Refusal(Code.unknown_recommendation, str(exc), field="id") from None
             day = engine.latest_estimates_day(con) or date.today()
         return engine.decision_view(rec, day)
 
