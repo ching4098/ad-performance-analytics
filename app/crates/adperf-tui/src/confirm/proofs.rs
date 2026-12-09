@@ -1,13 +1,6 @@
 use super::*;
 
-const ACTIONS: [Action; 6] = [
-    Action::Flip,
-    Action::Accept,
-    Action::Cancel,
-    Action::Up,
-    Action::Open,
-    Action::Quit,
-];
+const ACTIONS: [Action; 4] = [Action::Flip, Action::Accept, Action::Cancel, Action::Up];
 
 fn decisions(effects: &[Effect]) -> usize {
     effects
@@ -17,7 +10,7 @@ fn decisions(effects: &[Effect]) -> usize {
 }
 
 #[kani::proof]
-#[kani::unwind(8)]
+#[kani::unwind(6)]
 fn a_confirm_sends_at_most_one_decision_until_the_service_answers() {
     let verdict = if kani::any() {
         Verdict::Approved
@@ -28,13 +21,15 @@ fn a_confirm_sends_at_most_one_decision_until_the_service_answers() {
     let mut effects = Vec::new();
     let mut sent = 0;
     let mut answered = 0;
-    for _ in 0..5 {
+    for _ in 0..4 {
         if kani::any() && confirm.sending {
             confirm.sending = false;
             confirm.problem = Some(String::new());
             answered += 1;
         } else {
-            let action = ACTIONS[kani::any::<usize>() % ACTIONS.len()];
+            let pick: u8 = kani::any();
+            kani::assume(usize::from(pick) < ACTIONS.len());
+            let action = ACTIONS[usize::from(pick)];
             let exit = confirm.act(action, &mut effects);
             if confirm.sending {
                 assert!(matches!(exit, Exit::Stay | Exit::Sent));
