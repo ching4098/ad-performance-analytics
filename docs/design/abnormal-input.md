@@ -113,7 +113,7 @@ The envelope is `Envelope[RefusalPayload]`. A reader built against 1.9 parses it
 - The `RefusalPayload` type above. `field` is the input name (`as_of`, `note`, `upload`), or an empty string when no one input is at fault.
 - A closed list of codes in the schema, as an enum, so the TS and Rust clients exhaust it instead of matching strings. `Say.code` stays a plain string for engine sentences, so the enum lives on `RefusalPayload` as a second field, `kind`, and `Say.code` carries `input.<kind>`. A client matches on `kind`.
 
-Today's route codes (`service.bad_date`, `service.bad_number`, `bad_body`, `unreadable_upload`, `no_such_file`, `upload_unknown`, `upload_blocked`) are replaced. The TS tests (`Brief.test.tsx`, `Overview.test.tsx`, `UploadSheet.test.tsx`) assert some of those strings in fixtures. Whether any app code branches on them, rather than on the status, was not checked. Phase 3a migrates the Python side with the routes, and Phase 3b migrates the Rust and TS fixtures.
+Today's route codes (`service.bad_date`, `service.bad_number`, `bad_body`, `unreadable_upload`, `no_such_file`, `upload_unknown`, `upload_blocked`) are replaced. Phase 3a replaced the Python side of `bad_date`, `bad_number`, `bad_body`, `no_such_recommendation`, `bad_dimension` and `bad_name`. The TS tests (`Brief.test.tsx`, `Overview.test.tsx`, `UploadSheet.test.tsx`) assert some of those strings in fixtures. Whether any app code branches on them, rather than on the status, was not checked. Phase 3a migrates the Python side with the routes, and Phase 3b migrates the Rust and TS fixtures.
 
 ### Input types
 
@@ -194,6 +194,16 @@ Each route has a request model and the schema is generated from the models. The 
 **Pick A for everything that is not a route, and B for routes.** The rule is "A = B (`Route.params` models) for routes, plus a parse module for everything else". The failures are spread over seven kinds of entry point, and only the routes have a request shape. Each route declares its parameter model (see below), and each model is built from the A types, so a limit is written once and generated outward. A body model such as `DecisionRequest` stays and is built from the A types, as it is now. What A adds is the owner for everything that is not a route.
 
 Two parts of this are not proven, and Phase 3a settles them before Phase 3b depends on them. Phase 3a prototypes `ChangesParams` end to end: the `Annotated` types, the generated schema, the Rust type from `gen-contract`, and the check that `typify` (used by `gen-contract`) turns the `pattern` of the note into a checked Rust newtype. If it does not, the fallback is a Rust test that reads the schema and asserts that `NOTE_LIMIT`, `ID_LIMIT` and the segment pattern equal it, which ends the drift but leaves the check hand-written. The second gap is the calendar rule (`2026-02-31`). The schema cannot express it, so the Rust `Day` must parse a real date. That is one rule that cannot be generated.
+
+### Phase 3a result: what the prototype showed
+
+`ChangesParams` and `DecisionRequest` are generated into `docs/contract/v1.schema.json` (contract 1.12.0) from the `Annotated` types in `adperf.inputs`, and `gen-contract` turns them into Rust.
+
+- **`typify` does turn the note's `pattern` into a checked Rust newtype.** The schema holds `maxLength: 500` and the pattern `^[^ -	--]*$` on the `note` property. `typify` 0.10 writes `DecisionRequestNote(String)` with a `TryFrom<&str>` that checks the length with `chars().count()` and the pattern with `regress`, and a `Deserialize` that goes through it. The recommendation id gets the same treatment (`DecisionRequestId`, length 1 to 64 and its pattern). A note of 501 characters, a tab, a NUL, a DEL and a C1 control are refused when the JSON is read, and a line feed and 500 accented characters are accepted (`app/crates/adperf-client/tests/contract_inputs.rs`). The one cost is a `regress` dependency in `adperf-client`. The fallback of a hand-written Rust test that reads the schema is not needed, so Phase 3b replaces the hand-written `Note`, `RecommendationId` and `Segment` with the generated types.
+- **The type needs the property to be a plain string with no null.** A nullable field is `anyOf` with `null`, which `typify` turns into a different shape, and the contract allows no null anywhere. The schema for the input models is therefore generated with a generator (`AbsentNotNull` in `adperf.contract.schema`) that writes an optional field as a property that is not required. The Rust field is `Option<...>` with `skip_serializing_if`, so it is omitted and never null.
+- **A date loses its pattern in Rust.** A property with `format: date` becomes `chrono::NaiveDate`, and `typify` ignores the `pattern` beside it. The calendar rule is therefore checked by `chrono` (it refuses `2026-02-31`), and the `YYYY-MM-DD` shape and the 2000-01-01 floor are not in the Rust type. Phase 3b keeps the hand-written `Day` for those two rules or adds a `Day` newtype in the schema.
+- **The TypeScript generator emits nothing for these models.** `json-schema-to-typescript` writes only the types reachable from the root, and the input models are not. Phase 3b reads the limits from the schema file directly, as the design already says for the limits file.
+- **Only the routes' models are in the schema so far.** The other parameter models (`RunParams`, `HomeParams`, `EventsParams` and the rest) are built from the same types and checked by the Python tests. They join the schema in Phase 3b, when a client reads their limits.
 
 ### Structure that replaces instruction
 
@@ -408,7 +418,7 @@ Versions are relative to PR #49, which ships 1.10.0.
 - **Whether a blocked write after `--accept` should ask a second time on a tty.** The design says the script command needs the flag and nothing more.
 - **Recommendations built on a retracted upload.** Leave them and mark them, or withdraw them. This is a product choice.
 - **One undo model for #49.** The design asks #49 to append a `pending` event for an undo instead of deleting the decision row. If #49 ships with the delete, the ledger has two undo models until a follow-up converts it. Settle this on #49 before Phase 4.
-- **`typify` and `pattern`.** Unproven that the Rust generator emits a checked newtype. Phase 3a answers it, and the fallback is in section 2.
+- **`typify` and `pattern`.** Settled in Phase 3a: `typify` emits a checked newtype (see "Phase 3a result" in section 2), so the fallback is not needed.
 - **A `ledger rebuild` command** that replays `data/raw/upload_csv/*/originals`. It would make `ledger_corrupt` recoverable in one step. It is not scheduled here.
 
 Decided, and no longer open: the future-date rule is the local date plus one day. A retraction is a dated event that applies from its day. cp1252 is a fallback after the decode check, settled before Phase 1.

@@ -6,7 +6,7 @@ from typing import Annotated, Any, Final, Literal
 
 from pydantic import BaseModel, ConfigDict, Discriminator, Field, Tag
 
-CONTRACT_VERSION: Final = "1.11.0"
+CONTRACT_VERSION: Final = "1.12.0"
 
 Flag = Literal["thin", "immature", "uncalibrated", "no_own_curve", "no_season_precedent", "final"]
 Metric = Literal["conversions", "clicks", "ctr", "cvr", "cpa"]
