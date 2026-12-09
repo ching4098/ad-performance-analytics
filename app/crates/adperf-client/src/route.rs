@@ -160,7 +160,7 @@ pub struct Note(String);
 
 impl Note {
     fn over(text: &str, limit: usize) -> bool {
-        text.chars().count() > limit
+        text.chars().nth(limit).is_some()
     }
 
     fn has_control(text: &str) -> bool {
