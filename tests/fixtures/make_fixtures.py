@@ -136,6 +136,16 @@ def exports() -> None:
     )
     (HERE / "generic_ja_export.csv").write_text(generic_ja, encoding="utf-8-sig")
 
+    meta_cp1252 = (
+        "Day,Campaign name,Impressions,Link clicks,Amount spent (EUR),Purchases\n"
+        '2024-01-15,Soldes d’été – Café,"12,345",321,"45.50",12\n'
+        '2024-01-16,Soldes d’été – Café,"10,000",250,"40.00",10\n'
+    )
+    (HERE / "meta_cp1252_export.csv").write_bytes(meta_cp1252.encode("cp1252"))
+
+    unmapped_ja = "期間,配信先,表示数,金額\n2024/01/15,春,1000,500\n"
+    (HERE / "unmapped_ja_export.csv").write_bytes(unmapped_ja.encode("cp932"))
+
 
 if __name__ == "__main__":
     avazu_zip()

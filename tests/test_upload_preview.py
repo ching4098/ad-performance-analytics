@@ -130,3 +130,21 @@ def test_blocked_exits_1_under_either_flag(settings, tmp_path, flag):
     export.write_text(SPLIT, encoding="utf-8")
     result = runner.invoke(app, ["ingest", "upload", str(export), "--platform", "meta", flag])
     assert result.exit_code == 1
+
+
+@pytest.mark.parametrize(
+    ("content", "words"),
+    [
+        (b"", "has no content"),
+        (bytes(range(256)) * 4, "binary file"),
+        (b"date,campaign_id,spend,impressions,clicks\n", "no data rows"),
+    ],
+)
+def test_a_file_that_cannot_be_read_exits_2_with_one_error_line(settings, tmp_path, content, words):
+    export = tmp_path / "bad.csv"
+    export.write_bytes(content)
+    result = CliRunner().invoke(app, ["ingest", "upload", str(export)])
+    assert result.exit_code == 2
+    lines = result.stderr.strip().splitlines()
+    assert len(lines) == 1 and lines[0].startswith("error: ") and words in lines[0]
+    assert "Traceback" not in result.output + result.stderr

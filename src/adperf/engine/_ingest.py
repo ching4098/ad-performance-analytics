@@ -6,6 +6,10 @@ from datetime import date
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from adperf.contract.types import Code
+from adperf.errors import Refusal
+from adperf.inputs import read_export
+from adperf.inputs.limits import MAX_UPLOAD
 from adperf.platforms import AUTO
 
 from . import _ledger
@@ -27,14 +31,6 @@ class UploadReport:
     rows: int
     matched: dict[str, str]
     quality: QualityReport
-
-
-class UploadBlocked(ValueError):
-    def __init__(self, report: UploadReport) -> None:
-        super().__init__(
-            "; ".join(i.detail for i in report.quality.issues if i.severity is Severity.BLOCK)
-        )
-        self.report = report
 
 
 @dataclass(frozen=True)
@@ -74,6 +70,23 @@ def _cell_duplicates(frame: pd.DataFrame) -> pd.Series:
     return key.duplicated(keep=False)
 
 
+def _read_file(file: Path) -> bytes:
+    try:
+        if file.stat().st_size > MAX_UPLOAD:
+            raise Refusal(
+                Code.file_too_large,
+                f"{file.name} is larger than {MAX_UPLOAD // (1024 * 1024)} MB.",
+                field="upload",
+            )
+        return file.read_bytes()
+    except OSError as exc:
+        raise Refusal(
+            Code.unreadable_file,
+            f"{file.name} could not be read ({exc.strerror or type(exc).__name__}).",
+            field="upload",
+        ) from None
+
+
 def prepare_upload(
     file: Path,
     *,
@@ -83,29 +96,34 @@ def prepare_upload(
     mapping: PlatformMapping | None = None,
     dimensions: dict[str, str] | None = None,
 ) -> PreparedUpload:
-    from adperf.mapping import MappingError, detect_platform, load_mapping, map_export
+    from adperf.mapping import detect_platform, load_mapping, map_export
 
-    raw = file.read_bytes()
+    raw = _read_file(file)
+    table = read_export(raw, file.name, mapping)
     detected = platform == AUTO and mapping is None
     if detected:
-        platform = detect_platform(raw)
+        platform = detect_platform(table)
 
     def read(choice: str, chosen: PlatformMapping | None) -> tuple[PlatformMapping, MappedExport]:
         used = chosen or load_mapping(choice)
         if dimensions:
             used = used.with_dimensions(dimensions)
-        return used, map_export(raw, choice, currency=currency, mapping=used)
+        return used, map_export(table, choice, currency=currency, mapping=used)
 
     try:
         mapping, mapped = read(platform, mapping)
-    except MappingError:
-        if not detected or platform == "generic":
+    except Refusal as refusal:
+        if not detected or platform == "generic" or refusal.code is not Code.unreadable_file:
             raise
         platform, detected = "generic", False
         mapping, mapped = read(platform, None)
     detected = detected and platform != "generic"
     if mapped.frame.empty:
-        raise ValueError(f"{file.name}: no dated rows after mapping")
+        raise Refusal(
+            Code.unreadable_file,
+            f"{file.name} has no rows with a date adperf can read.",
+            field="upload",
+        )
     issues = [
         Issue(
             IssueCode.UNPARSED_NUMBERS,
@@ -265,7 +283,10 @@ def commit_upload(con: duckdb.DuckDBPyConnection, prepared: PreparedUpload) -> U
         prepared.quality,
     )
     if prepared.blocked:
-        raise UploadBlocked(report)
+        raise Refusal(
+            Code.upload_blocked,
+            "; ".join(i.detail for i in report.quality.issues if i.severity is Severity.BLOCK),
+        )
     if prepared.raw is not None:
         archive = (
             get_settings().raw_dir / "upload_csv" / prepared.known_at.isoformat() / "originals"

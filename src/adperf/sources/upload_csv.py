@@ -5,6 +5,7 @@ import shutil
 from pathlib import Path
 from typing import Any
 
+from adperf.inputs import read_export
 from adperf.mapping import MappedExport, load_mapping, map_export
 from adperf.sources.base import Capability, Route, Source, SourceError, register, safe_part
 
@@ -50,7 +51,8 @@ class UploadCsv(Source):
         if not original.exists():
             shutil.copyfile(self.file, original)
 
-        result = map_export(raw, self.platform, currency=self.currency, mapping=self.mapping)
+        table = read_export(raw, self.file.name, self.mapping)
+        result = map_export(table, self.platform, currency=self.currency, mapping=self.mapping)
         if result.frame.empty:
             raise SourceError(f"{self.file.name}: no dated rows after mapping")
         self.last_result = result

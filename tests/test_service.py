@@ -27,6 +27,7 @@ from adperf.contract.types import (
     HelloPayload,
     Job,
     JobsPayload,
+    RefusalPayload,
     Say,
     StaleAnswer,
     UploadsPayload,
@@ -434,6 +435,29 @@ def test_a_blocked_or_unknown_upload_cannot_be_committed_and_a_bad_file_is_refus
     assert status == 400
     status, env = c.post("/uploads/preview", {"path": str(META), "platform": "nope"})
     assert status == 400
+
+
+@pytest.mark.parametrize(
+    ("body", "kind", "status"),
+    [
+        (b"", "empty_file", 400),
+        (bytes(range(256)) * 8, "binary_file", 400),
+        (b"date,campaign_id,spend,impressions,clicks\n", "empty_file", 400),
+        (b"\xef\xbb\xbf", "empty_file", 400),
+    ],
+)
+def test_a_file_that_cannot_be_read_is_refused_with_a_typed_envelope(served, body, kind, status):
+    c = Client(served())
+    got, _, raw = c.call(
+        "POST",
+        "/uploads/preview?name=export.csv",
+        body=body,
+        content_type="application/octet-stream",
+    )
+    env = ANY.validate_json(raw)
+    assert got == status and isinstance(env.data, RefusalPayload)
+    assert env.data.kind == kind and env.data.field == "upload"
+    assert env.data.code == f"input.{kind}" and env.data.next_steps
 
 
 def test_decisions_are_recorded_in_order_and_twice_is_the_same_answer(served):

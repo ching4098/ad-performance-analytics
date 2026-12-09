@@ -35,7 +35,6 @@ from ._changes import ChangeDetection
 from ._delay import DelayForecast
 from ._ingest import (
     PreparedUpload,
-    UploadBlocked,
     UploadReport,
     commit_upload,
     ingest_rows,
@@ -122,7 +121,6 @@ __all__ = [
     "RunReport",
     "ScorecardRow",
     "SegmentRanking",
-    "UploadBlocked",
     "UploadReport",
     "answer",
     "answer_brief",
