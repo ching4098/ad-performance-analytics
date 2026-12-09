@@ -1,7 +1,8 @@
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from datetime import date
 from itertools import groupby
@@ -73,44 +74,70 @@ def run(
     analyses: tuple[Analysis, ...] = ANALYSES,
 ) -> RunReport:
     ensure_schema(con)
-    snap = _ledger.snapshot(con, as_of)
-    caps = _capability.detect(_capability.profile(snap), analyses)
-    with ThreadPoolExecutor(max_workers=1) as pool:
-        fitted = pool.submit(_fit, con.cursor(), snap.as_of)
-        found = [(cap, snap.findings(cap.analysis, cap.scope)) for cap in caps if cap.supported]
-        cal = fitted.result()
-    estimates = [_finalise(f, cap.analysis, snap, cal) for cap, findings in found for f in findings]
-    added, drift = _ledger.append_estimates(con, estimates)
-    issues: tuple[Issue, ...] = ()
-    if drift:
-        issues = (
-            Issue(
-                IssueCode.BACKFILL_DRIFT,
-                Severity.WARN,
-                drift,
-                f"{drift} answer(s) for {snap.as_of} differ from the ones logged earlier, "
-                "because an upload dated on or before that day arrived later. "
-                "The earlier answers stand.",
-            ),
-        )
-        asked = {e.estimate_key for e in estimates}
+    with _one_ledger_state(con) as reader:
+        snap = _ledger.snapshot(con, as_of)
+        caps = _capability.detect(_capability.profile(snap), analyses)
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            fitted = pool.submit(_fit, reader, snap.as_of)
+            found = [(cap, snap.findings(cap.analysis, cap.scope)) for cap in caps if cap.supported]
+            cal = fitted.result()
         estimates = [
-            e for e in _ledger.current_estimates(con, snap.as_of) if e.estimate_key in asked
+            _finalise(f, cap.analysis, snap, cal) for cap, findings in found for f in findings
         ]
+        added, drift = _ledger.append_estimates(con, estimates)
+        issues: tuple[Issue, ...] = ()
+        if drift:
+            issues = (
+                Issue(
+                    IssueCode.BACKFILL_DRIFT,
+                    Severity.WARN,
+                    drift,
+                    f"{drift} answer(s) for {snap.as_of} differ from the ones logged earlier, "
+                    "because an upload dated on or before that day arrived later. "
+                    "The earlier answers stand.",
+                ),
+            )
+            asked = {e.estimate_key for e in estimates}
+            estimates = [
+                e for e in _ledger.current_estimates(con, snap.as_of) if e.estimate_key in asked
+            ]
+        recommendations = tuple(_with_verdicts(con, recommend(estimates)))
     return RunReport(
         as_of=snap.as_of,
         snapshot_id=snap.snapshot_id,
         quality=QualityReport(issues),
         capabilities=tuple(caps),
         estimates=tuple(estimates),
-        recommendations=tuple(_with_verdicts(con, recommend(estimates))),
+        recommendations=recommendations,
         newly_logged=added,
     )
 
 
+@contextmanager
+def _one_ledger_state(con: duckdb.DuckDBPyConnection) -> Iterator[duckdb.DuckDBPyConnection]:
+    while True:
+        reader = con.cursor()
+        con.begin()
+        reader.begin()
+        if _ledger.row_count(con) == _ledger.row_count(reader):
+            break
+        con.rollback()
+        reader.close()
+    try:
+        yield reader
+        con.commit()
+    except BaseException:
+        con.rollback()
+        raise
+    finally:
+        reader.close()
+
+
 def _fit(con: duckdb.DuckDBPyConnection, as_of: date) -> _calibration.Calibration:
     try:
-        return _calibration.calibrate(_ledger.score_table(con, as_of=as_of, strictly_before=True))
+        cal = _calibration.calibrate(_ledger.score_table(con, as_of=as_of, strictly_before=True))
+        con.commit()
+        return cal
     finally:
         con.close()
 
