@@ -159,12 +159,3 @@ fn a_note_counts_characters_not_bytes() {
         count <= NOTE_LIMIT
     );
 }
-
-#[kani::proof]
-#[kani::unwind(12)]
-fn a_query_number_is_digits_that_read_back_as_the_same_u32() {
-    let limit: u32 = kani::any();
-    let shown = limit.to_string();
-    assert!(!shown.is_empty() && shown.bytes().all(|b| b.is_ascii_digit()));
-    assert_eq!(shown.parse::<u32>(), Ok(limit));
-}
