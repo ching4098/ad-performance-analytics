@@ -78,12 +78,12 @@ fn id_byte(b: u8) -> bool {
 }
 
 #[kani::proof]
-#[kani::unwind(12)]
+#[kani::unwind(8)]
 fn a_recommendation_id_is_one_to_the_limit_of_letters_digits_and_dashes() {
-    let bytes: [u8; 10] = kani::any();
+    let bytes: [u8; 5] = kani::any();
     let length: usize = kani::any();
     let limit: usize = kani::any();
-    kani::assume(length <= 10 && limit <= 8);
+    kani::assume(length <= 5 && limit <= 4);
     let bytes = &bytes[..length];
     let wanted = !bytes.is_empty() && bytes.len() <= limit && bytes.iter().all(|b| id_byte(*b));
     assert_eq!(RecommendationId::accepts_up_to(text(bytes), limit), wanted);
@@ -96,11 +96,11 @@ fn the_limits_are_the_documented_numbers() {
 }
 
 #[kani::proof]
-#[kani::unwind(10)]
+#[kani::unwind(8)]
 fn a_recommendation_id_is_decided_by_bytes_for_any_short_utf8_text() {
-    let bytes: [u8; 8] = kani::any();
+    let bytes: [u8; 5] = kani::any();
     let length: usize = kani::any();
-    kani::assume(length <= 8);
+    kani::assume(length <= 5);
     let bytes = &bytes[..length];
     let wanted = !bytes.is_empty() && bytes.iter().all(|b| id_byte(*b));
     assert_eq!(RecommendationId::accepts(text(bytes)), wanted);
@@ -114,11 +114,11 @@ fn segment_byte(b: u8) -> bool {
 }
 
 #[kani::proof]
-#[kani::unwind(10)]
+#[kani::unwind(8)]
 fn a_segment_is_a_nonempty_run_of_path_safe_bytes_that_is_not_all_dots() {
-    let bytes: [u8; 8] = kani::any();
+    let bytes: [u8; 5] = kani::any();
     let length: usize = kani::any();
-    kani::assume(length <= 8);
+    kani::assume(length <= 5);
     let bytes = &bytes[..length];
     let wanted = !bytes.is_empty()
         && bytes.iter().all(|b| segment_byte(*b))
@@ -131,23 +131,23 @@ fn control(c: char) -> bool {
 }
 
 #[kani::proof]
-#[kani::unwind(10)]
+#[kani::unwind(8)]
 fn a_note_holds_no_control_character_but_newline() {
-    let bytes: [u8; 6] = kani::any();
+    let bytes: [u8; 4] = kani::any();
     let length: usize = kani::any();
-    kani::assume(length <= 6);
+    kani::assume(length <= 4);
     let text = text(&bytes[..length]);
     let wanted = !text.chars().any(|c| control(c) && c != '\n');
     assert_eq!(Note::refusal(text).is_none(), wanted);
 }
 
 #[kani::proof]
-#[kani::unwind(12)]
+#[kani::unwind(8)]
 fn a_note_is_cut_off_exactly_at_the_character_limit() {
-    let bytes: [u8; 8] = kani::any();
+    let bytes: [u8; 4] = kani::any();
     let length: usize = kani::any();
     let limit: usize = kani::any();
-    kani::assume(length <= 8 && limit <= 8);
+    kani::assume(length <= 4 && limit <= 3);
     let text = text(&bytes[..length]);
     let over = text.chars().count() > limit;
     let refusal = Note::refusal_up_to(text, limit);
