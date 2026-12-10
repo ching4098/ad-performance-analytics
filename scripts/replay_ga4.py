@@ -49,7 +49,10 @@ def load_events(source: Path) -> tuple[date, pd.DataFrame, pd.DataFrame]:
         with p as (
             select user_pseudo_id, event_date, purchase_revenue_usd as revenue,
                    row_number() over (
-                       partition by coalesce(transaction_id, user_pseudo_id || event_ts::varchar)
+                       partition by case
+                           when transaction_id is null or transaction_id in ('', '(not set)')
+                               then user_pseudo_id || '@' || event_ts::varchar
+                           else transaction_id end
                        order by event_ts, event_date, revenue, user_pseudo_id) as rn
             from staging.stg_ga4_events where event_name = 'purchase')
         select u.cohort, u.channel, u.device as device, p.event_date as bought,
