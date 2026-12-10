@@ -12,7 +12,7 @@ from changes import z_of
 from replay_conjura import pick_series
 
 from adperf.config import get_settings
-from adperf.engine._changes import Z_FLAG, _day_dispersion
+from adperf.engine import change_noise
 
 WINDOW = 7
 HISTORY_DAYS = 91
@@ -75,7 +75,7 @@ def pairs(frame: pd.DataFrame) -> pd.DataFrame:
             "revenue": revenue.loc[aov.index].div(aov, axis=0),
         }
         for measure, values in units.items():
-            phi = _day_dispersion(values.loc[:, hist].fillna(0.0), WINDOW)
+            phi = change_noise._day_dispersion(values.loc[:, hist].fillna(0.0), WINDOW)
             rel = 2 * phi / WINDOW
             window = values.loc[:, span]
             for key, x in window.iterrows():
@@ -99,7 +99,9 @@ def pairs(frame: pd.DataFrame) -> pd.DataFrame:
     out["z_real"] = z_of(out["prev"], out["cur"], out["rel"])
     for shift in SHIFTS:
         z = z_of(out["a"], out["b"] * shift, out["rel"])
-        out[f"found_{shift}"] = (z > Z_FLAG) if shift > 1 else (z < -Z_FLAG)
+        out[f"found_{shift}"] = (
+            (z > change_noise.Z_FLAG) if shift > 1 else (z < -change_noise.Z_FLAG)
+        )
     return out
 
 
@@ -108,13 +110,13 @@ def summarise(out: pd.DataFrame) -> dict:
     for measure in MEASURES:
         d = out[out["measure"] == measure]
         big = d[(d["a"] + d["b"]) >= MIN_PAIR]
-        flagged = np.abs(big["z_placebo"]) > Z_FLAG
-        real = np.abs(d["z_real"]) > Z_FLAG
+        flagged = np.abs(big["z_placebo"]) > change_noise.Z_FLAG
+        real = np.abs(d["z_real"]) > change_noise.Z_FLAG
         bands = {}
         for band, g in big.groupby(big[["a", "b"]].sum(axis=1).map(size_band)):
             bands[band] = {
                 "n": len(g),
-                "p1": float((np.abs(g["z_placebo"]) > Z_FLAG).mean()),
+                "p1": float((np.abs(g["z_placebo"]) > change_noise.Z_FLAG).mean()),
                 **{f"found_{s}": float(g[f"found_{s}"].mean()) for s in SHIFTS},
             }
         result[measure] = {
