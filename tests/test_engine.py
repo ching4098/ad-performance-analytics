@@ -10,6 +10,7 @@ import pytest
 
 from adperf import engine
 from adperf.build import run_build
+from adperf.errors import Refusal
 from adperf.ledger import connect_ledger
 from tests.conftest import explain_data, explain_text
 from tests.synthetic import (
@@ -91,12 +92,14 @@ def test_rows_colliding_on_a_cell_are_refused_with_the_fix(ledger, tmp_path):
         "2026-03-01,Spring,retarget,800,60,90,9\n",
         encoding="utf-8",
     )
-    prepared = engine.prepare_upload(export, platform="meta", known_at=date(2026, 3, 2))
-    assert prepared.blocked
+    prepared = engine.prepare_upload(
+        export, platform="meta", known_at=date(2026, 3, 2), today=date(2026, 12, 9)
+    )
+    assert prepared.level is engine.PreviewLevel.BLOCK
     message = str(prepared.quality.issues[-1].detail)
     assert "2 rows share a day and an ad" in message
     assert '--dimension x_audience="Audience"' in message
-    with pytest.raises(engine.UploadBlocked):
+    with pytest.raises(Refusal):
         engine.commit_upload(ledger, prepared)
     assert ledger.execute("SELECT count(*) FROM raw.upload_delivery").fetchone()[0] == 0
 
@@ -105,6 +108,7 @@ def test_rows_colliding_on_a_cell_are_refused_with_the_fix(ledger, tmp_path):
         platform="meta",
         known_at=date(2026, 3, 2),
         dimensions={"x_audience": "Audience"},
+        today=date(2026, 12, 9),
     )
     report = engine.commit_upload(ledger, fixed)
     assert report.rows == 2 and report.breakdown.key == "x_audience"

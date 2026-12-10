@@ -22,7 +22,36 @@ export type AdperfContract =
   | EnvelopeFailed
   | EnvelopeEmpty
   | EnvelopeRec
+  | EnvelopeRefusalPayload
   | EnvelopeSay;
+export type Code =
+  | "bad_day"
+  | "future_day"
+  | "since_after_answer"
+  | "bad_number"
+  | "out_of_range"
+  | "bad_id"
+  | "bad_text"
+  | "bad_choice"
+  | "bad_body"
+  | "unknown_recommendation"
+  | "unknown_upload"
+  | "already_decided"
+  | "unreadable_file"
+  | "binary_file"
+  | "empty_file"
+  | "file_too_large"
+  | "upload_blocked"
+  | "ledger_missing"
+  | "ledger_corrupt"
+  | "ledger_locked"
+  | "ledger_read_only"
+  | "ledger_too_old"
+  | "ledger_too_new"
+  | "ledger_full"
+  | "config_invalid"
+  | "service_not_running"
+  | "service_state_corrupt";
 
 export interface EnvelopeRunPayload {
   as_of: string;
@@ -101,11 +130,16 @@ export interface Reason {
     | "metric_substituted"
     | "no_uploads";
   next_steps: NextStep[];
+  reminders: Reminder[];
   say: Say;
 }
 export interface NextStep {
   command: string;
   label: string;
+}
+export interface Reminder {
+  on: string;
+  say: Say;
 }
 export interface SegmentRef {
   breakdown: string;
@@ -146,9 +180,14 @@ export interface Issue {
     | "mixed_currency"
     | "cut_mismatch"
     | "restated_down"
-    | "backfill_drift";
+    | "backfill_drift"
+    | "measure_lost"
+    | "negative_spend"
+    | "future_rows"
+    | "overlaps_upload";
   count: number;
   detail: string;
+  overridable: boolean;
   severity: "block" | "warn" | "info";
 }
 export interface Rec {
@@ -186,17 +225,11 @@ export interface EnvelopeBriefPayload {
   data: BriefPayload;
 }
 export interface BriefPayload {
+  decided: Pick[];
   follow_ups: FollowUp[];
   held_back: number;
   items: Pick[];
   notes: Say[];
-}
-export interface FollowUp {
-  favoured: Settled;
-  held: boolean;
-  other: Settled;
-  recommendation_id: string;
-  say: Say;
 }
 export interface Pick {
   confidence: Confidence;
@@ -224,6 +257,13 @@ export interface PickSide {
 export interface Volume {
   amount: number;
   unit: string;
+}
+export interface FollowUp {
+  favoured: Settled;
+  held: boolean;
+  other: Settled;
+  recommendation_id: string;
+  say: Say;
 }
 export interface EnvelopeChangesPayload {
   as_of: string;
@@ -300,8 +340,17 @@ export interface ExplainPayload {
   caveats: Say[];
   estimate_id: string;
   headline: Say;
+  sources: UploadRow[];
   track_record: NoRecord | Calibrated;
   uploads: string[];
+}
+export interface UploadRow {
+  breakdown: string[];
+  file: string;
+  known_at: string;
+  platform: string;
+  rows: number;
+  upload_id: string;
 }
 export interface NoRecord {
   state: "none";
@@ -342,6 +391,8 @@ export interface TrackRecordRow {
 }
 export interface InRange {
   corrected: number;
+  hi: number;
+  lo: number;
   raw: number;
   target: number;
 }
@@ -455,6 +506,7 @@ export interface UploadPreview {
   ignored_headers: string[];
   known_at: string;
   last_day: string;
+  level: "ok" | "warn" | "block";
   matched: MatchedField[];
   next_steps: NextStep[];
   platform: string;
@@ -493,13 +545,6 @@ export interface EnvelopeUploadsPayload {
 }
 export interface UploadsPayload {
   uploads: UploadRow[];
-}
-export interface UploadRow {
-  file: string;
-  known_at: string;
-  platform: string;
-  rows: number;
-  upload_id: string;
 }
 export interface EnvelopeHelloPayload {
   as_of: string;
@@ -632,6 +677,19 @@ export interface EnvelopeEmpty {
 export interface Empty {
   reason: Reason;
   state: "empty";
+}
+export interface EnvelopeRefusalPayload {
+  as_of: string;
+  command: string;
+  contract: string;
+  data: RefusalPayload;
+}
+export interface RefusalPayload {
+  code: string;
+  field: string;
+  kind: Code;
+  next_steps: NextStep[];
+  text: string;
 }
 export interface EnvelopeSay {
   as_of: string;

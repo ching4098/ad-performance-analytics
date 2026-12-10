@@ -10,7 +10,7 @@ from datetime import date
 from itertools import groupby
 from operator import itemgetter
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 import numpy as np
 
@@ -43,6 +43,8 @@ from ._types import (
 if TYPE_CHECKING:
     import duckdb
     import pandas as pd
+
+    from ._capability import Analysis, Scope
 
 
 ColumnRole = Literal["key", "label", "time", "measure"]
@@ -276,6 +278,11 @@ def _count(con: duckdb.DuckDBPyConnection) -> int:
     return int(row[0]) if row else 0
 
 
+_LATER_THAN_EVERY_DECISION = (
+    "greatest(CAST(current_timestamp AS TIMESTAMP), max(decided_at) + INTERVAL 1 MICROSECOND)"
+)
+
+
 def record_decision(
     con: duckdb.DuckDBPyConnection,
     recommendation_id: str,
@@ -286,9 +293,14 @@ def record_decision(
 ) -> None:
     con.execute(
         "INSERT OR REPLACE INTO engine.decisions "
-        "(recommendation_id, verdict, action, basis, note) VALUES (?, ?, ?, ?, ?)",
+        "(recommendation_id, verdict, action, basis, note, decided_at) "
+        f"SELECT ?, ?, ?, ?, ?, {_LATER_THAN_EVERY_DECISION} FROM engine.decisions",
         [recommendation_id, verdict, action, list(basis), note],
     )
+
+
+def clear_decision(con: duckdb.DuckDBPyConnection, recommendation_id: str) -> None:
+    con.execute("DELETE FROM engine.decisions WHERE recommendation_id = ?", [recommendation_id])
 
 
 def uploaded(con: duckdb.DuckDBPyConnection, upload_id: str) -> tuple[date, int]:
@@ -300,18 +312,54 @@ def uploaded(con: duckdb.DuckDBPyConnection, upload_id: str) -> tuple[date, int]
     return row[0], int(row[1])
 
 
-def upload_rows(con: duckdb.DuckDBPyConnection) -> list[tuple[str, str, str, date, int]]:
+@dataclass(frozen=True)
+class LoggedUpload:
+    upload_id: str
+    file: str
+    platform: str
+    breakdown: Breakdown
+    known_at: date
+    rows: int
+
+
+_LOGGED_UPLOADS = (
+    "SELECT upload_id, source_file, platform, breakdown, known_at, rows FROM engine.uploads "
+)
+
+
+def _logged(rows: list[Any]) -> list[LoggedUpload]:
+    return [
+        LoggedUpload(str(u), str(f), str(p), Breakdown.parse(str(b)), k, int(n))
+        for u, f, p, b, k, n in rows
+    ]
+
+
+def upload_rows(
+    con: duckdb.DuckDBPyConnection, *, known_by: date | None = None
+) -> list[LoggedUpload]:
     rows = con.execute(
-        "SELECT upload_id, source_file, platform, known_at, rows FROM engine.uploads "
-        "ORDER BY known_at, upload_id"
+        _LOGGED_UPLOADS + "WHERE ? IS NULL OR known_at <= ? ORDER BY known_at, upload_id",
+        [known_by, known_by],
     ).fetchall()
-    return [(str(u), str(f), str(p), k, int(n)) for u, f, p, k, n in rows]
+    return _logged(rows)
+
+
+def uploads_named(
+    con: duckdb.DuckDBPyConnection, upload_ids: tuple[str, ...]
+) -> dict[str, LoggedUpload]:
+    rows = con.execute(
+        _LOGGED_UPLOADS + "WHERE list_contains(?::VARCHAR[], upload_id)", [list(upload_ids)]
+    ).fetchall()
+    return {u.upload_id: u for u in _logged(rows)}
 
 
 def decisions(
     con: duckdb.DuckDBPyConnection,
 ) -> dict[str, Literal["approved", "rejected"]]:
-    rows = con.execute("SELECT recommendation_id, verdict FROM engine.decisions").fetchall()
+    rows = con.execute(
+        "SELECT recommendation_id, verdict FROM engine.decisions "
+        "ORDER BY decided_at DESC, recommendation_id"
+    ).fetchall()
     return {str(rid): _parse_verdict(str(rid), str(verdict)) for rid, verdict in rows}
 
 
@@ -386,6 +434,15 @@ class Snapshot:
     _history: dict[tuple[EntityLevel, int], pd.DataFrame] = field(
         default_factory=dict, compare=False, repr=False
     )
+    _findings: dict[tuple[Analysis, Scope], list[Finding]] = field(
+        default_factory=dict, compare=False, repr=False
+    )
+
+    def findings(self, analysis: Analysis, scope: Scope) -> list[Finding]:
+        key = (analysis, scope)
+        if key not in self._findings:
+            self._findings[key] = analysis.run(self, scope)
+        return list(self._findings[key])
 
     def _d(self) -> str:
         return f"DATE '{self.as_of.isoformat()}'"
@@ -479,7 +536,16 @@ class Snapshot:
     def restatements(self, level: EntityLevel, *, max_age_days: int) -> pd.DataFrame:
         key = (level, max_age_days)
         if key not in self._history:
-            self._history[key] = self._read_restatements(level, max_age_days)
+            wider = [
+                frame
+                for (kept_level, kept_age), frame in self._history.items()
+                if kept_level == level and kept_age > max_age_days
+            ]
+            self._history[key] = (
+                wider[0][wider[0]["age_days"] <= max_age_days].reset_index(drop=True)
+                if wider
+                else self._read_restatements(level, max_age_days)
+            )
         return self._history[key].copy()
 
     def _read_restatements(self, level: EntityLevel, max_age_days: int) -> pd.DataFrame:
@@ -525,6 +591,11 @@ def latest_upload_day(con: duckdb.DuckDBPyConnection) -> date:
     if not row or row[0] is None:
         raise EmptyLedger(NO_UPLOADS_TEXT)
     return row[0]
+
+
+def row_count(con: duckdb.DuckDBPyConnection) -> int:
+    row = con.execute("SELECT count(*) FROM raw.upload_delivery").fetchone()
+    return int(row[0]) if row else 0
 
 
 def snapshot(con: duckdb.DuckDBPyConnection, as_of: date | None = None) -> Snapshot:
@@ -681,7 +752,9 @@ def scores(
     return out
 
 
-def score_table(con: duckdb.DuckDBPyConnection, *, as_of: date) -> ScoreTable:
+def score_table(
+    con: duckdb.DuckDBPyConnection, *, as_of: date, strictly_before: bool = False
+) -> ScoreTable:
     d = f"DATE '{as_of.isoformat()}'"
     edges = "".join(f" + CAST(e.events >= {edge} AS INTEGER)" for edge in SIZE_EDGES)
     bands = "[" + ", ".join(f"'{band}'" for band in SIZE_BANDS) + "]"
@@ -696,7 +769,7 @@ def score_table(con: duckdb.DuckDBPyConnection, *, as_of: date) -> ScoreTable:
         f", list_extract(map_extract(e.baselines, '{n}'), 1) AS b{i}" for i, n in enumerate(names)
     )
     parts: list[dict[str, np.ndarray]] = []
-    with _memoised(con, as_of, False) as made:
+    with _memoised(con, as_of, strictly_before) as made:
         for level in _LEVELS:
             parts.append(
                 con.execute(
@@ -705,6 +778,8 @@ def score_table(con: duckdb.DuckDBPyConnection, *, as_of: date) -> ScoreTable:
                     SELECT e.analysis AS analysis, e.stratum AS stratum,
                            CASE WHEN e.events IS NULL THEN '{UNKNOWN_SIZE}'
                                 ELSE list_extract({bands}, 1{edges}) END AS size,
+                           e.metric AS metric, coalesce(e.events, 0.0) AS events,
+                           e.events IS NOT NULL AS has_events,
                            m.actual AS actual, e.interval_level AS level,
                            e.raw_point AS raw_point, e.raw_lo AS raw_lo, e.raw_hi AS raw_hi,
                            e.point AS point, e.lo AS lo, e.hi AS hi{picks}
@@ -719,6 +794,9 @@ def score_table(con: duckdb.DuckDBPyConnection, *, as_of: date) -> ScoreTable:
         analysis=cols["analysis"],
         stratum=cols["stratum"],
         size=cols["size"],
+        metric=cols["metric"],
+        events=cols["events"],
+        has_events=cols["has_events"],
         actual=cols["actual"],
         level=cols["level"],
         raw_point=cols["raw_point"],

@@ -7,6 +7,8 @@ from pathlib import Path
 
 import duckdb
 
+from adperf.sqlsafe import quote_ident, quote_literal
+
 _IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 LOAD_LOG_DDL = """
@@ -55,10 +57,6 @@ def is_loaded(con: duckdb.DuckDBPyConnection, table: str, checksum: str) -> bool
     return bool(row and row[0])
 
 
-def _literal(value: str) -> str:
-    return "'" + value.replace("'", "''") + "'"
-
-
 def load_parquet(
     con: duckdb.DuckDBPyConnection,
     *,
@@ -74,10 +72,12 @@ def load_parquet(
         return LoadResult(fq, path, 0, skipped=True)
 
     extras = {**(extra or {}), "_source_file": path.name}
-    extra_sql = ", ".join(f"{_literal(v)} AS {k}" for k, v in extras.items() if _IDENT.match(k))
+    extra_sql = ", ".join(
+        f"{quote_literal(v)} AS {quote_ident(k)}" for k, v in extras.items() if _IDENT.match(k)
+    )
     select = (
         f"SELECT *, {extra_sql}, current_timestamp::TIMESTAMP AS _loaded_at "
-        f"FROM read_parquet({_literal(str(path))})"
+        f"FROM read_parquet({quote_literal(str(path))})"
     )
     con.execute("BEGIN TRANSACTION")
     try:
@@ -85,7 +85,7 @@ def load_parquet(
         existing = {r[0] for r in con.execute(f"DESCRIBE {fq}").fetchall()}
         for col, col_type, *_ in con.execute(f"DESCRIBE {select}").fetchall():
             if col not in existing:
-                con.execute(f'ALTER TABLE {fq} ADD COLUMN "{col}" {col_type}')
+                con.execute(f"ALTER TABLE {fq} ADD COLUMN {quote_ident(col)} {col_type}")
         before = _count(con, fq)
         con.execute(f"INSERT INTO {fq} BY NAME {select}")
         rows = _count(con, fq) - before

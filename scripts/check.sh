@@ -52,10 +52,10 @@ skip() {
 
 run "ruff check" . "$py" -m ruff check .
 run "ruff format --check" . "$py" -m ruff format --check .
-run "mypy" . "$py" -m mypy
 if [ "$full" = 1 ]; then
-  run "pytest (full suite)" . "$py" -m pytest -p no:warnings
+  run "pytest (full suite, includes mypy)" . "$py" -m pytest -p no:warnings
 else
+  run "mypy" . "$py" -m mypy
   run "pytest (fast set)" . "$py" -m pytest -p no:warnings \
     tests/test_no_comments.py tests/test_app_fixtures.py tests/test_contract.py \
     tests/test_startup_imports.py

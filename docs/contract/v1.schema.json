@@ -87,6 +87,13 @@
     "BriefPayload": {
       "additionalProperties": false,
       "properties": {
+        "decided": {
+          "items": {
+            "$ref": "#/$defs/Pick"
+          },
+          "title": "Decided",
+          "type": "array"
+        },
         "follow_ups": {
           "items": {
             "$ref": "#/$defs/FollowUp"
@@ -117,7 +124,8 @@
         "items",
         "held_back",
         "notes",
-        "follow_ups"
+        "follow_ups",
+        "decided"
       ],
       "title": "BriefPayload",
       "type": "object"
@@ -418,6 +426,39 @@
       ],
       "title": "Clear",
       "type": "object"
+    },
+    "Code": {
+      "enum": [
+        "bad_day",
+        "future_day",
+        "since_after_answer",
+        "bad_number",
+        "out_of_range",
+        "bad_id",
+        "bad_text",
+        "bad_choice",
+        "bad_body",
+        "unknown_recommendation",
+        "unknown_upload",
+        "already_decided",
+        "unreadable_file",
+        "binary_file",
+        "empty_file",
+        "file_too_large",
+        "upload_blocked",
+        "ledger_missing",
+        "ledger_corrupt",
+        "ledger_locked",
+        "ledger_read_only",
+        "ledger_too_old",
+        "ledger_too_new",
+        "ledger_full",
+        "config_invalid",
+        "service_not_running",
+        "service_state_corrupt"
+      ],
+      "title": "Code",
+      "type": "string"
     },
     "Computing": {
       "additionalProperties": false,
@@ -1003,6 +1044,35 @@
       "title": "Envelope[Rec]",
       "type": "object"
     },
+    "Envelope_RefusalPayload_": {
+      "additionalProperties": false,
+      "properties": {
+        "as_of": {
+          "format": "date",
+          "title": "As Of",
+          "type": "string"
+        },
+        "command": {
+          "title": "Command",
+          "type": "string"
+        },
+        "contract": {
+          "title": "Contract",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/RefusalPayload"
+        }
+      },
+      "required": [
+        "contract",
+        "command",
+        "as_of",
+        "data"
+      ],
+      "title": "Envelope[RefusalPayload]",
+      "type": "object"
+    },
     "Envelope_RunPayload_": {
       "additionalProperties": false,
       "properties": {
@@ -1379,6 +1449,13 @@
         "headline": {
           "$ref": "#/$defs/Say"
         },
+        "sources": {
+          "items": {
+            "$ref": "#/$defs/UploadRow"
+          },
+          "title": "Sources",
+          "type": "array"
+        },
         "track_record": {
           "discriminator": {
             "mapping": {
@@ -1411,7 +1488,8 @@
         "because",
         "caveats",
         "track_record",
-        "uploads"
+        "uploads",
+        "sources"
       ],
       "title": "ExplainPayload",
       "type": "object"
@@ -1718,6 +1796,14 @@
           "title": "Corrected",
           "type": "number"
         },
+        "hi": {
+          "title": "Hi",
+          "type": "number"
+        },
+        "lo": {
+          "title": "Lo",
+          "type": "number"
+        },
         "raw": {
           "title": "Raw",
           "type": "number"
@@ -1730,7 +1816,9 @@
       "required": [
         "target",
         "corrected",
-        "raw"
+        "raw",
+        "lo",
+        "hi"
       ],
       "title": "InRange",
       "type": "object"
@@ -1749,7 +1837,11 @@
             "mixed_currency",
             "cut_mismatch",
             "restated_down",
-            "backfill_drift"
+            "backfill_drift",
+            "measure_lost",
+            "negative_spend",
+            "future_rows",
+            "overlaps_upload"
           ],
           "title": "Code",
           "type": "string"
@@ -1761,6 +1853,10 @@
         "detail": {
           "title": "Detail",
           "type": "string"
+        },
+        "overridable": {
+          "title": "Overridable",
+          "type": "boolean"
         },
         "severity": {
           "enum": [
@@ -1776,7 +1872,8 @@
         "code",
         "severity",
         "count",
-        "detail"
+        "detail",
+        "overridable"
       ],
       "title": "Issue",
       "type": "object"
@@ -2232,6 +2329,13 @@
           "title": "Next Steps",
           "type": "array"
         },
+        "reminders": {
+          "items": {
+            "$ref": "#/$defs/Reminder"
+          },
+          "title": "Reminders",
+          "type": "array"
+        },
         "say": {
           "$ref": "#/$defs/Say"
         }
@@ -2239,7 +2343,8 @@
       "required": [
         "code",
         "say",
-        "next_steps"
+        "next_steps",
+        "reminders"
       ],
       "title": "Reason",
       "type": "object"
@@ -2278,6 +2383,61 @@
         "basis"
       ],
       "title": "Rec",
+      "type": "object"
+    },
+    "RefusalPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "title": "Code",
+          "type": "string"
+        },
+        "field": {
+          "title": "Field",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/Code"
+        },
+        "next_steps": {
+          "items": {
+            "$ref": "#/$defs/NextStep"
+          },
+          "title": "Next Steps",
+          "type": "array"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "text",
+        "kind",
+        "field",
+        "next_steps"
+      ],
+      "title": "RefusalPayload",
+      "type": "object"
+    },
+    "Reminder": {
+      "additionalProperties": false,
+      "properties": {
+        "on": {
+          "format": "date",
+          "title": "On",
+          "type": "string"
+        },
+        "say": {
+          "$ref": "#/$defs/Say"
+        }
+      },
+      "required": [
+        "on",
+        "say"
+      ],
+      "title": "Reminder",
       "type": "object"
     },
     "RunPayload": {
@@ -3042,6 +3202,15 @@
           "title": "Last Day",
           "type": "string"
         },
+        "level": {
+          "enum": [
+            "ok",
+            "warn",
+            "block"
+          ],
+          "title": "Level",
+          "type": "string"
+        },
         "matched": {
           "items": {
             "$ref": "#/$defs/MatchedField"
@@ -3104,6 +3273,7 @@
         "matched",
         "ignored_headers",
         "quality",
+        "level",
         "blocked",
         "already_loaded",
         "say",
@@ -3115,6 +3285,13 @@
     "UploadRow": {
       "additionalProperties": false,
       "properties": {
+        "breakdown": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Breakdown",
+          "type": "array"
+        },
         "file": {
           "title": "File",
           "type": "string"
@@ -3141,6 +3318,7 @@
         "upload_id",
         "file",
         "platform",
+        "breakdown",
         "known_at",
         "rows"
       ],
@@ -3302,6 +3480,9 @@
     },
     {
       "$ref": "#/$defs/Envelope_Rec_"
+    },
+    {
+      "$ref": "#/$defs/Envelope_RefusalPayload_"
     },
     {
       "$ref": "#/$defs/Envelope_Say_"

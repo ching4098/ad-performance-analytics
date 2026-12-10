@@ -160,7 +160,7 @@ fn spawn_startup(shared: &Arc<Shared>, tx: &Sender<Msg>) {
             state_dir: shared.locations.state_dir.clone(),
             timeout: START_TIMEOUT,
             interval: Duration::from_millis(150),
-            probe_timeout: Duration::from_secs(2),
+            probe_timeout: service::PROBE_WAIT,
         };
         let launcher = ServeProcess {
             program: startup::engine_program(&shared.vars, Path::new(env!("CARGO_MANIFEST_DIR"))),
@@ -280,6 +280,7 @@ fn spawn_decide(shared: &Arc<Shared>, tx: &Sender<Msg>, id: String, verdict: Ver
     let word = match verdict {
         Verdict::Approved => "approved",
         Verdict::Rejected => "rejected",
+        Verdict::Pending => "pending",
     };
     let decision =
         serde_json::from_value::<Decision>(serde_json::json!({"id": id, "verdict": word}));

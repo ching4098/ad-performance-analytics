@@ -41,16 +41,6 @@ export function dayShort(iso: string): string {
   return new Date(y, m - 1, d).toLocaleDateString(undefined, { day: "numeric", month: "short" });
 }
 
-const WILSON_Z = 1.959963984540054;
-
-export function wilson(share: number, n: number): [number, number] {
-  const z2 = WILSON_Z ** 2;
-  const centre = (share + z2 / (2 * n)) / (1 + z2 / n);
-  const half =
-    (WILSON_Z * Math.sqrt((share * (1 - share)) / n + z2 / (4 * n * n))) / (1 + z2 / n);
-  return [centre - half, centre + half];
-}
-
 export type Metric = "conversions" | "clicks" | "ctr" | "cvr" | "cpa";
 
 export const METRIC_NAMES: Record<Metric, string> = {

@@ -1,5 +1,5 @@
 {
-  "contract": "1.9.0",
+  "contract": "1.12.0",
   "command": "explain",
   "as_of": "2026-01-09",
   "data": {
@@ -33,6 +33,16 @@
     },
     "uploads": [
       "c6137dc00930be48"
+    ],
+    "sources": [
+      {
+        "upload_id": "c6137dc00930be48",
+        "file": "total_8.csv",
+        "platform": "generic",
+        "breakdown": [],
+        "known_at": "2026-01-09",
+        "rows": 32
+      }
     ]
   }
 }

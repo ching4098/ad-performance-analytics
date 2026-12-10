@@ -69,6 +69,7 @@ def test_the_committed_web_fixtures_are_what_the_real_service_serves_now(built):
         "run_ready",
         "home_no_totals",
         "brief_followups",
+        "brief_decided",
         "changes_shift",
         "changes_too_early",
         "campaign_early",
@@ -92,6 +93,14 @@ def test_the_brief_fixtures_cover_items_and_follow_ups(built):
     assert follow["follow_ups"] and all(i["verdict"] == "pending" for i in follow["items"])
 
 
+def test_the_decided_brief_fixture_lists_what_was_decided_apart_from_the_items(built):
+    data = built["brief_decided"]["data"]
+    assert data["decided"] and {p["verdict"] for p in data["decided"]} == {"approved"}
+    decided = {p["recommendation_id"] for p in data["decided"]}
+    assert data["items"] and not decided & {p["recommendation_id"] for p in data["items"]}
+    assert all(not built[n]["data"]["decided"] for n in ("brief_ready", "brief_followups"))
+
+
 def test_the_changes_fixtures_cover_a_real_shift_and_all_too_early(built):
     calls = {c["call"] for c in built["changes_shift"]["data"]["campaigns"]}
     assert calls == {"shift", "steady"}
@@ -106,6 +115,8 @@ def test_the_campaign_fixture_has_early_days_and_an_unavailable_30_day_forecast(
     assert data["horizons"][0]["days"]
     thirty = [u for u in data["unavailable"] if u["analysis"]["params"] == "horizon=30"]
     assert thirty and thirty[0]["reasons"][0]["next_steps"]
+    (reminder,) = thirty[0]["reasons"][0]["reminders"]
+    assert reminder["on"] > built["campaign_early"]["as_of"]
 
 
 def test_the_segments_fixtures_cover_a_clear_lead_and_each_way_to_be_unclear(built):
@@ -144,13 +155,15 @@ def test_an_empty_ledger_is_the_typed_first_run_state(built):
     assert data["state"] == "empty"
     assert data["reason"]["code"] == "no_uploads"
     assert [s["label"] for s in data["reason"]["next_steps"]] == ["Choose an export"]
+    assert data["reason"]["reminders"] == []
 
 
 def test_the_uploads_fixtures_list_each_upload_and_an_empty_ledger_is_the_first_run_state(built):
     listed = built["uploads_ready"]["data"]["uploads"]
     assert listed
     assert all(
-        u.keys() == {"upload_id", "file", "platform", "known_at", "rows"} and u["rows"] > 0
+        u.keys() == {"upload_id", "file", "platform", "breakdown", "known_at", "rows"}
+        and u["rows"] > 0
         for u in listed
     )
     assert built["uploads_no_uploads"]["data"]["state"] == "empty"
@@ -167,6 +180,10 @@ def test_the_why_fixtures_cover_an_uncalibrated_and_a_calibrated_track_record(bu
     assert built["why_uncalibrated"]["data"]["track_record"]["state"] == "none"
     assert built["why_calibrated"]["data"]["track_record"]["state"] == "calibrated"
     assert built["why_calibrated"]["data"]["uploads"]
+    for name in ("why_calibrated", "why_uncalibrated"):
+        data = built[name]["data"]
+        assert [s["upload_id"] for s in data["sources"]] == data["uploads"]
+        assert all(s["file"] and s["known_at"] for s in data["sources"])
 
 
 @pytest.fixture(scope="module")

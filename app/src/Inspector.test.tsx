@@ -6,6 +6,7 @@ import uncalibrated from "../fixtures/why_uncalibrated.json";
 import { Inspector, InspectorView, useInspector } from "./Inspector";
 import { InspectProvider, WhyButton } from "./shared";
 import { parseExplain } from "./api";
+import { day } from "./format";
 
 const calibratedEnv = calibrated as unknown as EnvelopeExplainPayload;
 
@@ -18,7 +19,19 @@ describe("Inspector with payloads from the real engine", () => {
     for (const caveat of data.caveats) expect(screen.getByText(caveat.text)).toBeInTheDocument();
     if (data.track_record.state !== "calibrated") throw new Error("fixture is not calibrated");
     expect(screen.getByTestId("inspector-record")).toHaveTextContent(data.track_record.say.text);
-    for (const id of data.uploads) expect(screen.getByText(id)).toBeInTheDocument();
+    expect(data.sources.length).toBeGreaterThan(0);
+    for (const source of data.sources) {
+      expect(screen.getByText(source.file)).toBeInTheDocument();
+      expect(screen.getByText(new RegExp(`known ${day(source.known_at)}`))).toBeInTheDocument();
+      expect(screen.queryByText(source.upload_id)).not.toBeInTheDocument();
+    }
+  });
+
+  it("falls back to the bare id for a source upload the ledger does not describe", () => {
+    const body = structuredClone(calibratedEnv);
+    body.data.sources = [];
+    render(<InspectorView answer={parseExplain({ status: 200, body })} />);
+    for (const id of body.data.uploads) expect(screen.getByText(id)).toBeInTheDocument();
   });
 
   it("says no forecasts were scored when the track record is empty", () => {

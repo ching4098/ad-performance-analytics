@@ -59,7 +59,9 @@ def test_preview_on_a_fresh_data_dir_creates_nothing(settings):
 def test_commit_stores_exactly_the_previewed_rows_even_if_the_file_changes(ledger, tmp_path):
     export = tmp_path / "e.csv"
     export.write_bytes((FIXTURES / "meta_export.csv").read_bytes())
-    prepared = engine.prepare_upload(export, platform="meta", known_at=KNOWN)
+    prepared = engine.prepare_upload(
+        export, platform="meta", known_at=KNOWN, today=date(2026, 12, 9)
+    )
     previewed = engine.upload_preview_view(prepared, already_loaded=False).data
     export.write_text("Day,Impressions\n2026-01-01,1\n", encoding="utf-8")
     report = engine.commit_upload(ledger, prepared)
@@ -130,3 +132,21 @@ def test_blocked_exits_1_under_either_flag(settings, tmp_path, flag):
     export.write_text(SPLIT, encoding="utf-8")
     result = runner.invoke(app, ["ingest", "upload", str(export), "--platform", "meta", flag])
     assert result.exit_code == 1
+
+
+@pytest.mark.parametrize(
+    ("content", "words"),
+    [
+        (b"", "has no content"),
+        (bytes(range(256)) * 4, "binary file"),
+        (b"date,campaign_id,spend,impressions,clicks\n", "no data rows"),
+    ],
+)
+def test_a_file_that_cannot_be_read_exits_2_with_one_error_line(settings, tmp_path, content, words):
+    export = tmp_path / "bad.csv"
+    export.write_bytes(content)
+    result = CliRunner().invoke(app, ["ingest", "upload", str(export)])
+    assert result.exit_code == 2
+    lines = result.stderr.strip().splitlines()
+    assert len(lines) == 1 and lines[0].startswith("error: ") and words in lines[0]
+    assert "Traceback" not in result.output + result.stderr

@@ -542,7 +542,7 @@ def test_the_remote_client_raises_the_engines_error_for_an_empty_answer():
 
     body = json.dumps(
         {
-            "contract": "1.8.0",
+            "contract": "1.10.0",
             "command": "run",
             "as_of": "2026-03-02",
             "data": {
@@ -551,6 +551,7 @@ def test_the_remote_client_raises_the_engines_error_for_an_empty_answer():
                     "code": "no_uploads",
                     "say": {"code": "unmet.no_uploads", "text": EMPTY_SENTENCE},
                     "next_steps": [],
+                    "reminders": [],
                 },
             },
         }

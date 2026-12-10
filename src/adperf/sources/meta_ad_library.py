@@ -8,6 +8,7 @@ from typing import Any
 from adperf.duck import open_duckdb
 from adperf.secrets import SecretError, require_secret
 from adperf.sources.base import Capability, Route, Source, SourceError, register
+from adperf.sqlsafe import quote_literal
 
 API = "https://graph.facebook.com/v21.0/ads_archive"
 FIELDS = (
@@ -99,12 +100,13 @@ class MetaAdLibrary(Source):
         con = open_duckdb()
         try:
             con.execute(
-                f"COPY (SELECT * FROM read_json('{src.as_posix()}', format='newline_delimited',"
+                f"COPY (SELECT * FROM read_json({quote_literal(src.as_posix())},"
+                f" format='newline_delimited',"
                 f" columns={{'ad_id':'VARCHAR','page_id':'VARCHAR','page_name':'VARCHAR',"
                 f"'delivery_start':'VARCHAR','delivery_stop':'VARCHAR',"
                 f"'eu_total_reach':'BIGINT','query_countries':'VARCHAR','query_terms':'VARCHAR',"
                 f"'query_ad_type':'VARCHAR','fetched_at':'VARCHAR','ad_json':'VARCHAR'}}))"
-                f" TO '{target.as_posix()}' (FORMAT parquet, COMPRESSION zstd)"
+                f" TO {quote_literal(target.as_posix())} (FORMAT parquet, COMPRESSION zstd)"
             )
         finally:
             con.close()

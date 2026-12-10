@@ -662,7 +662,10 @@ pub fn summary_lines(changes: &ChangesPayload, width: u16) -> Vec<String> {
     let text = changes
         .summary
         .iter()
-        .map(|say| say.text.as_str())
+        .map(|say| {
+            let ends = say.text.ends_with(['.', '!', '?']);
+            format!("{}{}", say.text, if ends { "" } else { "." })
+        })
         .collect::<Vec<_>>()
         .join(" ");
     wrap(&text, (width as usize).saturating_sub(4))

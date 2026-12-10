@@ -15,7 +15,6 @@ use crate::screens::{
 use crate::text::{Glyphs, Seg, ellipsis, group, left, reveal, right};
 use crate::widgets::{Tone, paint, row_style};
 
-const WILSON_Z: f64 = 1.959_963_984_540_054;
 const COUNT: usize = 5;
 const SHARE: usize = 5;
 const LABEL_WIDTH: usize = 16;
@@ -87,18 +86,6 @@ pub fn window(payload: &TrackRecordPayload, cursor: usize, height: usize) -> Vec
         .collect()
 }
 
-pub fn wilson(share: f64, n: i64) -> (f64, f64) {
-    if n <= 0 {
-        return (0.0, 1.0);
-    }
-    let n = n as f64;
-    let z2 = WILSON_Z * WILSON_Z;
-    let centre = (share + z2 / (2.0 * n)) / (1.0 + z2 / n);
-    let half =
-        WILSON_Z * ((share * (1.0 - share)) / n + z2 / (4.0 * n * n)).sqrt() / (1.0 + z2 / n);
-    ((centre - half).max(0.0), (centre + half).min(1.0))
-}
-
 fn whole(share: f64) -> i64 {
     (share * 100.0).round() as i64
 }
@@ -107,7 +94,7 @@ pub fn blurred(rows: &[&TrackRecordRow]) -> bool {
     rows.iter().any(|row| {
         let target = row.in_range.target;
         let share = row.in_range.corrected;
-        let (lo, hi) = wilson(share, row.n);
+        let (lo, hi) = (row.in_range.lo, row.in_range.hi);
         [share, lo, hi]
             .iter()
             .any(|n| *n != target && whole(*n) == whole(target))
@@ -203,7 +190,7 @@ fn columns(width: usize) -> Columns {
 fn cells(row: &TrackRecordRow, width: usize) -> (Vec<Seg>, usize) {
     let at = |share: f64| (share.clamp(0.0, 1.0) * (width - 1) as f64).round() as usize;
     let share = row.in_range.corrected;
-    let (lo, hi) = wilson(share, row.n);
+    let (lo, hi) = (row.in_range.lo, row.in_range.hi);
     let mut cells = vec![Seg::Gap; width];
     for slot in cells.iter_mut().take(at(hi) + 1).skip(at(lo)) {
         *slot = Seg::Range;
@@ -328,7 +315,7 @@ pub fn detail_lines(
     let theme = &model.theme;
     let width = area.width.saturating_sub(2) as usize;
     let sep = if model.ascii { "-" } else { "·" };
-    let (lo, hi) = wilson(row.in_range.corrected, row.n);
+    let (lo, hi) = (row.in_range.lo, row.in_range.hi);
     let compact = area.height < 9;
     let mut lines = text_lines(&row.label.say.text, width, bold(theme.text));
     if !compact {

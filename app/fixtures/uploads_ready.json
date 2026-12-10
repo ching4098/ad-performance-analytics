@@ -1,5 +1,5 @@
 {
-  "contract": "1.9.0",
+  "contract": "1.12.0",
   "command": "uploads",
   "as_of": "2026-01-09",
   "data": {
@@ -8,6 +8,7 @@
         "upload_id": "04f66c9e3110da87",
         "file": "total_0.csv",
         "platform": "generic",
+        "breakdown": [],
         "known_at": "2026-01-01",
         "rows": 4
       },
@@ -15,6 +16,9 @@
         "upload_id": "414970be54924bff",
         "file": "device_0.csv",
         "platform": "generic",
+        "breakdown": [
+          "device"
+        ],
         "known_at": "2026-01-01",
         "rows": 8
       },
@@ -22,6 +26,7 @@
         "upload_id": "ae2ed3352b5957f4",
         "file": "total_1.csv",
         "platform": "generic",
+        "breakdown": [],
         "known_at": "2026-01-02",
         "rows": 8
       },
@@ -29,6 +34,9 @@
         "upload_id": "b85fbacd1341de9d",
         "file": "device_1.csv",
         "platform": "generic",
+        "breakdown": [
+          "device"
+        ],
         "known_at": "2026-01-02",
         "rows": 16
       },
@@ -36,6 +44,9 @@
         "upload_id": "0512e3030a93081a",
         "file": "device_2.csv",
         "platform": "generic",
+        "breakdown": [
+          "device"
+        ],
         "known_at": "2026-01-03",
         "rows": 24
       },
@@ -43,6 +54,7 @@
         "upload_id": "84357d23b8f18ef1",
         "file": "total_2.csv",
         "platform": "generic",
+        "breakdown": [],
         "known_at": "2026-01-03",
         "rows": 12
       },
@@ -50,6 +62,9 @@
         "upload_id": "1aecf0b8f395798b",
         "file": "device_3.csv",
         "platform": "generic",
+        "breakdown": [
+          "device"
+        ],
         "known_at": "2026-01-04",
         "rows": 32
       },
@@ -57,6 +72,7 @@
         "upload_id": "8fae960443db50cc",
         "file": "total_3.csv",
         "platform": "generic",
+        "breakdown": [],
         "known_at": "2026-01-04",
         "rows": 16
       },
@@ -64,6 +80,9 @@
         "upload_id": "301c7c5cb26b8fc5",
         "file": "device_4.csv",
         "platform": "generic",
+        "breakdown": [
+          "device"
+        ],
         "known_at": "2026-01-05",
         "rows": 40
       },
@@ -71,6 +90,7 @@
         "upload_id": "6e34dad0826cf21b",
         "file": "total_4.csv",
         "platform": "generic",
+        "breakdown": [],
         "known_at": "2026-01-05",
         "rows": 20
       },
@@ -78,6 +98,7 @@
         "upload_id": "e316ac577a40da01",
         "file": "total_5.csv",
         "platform": "generic",
+        "breakdown": [],
         "known_at": "2026-01-06",
         "rows": 24
       },
@@ -85,6 +106,9 @@
         "upload_id": "fc377ecef8e3ec0b",
         "file": "device_5.csv",
         "platform": "generic",
+        "breakdown": [
+          "device"
+        ],
         "known_at": "2026-01-06",
         "rows": 48
       },
@@ -92,6 +116,9 @@
         "upload_id": "5507b61d1b000f60",
         "file": "device_6.csv",
         "platform": "generic",
+        "breakdown": [
+          "device"
+        ],
         "known_at": "2026-01-07",
         "rows": 56
       },
@@ -99,6 +126,7 @@
         "upload_id": "d061f6175ac248d1",
         "file": "total_6.csv",
         "platform": "generic",
+        "breakdown": [],
         "known_at": "2026-01-07",
         "rows": 28
       },
@@ -106,6 +134,9 @@
         "upload_id": "5e520054ca1fef9a",
         "file": "device_7.csv",
         "platform": "generic",
+        "breakdown": [
+          "device"
+        ],
         "known_at": "2026-01-08",
         "rows": 64
       },
@@ -113,6 +144,7 @@
         "upload_id": "7828283b35c87d34",
         "file": "total_7.csv",
         "platform": "generic",
+        "breakdown": [],
         "known_at": "2026-01-08",
         "rows": 32
       },
@@ -120,6 +152,9 @@
         "upload_id": "9bc002a45d84f2c6",
         "file": "device_8.csv",
         "platform": "generic",
+        "breakdown": [
+          "device"
+        ],
         "known_at": "2026-01-09",
         "rows": 64
       },
@@ -127,6 +162,7 @@
         "upload_id": "c6137dc00930be48",
         "file": "total_8.csv",
         "platform": "generic",
+        "breakdown": [],
         "known_at": "2026-01-09",
         "rows": 32
       }

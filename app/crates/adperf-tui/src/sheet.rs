@@ -82,6 +82,7 @@ pub fn verdict_word(verdict: Verdict) -> &'static str {
     match verdict {
         Verdict::Approved => "Approve",
         Verdict::Rejected => "Reject",
+        Verdict::Pending => "Undo",
     }
 }
 

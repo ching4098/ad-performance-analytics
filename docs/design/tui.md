@@ -160,7 +160,7 @@ It is not a screen. It opens as a side panel at 100 columns or wider and as a fu
  Track record: none yet.   Uploads: 2 files          y copy id   Esc close
 ```
 
-`y` copies the `estimate_id` (an OSC 52 write, which no terminal confirms; see [Terminal support](#terminal-support)). `ExplainPayload.track_record` is `NoRecord` or `Calibrated{say, calibration}`; the panel prints the `say`.
+`y` copies the `estimate_id` (an OSC 52 write, which no terminal confirms; see [Terminal support](#terminal-support)). `ExplainPayload.track_record` is `NoRecord` or `Calibrated{say, calibration}`; the panel prints the `say`. Not built yet. When it is, the uploads line names each source from `ExplainPayload.sources` (contract 1.10.0), one per line: the file, the day it became known and its row count, as the Data screen lists uploads. An id in `uploads` with no source (rows that carry no `upload_id`, see [contract.md](contract.md)) prints as the bare id.
 
 ### Campaign (`campaigns/{id}`, `segments/{campaign}`)
 
@@ -219,7 +219,7 @@ The summary and each path line are the engine's `Say`. No row uses "good" or "ba
 
 ### Record (`track-record` -> `TrackRecordPayload`)
 
-Built (digit `4`). One panel lists both tables of the payload, `by_made_at` then `by_size`, under a heading line each, with one row per scored kind. A row shows the kind (analysis name, horizon words from `analysis.params`, and the `stratum`), `n`, a range bar, the share that landed (`in_range.corrected`) and the honesty label word for `label.code`. The bar spans the 95% Wilson interval of `corrected` over `n`, the point is `corrected`, and the aim line sits at `in_range.target`. A share shows whole percent, and one decimal when rounding would hide that it differs from the aim, the same rule as the app. The detail panel under the list holds the engine's `label.say` and `say` for the selected row, with `n`, the share, its interval and the aim. A table with nothing scored shows its own `say` and no row. `median_error` is not shown. The label carries no good or bad colour. The empty, computing, stale and failed answers draw as on every screen.
+Built (digit `4`). One panel lists both tables of the payload, `by_made_at` then `by_size`, under a heading line each, with one row per scored kind. A row shows the kind (analysis name, horizon words from `analysis.params`, and the `stratum`), `n`, a range bar, the share that landed (`in_range.corrected`) and the honesty label word for `label.code`. The bar spans `in_range.lo` to `in_range.hi`, the 95% Wilson interval the engine serves (contract 1.10.0), the point is `corrected`, and the aim line sits at `in_range.target`. A share shows whole percent, and one decimal when rounding would hide that it differs from the aim, the same rule as the app. The detail panel under the list holds the engine's `label.say` and `say` for the selected row, with `n`, the share, its interval and the aim. A table with nothing scored shows its own `say` and no row. `median_error` is not shown. The label carries no good or bad colour. The empty, computing, stale and failed answers draw as on every screen.
 
 ```
  Can I trust these ranges?

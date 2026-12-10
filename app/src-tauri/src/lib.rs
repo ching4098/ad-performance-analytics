@@ -49,7 +49,7 @@ impl Shared {
             state_dir: self.locations.state_dir.clone(),
             timeout: START_TIMEOUT,
             interval: Duration::from_millis(150),
-            probe_timeout: Duration::from_secs(2),
+            probe_timeout: service::PROBE_WAIT,
         }
     }
 

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Iterable
-from datetime import date
+from datetime import date, timedelta
 from statistics import NormalDist
 from typing import TYPE_CHECKING
 
@@ -13,7 +13,9 @@ from adperf.contract.types import (
     Honesty,
     NextStep,
     NoRecord,
+    Reminder,
     Say,
+    UploadRow,
 )
 
 from . import _delay
@@ -25,6 +27,7 @@ from ._types import (
     Flag,
     Issue,
     Metric,
+    PreviewLevel,
     Reason,
     ScorecardRow,
     Severity,
@@ -359,7 +362,9 @@ def record(est: Estimate) -> Calibrated | NoRecord:
     )
 
 
-def explanation_of(est: Estimate, upload_issues: Iterable[Issue]) -> ExplainPayload:
+def explanation_of(
+    est: Estimate, upload_issues: Iterable[Issue], sources: list[UploadRow]
+) -> ExplainPayload:
     f = est.finding
     because = [
         Say(code=f"step.{s.code}", text=STEP_TEMPLATES[s.code](s.values)) for s in f.evidence.steps
@@ -380,6 +385,7 @@ def explanation_of(est: Estimate, upload_issues: Iterable[Issue]) -> ExplainPayl
         caveats=caveats,
         track_record=record(est),
         uploads=list(f.evidence.upload_ids),
+        sources=sources,
     )
 
 
@@ -398,7 +404,9 @@ def unmet(u: Unmet) -> tuple[Say, tuple[NextStep, ...]]:
             dims = [f"--dimension {d}=Header" for d in key.split("+") if d]
             steps = (_upload(f"Upload an export {what}", *dims),)
         case Reason.MISSING_COLUMN:
-            text = f"The export has no {v['columns']} column."
+            key = str(v.get("breakdown", ""))
+            where = f"The export broken down by {key}" if key else "The export"
+            text = f"{where} has no {v['columns']} column."
         case Reason.NEEDS_SEGMENT:
             text = (
                 "Upload an export broken down by a segment (device, age, placement, ...); "
@@ -444,6 +452,27 @@ def unmet(u: Unmet) -> tuple[Say, tuple[NextStep, ...]]:
             has = "has" if chosen is Metric.CTR else "has no"
             text = f"Segments are ranked by {chosen.words} instead: the export {has} impressions."
     return Say(code=f"unmet.{u.code.value}", text=text), steps
+
+
+def reminders(u: Unmet) -> tuple[Reminder, ...]:
+    v = u.values
+    if u.code not in (Reason.SINGLE_UPLOAD, Reason.NEEDS_RESTATED_HISTORY) or not v["after"]:
+        return ()
+    on = _date(v["after"])
+    horizon = int(v["horizon"])
+    last = on - timedelta(days=horizon)
+    return (
+        Reminder(
+            on=on,
+            say=Say(
+                code=f"remind.{u.code.value}",
+                text=(
+                    f"Deliveries up to {last:%d %b} are now {horizon} days old. Upload those "
+                    "dates again so the engine can learn how late conversions arrive."
+                ),
+            ),
+        ),
+    )
 
 
 def _again(v: dict[str, float | int | str]) -> tuple[NextStep, ...]:
@@ -630,14 +659,16 @@ JUDGEABLE_WIDTH = 0.20
 
 
 def wilson(share: float, n: int) -> tuple[float, float]:
+    if n == 0:
+        return 0.0, 1.0
     z2 = WILSON_Z**2
     centre = (share + z2 / (2 * n)) / (1 + z2 / n)
     half = WILSON_Z * math.sqrt(share * (1 - share) / n + z2 / (4 * n * n)) / (1 + z2 / n)
     return centre - half, centre + half
 
 
-def honesty(n: int, share: float, target: float) -> Honesty:
-    lo, hi = wilson(share, n)
+def honesty(n: int, interval: tuple[float, float], target: float) -> Honesty:
+    lo, hi = interval
     if hi - lo > JUDGEABLE_WIDTH:
         return Honesty(
             code="too_few_to_judge",
@@ -687,7 +718,7 @@ NOTHING_SCORED = Say(code="record.none", text="no forecast has been scored yet")
 
 def upload_preview(p: PreparedUpload, already_loaded: bool) -> Say:
     first, last = p.rows["date"].min(), p.rows["date"].max()
-    if p.blocked:
+    if p.level is PreviewLevel.BLOCK:
         return Say(code="upload.blocked", text="Nothing is written. The file has a problem to fix.")
     if already_loaded:
         return Say(
@@ -700,7 +731,7 @@ def upload_preview(p: PreparedUpload, already_loaded: bool) -> Say:
 
 
 def upload_steps(p: PreparedUpload, already_loaded: bool) -> tuple[NextStep, ...]:
-    if p.blocked or already_loaded:
+    if p.level is PreviewLevel.BLOCK or already_loaded:
         return ()
     flags = ["--platform", p.platform, "--known-at", p.known_at.isoformat()]
     flags += [f'--dimension {d}="{p.matched[d]}"' for d in p.breakdown.dims if d in p.matched]

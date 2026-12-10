@@ -4,9 +4,11 @@ import enum
 import hashlib
 import json
 import math
+from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import date
-from typing import Literal, NewType
+from functools import cached_property
+from typing import Literal, NamedTuple, NewType
 
 Dimension = NewType("Dimension", str)
 
@@ -290,7 +292,7 @@ class Estimate:
     value: Interval
     calibration: CalibrationUsed
 
-    @property
+    @cached_property
     def estimate_key(self) -> str:
         s, c = self.finding.subject, self.finding.commitment
         window = (c.target.date_from, c.target.date_to) if c else None
@@ -307,7 +309,7 @@ class Estimate:
             self.as_of,
         )
 
-    @property
+    @cached_property
     def estimate_id(self) -> str:
         cal = self.calibration
         return _digest(
@@ -389,6 +391,46 @@ class IssueCode(enum.Enum):
     CUT_MISMATCH = "cut_mismatch"
     RESTATED_DOWN = "restated_down"
     BACKFILL_DRIFT = "backfill_drift"
+    MEASURE_LOST = "measure_lost"
+    NEGATIVE_SPEND = "negative_spend"
+    FUTURE_ROWS = "future_rows"
+    OVERLAPS_UPLOAD = "overlaps_upload"
+
+
+class PreviewLevel(enum.Enum):
+    OK = "ok"
+    WARN = "warn"
+    BLOCK = "block"
+
+
+class Policy(NamedTuple):
+    severity: Severity
+    overridable: bool = False
+
+
+POLICY: Mapping[IssueCode, Policy] = {
+    IssueCode.UNMAPPED_BREAKDOWN: Policy(Severity.BLOCK),
+    IssueCode.UNPARSED_NUMBERS: Policy(Severity.WARN),
+    IssueCode.UNKNOWN_HEADERS: Policy(Severity.INFO),
+    IssueCode.DROPPED_ROWS: Policy(Severity.INFO),
+    IssueCode.IMPOSSIBLE_COUNTS: Policy(Severity.WARN),
+    IssueCode.DATE_GAPS: Policy(Severity.WARN),
+    IssueCode.MIXED_CURRENCY: Policy(Severity.BLOCK, overridable=True),
+    IssueCode.CUT_MISMATCH: Policy(Severity.WARN),
+    IssueCode.RESTATED_DOWN: Policy(Severity.WARN),
+    IssueCode.BACKFILL_DRIFT: Policy(Severity.WARN),
+    IssueCode.MEASURE_LOST: Policy(Severity.BLOCK, overridable=True),
+    IssueCode.NEGATIVE_SPEND: Policy(Severity.BLOCK, overridable=True),
+    IssueCode.FUTURE_ROWS: Policy(Severity.BLOCK),
+    IssueCode.OVERLAPS_UPLOAD: Policy(Severity.WARN),
+}
+
+_LEVEL_OF: Mapping[Severity, PreviewLevel] = {
+    Severity.BLOCK: PreviewLevel.BLOCK,
+    Severity.WARN: PreviewLevel.WARN,
+    Severity.INFO: PreviewLevel.OK,
+}
+_LEVELS = tuple(PreviewLevel)
 
 
 @dataclass(frozen=True)
@@ -397,6 +439,18 @@ class Issue:
     severity: Severity
     count: int
     detail: str
+    overridable: bool = False
+    accepted: bool = False
+
+    @classmethod
+    def of(cls, code: IssueCode, count: int, detail: str) -> Issue:
+        policy = POLICY[code]
+        return cls(code, policy.severity, count, detail, policy.overridable)
+
+
+def level_of(issues: Iterable[Issue]) -> PreviewLevel:
+    worst = max((_LEVELS.index(_LEVEL_OF[i.severity]) for i in issues), default=0)
+    return _LEVELS[worst]
 
 
 @dataclass(frozen=True)
@@ -404,8 +458,15 @@ class QualityReport:
     issues: tuple[Issue, ...] = ()
 
     @property
-    def blocked(self) -> bool:
-        return any(i.severity is Severity.BLOCK for i in self.issues)
+    def level(self) -> PreviewLevel:
+        return level_of(self.issues)
+
+    def blocking(self, accepted: Collection[IssueCode] = ()) -> tuple[Issue, ...]:
+        return tuple(
+            i
+            for i in self.issues
+            if i.severity is Severity.BLOCK and not (i.overridable and i.code in accepted)
+        )
 
     def to_json(self) -> str:
         return json.dumps(
@@ -415,6 +476,8 @@ class QualityReport:
                     "severity": i.severity.value,
                     "count": i.count,
                     "detail": i.detail,
+                    "overridable": i.overridable,
+                    "accepted": i.accepted,
                 }
                 for i in self.issues
             ]
@@ -424,7 +487,14 @@ class QualityReport:
     def from_json(cls, text: str) -> QualityReport:
         return cls(
             tuple(
-                Issue(IssueCode(d["code"]), Severity(d["severity"]), d["count"], d["detail"])
+                Issue(
+                    IssueCode(d["code"]),
+                    Severity(d["severity"]),
+                    d["count"],
+                    d["detail"],
+                    d.get("overridable", False),
+                    d.get("accepted", False),
+                )
                 for d in json.loads(text)
             )
         )

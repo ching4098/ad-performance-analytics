@@ -9,12 +9,13 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Literal, TypeVar
 from urllib.parse import parse_qs
 
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from adperf import __version__, engine
+from adperf import __version__, engine, errors
 from adperf.contract.types import (
     CONTRACT_VERSION,
     AnyEnvelope,
+    Code,
     Computing,
     Empty,
     Envelope,
@@ -28,6 +29,7 @@ from adperf.contract.types import (
     StaleAnswer,
     UploadCommitted,
 )
+from adperf.inputs.limits import MAX_UPLOAD
 from adperf.platforms import AUTO
 
 from . import say
@@ -39,7 +41,6 @@ if TYPE_CHECKING:
     from .app import Service
 
 MAX_BODY = 1024 * 1024
-MAX_UPLOAD = 256 * 1024 * 1024
 DECISION_WAIT = 2.0
 
 
@@ -293,11 +294,12 @@ def jobs(svc: Service, req: Request) -> Reply:
 
 
 def uploads(svc: Service, req: Request) -> Reply:
+    as_of = req.day("as_of")
     with svc.reader() as cur:
         try:
-            return Reply(200, engine.uploads_view(cur))
+            return Reply(200, engine.uploads_view(cur, as_of=as_of))
         except engine.EmptyLedger:
-            return Reply(200, _empty("uploads", None))
+            return Reply(200, _empty("uploads", as_of))
 
 
 def job(svc: Service, req: Request) -> Reply:
@@ -323,7 +325,7 @@ def events(svc: Service, req: Request) -> Reply:
 
 class DecisionRequest(Body):
     id: str
-    verdict: Literal["approved", "rejected"]
+    verdict: Literal["pending", "approved", "rejected"]
     note: str | None = None
     as_of: date | None = None
 
@@ -336,7 +338,7 @@ def decision(svc: Service, req: Request) -> Reply:
         day = body.as_of or engine.latest_estimates_day(con) or date.today()
         return Done(
             engine.decision_view(rec, day),
-            Say(code="decision.recorded", text=f"Recorded: {body.verdict}."),
+            say.decision(body.verdict),
             reread=lambda cur: engine.decision_view(rec, day),
         )
 
@@ -371,20 +373,19 @@ def _dimensions(items: list[str]) -> dict[str, str]:
 
 
 def _prepared(svc: Service, file: Path, request: PreviewRequest) -> Reply:
-    try:
-        prepared = engine.prepare_upload(
-            file,
-            platform=request.platform,
-            known_at=request.known_at or date.today(),
-            currency=request.currency,
-            mapping=None,
-            dimensions=request.dimensions,
-        )
-    except ValueError as exc:
-        raise Refusal(400, "unreadable_upload", str(exc)) from None
-    svc.keep(prepared)
+    prepared = engine.prepare_upload(
+        file,
+        platform=request.platform,
+        known_at=request.known_at or date.today(),
+        currency=request.currency,
+        mapping=None,
+        dimensions=request.dimensions,
+        today=date.today(),
+    )
     with svc.reader() as cur:
+        prepared = engine.note_overlap(cur, prepared)
         loaded = engine.is_loaded(cur, prepared.upload_id)
+    svc.keep(prepared)
     return Reply(
         200,
         engine.upload_preview_view(prepared, already_loaded=loaded),
@@ -396,7 +397,9 @@ def preview(svc: Service, req: Request) -> Reply:
         request = req.json(PreviewRequest)
         file = Path(request.path)
         if not file.is_file():
-            raise Refusal(400, "no_such_file", f"{request.path} is not a file")
+            raise errors.Refusal(
+                Code.unreadable_file, f"{request.path} is not a file.", field="path"
+            )
         return _prepared(svc, file, request)
     request = PreviewRequest(
         path="",
@@ -421,6 +424,7 @@ def preview(svc: Service, req: Request) -> Reply:
 
 class CommitRequest(Body):
     upload_id: str
+    accepted: list[engine.IssueCode] = Field(default_factory=list)
 
 
 def _committed(
@@ -434,12 +438,11 @@ def commit(svc: Service, req: Request) -> Reply:
     body = req.json(CommitRequest)
     prepared = svc.prepared(body.upload_id)
     if prepared is None:
-        raise Refusal(409, "upload_unknown", "Preview this upload again before writing it.")
-    if prepared.blocked:
-        raise Refusal(409, "upload_blocked", "Nothing is written. The file has a problem to fix.")
+        raise errors.Refusal(Code.unknown_upload, "That upload is not waiting to be written.")
+    engine.refuse_unaccepted(prepared, body.accepted)
 
     def work(con: duckdb.DuckDBPyConnection) -> Done:
-        report = engine.commit_upload(con, prepared)
+        report = engine.commit_upload(con, prepared, body.accepted)
         return Done(
             engine.upload_committed_view(report),
             engine.say.upload_committed(report.rows),

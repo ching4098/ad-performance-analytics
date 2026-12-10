@@ -20,7 +20,7 @@ Settings (environment `ADPERF_*` or `.env`):
 | `service_origins` | `[]` | `Origin` values allowed through (for a WebView, for example `tauri://localhost`) |
 | `service_dir` | per user, see below | Where `service.json` lives |
 
-`service.json` is in a per-user state directory, never in `data_dir` (which may sit in a repository or a shared folder): `%LOCALAPPDATA%\adperf\<8 hex of sha1(ledger path)>\` on Windows, `~/Library/Application Support/adperf/<same>/` on macOS, `$XDG_STATE_HOME/adperf/<same>/` elsewhere. It holds `{pid, port, token, service_id, engine, contract}`. It is replaced atomically, removed on clean exit only if it still names this service, and left behind by a crash. A stale file is harmless, and `adperf service stop` removes it. `status` and `stop` call a file stale only when its recorded pid is gone, its port refuses the connection, or something that is not this service answers there (not HTTP, not a `hello`, or a non-200). A service that is alive but slow to answer is reported as busy, and its file is kept.
+`service.json` is in a per-user state directory, never in `data_dir` (which may sit in a repository or a shared folder): `%LOCALAPPDATA%\adperf\<8 hex of sha1(ledger path)>\` on Windows, `~/Library/Application Support/adperf/<same>/` on macOS, `$XDG_STATE_HOME/adperf/<same>/` elsewhere. It holds `{pid, port, token, service_id, engine, contract}`. It is replaced atomically, removed on clean exit only if it still names this service, and left behind by a crash. A stale file is harmless, and `adperf service stop` removes it. `status` and `stop` call a file stale only when its recorded pid is gone, its port refuses the connection, or something that is not this service answers there (not HTTP, not a `hello`, or a non-200). A service whose pid is alive and whose port does not refuse, but which has not answered a `hello` yet, is reported as silent ("running, but has not answered yet"), and its file is kept. `status` and `stop` wait up to 15 s for it and say so on stderr; a served command only checks that the pid is alive and the port accepts a connection. The verdicts and the 2 s first wait are fixed in `docs/contract/service-probe.json`, and the Python and Rust clients each test their own against it.
 
 `stop` is the last step of a drain, in this order: stop accepting requests, wait for the requests already running, finish the queued and running jobs, close the ledger, remove `service.json`, exit. `service stop` returns when the file is gone, so the ledger is free by then and an immediate `adperf serve` starts.
 
@@ -63,7 +63,7 @@ A finished job keeps its `result` for `RESULT_TTL` (60 s) and then drops it; the
 
 ## Routes
 
-Every response is an `Envelope` of the contract (`1.9.0`). Errors are `Envelope[Say]` with a code `service.<name>`, except auth failures, which have no body.
+Every response is an `Envelope` of the contract (`1.12.0`). Errors are `Envelope[Say]` with a code `service.<name>`, except auth failures, which have no body. A refusal of an upload (`uploads/preview`, `uploads/commit`) is `Envelope[RefusalPayload]`: the `Say` plus `kind`, `field` and `next_steps`, with the status from `adperf.errors.RULES`.
 
 | Route | Verb | Answer |
 |---|---|---|
@@ -73,14 +73,14 @@ Every response is an `Envelope` of the contract (`1.9.0`). Errors are `Envelope[
 | `campaigns/{id}?as_of=` | GET | `CampaignPayload`: the campaign's totals and, per delay-forecast horizon, one `DayForecast` per delivery day. 404 `no_such_campaign` for an id the ledger never logged or several campaigns share, before any job is queued |
 | `segments/{campaign}?as_of=` | GET | `SegmentsPayload`: each cut's ranked claims and a `Lead`: `Clear` carries the run's own `Rec` (its verdict follows decisions at once), `Unclear` says `too_close`, `thin` or `alone` in an engine sentence |
 | `readiness?as_of=` | GET | `CapabilitiesPayload` |
-| `recommendations?as_of=&limit=` | GET | `BriefPayload` |
+| `recommendations?as_of=&limit=` | GET | `BriefPayload`: the pending `items`, the follow-ups, and `decided`, the day's picks that have a verdict, newest decision first |
 | `changes?as_of=&since=` | GET | `ChangesPayload` |
 | `track-record?as_of=` | GET | `TrackRecordPayload` |
-| `uploads` | GET | `UploadsPayload{uploads}`: one `UploadRow{upload_id, file, platform, known_at, rows}` per upload the ledger holds, oldest `known_at` first. `as_of` is the latest `known_at`. An empty ledger answers `Empty` like every answer route |
-| `why/{estimate_id}` | GET | `ExplainPayload`; 404 for no or several matches |
-| `decision` | POST `{id, verdict, note?, as_of?}` | `Rec`. Waits up to 2 seconds for the write; otherwise 202 and a `Job`. Repeating a decision gives the same answer |
+| `uploads?as_of=` | GET | `UploadsPayload{uploads}`: one `UploadRow{upload_id, file, platform, breakdown, known_at, rows}` per upload the ledger holds, oldest `known_at` first. With `as_of`, only uploads known by that day, and the envelope `as_of` is that day. Without it, `as_of` is the latest `known_at`. An empty ledger answers `Empty` like every answer route |
+| `why/{estimate_id}` | GET | `ExplainPayload`, with `sources` naming each evidence upload the ledger records (an id with no upload row has none); 404 for no or several matches |
+| `decision` | POST `{id, verdict, note?, as_of?}` | `Rec`. `verdict` is `approved`, `rejected` or `pending`; `pending` undoes a decision (the row leaves `engine.decisions`, so the pick is back in the brief's `items`, and an approval's follow-up and note go with it) and is a no-op for one nobody decided. Waits up to 2 seconds for the write; otherwise 202 and a `Job`. Repeating a decision gives the same answer |
 | `uploads/preview` | POST | `UploadPreview`, nothing written. Body: JSON `{path, platform?, known_at?, currency?, dimensions?}` (`platform` is a key from `platforms.PLATFORMS` or `auto`, which scores each platform mapping's own headers against the file and falls back to `generic` on a tie or no match) for a local file, or the file's bytes as `application/octet-stream` with `?name=&platform=&known_at=&currency=&dimension=name=Header` |
-| `uploads/commit` | POST `{upload_id}` | 202 and a `Job`. It writes the object the preview built, kept in memory (the last four). An unknown or blocked upload is 409 |
+| `uploads/commit` | POST `{upload_id, accepted?}` | 202 and a `Job`. It writes the object the preview built, kept in memory (the last four). An unknown upload, or one with a block whose code is not overridable or not in `accepted`, is 409 |
 | `jobs`, `jobs/{id}` | GET | `JobsPayload`, `Job`; a done job with an envelope is a `FinishedJob` that adds `result` (the decision `Rec`, the `UploadCommitted` built from the commit's report, or the recompute's answer as first computed). Read routes keep returning the cached answer, whose `newly_logged` is 0 |
 | `events?after=N&wait=25` | GET | `EventsPayload{cursor, events}`. Holds up to `wait` seconds (a finite number, 0 or more, else 400; cap 30) until something newer than `after` exists. A `cursor` lower than the `after` you sent means the service restarted |
 | `shutdown` | POST `{}` | 202; the service drains its queue and exits |

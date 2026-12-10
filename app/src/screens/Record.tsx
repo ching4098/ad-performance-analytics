@@ -1,6 +1,6 @@
 import type { AnalysisRef, TrackRecordPayload, TrackRecordRow } from "../../generated/contract";
 import { type Reply, type TrackRecordAnswer, call, parseTrackRecord } from "../api";
-import { count, day, onePercent, wholePercent, wilson } from "../format";
+import { count, day, onePercent, wholePercent } from "../format";
 import { Body, useAnswer } from "../shared";
 
 const LABELS: Record<TrackRecordRow["label"]["code"], string> = {
@@ -34,8 +34,7 @@ export function kindOf(analysis: AnalysisRef, stratum: string): string {
 
 export function coverageFormat(rows: TrackRecordRow[]): (n: number) => string {
   const blurred = rows.some((row) => {
-    const { corrected, target } = row.in_range;
-    const [lo, hi] = wilson(corrected, row.n);
+    const { corrected, target, lo, hi } = row.in_range;
     return [corrected, lo, hi].some((n) => n !== target && wholePercent(n) === wholePercent(target));
   });
   return blurred ? onePercent : wholePercent;
@@ -51,8 +50,7 @@ function aimWords(targets: number[]): string {
 }
 
 function Coverage({ row, pct }: { row: TrackRecordRow; pct: (n: number) => string }) {
-  const share = row.in_range.corrected;
-  const [lo, hi] = wilson(share, row.n);
+  const { corrected: share, lo, hi } = row.in_range;
   const text = `${pct(share)} landed in range, 95% interval ${pct(lo)} to ${pct(hi)}`;
   return (
     <>

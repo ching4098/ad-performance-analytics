@@ -8,6 +8,7 @@ import subprocess
 import sys
 import threading
 import time
+import typing
 from pathlib import Path
 
 import pytest
@@ -26,6 +27,7 @@ from adperf.contract.types import (
     HelloPayload,
     Job,
     JobsPayload,
+    RefusalPayload,
     Say,
     StaleAnswer,
     UploadsPayload,
@@ -435,6 +437,46 @@ def test_a_blocked_or_unknown_upload_cannot_be_committed_and_a_bad_file_is_refus
     assert status == 400
 
 
+def test_a_lossy_upload_commits_only_with_its_code_accepted(served):
+    svc = served()
+    c = Client(svc)
+    status, env = c.post("/uploads/preview", {"path": str(META), "platform": "google_ads"})
+    assert status == 200 and env.data.level == "block" and env.data.blocked
+    upload_id = env.data.upload_id
+    status, env = c.post("/uploads/commit", {"upload_id": upload_id})
+    assert status == 409 and "measure_lost" in env.data.text
+    status, env = c.post(
+        "/uploads/commit", {"upload_id": upload_id, "accepted": ["negative_spend"]}
+    )
+    assert status == 409
+    status, env = c.post("/uploads/commit", {"upload_id": upload_id, "accepted": ["measure_lost"]})
+    assert status == 202
+    assert c.until_job_done(env.data.id).state == "done"
+
+
+@pytest.mark.parametrize(
+    ("body", "kind", "status"),
+    [
+        (b"", "empty_file", 400),
+        (bytes(range(256)) * 8, "binary_file", 400),
+        (b"date,campaign_id,spend,impressions,clicks\n", "empty_file", 400),
+        (b"\xef\xbb\xbf", "empty_file", 400),
+    ],
+)
+def test_a_file_that_cannot_be_read_is_refused_with_a_typed_envelope(served, body, kind, status):
+    c = Client(served())
+    got, _, raw = c.call(
+        "POST",
+        "/uploads/preview?name=export.csv",
+        body=body,
+        content_type="application/octet-stream",
+    )
+    env = ANY.validate_json(raw)
+    assert got == status and isinstance(env.data, RefusalPayload)
+    assert env.data.kind == kind and env.data.field == "upload"
+    assert env.data.code == f"input.{kind}" and env.data.next_steps
+
+
 def test_decisions_are_recorded_in_order_and_twice_is_the_same_answer(served):
     svc = served()
     c = Client(svc)
@@ -500,8 +542,8 @@ def test_the_uploads_route_lists_what_the_ledger_holds(served, settings):
     ledger = engine_ledger(settings)
     try:
         held = ledger.execute(
-            "SELECT upload_id, source_file, platform, known_at, rows FROM engine.uploads "
-            "ORDER BY known_at, upload_id"
+            "SELECT upload_id, source_file, platform, breakdown, known_at, rows "
+            "FROM engine.uploads ORDER BY known_at, upload_id"
         ).fetchall()
     finally:
         ledger.close()
@@ -510,10 +552,147 @@ def test_the_uploads_route_lists_what_the_ledger_holds(served, settings):
     assert isinstance(env.data, UploadsPayload)
     assert env.command == "uploads"
     assert held
-    assert [(u.upload_id, u.file, u.platform, u.known_at, u.rows) for u in env.data.uploads] == [
-        tuple(row) for row in held
-    ]
+    assert [
+        (u.upload_id, u.file, u.platform, "+".join(u.breakdown), u.known_at, u.rows)
+        for u in env.data.uploads
+    ] == [tuple(row) for row in held]
+    assert {tuple(u.breakdown) for u in env.data.uploads} == {(), ("device",)}
     assert env.as_of == max(u.known_at for u in env.data.uploads)
+
+
+def test_the_uploads_route_as_of_a_day_lists_only_what_was_known_by_then(served):
+    c = Client(served())
+    _, everything = c.get("/uploads")
+
+    status, early = c.get(f"/uploads?as_of={day(2).isoformat()}")
+
+    assert status == 200 and early.as_of == day(2)
+    assert early.data.uploads == [u for u in everything.data.uploads if u.known_at <= day(2)]
+    assert 0 < len(early.data.uploads) < len(everything.data.uploads)
+    assert c.get("/uploads?as_of=yesterday")[0] == 400
+
+
+def test_why_names_its_source_uploads_as_the_uploads_route_lists_them(served):
+    c = Client(served())
+    _, run = c.get(f"/run?as_of={AS_OF}")
+    estimate = run.data.totals[0].number.estimate_id
+
+    _, env = c.get(f"/why/{estimate}")
+    _, listed = c.get("/uploads")
+
+    by_id = {u.upload_id: u for u in listed.data.uploads}
+    assert env.data.sources
+    assert [s.upload_id for s in env.data.sources] == env.data.uploads
+    assert all(s == by_id[s.upload_id] for s in env.data.sources)
+
+
+def test_why_on_rows_without_an_upload_id_names_their_file_and_has_no_source_for_it(
+    served, settings, tmp_path
+):
+    from datetime import date, timedelta
+
+    from adperf.sources.base import get_source
+
+    today = date.today()
+    export = tmp_path / "legacy.csv"
+    export.write_text(
+        "date,campaign_id,campaign_name,impressions,clicks,spend,conversions\n"
+        + "".join(
+            f"{(today - timedelta(days=t)).isoformat()},legacy,Legacy,2000,100,10,5\n"
+            for t in range(1, 10)
+        ),
+        encoding="utf-8",
+    )
+    source = get_source("upload_csv", file=str(export), platform="generic", settings=settings)
+    ledger = engine_ledger(settings)
+    try:
+        (loaded,) = source.load(ledger, source.fetch(tmp_path / "landing"))
+        est = next(
+            e
+            for e in engine.run(ledger, as_of=today).totals
+            if e.finding.subject.entity.key == "legacy"
+        )
+    finally:
+        ledger.close()
+    legacy_file = loaded.file.name
+    c = Client(served())
+
+    status, env = c.get(f"/why/{est.estimate_id}")
+
+    assert status == 200
+    assert env.data.uploads == [legacy_file]
+    assert env.data.sources == []
+
+
+def _fresh(c: Client, path: str):
+    status, env = c.get(path)
+    if status == 202:
+        c.until_job_done(env.data.job.id)
+        status, env = c.get(path)
+    assert status == 200, path
+    return env.data
+
+
+def _thirty_day_reasons(c: Client, as_of: str):
+    data = _fresh(c, f"/campaigns/c1?as_of={as_of}")
+    (thirty,) = [g for g in data.unavailable if g.analysis.params == "horizon=30"]
+    return thirty.reasons
+
+
+def test_the_30_day_forecasts_reason_carries_the_day_to_upload_again(served):
+    c = Client(served())
+
+    reason = _thirty_day_reasons(c, AS_OF)[0]
+
+    (reminder,) = reason.reminders
+    assert reminder.on > day(8)
+    assert reason.next_steps[0].command.endswith(f"--known-at {reminder.on.isoformat()}")
+    assert reminder.say.code == f"remind.{reason.code}"
+    _, readiness = c.get(f"/readiness?as_of={AS_OF}")
+    rows = {r.analysis.params: r.availability for r in readiness.data.capabilities}
+    assert rows["horizon=30"].reasons[0].reminders == reason.reminders
+
+
+def test_a_reminder_as_of_an_earlier_day_is_unchanged_by_later_uploads(served, settings):
+    first = served()
+    before = [r.reminders for r in _thirty_day_reasons(Client(first), AS_OF)]
+    first.stop()
+    ledger = engine_ledger(settings)
+    try:
+        for d in range(9, 13):
+            ingest_day(ledger, d)
+    finally:
+        ledger.close()
+    c = Client(served())
+
+    after = [r.reminders for r in _thirty_day_reasons(c, AS_OF)]
+    latest = _thirty_day_reasons(c, day(12).isoformat())[0].reminders
+
+    assert before[0]
+    assert after == before
+    assert latest[0].on > before[0][0].on
+
+
+def test_a_decision_can_be_undone_and_the_brief_lists_what_was_decided(served):
+    c = Client(served())
+    _, env = c.get(f"/run?as_of={AS_OF}")
+    rec_id = env.data.recommendations[0].recommendation_id
+
+    status, approved = c.post("/decision", {"id": rec_id, "verdict": "approved", "as_of": AS_OF})
+    assert status == 200 and approved.data.verdict == "approved"
+    brief = _fresh(c, f"/recommendations?as_of={AS_OF}")
+    assert [(p.recommendation_id, p.verdict) for p in brief.decided] == [(rec_id, "approved")]
+    assert rec_id not in {p.recommendation_id for p in brief.items}
+
+    status, undone = c.post("/decision", {"id": rec_id, "verdict": "pending", "as_of": AS_OF})
+
+    assert status == 200 and undone.data.verdict == "pending"
+    _, env = c.get(f"/run?as_of={AS_OF}")
+    assert {r.recommendation_id: r.verdict for r in env.data.recommendations}[rec_id] == "pending"
+    brief = _fresh(c, f"/recommendations?as_of={AS_OF}")
+    assert brief.decided == []
+    assert rec_id in {p.recommendation_id for p in brief.items}
+    assert c.post("/decision", {"id": rec_id, "verdict": "undo", "as_of": AS_OF})[0] == 400
 
 
 def test_the_answers_match_the_engine(served, settings):
@@ -593,6 +772,21 @@ def _wait_for_info(env_settings, proc, other_pid: int | None = None):
     raise AssertionError("service.json never appeared")
 
 
+def _wait_until_listening(info, proc, wait: float = 60.0) -> None:
+    deadline = time.monotonic() + wait
+    while time.monotonic() < deadline:
+        assert proc.poll() is None, proc.stderr.read()
+        if state.pid_alive(info.pid):
+            try:
+                socket.create_connection(("127.0.0.1", info.port), timeout=1.0).close()
+            except OSError:
+                pass
+            else:
+                return
+        time.sleep(0.1)
+    raise AssertionError(f"service pid {info.pid} never accepted a connection on {info.port}")
+
+
 def test_a_second_serve_refuses_a_stale_file_is_replaced_and_stop_cleans_up(settings, tmp_path):
     env = {
         "ADPERF_DATA_DIR": str(settings.data_dir),
@@ -603,6 +797,7 @@ def test_a_second_serve_refuses_a_stale_file_is_replaced_and_stop_cleans_up(sett
     first = _serve(env)
     try:
         info = _wait_for_info(config, first)
+        _wait_until_listening(info, first)
         status = _adperf(env, "service", "status", "--json")
         assert status.returncode == 0
         assert json.loads(status.stdout)["data"]["service_id"] == info.service_id
@@ -622,6 +817,7 @@ def test_a_second_serve_refuses_a_stale_file_is_replaced_and_stop_cleans_up(sett
         try:
             replaced = _wait_for_info(config, third, other_pid=info.pid)
             assert replaced.pid != info.pid and replaced.token != info.token
+            _wait_until_listening(replaced, third)
             stopped = _adperf(env, "service", "stop")
             assert stopped.returncode == 0 and "stopped" in stopped.stdout
             assert third.wait(30) == 0
@@ -662,7 +858,9 @@ def test_a_start_that_fails_after_the_ledger_opens_exits_one_and_frees_the_ledge
         proc.kill()
         raise AssertionError("serve kept running after it failed to start") from None
     assert proc.returncode == 1
-    assert len([line for line in err.splitlines() if line.strip()]) == 1
+    messages = [line for line in err.splitlines() if line.startswith("error:")]
+    assert len(messages) == 1
+    assert blocker.name in messages[0]
     assert "Traceback" not in err
 
     working = _service_env(settings, tmp_path / "state")
@@ -852,15 +1050,125 @@ def foreign_port(request):
     sock.close()
 
 
-def test_a_service_that_is_slow_to_answer_is_busy_and_its_file_is_kept(script_state, silent_port):
+@pytest.fixture
+def short_waits(monkeypatch):
+    monkeypatch.setattr(service_client, "PROBE_WAIT", 0.2)
+    monkeypatch.setattr(service_client, "PATIENT_WAIT", 0.6)
+
+
+def test_a_service_that_has_not_answered_yet_is_silent_and_its_file_is_kept(
+    script_state, silent_port, short_waits
+):
     _record(script_state, pid=os.getpid(), port=silent_port)
+    runner = CliRunner()
 
-    status = CliRunner().invoke(app, ["service", "status"])
-    stop = CliRunner().invoke(app, ["service", "stop"])
+    status = runner.invoke(app, ["service", "status"])
+    stop = runner.invoke(app, ["service", "stop"])
 
-    assert status.exit_code == 1 and "busy" in status.stdout and "stale" not in status.stdout
+    assert status.exit_code == 1
+    assert "running but has not answered yet" in status.stdout
+    assert "stale" not in status.stdout and "busy" not in status.stdout
+    assert "waiting for the service (up to 1 s)" in status.stderr
     assert stop.exit_code == 1
+    assert "running but has not answered yet" in stop.stderr
+    assert "waiting for the service" in stop.stderr
     assert state.read_info(script_state) is not None
+
+
+def test_a_service_that_answers_after_the_first_wait_is_waited_for(
+    script_state, short_waits, monkeypatch
+):
+    monkeypatch.setattr(service_client, "PATIENT_WAIT", 10.0)
+    sock = socket.socket()
+    sock.bind(("127.0.0.1", 0))
+    sock.listen(8)
+    body = json.dumps(
+        {
+            "contract": "1.4.0",
+            "command": "hello",
+            "as_of": "2026-01-01",
+            "data": {"contract": "1.4.0", "engine": "0", "service_id": "late"},
+        }
+    ).encode()
+
+    def answer_late(peer: socket.socket) -> None:
+        try:
+            peer.recv(4096)
+            time.sleep(0.5)
+            head = "\r\n".join(["HTTP/1.1 200 OK", f"Content-Length: {len(body)}", "", ""])
+            peer.sendall(head.encode() + body)
+        except OSError:
+            pass
+        finally:
+            peer.close()
+
+    def accept_all() -> None:
+        while True:
+            try:
+                peer, _ = sock.accept()
+            except OSError:
+                return
+            threading.Thread(target=answer_late, args=(peer,), daemon=True).start()
+
+    threading.Thread(target=accept_all, daemon=True).start()
+    _record(script_state, pid=os.getpid(), port=sock.getsockname()[1])
+
+    status = CliRunner().invoke(app, ["service", "status", "--json"])
+    sock.close()
+
+    assert status.exit_code == 0, status.output
+    assert json.loads(status.stdout)["data"]["service_id"] == "late"
+
+
+def test_the_verdicts_and_wait_match_the_shared_probe_contract():
+    shared = json.loads(
+        (Path(__file__).resolve().parents[1] / "docs/contract/service-probe.json").read_text(
+            encoding="utf-8"
+        )
+    )
+
+    assert set(shared["verdicts"]) == set(typing.get_args(service_client.Verdict))
+    assert shared["probe_wait_secs"] == service_client.PROBE_WAIT
+
+
+def test_a_live_service_answers_status_and_stop_without_a_waiting_notice(
+    script_state, served, short_waits
+):
+    served()
+    info = state.read_info(script_state)
+    runner = CliRunner()
+
+    status = runner.invoke(app, ["service", "status", "--json"])
+    stop = runner.invoke(app, ["service", "stop"])
+
+    assert status.exit_code == 0
+    assert json.loads(status.stdout)["data"]["service_id"] == info.service_id
+    assert "waiting" not in status.stderr
+    assert stop.exit_code == 0 and "stopped" in stop.stdout
+    assert "waiting" not in stop.stderr
+    assert state.read_info(script_state) is None
+
+
+def test_a_served_command_falls_back_to_local_when_the_service_never_answers(
+    script_state, silent_port, short_waits
+):
+    _record(script_state, pid=os.getpid(), port=silent_port)
+    started = time.monotonic()
+
+    result = CliRunner().invoke(app, ["brief"])
+
+    assert time.monotonic() - started < 10
+    assert "timed out" not in result.output
+    assert "Nothing has been uploaded yet" in result.output
+    assert state.read_info(script_state) is not None
+
+
+def test_choose_falls_back_to_local_for_a_dead_pid(script_state, silent_port):
+    from adperf import backend
+
+    _record(script_state, pid=_dead_pid(), port=silent_port)
+
+    assert isinstance(backend.choose(), backend.Local)
 
 
 def test_a_file_whose_process_is_gone_is_stale_even_if_something_holds_the_port(

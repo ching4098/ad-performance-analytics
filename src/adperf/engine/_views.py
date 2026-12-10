@@ -94,6 +94,7 @@ from ._types import (
     Estimate,
     Interval,
     Metric,
+    PreviewLevel,
     QualityReport,
     Recommendation,
     ScorecardRow,
@@ -132,7 +133,14 @@ def reasons(unmet: Iterable[Unmet]) -> list[Reason]:
     out = []
     for u in dict.fromkeys(unmet):
         say, steps = _say.unmet(u)
-        out.append(Reason(code=u.code.value, say=say, next_steps=list(steps)))
+        out.append(
+            Reason(
+                code=u.code.value,
+                say=say,
+                next_steps=list(steps),
+                reminders=list(_say.reminders(u)),
+            )
+        )
     return out
 
 
@@ -204,7 +212,13 @@ def decision_view(recommendation: Recommendation, as_of: date) -> Envelope[Rec]:
 
 def issues(quality: QualityReport) -> list[Issue]:
     return [
-        Issue(code=i.code.value, severity=i.severity.value, count=i.count, detail=i.detail)  # type: ignore[arg-type]
+        Issue(
+            code=i.code.value,  # type: ignore[arg-type]
+            severity=i.severity.value,  # type: ignore[arg-type]
+            count=i.count,
+            detail=i.detail,
+            overridable=i.overridable,
+        )
         for i in quality.issues
     ]
 
@@ -271,27 +285,40 @@ def run_view(report: RunReport, *, show: int) -> Envelope[RunPayload]:
 def explain_view(con: duckdb.DuckDBPyConnection, estimate_id: str) -> Envelope[ExplainPayload]:
     ensure_schema(con)
     est = _ledger.get_estimate(con, estimate_id)
-    quality = _ledger.upload_quality(con, est.finding.evidence.upload_ids)
+    ids = est.finding.evidence.upload_ids
+    quality = _ledger.upload_quality(con, ids)
+    logged = _ledger.uploads_named(con, ids)
+    sources = [upload_row(logged[i]) for i in ids if i in logged]
     return Envelope[ExplainPayload](
         contract=CONTRACT_VERSION,
         command="explain",
         as_of=est.as_of,
-        data=_say.explanation_of(est, quality.issues),
+        data=_say.explanation_of(est, quality.issues, sources),
     )
 
 
-def uploads_view(con: duckdb.DuckDBPyConnection) -> Envelope[UploadsPayload]:
+def upload_row(u: _ledger.LoggedUpload) -> UploadRow:
+    return UploadRow(
+        upload_id=u.upload_id,
+        file=u.file,
+        platform=u.platform,
+        breakdown=list(u.breakdown.dims),
+        known_at=u.known_at,
+        rows=u.rows,
+    )
+
+
+def uploads_view(
+    con: duckdb.DuckDBPyConnection, *, as_of: date | None = None
+) -> Envelope[UploadsPayload]:
     ensure_schema(con)
-    as_of = _ledger.latest_upload_day(con)
+    latest = _ledger.latest_upload_day(con)
     return Envelope[UploadsPayload](
         contract=CONTRACT_VERSION,
         command="uploads",
-        as_of=as_of,
+        as_of=as_of or latest,
         data=UploadsPayload(
-            uploads=[
-                UploadRow(upload_id=u, file=f, platform=p, known_at=k, rows=n)
-                for u, f, p, k, n in _ledger.upload_rows(con)
-            ]
+            uploads=[upload_row(u) for u in _ledger.upload_rows(con, known_by=as_of)]
         ),
     )
 
@@ -396,6 +423,7 @@ def brief_view(b: Brief) -> Envelope[BriefPayload]:
             held_back=b.held_back,
             notes=_say.brief_notes(b),
             follow_ups=[_follow_up(u) for u in b.follow_ups[: b.limit]],
+            decided=[_pick(p) for p in b.decided],
         ),
     )
 
@@ -453,17 +481,18 @@ def changes_view(r: ChangeReport) -> Envelope[ChangesPayload]:
 
 
 def _row(r: ScorecardRow, by_size: bool) -> TrackRecordRow:
+    lo, hi = _say.wilson(r.coverage, r.n)
     return TrackRecordRow(
         analysis=analysis_ref(r.analysis),
         stratum=r.stratum,
         n=r.n,
-        in_range=InRange(target=r.nominal, corrected=r.coverage, raw=r.coverage_raw),
+        in_range=InRange(target=r.nominal, corrected=r.coverage, raw=r.coverage_raw, lo=lo, hi=hi),
         median_error=MedianError(
             corrected=r.median_ape_corrected,
             raw=r.median_ape_raw,
             baselines=dict(r.median_ape_baselines),
         ),
-        label=_say.honesty(r.n, r.coverage, r.nominal),
+        label=_say.honesty(r.n, (lo, hi), r.nominal),
         say=_say.coverage(r, by_size),
     )
 
@@ -512,7 +541,8 @@ def upload_preview_view(
             matched=[MatchedField(field=f, header=h) for f, h in prepared.matched.items()],
             ignored_headers=list(prepared.ignored_headers),
             quality=issues(prepared.quality),
-            blocked=prepared.blocked,
+            level=prepared.level.value,  # type: ignore[arg-type]
+            blocked=prepared.level is PreviewLevel.BLOCK,
             already_loaded=already_loaded,
             say=_say.upload_preview(prepared, already_loaded),
             next_steps=list(_say.upload_steps(prepared, already_loaded)),

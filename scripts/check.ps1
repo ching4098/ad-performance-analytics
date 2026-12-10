@@ -60,10 +60,10 @@ function Skip-Step {
 
 Invoke-Step "ruff check" "." $py @("-m", "ruff", "check", ".")
 Invoke-Step "ruff format --check" "." $py @("-m", "ruff", "format", "--check", ".")
-Invoke-Step "mypy" "." $py @("-m", "mypy")
 if ($Full) {
-    Invoke-Step "pytest (full suite)" "." $py @("-m", "pytest", "-p", "no:warnings")
+    Invoke-Step "pytest (full suite, includes mypy)" "." $py @("-m", "pytest", "-p", "no:warnings")
 } else {
+    Invoke-Step "mypy" "." $py @("-m", "mypy")
     Invoke-Step "pytest (fast set)" "." $py @(
         "-m", "pytest", "-p", "no:warnings",
         "tests/test_no_comments.py", "tests/test_app_fixtures.py",

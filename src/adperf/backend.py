@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import http.client
 import json
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date
@@ -25,13 +25,14 @@ from adperf.contract.types import (
     FinishedJob,
     Job,
     Rec,
+    RefusalPayload,
     RunPayload,
     Say,
     TrackRecordPayload,
     UploadCommitted,
     UploadPreview,
 )
-from adperf.errors import EmptyLedger
+from adperf.errors import EmptyLedger, Refusal
 from adperf.service import client, state
 
 if TYPE_CHECKING:
@@ -41,10 +42,10 @@ if TYPE_CHECKING:
 
 E = TypeVar("E", bound=Envelope)  # type: ignore[type-arg]
 
-Verdict = Literal["approved", "rejected"]
+Verdict = Literal["pending", "approved", "rejected"]
 EVENT_WAIT = 20.0
 REQUEST_TIMEOUT = 60.0
-REFUSED = TypeAdapter(Envelope[Failed] | Envelope[Say])
+REFUSED = TypeAdapter(Envelope[RefusalPayload] | Envelope[Failed] | Envelope[Say])
 
 
 def _is_empty(raw: bytes) -> bool:
@@ -68,7 +69,7 @@ OUTCOME = TypeAdapter(Envelope[Outcome])
 class Upload(Protocol):
     preview: Envelope[UploadPreview]
 
-    def commit(self) -> Envelope[UploadCommitted]: ...
+    def commit(self, accepted: Sequence[str] = ()) -> Envelope[UploadCommitted]: ...
 
 
 class Backend(Protocol):
@@ -106,11 +107,13 @@ class LocalUpload:
     prepared: PreparedUpload
     preview: Envelope[UploadPreview]
 
-    def commit(self) -> Envelope[UploadCommitted]:
+    def commit(self, accepted: Sequence[str] = ()) -> Envelope[UploadCommitted]:
         from adperf import engine
 
         with self.local.ledger() as con:
-            report = engine.commit_upload(con, self.prepared)
+            report = engine.commit_upload(
+                con, self.prepared, [engine.IssueCode(code) for code in accepted]
+            )
         return engine.upload_committed_view(report)
 
 
@@ -192,22 +195,26 @@ class Local:
             currency=currency,
             mapping=load_mapping(platform, mapping) if mapping else None,
             dimensions=dimensions,
+            today=date.today(),
         )
         settings = get_settings()
         loaded = False
         if settings.ledger.exists() or settings.warehouse.exists():
             with self.ledger() as con:
+                prepared = engine.note_overlap(con, prepared)
                 loaded = engine.is_loaded(con, prepared.upload_id)
         preview = engine.upload_preview_view(prepared, already_loaded=loaded)
         return LocalUpload(self, prepared, preview)
 
 
-def _refusal_text(raw: bytes) -> str:
+def _refusal(raw: bytes) -> ValueError:
     try:
         env = REFUSED.validate_json(raw, extra="ignore")
     except ValidationError:
-        return "the service sent an answer adperf could not read"
-    return env.data.text if isinstance(env.data, Say) else env.data.say.text
+        return ValueError("the service sent an answer adperf could not read")
+    if isinstance(env.data, RefusalPayload):
+        return Refusal.from_payload(env.data)
+    return ValueError(env.data.text if isinstance(env.data, Say) else env.data.say.text)
 
 
 @dataclass
@@ -215,9 +222,12 @@ class RemoteUpload:
     remote: Remote
     preview: Envelope[UploadPreview]
 
-    def commit(self) -> Envelope[UploadCommitted]:
+    def commit(self, accepted: Sequence[str] = ()) -> Envelope[UploadCommitted]:
         raw = self.remote.send(
-            "POST", "uploads/commit", {"upload_id": self.preview.data.upload_id}, accept=(202,)
+            "POST",
+            "uploads/commit",
+            {"upload_id": self.preview.data.upload_id, "accepted": list(accepted)},
+            accept=(202,),
         )
         job = self.remote.finish(Envelope[Job].model_validate_json(raw, extra="ignore").data.id)
         return self.remote.result(job, Envelope[UploadCommitted])
@@ -258,7 +268,7 @@ class Remote:
     ) -> bytes:
         status, raw = self.request(method, path, body)
         if status not in accept:
-            raise ValueError(_refusal_text(raw))
+            raise _refusal(raw)
         return raw
 
     def finish(self, job_id: str) -> Job | FinishedJob:
@@ -285,7 +295,7 @@ class Remote:
             "GET", f"events?after={after}&wait={wait}", timeout=wait + REQUEST_TIMEOUT
         )
         if status != 200:
-            raise ValueError(_refusal_text(raw))
+            raise _refusal(raw)
         return int(json.loads(raw)["data"]["cursor"])
 
     def _answer(self, path: str, query: dict[str, object], model: type[E]) -> E:
@@ -306,7 +316,7 @@ class Remote:
                     )
                 return model.model_validate_json(raw, extra="ignore")
             if status != 202:
-                raise ValueError(_refusal_text(raw))
+                raise _refusal(raw)
             job = self.finish(json.loads(raw)["data"]["job"]["id"])
             if isinstance(job, FinishedJob) and isinstance(job.result, model):
                 return job.result
@@ -339,7 +349,7 @@ class Remote:
         if status == 200:
             return Envelope[Rec].model_validate_json(raw, extra="ignore")
         if status != 202:
-            raise ValueError(_refusal_text(raw))
+            raise _refusal(raw)
         job = self.finish(Envelope[Job].model_validate_json(raw, extra="ignore").data.id)
         return self.result(job, Envelope[Rec])
 

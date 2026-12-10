@@ -14,11 +14,14 @@ import typer
 from adperf import backend
 from adperf.config import get_settings
 from adperf.contract.render import text_of
-from adperf.contract.types import AnyEnvelope
+from adperf.contract.types import AnyEnvelope, Code
+from adperf.errors import Refusal
 from adperf.platforms import AUTO, PLATFORMS
 
 if TYPE_CHECKING:
     from adperf.loading import LoadResult
+    from adperf.service.client import Probe
+    from adperf.service.state import ServiceInfo
     from adperf.sources.base import Source
 
 app = typer.Typer(help="Local-first ad performance analytics.", no_args_is_help=True)
@@ -46,7 +49,7 @@ app.add_typer(recommend_app, name="recommend")
 _NOT_ANSWERING: dict[str, str] = {
     "stale": "service file found but pid {pid} is not answering; it is stale",
     "foreign": "service file found but port {port} is answered by something else; it is stale",
-    "busy": "service pid {pid} is running but did not answer in time; it is busy",
+    "silent": "service pid {pid} is running but has not answered yet; its file is kept",
 }
 _REMOVED: dict[str, str] = {
     "stale": "removed a stale service file; no service was running",
@@ -63,6 +66,9 @@ JsonOpt = typer.Option(False, "--json", help="Print the versioned JSON contract,
 def _friendly_errors() -> Iterator[None]:
     try:
         yield
+    except Refusal as refusal:
+        typer.secho(f"error: {refusal}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(refusal.exit) from refusal
     except Exception as exc:
         if not _reportable(exc):
             raise
@@ -89,10 +95,9 @@ def _reportable(exc: Exception) -> bool:
         return True
     from adperf.http import HttpError
     from adperf.ledger import LedgerInUse
-    from adperf.mapping import MappingError
     from adperf.sources.base import SourceError
 
-    return isinstance(exc, SourceError | HttpError | MappingError | LedgerInUse)
+    return isinstance(exc, SourceError | HttpError | LedgerInUse)
 
 
 def _parse_options(options: list[str] | None) -> dict[str, str]:
@@ -191,6 +196,11 @@ def ingest_upload(
         None, "--dimension", help='Segment column as name=Header, e.g. age="Age" (repeatable).'
     ),
     yes: bool = typer.Option(False, "--yes", help="Write without asking."),
+    accept: list[str] | None = typer.Option(
+        None,
+        "--accept",
+        help="Write the file although it has this problem, by issue code (repeatable).",
+    ),
     as_json: bool = JsonOpt,
 ) -> None:
     """Show how an ad platform export is read, then (after you confirm) append it to the ledger."""
@@ -203,7 +213,13 @@ def ingest_upload(
             mapping=mapping,
             dimensions=_parse_options(dimension),
         )
-        blocked, loaded = up.preview.data.blocked, up.preview.data.already_loaded
+        accepted = _accepted_codes(accept)
+        preview = up.preview.data
+        blocked = any(
+            i.severity == "block" and not (i.overridable and i.code in accepted)
+            for i in preview.quality
+        )
+        loaded = preview.already_loaded
         if as_json and (blocked or not yes):
             _emit(up.preview, True)
             raise typer.Exit(1 if blocked else 0)
@@ -218,8 +234,22 @@ def ingest_upload(
             if not _confirmed("Write them?"):
                 typer.secho("not written", err=True)
                 raise typer.Exit(2)
-        committed = up.commit()
+        committed = up.commit(accepted)
     _emit(committed, as_json)
+
+
+def _accepted_codes(codes: list[str] | None) -> list[str]:
+    from adperf.engine import POLICY
+
+    overridable = [c.value for c, p in POLICY.items() if p.overridable]
+    for code in codes or []:
+        if code not in overridable:
+            raise Refusal(
+                Code.bad_choice,
+                f"{code!r} is not a problem you can accept. Choose from {', '.join(overridable)}.",
+                field="accept",
+            )
+    return list(codes or [])
 
 
 def _interactive() -> bool:
@@ -320,20 +350,33 @@ def changes_cmd(
 
 
 @recommend_app.command("approve")
-def recommend_approve(recommendation_id: str, note: str | None = typer.Option(None)) -> None:
+def recommend_approve(
+    recommendation_id: str, note: str | None = typer.Option(None), as_json: bool = JsonOpt
+) -> None:
     """Approve a recommendation from the latest run."""
-    _decide(recommendation_id, "approved", note)
+    _decide(recommendation_id, "approved", note, as_json)
 
 
 @recommend_app.command("reject")
-def recommend_reject(recommendation_id: str, note: str | None = typer.Option(None)) -> None:
+def recommend_reject(
+    recommendation_id: str, note: str | None = typer.Option(None), as_json: bool = JsonOpt
+) -> None:
     """Reject a recommendation from the latest run."""
-    _decide(recommendation_id, "rejected", note)
+    _decide(recommendation_id, "rejected", note, as_json)
 
 
-def _decide(recommendation_id: str, verdict: str, note: str | None) -> None:
+@recommend_app.command("undo")
+def recommend_undo(recommendation_id: str, as_json: bool = JsonOpt) -> None:
+    """Undo a decision: the recommendation is pending again."""
+    _decide(recommendation_id, "pending", None, as_json)
+
+
+def _decide(recommendation_id: str, verdict: str, note: str | None, as_json: bool) -> None:
     with _friendly_errors():
         rec = backend.choose().decide(recommendation_id, verdict, note)  # type: ignore[arg-type]
+    if as_json:
+        _emit(rec, True)
+        return
     typer.echo(f"{rec.data.recommendation_id}  {rec.data.say.text}  [{rec.data.verdict}]")
 
 
@@ -376,16 +419,26 @@ def _startup_failed(exc: Exception) -> NoReturn:
     raise typer.Exit(1) from None
 
 
+def _probe_patiently(info: ServiceInfo) -> Probe:
+    from adperf.service import client
+
+    found = client.probe(info, client.PROBE_WAIT)
+    if found.verdict != "silent":
+        return found
+    typer.secho(f"waiting for the service (up to {client.PATIENT_WAIT:.0f} s)", err=True)
+    return client.probe(info, client.PATIENT_WAIT)
+
+
 @service_app.command("status")
 def service_status(as_json: bool = JsonOpt) -> None:
     """Say whether the service is running, and which version."""
-    from adperf.service import client, state
+    from adperf.service import state
 
     info = state.read_info(get_settings())
     if info is None:
         typer.echo("no service is running")
         raise typer.Exit(1)
-    found = client.probe(info)
+    found = _probe_patiently(info)
     if found.hello is None:
         typer.echo(_NOT_ANSWERING[found.verdict].format(pid=info.pid, port=info.port))
         raise typer.Exit(1)
@@ -402,7 +455,12 @@ def service_stop() -> None:
     if info is None:
         typer.echo("no service is running")
         return
-    found = client.probe(info)
+    found = _probe_patiently(info)
+    if found.verdict == "silent":
+        typer.secho(
+            _NOT_ANSWERING["silent"].format(pid=info.pid, port=info.port), fg="red", err=True
+        )
+        raise typer.Exit(1)
     if found.verdict in ("stale", "foreign"):
         state.info_path(settings).unlink(missing_ok=True)
         typer.echo(_REMOVED[found.verdict].format(pid=info.pid, port=info.port))
@@ -434,9 +492,21 @@ def build() -> None:
 @app.command()
 def query(sql: str, max_rows: int = typer.Option(50, help="Rows to print.")) -> None:
     """Run SQL against the warehouse and print the result."""
-    from adperf.warehouse import connect
+    import duckdb
 
-    con = connect()
+    from adperf.duck import open_duckdb
+
+    path = get_settings().warehouse
+    if not path.exists():
+        typer.secho(
+            f"error: no warehouse at {path}; run `adperf init`", fg=typer.colors.RED, err=True
+        )
+        raise typer.Exit(1)
+    try:
+        con = open_duckdb(path, read_only=True)
+    except duckdb.IOException as exc:
+        typer.secho(f"error: cannot open {path} read-only: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(1) from exc
     try:
         rel = con.sql(sql)
         if rel is None:
@@ -453,7 +523,7 @@ def query(sql: str, max_rows: int = typer.Option(50, help="Rows to print.")) -> 
 @analyze_app.command("ctr")
 def analyze_ctr(
     dataset: str = typer.Option("avazu_x1"),
-    limit: int = typer.Option(500_000, help="Reservoir sample size."),
+    limit: int = typer.Option(500_000, help="Reservoir sample size, 1 to 10,000,000."),
 ) -> None:
     """Hashed logistic-regression CTR baseline on marts.fct_ctr_events."""
     from adperf.analysis.ctr_baseline import run_on_warehouse
@@ -474,7 +544,7 @@ def analyze_uplift(
     dataset: str = typer.Option("hillstrom"),
     outcome: str = typer.Option("visit"),
     method: str = typer.Option("two_model", help="two_model or s_learner"),
-    limit: int = typer.Option(200_000),
+    limit: int = typer.Option(200_000, help="Reservoir sample size, 1 to 10,000,000."),
 ) -> None:
     """Two-model or S-learner uplift baseline, scored by the Qini coefficient."""
     from adperf.analysis.uplift_qini import evaluate_uplift, load_uplift_frame

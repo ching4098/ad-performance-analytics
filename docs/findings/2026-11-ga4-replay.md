@@ -109,3 +109,26 @@ The engine's raw-forecast weighted error on GA4 is 23.5, 16.6, 14.5, 12.8, 11.0,
 4. **Small accounts calibrate slowly.** Day 24 to 30 here, against day 8 to 14. The product should show that a track record is still too short to act on, instead of presenting calibrated ranges as established.
 5. **Make capabilities honest about missing columns.** If spend is null, the engine should say cost analyses are unavailable, and must not print a zero cost per conversion. Fix it before any real account without spend is uploaded.
 6. **A first-touch cohort curve is a valid input.** The engine ran end to end on a dataset it was never built around, in a different shape (cohort days as dates, new users as clicks), with no leakage and no failures. That supports a "bring any daily export" product.
+
+## Correction, 10 Dec 2026: 882 purchases were missing
+
+`load_events` deduplicated purchases with `partition by coalesce(transaction_id, user || ts)`. The id `(not set)` is a string, not null, so all 883 purchase events carrying it fell into one partition and counted as one conversion. This replay therefore saw 4,475 conversions and about $309k of value. With the fix, an empty or `(not set)` id counts once per user and timestamp, as a missing id always did. That gives **5,357 conversions and $339,457**. The bug was found in `2026-12-revenue-totals.md`.
+
+Both versions were rerun on today's engine (main at 7397265, `python scripts/replay_ga4.py`, 91 days). The scorecards above came from the November engine, so they differ from both columns here.
+
+| Stratum (n before → after) | Corrected coverage | Weighted error: engine / seen so far |
+|---|---|---|
+| Campaign totals (390 → 390) | 79.0% → 75.6% | 7.9% / 13.7% → 8.2% / 13.9% |
+| 7-day, age 0 (317 → 367) | 70.3% → 69.2% | 24.1% / 30.9% → 23.7% / 31.3% |
+| 7-day, age 1 (326 → 377) | 81.9% → 75.1% | 16.6% / 19.8% → 16.7% / 19.9% |
+| 7-day, age 2 (334 → 386) | 86.5% → 80.1% | 13.9% / 14.7% → 13.9% / 15.0% |
+| 7-day, age 3 (343 → 395) | 86.9% → 81.8% | 12.0% / 11.2% → 11.7% / 11.5% |
+| 7-day, age 4 (348 → 401) | 90.2% → 83.3% | 10.3% / 8.7% → 10.1% / 9.0% |
+| 7-day, age 6 (360 → 415) | 96.9% → 96.4% | 3.7% / 2.2% → 3.6% / 2.3% |
+| Ranking, usable answers (571 → 681) | 66.0% → 68.9% | 59.8% → 45.2% (engine) |
+
+- **The conclusions hold.** The engine still beats "seen so far" early and loses to it late, and the totals still beat it by about 6 points.
+- **Corrected coverage of the 7-day forecast drops 5 to 7 points at ages 1 to 4.** That brings ages 2 to 4 closer to 80% and takes age 1 below it, to 75.1%.
+- Totals gain a `short_history` stratum (n 54) that the extra conversions make reachable.
+
+**Also built on the faulty loader, not rerun:** the GA4 numbers in `2026-11-brief-and-follow-up.md`, `-calibration.md`, `-campaign-totals.md`, `-change-detection.md`, `-ranges.md`, `-segment-defaults.md`, `-two-horizons.md` and `2026-12-final-numbers.md`. Likewise `scripts/changes.py ga4` and `scripts/ranking_holdout.py`, which call `load_events`. Their GA4 conversion counts were low by about 16%. Each needs a rerun before its GA4 figures are quoted again.

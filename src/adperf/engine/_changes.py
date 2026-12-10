@@ -52,6 +52,54 @@ def spans(days: int) -> Requirement:
     return Requirement(f"spans({days})", check)
 
 
+def _total(values: np.ndarray) -> float:
+    return float(np.nansum(values))
+
+
+@dataclass(frozen=True)
+class _Segments:
+    names: np.ndarray
+    previous: np.ndarray
+    current: np.ndarray
+    s_var: np.ndarray
+
+
+@dataclass(frozen=True)
+class _ByOffset:
+    offsets: np.ndarray
+    value_prev: np.ndarray
+    value_cur: np.ndarray
+    s_cur: np.ndarray
+
+
+def _spans(index: pd.Index) -> dict[tuple, slice]:
+    keys = list(index)
+    out: dict[tuple, slice] = {}
+    start = 0
+    for stop in range(1, len(keys) + 1):
+        if stop == len(keys) or keys[stop] != keys[start]:
+            out[keys[start]] = slice(start, stop)
+            start = stop
+    return out
+
+
+def _by_offset(now: pd.DataFrame) -> dict[tuple, _ByOffset]:
+    wide = (
+        now.groupby([*_KEY, "offset", "cur"])[["value", "s"]]
+        .sum()
+        .unstack("cur")
+        .reindex(columns=[(m, flag) for m in ("value", "s") for flag in (False, True)])
+        .fillna(0.0)
+    )
+    offsets = wide.index.get_level_values("offset").to_numpy()
+    prev, cur = wide[("value", False)].to_numpy(), wide[("value", True)].to_numpy()
+    s_cur = wide[("s", True)].to_numpy()
+    return {
+        key: _ByOffset(offsets[sl], prev[sl], cur[sl], s_cur[sl])
+        for key, sl in _spans(wide.index.droplevel("offset")).items()
+    }
+
+
 def _by_day(
     snap: Snapshot, delay: DelayForecast, date_from: date, date_to: date
 ) -> tuple[pd.DataFrame, float]:
@@ -301,13 +349,38 @@ class ChangeDetection:
         segments = self._segments(snap, now, prev_from, cur_to)
         seasonal = _in_season(cur_to + timedelta(days=1), cur_to + timedelta(days=n))
         last_year = _last_year(snap, cur_from, cur_to, n) if seasonal else {}
+        rows = {
+            c: now[c].to_numpy()
+            for c in (
+                "value",
+                "s",
+                "seen",
+                "unknown",
+                "clicks",
+                "cur",
+                "offset",
+                "date",
+                "age",
+                "entity_name",
+                "upload_ids",
+            )
+        }
+        keyed = now.groupby(_KEY)
+        codes = keyed.ngroup().to_numpy()
+        group_keys = list(keyed.size().index)
+        order = np.argsort(codes, kind="stable")
+        order = order[codes[order] >= 0]
+        cuts = np.flatnonzero(np.diff(codes[order])) + 1
+        by_offset = _by_offset(now)
         findings = []
-        for key, g in now.groupby(_KEY):
-            if not (g["value"].sum() > 0 or g["unknown"].any()):
+        for key, idx in zip(group_keys, np.split(order, cuts), strict=True):
+            g = {c: a[idx] for c, a in rows.items()}
+            if not (_total(g["value"]) > 0 or g["unknown"].any()):
                 continue
             findings += self._findings(
                 key,
                 g,
+                by_offset.get(key),
                 segments.get(key, {}),
                 rho,
                 phi,
@@ -323,8 +396,8 @@ class ChangeDetection:
 
     def _segments(
         self, snap: Snapshot, now: pd.DataFrame, date_from: date, date_to: date
-    ) -> dict[tuple, dict[Breakdown, pd.DataFrame]]:
-        out: dict[tuple, dict[Breakdown, pd.DataFrame]] = {}
+    ) -> dict[tuple, dict[Breakdown, _Segments]]:
+        out: dict[tuple, dict[Breakdown, _Segments]] = {}
         for bd in snap.breakdowns():
             if not bd.dims:
                 continue
@@ -344,15 +417,35 @@ class ChangeDetection:
             )
             cells["value"] = cells["value"] * cells["share"]
             cells["s"] = cells["s"] * cells["share"]
-            for key, g in cells.groupby(_KEY):
-                out.setdefault(key, {})[bd] = g
+            seg = (
+                cells.groupby([*_KEY, "segment", "cur"])["value"]
+                .sum()
+                .unstack("cur")
+                .reindex(columns=[False, True])
+                .fillna(0.0)
+            )
+            s_var = (
+                cells[cells["cur"]]
+                .groupby([*_KEY, "segment"])["s"]
+                .sum()
+                .reindex(seg.index)
+                .fillna(0.0)
+                .to_numpy()
+            )
+            names = seg.index.get_level_values("segment").to_numpy()
+            previous, current = seg[False].to_numpy(), seg[True].to_numpy()
+            for key, sl in _spans(seg.index.droplevel("segment")).items():
+                out.setdefault(key, {})[bd] = _Segments(
+                    names[sl], previous[sl], current[sl], s_var[sl]
+                )
         return out
 
     def _findings(
         self,
         key: tuple,
-        g: pd.DataFrame,
-        segments: dict[Breakdown, pd.DataFrame],
+        g: dict[str, np.ndarray],
+        by_offset: _ByOffset | None,
+        segments: dict[Breakdown, _Segments],
         rho: float,
         phi: float,
         rel: float,
@@ -368,10 +461,10 @@ class ChangeDetection:
         n, h = self.window_days, self.delay.horizon_days
         prev_from, cur_from, cur_to = dates
         windows = {}
-        for is_cur, w in ((False, g[~g["cur"]]), (True, g[g["cur"]])):
-            s = w["s"].to_numpy()
+        for is_cur, m in ((False, ~g["cur"]), (True, g["cur"])):
+            s = g["s"][m]
             var = (1 - rho) * float((s**2).sum()) + rho * float(s.sum()) ** 2
-            total, seen = float(w["value"].sum()), float(w["seen"].sum())
+            total, seen = _total(g["value"][m]), _total(g["seen"][m])
             lo, hi = _log_interval(total, seen, var) if var > 0 else (total, total)
             windows[is_cur] = (
                 total,
@@ -379,8 +472,8 @@ class ChangeDetection:
                 hi,
                 seen,
                 var,
-                bool(w["unknown"].any()),
-                float(w["clicks"].sum()),
+                bool(g["unknown"][m].any()),
+                _total(g["clicks"][m]),
             )
         prev, p_lo, p_hi, _, _, p_unknown, p_clicks = windows[False]
         cur, c_lo, c_hi, seen, c_var, c_unknown, c_clicks = windows[True]
@@ -392,8 +485,10 @@ class ChangeDetection:
             call = _call(z)
             if _call(_z(p_hi, c_lo, rel)[0]) != _call(_z(p_lo, c_hi, rel)[0]):
                 call = "too_early"
-        young = g[g["s"] > 0]["date"]
-        check_on = (max(young) + pd.Timedelta(days=h)).date() if len(young) else cur_to
+        young = g["date"][g["s"] > 0]
+        check_on = (
+            (pd.Timestamp(young.max()) + pd.Timedelta(days=h)).date() if len(young) else cur_to
+        )
         steps = [
             Step(
                 "change.total",
@@ -425,10 +520,9 @@ class ChangeDetection:
             Step("change.call", {"call": call, "check_on": check_on.isoformat()}),
         ]
         sign = 1.0 if cur >= prev else -1.0
-        by_day = g.groupby(["offset", "cur"])[["value", "s"]].sum().unstack("cur").fillna(0.0)
-        if (True in by_day["value"]) and (False in by_day["value"]):
-            p_d, c_d = by_day["value"][False].to_numpy(), by_day["value"][True].to_numpy()
-            v = p_d + c_d + phi * (p_d**2 + c_d**2) + by_day["s"][True].to_numpy() ** 2
+        if by_offset is not None and g["cur"].any() and not g["cur"].all():
+            p_d, c_d = by_offset.value_prev, by_offset.value_cur
+            v = p_d + c_d + phi * (p_d**2 + c_d**2) + by_offset.s_cur**2
             part = _shrunk(c_d - p_d, v) * sign
             i = int(np.argmax(part))
             holds_a_third_of_change = part[i] >= abs(cur - prev) / 3
@@ -437,7 +531,9 @@ class ChangeDetection:
                     Step(
                         "change.day",
                         {
-                            "day": (cur_from + timedelta(days=int(by_day.index[i]))).isoformat(),
+                            "day": (
+                                cur_from + timedelta(days=int(by_offset.offsets[i]))
+                            ).isoformat(),
                             "prev": float(p_d[i]),
                             "cur": float(c_d[i]),
                             "part": float(part[i] * sign),
@@ -445,30 +541,21 @@ class ChangeDetection:
                         },
                     )
                 )
-        for bd, cells in segments.items():
-            seg = (
-                cells.groupby(["segment", "cur"])["value"]
-                .sum()
-                .unstack("cur")
-                .reindex(columns=[False, True])
-                .fillna(0.0)
-            )
-            s_var = cells[cells["cur"]].groupby("segment")["s"].sum().reindex(seg.index)
-            p_s, c_s = seg[False].to_numpy(), seg[True].to_numpy()
-            m = (p_s + c_s) / 2
-            v = p_s + c_s + rel * m**2 + s_var.fillna(0.0).to_numpy() ** 2
-            part = _shrunk(c_s - p_s, v) * sign
+        for bd, rows in segments.items():
+            m = (rows.previous + rows.current) / 2
+            v = rows.previous + rows.current + rel * m**2 + rows.s_var**2
+            part = _shrunk(rows.current - rows.previous, v) * sign
             i = int(np.argmax(part))
             if part[i] > 0:
                 steps.append(
                     Step(
                         "change.segment",
                         {
-                            "segment": Segment.parse(bd, str(seg.index[i])).label(),
-                            "key": str(seg.index[i]),
+                            "segment": Segment.parse(bd, str(rows.names[i])).label(),
+                            "key": str(rows.names[i]),
                             "breakdown": bd.key,
-                            "prev": float(p_s[i]),
-                            "cur": float(c_s[i]),
+                            "prev": float(rows.previous[i]),
+                            "cur": float(rows.current[i]),
                             "part": float(part[i] * sign),
                             "of": cur - prev,
                         },
@@ -480,12 +567,12 @@ class ChangeDetection:
             key[1],
             "campaign",
             key[2],
-            str(g["entity_name"].dropna().max()) if g["entity_name"].notna().any() else "",
+            str(max(named)) if len(named := g["entity_name"][pd.notna(g["entity_name"])]) else "",
         )
         subject = Subject(entity, Segment(TOTAL))
         flags = frozenset({Flag.IMMATURE}) if (g["cur"] & (g["age"] < h)).any() else frozenset()
         evidence = Evidence(
-            len(g), cur, prev_from, cur_to, _upload_ids(g["upload_ids"]), tuple(steps)
+            len(g["value"]), cur, prev_from, cur_to, _upload_ids(g["upload_ids"]), tuple(steps)
         )
         out = [
             Finding(
@@ -521,7 +608,7 @@ class ChangeDetection:
                 metric=Metric.CONVERSIONS,
                 value=Interval(point, lo, hi, 0.8),
                 evidence=Evidence(
-                    len(g), cur, prev_from, cur_to, evidence.upload_ids, (*steps, nxt)
+                    len(g["value"]), cur, prev_from, cur_to, evidence.upload_ids, (*steps, nxt)
                 ),
                 flags=flags,
                 commitment=Commitment(

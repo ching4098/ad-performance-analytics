@@ -29,7 +29,36 @@ jobs:
       - name: Install
         run: python -m pip install -e ".[dev]"
       - name: Check
+        env:
+          HYPOTHESIS_PROFILE: adperf
         run: sh scripts/check.sh --python-only --full
+
+  sweep:
+    name: abnormal input sweep
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install
+        run: python -m pip install -e ".[dev]"
+      - name: Sweep
+        env:
+          ADPERF_SWEEP_WORKERS: "4"
+          ADPERF_SWEEP_OUT: sweep-out
+          HYPOTHESIS_PROFILE: adperf
+        run: python -m pytest -m sweep -p no:warnings tests/test_abnormal_sweep.py
+      - name: Upload sweep result
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: sweep-${{ runner.os }}
+          path: sweep-out
+          if-no-files-found: warn
 
   docker:
     name: docker engine (test, serve-smoke)
@@ -47,7 +76,5 @@ jobs:
           load: true
           cache-from: type=gha
           cache-to: type=gha,mode=max
-      - name: Test
-        run: docker compose run --rm test
       - name: Serve smoke
         run: docker compose run --rm serve-smoke

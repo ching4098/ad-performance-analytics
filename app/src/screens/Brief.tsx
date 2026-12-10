@@ -4,6 +4,7 @@ import {
   type BriefAnswer,
   type Decided,
   type DecisionInput,
+  type DecisionVerdict,
   type Reply,
   type Settled,
   type Verdict,
@@ -43,15 +44,19 @@ export type Watch = (id: string) => Promise<Reply>;
 
 const POLL_MS = 1000;
 
+type Work = "recording" | "undoing";
+
 interface PickCardProps {
   pick: Pick;
   recorded: Verdict | null;
-  busy: boolean;
+  work: Work | null;
   problem: string | null;
   onDecide: (verdict: Verdict) => void;
+  onUndo: () => void;
 }
 
-function PickCard({ pick, recorded, busy, problem, onDecide }: PickCardProps) {
+function PickCard({ pick, recorded, work, problem, onDecide, onUndo }: PickCardProps) {
+  const busy = work !== null;
   const { range } = pick.effect;
   const level = Math.round(range.level * 100);
   const name = segment(pick.favoured.segment);
@@ -77,7 +82,7 @@ function PickCard({ pick, recorded, busy, problem, onDecide }: PickCardProps) {
         </div>
         {busy ? (
           <p className="pending-note" role="status">
-            Recording…
+            {work === "undoing" ? "Undoing…" : "Recording…"}
           </p>
         ) : null}
         {problem ? (
@@ -88,9 +93,14 @@ function PickCard({ pick, recorded, busy, problem, onDecide }: PickCardProps) {
       </div>
       <div className="acts">
         {recorded ? (
-          <span className="chip" role="status">
-            Recorded: {recorded === "approved" ? "approved" : "rejected"}
-          </span>
+          <>
+            <span className="chip" role="status">
+              Recorded: {recorded === "approved" ? "approved" : "rejected"}
+            </span>
+            <button className="btn" disabled={busy} onClick={onUndo}>
+              Undo
+            </button>
+          </>
         ) : (
           <>
             <button className="btn" disabled={busy} onClick={() => onDecide("rejected")}>
@@ -149,6 +159,28 @@ interface Taken {
   verdict: Verdict;
 }
 
+const decidedOf = (pick: Pick): Verdict | null =>
+  pick.verdict === "approved" || pick.verdict === "rejected" ? pick.verdict : null;
+
+export function undoTarget(data: BriefPayload, taken: Taken[]): Pick | null {
+  return taken[taken.length - 1]?.pick ?? data.decided[0] ?? null;
+}
+
+const TYPING = new Set(["INPUT", "TEXTAREA", "SELECT"]);
+
+const isUndo = (event: KeyboardEvent) =>
+  !event.defaultPrevented &&
+  (event.ctrlKey || event.metaKey) &&
+  !event.shiftKey &&
+  !event.altKey &&
+  event.key.toLowerCase() === "z" &&
+  !(event.target instanceof HTMLElement && (TYPING.has(event.target.tagName) || event.target.isContentEditable));
+
+const reachesTheBrief = (event: KeyboardEvent, brief: Element | null) =>
+  brief !== null &&
+  brief.closest("[inert]") === null &&
+  !(event.target instanceof Element && event.target.closest('[role="dialog"]') !== null);
+
 export interface BriefViewProps {
   answer: BriefAnswer | null;
   refreshKey: number;
@@ -163,21 +195,23 @@ function Loaded({
   data,
   stale,
   taken,
-  busy,
+  work,
   problems,
   onDecide,
+  onUndo,
 }: {
   data: BriefPayload;
   stale: boolean;
   taken: Taken[];
-  busy: Set<string>;
+  work: ReadonlyMap<string, Work>;
   problems: Map<string, string>;
   onDecide: (pick: Pick, verdict: Verdict) => void;
+  onUndo: (pick: Pick) => void;
 }) {
   const recorded = new Set(taken.map((t) => t.pick.recommendation_id));
   const waiting = data.items;
   const open = unrecorded(waiting, recorded).length;
-  const kept = taken.filter((t) => !data.items.some((p) => p.recommendation_id === t.pick.recommendation_id));
+  const decided = data.decided;
   return (
     <>
       <p className="page-sub">
@@ -186,21 +220,25 @@ function Loaded({
         {stale ? " This list is being updated." : ""}
       </p>
       <FollowUps items={data.follow_ups} />
-      {kept.length > 0 ? (
+      {decided.length > 0 ? (
         <>
-          <div className="sec">Recorded this session</div>
-          {kept.map(({ pick, verdict }) => (
-            <PickCard
-              key={pick.recommendation_id}
-              pick={pick}
-              recorded={verdict}
-              busy={false}
-              problem={null}
-              onDecide={() => undefined}
-            />
-          ))}
+          <div className="sec">Decided today ({decided.length})</div>
+          <div data-testid="decided">
+            {decided.map((pick) => (
+              <PickCard
+                key={pick.recommendation_id}
+                pick={pick}
+                recorded={decidedOf(pick)}
+                work={work.get(pick.recommendation_id) ?? null}
+                problem={problems.get(pick.recommendation_id) ?? null}
+                onDecide={() => undefined}
+                onUndo={() => onUndo(pick)}
+              />
+            ))}
+          </div>
           <p className="pending-note">
-            These leave the brief when you refresh. A decision cannot be undone yet.
+            Undo puts a piece of advice back on the list as waiting. Ctrl+Z or Cmd+Z undoes the
+            latest.
           </p>
         </>
       ) : null}
@@ -210,12 +248,13 @@ function Loaded({
           key={pick.recommendation_id}
           pick={pick}
           recorded={taken.find((t) => t.pick.recommendation_id === pick.recommendation_id)?.verdict ?? null}
-          busy={busy.has(pick.recommendation_id)}
+          work={work.get(pick.recommendation_id) ?? null}
           problem={problems.get(pick.recommendation_id) ?? null}
           onDecide={(verdict) => onDecide(pick, verdict)}
+          onUndo={() => onUndo(pick)}
         />
       ))}
-      {waiting.length === 0 && kept.length === 0 ? (
+      {waiting.length === 0 && decided.length === 0 ? (
         <div className="empty card" data-testid="empty-brief">
           Nothing waiting. The next brief is ready after your next upload.
         </div>
@@ -246,8 +285,10 @@ export function BriefView({
   onRecorded,
 }: BriefViewProps) {
   const [taken, setTaken] = useState<Taken[]>([]);
-  const [busy, setBusy] = useState<Set<string>>(new Set());
+  const [inFlight, setInFlight] = useState<Map<string, Work>>(new Map());
+  const [settling, setSettling] = useState<Set<string>>(new Set());
   const [problems, setProblems] = useState<Map<string, string>>(new Map());
+  const work = new Map<string, Work>([...[...settling].map((id): [string, Work] => [id, "undoing"]), ...inFlight]);
 
   const mounted = useRef(true);
   useEffect(() => {
@@ -262,12 +303,19 @@ export function BriefView({
   }, [refreshKey]);
 
   useEffect(() => {
+    if (answer?.kind !== "fresh") return;
+    const decided = new Set(answer.env.data.decided.map((pick) => pick.recommendation_id));
+    setSettling((s) => (s.size === 0 ? s : new Set([...s].filter((id) => decided.has(id)))));
+  }, [answer]);
+
+  useEffect(() => {
     onRecorded?.(new Set(taken.map((t) => t.pick.recommendation_id)));
   }, [taken, onRecorded]);
 
-  const onDecide = async (pick: Pick, verdict: Verdict) => {
+  const record = async (pick: Pick, verdict: DecisionVerdict, done: () => void) => {
     const id = pick.recommendation_id;
-    setBusy((b) => new Set(b).add(id));
+    if (work.has(id)) return;
+    setInFlight((w) => new Map(w).set(id, verdict === "pending" ? "undoing" : "recording"));
     setProblems((p) => {
       const next = new Map(p);
       next.delete(id);
@@ -279,32 +327,63 @@ export function BriefView({
       if (problem) {
         setProblems((p) => new Map(p).set(id, problem));
       } else {
-        setTaken((t) => [...t, { pick, verdict }]);
+        done();
+        if (verdict === "pending") setSettling((s) => new Set(s).add(id));
         reload();
       }
     } catch {
       setProblems((p) => new Map(p).set(id, "The engine could not be reached. Nothing was recorded."));
     } finally {
-      setBusy((b) => {
-        const next = new Set(b);
+      setInFlight((w) => {
+        const next = new Map(w);
         next.delete(id);
         return next;
       });
     }
   };
 
+  const onDecide = (pick: Pick, verdict: Verdict) =>
+    record(pick, verdict, () => setTaken((t) => [...t, { pick, verdict }]));
+
+  const onUndo = (pick: Pick) =>
+    record(pick, "pending", () =>
+      setTaken((t) => t.filter((x) => x.pick.recommendation_id !== pick.recommendation_id)),
+    );
+
+  const latest = useRef<() => void>(() => undefined);
+  latest.current = () => {
+    if (work.size > 0) return;
+    if (answer?.kind !== "fresh" && answer?.kind !== "stale") return;
+    const target = undoTarget(answer.env.data, taken);
+    if (target) void onUndo(target);
+  };
+
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (!isUndo(event) || !reachesTheBrief(event, heading.current)) return;
+      event.preventDefault();
+      latest.current();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   return (
     <>
-      <h2 className="page-q">What should I change, and how did the last advice go?</h2>
+      <h2 className="page-q" ref={heading}>
+        What should I change, and how did the last advice go?
+      </h2>
       <Body answer={answer}>
         {(env, stale) => (
           <Loaded
             data={env.data}
             stale={stale}
             taken={taken}
-            busy={busy}
+            work={work}
             problems={problems}
             onDecide={(pick, verdict) => void onDecide(pick, verdict)}
+            onUndo={(pick) => void onUndo(pick)}
           />
         )}
       </Body>

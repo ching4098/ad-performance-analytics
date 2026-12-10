@@ -20,7 +20,7 @@ services:
     command:
       - sh
       - -ec
-      - ruff check . && ruff format --check . && mypy src && pytest -o addopts= -q
+      - ruff check . && ruff format --check . && mypy src && pytest -o addopts= -q -m 'not sweep'
 
   serve-smoke:
     <<: *engine

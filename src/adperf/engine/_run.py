@@ -1,6 +1,8 @@
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from datetime import date
 from itertools import groupby
@@ -24,7 +26,6 @@ from ._types import (
     QualityReport,
     Recommendation,
     ScorecardRow,
-    Severity,
     Verdict,
     _digest,
 )
@@ -72,41 +73,89 @@ def run(
     analyses: tuple[Analysis, ...] = ANALYSES,
 ) -> RunReport:
     ensure_schema(con)
-    snap = _ledger.snapshot(con, as_of)
-    caps = _capability.detect(_capability.profile(snap), analyses)
-    cal = _calibration.calibrate(_ledger.scores(con, as_of=snap.as_of, strictly_before=True))
-    estimates = [
-        _finalise(f, cap.analysis, snap, cal)
-        for cap in caps
-        if cap.supported
-        for f in cap.analysis.run(snap, cap.scope)
-    ]
-    added, drift = _ledger.append_estimates(con, estimates)
-    issues: tuple[Issue, ...] = ()
-    if drift:
-        issues = (
-            Issue(
-                IssueCode.BACKFILL_DRIFT,
-                Severity.WARN,
-                drift,
-                f"{drift} answer(s) for {snap.as_of} differ from the ones logged earlier, "
-                "because an upload dated on or before that day arrived later. "
-                "The earlier answers stand.",
-            ),
-        )
-        asked = {e.estimate_key for e in estimates}
+    with _one_ledger_state(con) as reader:
+        snap = _ledger.snapshot(con, as_of)
+        caps = _capability.detect(_capability.profile(snap), analyses)
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            fitted = pool.submit(_fit, reader, snap.as_of)
+            found = [(cap, snap.findings(cap.analysis, cap.scope)) for cap in caps if cap.supported]
+            cal = fitted.result()
         estimates = [
-            e for e in _ledger.current_estimates(con, snap.as_of) if e.estimate_key in asked
+            _finalise(f, cap.analysis, snap, cal) for cap, findings in found for f in findings
         ]
+        added, drift = _ledger.append_estimates(con, estimates)
+        issues: tuple[Issue, ...] = ()
+        if drift:
+            issues = (
+                Issue.of(
+                    IssueCode.BACKFILL_DRIFT,
+                    drift,
+                    f"{drift} answer(s) for {snap.as_of} differ from the ones logged earlier, "
+                    "because an upload dated on or before that day arrived later. "
+                    "The earlier answers stand.",
+                ),
+            )
+            asked = {e.estimate_key for e in estimates}
+            estimates = [
+                e for e in _ledger.current_estimates(con, snap.as_of) if e.estimate_key in asked
+            ]
+        recommendations = tuple(_with_verdicts(con, recommend(estimates)))
     return RunReport(
         as_of=snap.as_of,
         snapshot_id=snap.snapshot_id,
         quality=QualityReport(issues),
         capabilities=tuple(caps),
         estimates=tuple(estimates),
-        recommendations=tuple(_with_verdicts(con, recommend(estimates))),
+        recommendations=recommendations,
         newly_logged=added,
     )
+
+
+LEDGER_STATE_ATTEMPTS = 8
+
+
+def _begin_both(con: duckdb.DuckDBPyConnection, reader: duckdb.DuckDBPyConnection) -> bool:
+    con.begin()
+    try:
+        reader.begin()
+        return _ledger.row_count(con) == _ledger.row_count(reader)
+    except BaseException:
+        con.rollback()
+        raise
+
+
+@contextmanager
+def _one_ledger_state(con: duckdb.DuckDBPyConnection) -> Iterator[duckdb.DuckDBPyConnection]:
+    for _ in range(LEDGER_STATE_ATTEMPTS):
+        reader = con.cursor()
+        try:
+            same = _begin_both(con, reader)
+        except BaseException:
+            reader.close()
+            raise
+        if same:
+            break
+        con.rollback()
+        reader.close()
+    else:
+        raise RuntimeError("the ledger kept changing as the run started; run it again")
+    try:
+        yield reader
+        con.commit()
+    except BaseException:
+        con.rollback()
+        raise
+    finally:
+        reader.close()
+
+
+def _fit(con: duckdb.DuckDBPyConnection, as_of: date) -> _calibration.Calibration:
+    try:
+        cal = _calibration.calibrate(_ledger.score_table(con, as_of=as_of, strictly_before=True))
+        con.commit()
+        return cal
+    finally:
+        con.close()
 
 
 def _finalise(
@@ -196,7 +245,7 @@ def track_record(
 def decide(
     con: duckdb.DuckDBPyConnection,
     recommendation_id: str,
-    verdict: Literal["approved", "rejected"],
+    verdict: Literal["pending", "approved", "rejected"],
     *,
     as_of: date | None = None,
     note: str | None = None,
@@ -214,7 +263,10 @@ def decide(
     if len(recs) != 1:
         raise ValueError(f"no single recommendation {recommendation_id!r} as of {as_of}")
     rec = recs[0]
-    _ledger.record_decision(con, rec.recommendation_id, verdict, rec.action, rec.basis, note)
+    if verdict == "pending":
+        _ledger.clear_decision(con, rec.recommendation_id)
+    else:
+        _ledger.record_decision(con, rec.recommendation_id, verdict, rec.action, rec.basis, note)
     return replace(rec, verdict=verdict)
 
 

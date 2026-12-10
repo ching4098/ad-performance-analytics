@@ -2,6 +2,8 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { describe, expect, it, vi } from "vitest";
 import type { EnvelopeBriefPayload } from "../../generated/contract";
 import decisionApproved from "../../fixtures/decision_approved.json";
+import decisionUndone from "../../fixtures/decision_undone.json";
+import decidedBrief from "../../fixtures/brief_decided.json";
 import followups from "../../fixtures/brief_followups.json";
 import ready from "../../fixtures/brief_ready.json";
 import { type BriefAnswer, type Reply, parseBrief, parseDecision } from "../api";
@@ -11,6 +13,7 @@ import { BriefView, waitingCount } from "./Brief";
 const fresh = (body: unknown): BriefAnswer => parseBrief({ status: 200, body });
 const readyEnv = ready as unknown as EnvelopeBriefPayload;
 const followEnv = followups as unknown as EnvelopeBriefPayload;
+const decidedEnv = decidedBrief as unknown as EnvelopeBriefPayload;
 const job = {
   id: "j1",
   kind: "recompute",
@@ -102,21 +105,171 @@ describe("Brief decisions", () => {
     ]);
   });
 
-  it("keeps a recorded item visible, without an undo, after the refetch drops it", async () => {
+  it("lists the picks the service says were decided today, each with its verdict and Undo", () => {
+    view(fresh(decidedBrief));
+    const decided = decidedEnv.data.decided;
+    expect(decided.length).toBeGreaterThan(0);
+    expect(screen.getByText(`Decided today (${decided.length})`)).toBeInTheDocument();
+    const cards = within(screen.getByTestId("decided")).getAllByTestId("pick");
+    expect(cards).toHaveLength(decided.length);
+    for (const [i, pick] of decided.entries()) {
+      const card = within(cards[i] as HTMLElement);
+      expect(card.getByText(pick.say.text)).toBeInTheDocument();
+      expect(card.getByRole("status")).toHaveTextContent(`Recorded: ${pick.verdict}`);
+      expect(card.getByRole("button", { name: "Undo" })).toBeEnabled();
+      expect(card.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
+    }
+    expect(screen.getByText(`Today (${decidedEnv.data.items.length} waiting)`)).toBeInTheDocument();
+  });
+
+  it("undoes a decision back to pending, refetches, and lists it as the reloaded brief says", async () => {
+    const send = vi.fn(async (): Promise<Reply> => ({ status: 200, body: decisionUndone }));
     const reload = vi.fn();
-    const { rerender } = view(fresh(ready), { send: sent(), reload });
+    const { rerender } = view(fresh(decidedBrief), { send, reload });
+    const [target, ...kept] = decidedEnv.data.decided;
+    if (!target) throw new Error("fixture has no decided picks");
+    const first = within(within(screen.getByTestId("decided")).getAllByTestId("pick")[0] as HTMLElement);
+    fireEvent.click(first.getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+    expect(send).toHaveBeenCalledWith({ id: target.recommendation_id, verdict: "pending" });
+    expect(first.getByText("Undoing…")).toBeInTheDocument();
+    expect(first.getByRole("button", { name: "Undo" })).toBeDisabled();
+    const reloaded = {
+      ...decidedEnv,
+      data: { ...decidedEnv.data, decided: kept, items: [...decidedEnv.data.items, { ...target, verdict: "pending" }] },
+    };
+    rerender(<BriefView answer={fresh(reloaded)} refreshKey={0} reload={reload} send={send} />);
+    expect(within(screen.getByTestId("decided")).queryByText(target.say.text)).not.toBeInTheDocument();
+    expect(screen.getByText(`Decided today (${kept.length})`)).toBeInTheDocument();
+    expect(screen.getByText(`Today (${decidedEnv.data.items.length + 1} waiting)`)).toBeInTheDocument();
+    expect(screen.queryByText("Undoing…")).not.toBeInTheDocument();
+  });
+
+  it("undoes the newest decision with Ctrl+Z or Cmd+Z, but not while typing", async () => {
+    const send = vi.fn(async (): Promise<Reply> => ({ status: 200, body: decisionUndone }));
+    view(fresh(decidedBrief), { send });
+    const field = document.createElement("input");
+    document.body.append(field);
+    fireEvent.keyDown(field, { key: "z", ctrlKey: true });
+    expect(send).not.toHaveBeenCalled();
+    fireEvent.keyDown(window, { key: "z", metaKey: true });
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+    expect(send).toHaveBeenCalledWith({
+      id: decidedEnv.data.decided[0]?.recommendation_id,
+      verdict: "pending",
+    });
+    field.remove();
+  });
+
+  it("keeps an undo waiting through a stale brief, so Ctrl+Z never undoes the same pick twice", async () => {
+    const send = vi.fn(async (): Promise<Reply> => ({ status: 200, body: decisionUndone }));
+    const reload = vi.fn();
+    const brief = (answer: BriefAnswer) => (
+      <BriefView answer={answer} refreshKey={0} reload={reload} send={send} />
+    );
+    const { rerender } = render(brief(fresh(decidedBrief)));
+    const [target, next] = decidedEnv.data.decided;
+    if (!target || !next) throw new Error("fixture needs two decided picks");
+    fireEvent.keyDown(window, { key: "z", ctrlKey: true });
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+    expect(send).toHaveBeenCalledWith({ id: target.recommendation_id, verdict: "pending" });
+    const targetCard = () =>
+      within(
+        within(screen.getByTestId("decided"))
+          .getAllByTestId("pick")
+          .find((c) => within(c).queryByText(target.say.text)) as HTMLElement,
+      );
+
+    rerender(brief(parseBrief({ status: 202, body: { data: { state: "stale", job, answer: decidedBrief } } })));
+    expect(targetCard().getByText("Undoing…")).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "z", ctrlKey: true });
+    expect(send).toHaveBeenCalledTimes(1);
+
+    rerender(brief(fresh(decidedBrief)));
+    expect(targetCard().getByText("Undoing…")).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "z", ctrlKey: true });
+    expect(send).toHaveBeenCalledTimes(1);
+
+    const reloaded = { ...decidedEnv, data: { ...decidedEnv.data, decided: [next] } };
+    rerender(brief(fresh(reloaded)));
+    expect(screen.queryByText("Undoing…")).not.toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "z", ctrlKey: true });
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(2));
+    expect(send).toHaveBeenLastCalledWith({ id: next.recommendation_id, verdict: "pending" });
+  });
+
+  it("leaves a Ctrl+Z that something else already handled", () => {
+    const send = vi.fn(async (): Promise<Reply> => ({ status: 200, body: decisionUndone }));
+    view(fresh(decidedBrief), { send });
+    const handled = (event: KeyboardEvent) => event.preventDefault();
+    document.addEventListener("keydown", handled);
+    fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+    document.removeEventListener("keydown", handled);
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("undoes this session's latest decision first, and the item is waiting again", async () => {
+    const send = vi.fn(async ({ verdict }: { verdict: string }): Promise<Reply> => ({
+      status: 200,
+      body: verdict === "pending" ? decisionUndone : decisionApproved,
+    }));
+    const reload = vi.fn();
+    const { rerender } = view(fresh(ready), { send, reload });
+    const first = readyEnv.data.items[0];
+    if (!first) throw new Error("fixture has no items");
     const card = within(screen.getAllByTestId("pick")[0] as HTMLElement);
     fireEvent.click(card.getByRole("button", { name: "Approve" }));
-    await waitFor(() => expect(reload).toHaveBeenCalled());
-    const [, ...rest] = readyEnv.data.items;
-    const after = { ...readyEnv, data: { ...readyEnv.data, items: rest } };
-    rerender(<BriefView answer={fresh(after)} refreshKey={0} reload={reload} />);
-    expect(screen.getByText("Recorded this session")).toBeInTheDocument();
-    expect(screen.getByText("Today (1 waiting)")).toBeInTheDocument();
-    expect(screen.getAllByText("Recorded: approved")).toHaveLength(1);
-    expect(screen.queryByRole("button", { name: /undo|change/i })).not.toBeInTheDocument();
-    rerender(<BriefView answer={fresh(after)} refreshKey={1} reload={reload} />);
-    expect(screen.queryByText("Recorded this session")).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText("Today (1 waiting)")).toBeInTheDocument());
+    fireEvent.keyDown(window, { key: "z", ctrlKey: true });
+    await waitFor(() => expect(screen.getByText("Today (2 waiting)")).toBeInTheDocument());
+    await waitFor(() => expect(send).toHaveBeenLastCalledWith({ id: first.recommendation_id, verdict: "pending" }));
+    expect(card.getByText("Undoing…")).toBeInTheDocument();
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(2));
+    rerender(<BriefView answer={fresh(ready)} refreshKey={0} reload={reload} send={send} />);
+    expect(card.getByRole("button", { name: "Approve" })).toBeEnabled();
+  });
+
+  it("ignores Ctrl+Z while a decision is still being recorded, so no other pick is undone", () => {
+    const send = vi.fn((_input: { id: string; verdict: string }) => new Promise<Reply>(() => undefined));
+    view(fresh(decidedBrief), { send });
+    const waiting = decidedEnv.data.items[0];
+    if (!waiting || decidedEnv.data.decided.length === 0) throw new Error("fixture lacks a waiting or decided pick");
+    const card = within(
+      screen.getAllByTestId("pick").find((c) => within(c).queryByText(waiting.say.text)) as HTMLElement,
+    );
+    fireEvent.click(card.getByRole("button", { name: "Approve" }));
+    expect(card.getByRole("status")).toHaveTextContent("Recording…");
+    fireEvent.keyDown(window, { key: "z", ctrlKey: true });
+    fireEvent.keyDown(window, { key: "z", metaKey: true });
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledWith({ id: waiting.recommendation_id, verdict: "approved" });
+  });
+
+  it("ignores Ctrl+Z while the upload sheet covers the Brief, and acts once it is closed", async () => {
+    const send = vi.fn(async (): Promise<Reply> => ({ status: 200, body: decisionUndone }));
+    const screenWith = (sheet: boolean) => (
+      <>
+        <div className="app" inert={sheet}>
+          <BriefView answer={fresh(decidedBrief)} refreshKey={0} reload={vi.fn()} send={send} />
+        </div>
+        {sheet ? (
+          <div role="dialog" aria-modal="true">
+            <button type="button">Choose a file</button>
+          </div>
+        ) : null}
+      </>
+    );
+    const { rerender } = render(screenWith(true));
+    fireEvent.keyDown(screen.getByRole("button", { name: "Choose a file" }), { key: "z", ctrlKey: true });
+    fireEvent.keyDown(window, { key: "z", ctrlKey: true });
+    expect(send).not.toHaveBeenCalled();
+    rerender(screenWith(false));
+    fireEvent.keyDown(window, { key: "z", ctrlKey: true });
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+    expect(send).toHaveBeenCalledWith({
+      id: decidedEnv.data.decided[0]?.recommendation_id,
+      verdict: "pending",
+    });
   });
 
   const queued = { status: 202, body: { data: job } } satisfies Reply;
@@ -163,7 +316,7 @@ describe("Brief decisions", () => {
     fireEvent.click(card.getByRole("button", { name: "Approve" }));
     await waitFor(() => expect(screen.getByText("Today (1 waiting)")).toBeInTheDocument());
     const first = readyEnv.data.items[0]?.recommendation_id as string;
-    expect(onRecorded).toHaveBeenLastCalledWith(new Set([first]));
+    await waitFor(() => expect(onRecorded).toHaveBeenLastCalledWith(new Set([first])));
     expect(waitingCount(stale, new Set([first]))).toBe(1);
     expect(waitingCount(stale, new Set())).toBe(2);
   });
@@ -196,6 +349,10 @@ describe("Brief decisions", () => {
     expect(parseDecision({ status: 200, body: decisionApproved })).toEqual({
       kind: "recorded",
       verdict: "approved",
+    });
+    expect(parseDecision({ status: 200, body: decisionUndone })).toEqual({
+      kind: "recorded",
+      verdict: "pending",
     });
     expect(parseDecision({ status: 202, body: { data: job } })).toEqual({ kind: "queued", job });
     expect(parseDecision({ status: 400, body: { data: { code: "bad_body", text: "no" } } })).toEqual({

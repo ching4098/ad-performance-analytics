@@ -5,6 +5,7 @@ from datetime import date
 import pytest
 
 from adperf import engine
+from adperf.inputs import read_export
 from adperf.mapping import detect_platform
 from tests.conftest import FIXTURES
 
@@ -26,23 +27,23 @@ KNOWN = date(2026, 3, 2)
     ],
 )
 def test_a_real_export_is_recognised_by_its_platform_headers(name, expected):
-    assert detect_platform((FIXTURES / name).read_bytes()) == expected
+    assert detect_platform(read_export((FIXTURES / name).read_bytes(), name)) == expected
 
 
 def test_amazon_headers_are_recognised():
-    assert detect_platform(AMAZON.encode()) == "amazon"
+    assert detect_platform(read_export(AMAZON.encode(), "a.csv")) == "amazon"
 
 
-@pytest.mark.parametrize("text", [SHARED_ONLY, TIED, "a,b\n1,2\n", ""])
+@pytest.mark.parametrize("text", [SHARED_ONLY, TIED, "a,b\n1,2\n"])
 def test_shared_headers_a_tie_or_no_match_fall_back_to_generic(text):
-    assert detect_platform(text.encode()) == "generic"
+    assert detect_platform(read_export(text.encode(), "a.csv")) == "generic"
 
 
 def test_auto_reads_a_google_ads_export_with_its_own_mapping_so_quartiles_are_percentages(
     tmp_path,
 ):
     prepared = engine.prepare_upload(
-        FIXTURES / "google_ads_export.csv", platform="auto", known_at=KNOWN
+        FIXTURES / "google_ads_export.csv", platform="auto", known_at=KNOWN, today=date(2026, 12, 9)
     )
     assert prepared.platform == "google_ads"
     video = prepared.rows[prepared.rows["video_views"] == 8000].iloc[0]
@@ -52,7 +53,10 @@ def test_auto_reads_a_google_ads_export_with_its_own_mapping_so_quartiles_are_pe
 
 def test_generic_would_have_read_the_same_quartiles_as_counts():
     prepared = engine.prepare_upload(
-        FIXTURES / "google_ads_export.csv", platform="generic", known_at=KNOWN
+        FIXTURES / "google_ads_export.csv",
+        platform="generic",
+        known_at=KNOWN,
+        today=date(2026, 12, 9),
     )
     assert prepared.platform == "generic"
     video = prepared.rows[prepared.rows["video_views"] == 8000].iloc[0]
@@ -65,8 +69,10 @@ TIKTOK_DAY = (
 
 
 def test_auto_falls_back_to_generic_when_the_detected_mapping_cannot_read_the_file():
-    assert detect_platform(TIKTOK_DAY.encode()) == "tiktok"
-    prepared = engine.prepare_upload(_written(TIKTOK_DAY), platform="auto", known_at=KNOWN)
+    assert detect_platform(read_export(TIKTOK_DAY.encode(), "t.csv")) == "tiktok"
+    prepared = engine.prepare_upload(
+        _written(TIKTOK_DAY), platform="auto", known_at=KNOWN, today=date(2026, 12, 9)
+    )
     assert prepared.platform == "generic"
     assert not prepared.detected
     preview = engine.upload_preview_view(prepared, already_loaded=False).data
@@ -74,15 +80,19 @@ def test_auto_falls_back_to_generic_when_the_detected_mapping_cannot_read_the_fi
 
 
 def test_a_detected_platform_the_mapping_can_read_is_reported_as_detected():
-    prepared = engine.prepare_upload(FIXTURES / "meta_export.csv", platform="auto", known_at=KNOWN)
+    prepared = engine.prepare_upload(
+        FIXTURES / "meta_export.csv", platform="auto", known_at=KNOWN, today=date(2026, 12, 9)
+    )
     assert prepared.platform == "meta" and prepared.detected
 
 
 def test_an_explicit_platform_that_cannot_read_the_file_still_refuses():
-    from adperf.mapping import MappingError
+    from adperf.errors import Refusal
 
-    with pytest.raises(MappingError):
-        engine.prepare_upload(_written(TIKTOK_DAY), platform="tiktok", known_at=KNOWN)
+    with pytest.raises(Refusal):
+        engine.prepare_upload(
+            _written(TIKTOK_DAY), platform="tiktok", known_at=KNOWN, today=date(2026, 12, 9)
+        )
 
 
 _counter = iter(range(10_000))
