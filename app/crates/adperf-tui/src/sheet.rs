@@ -14,6 +14,7 @@ use crate::upload::Upload;
 use crate::widgets::{Tone, panel};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
 pub enum Choice {
     Safe,
     Go,

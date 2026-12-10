@@ -9,6 +9,7 @@ import sys
 import threading
 import time
 import typing
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -1721,6 +1722,16 @@ def test_an_upload_without_a_known_at_is_known_on_the_day_the_service_was_given(
         content_type="application/octet-stream",
     )
     assert (status, ANY.validate_json(raw).data.known_at) == (200, day(8))
+
+
+def test_an_upload_dated_after_the_service_clock_is_blocked_by_that_clock(served_empty):
+    svc = served_empty(today=lambda: date(2024, 1, 10))
+
+    status, env = Client(svc).post("/uploads/preview", {"path": str(META), "platform": "meta"})
+
+    assert status == 200
+    assert "future_rows" in [issue.code for issue in env.data.quality]
+    assert env.data.level == "block"
 
 
 def test_an_upload_with_a_dimension_named_twice_or_a_non_ascii_currency_is_refused(served_empty):

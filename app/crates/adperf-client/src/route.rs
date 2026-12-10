@@ -1,25 +1,79 @@
+use std::fmt::Write as _;
+
 use serde::{Deserialize, Deserializer};
 
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(try_from = "String")]
-pub struct Day(String);
+pub struct Day {
+    year: u16,
+    month: u8,
+    day: u8,
+}
+
+fn is_leap(year: u16) -> bool {
+    year.is_multiple_of(4) && (!year.is_multiple_of(100) || year.is_multiple_of(400))
+}
+
+fn days_in_month(year: u16, month: u8) -> u8 {
+    match month {
+        2 if is_leap(year) => 29,
+        2 => 28,
+        4 | 6 | 9 | 11 => 30,
+        _ => 31,
+    }
+}
+
+impl Day {
+    fn parse(bytes: &[u8]) -> Option<Day> {
+        let bytes: [u8; 10] = bytes.try_into().ok()?;
+        if bytes[4] != b'-' || bytes[7] != b'-' {
+            return None;
+        }
+        let number = |range: std::ops::Range<usize>| {
+            bytes[range].iter().try_fold(0u16, |total, b| {
+                b.is_ascii_digit().then(|| total * 10 + u16::from(b - b'0'))
+            })
+        };
+        let year = number(0..4)?;
+        let month = u8::try_from(number(5..7)?).ok()?;
+        let day = u8::try_from(number(8..10)?).ok()?;
+        let real = year >= 1
+            && (1..=12).contains(&month)
+            && (1..=days_in_month(year, month)).contains(&day);
+        real.then_some(Day { year, month, day })
+    }
+
+    fn bytes(self) -> [u8; 10] {
+        let digit = |n: u16, place: u16| b'0' + u8::try_from(n / place % 10).unwrap_or(0);
+        let (month, day) = (u16::from(self.month), u16::from(self.day));
+        [
+            digit(self.year, 1000),
+            digit(self.year, 100),
+            digit(self.year, 10),
+            digit(self.year, 1),
+            b'-',
+            digit(month, 10),
+            digit(month, 1),
+            b'-',
+            digit(day, 10),
+            digit(day, 1),
+        ]
+    }
+}
+
+impl std::fmt::Display for Day {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.bytes()
+            .into_iter()
+            .try_for_each(|b| f.write_char(char::from(b)))
+    }
+}
 
 impl TryFrom<String> for Day {
     type Error = String;
 
     fn try_from(text: String) -> Result<Self, String> {
-        let bytes = text.as_bytes();
-        let shaped = bytes.len() == 10
-            && bytes.iter().enumerate().all(|(i, b)| match i {
-                4 | 7 => *b == b'-',
-                _ => b.is_ascii_digit(),
-            });
-        let number = |range: std::ops::Range<usize>| text[range].parse::<u32>().unwrap_or(0);
-        if shaped && (1..=12).contains(&number(5..7)) && (1..=31).contains(&number(8..10)) {
-            Ok(Day(text))
-        } else {
-            Err(format!("{text:?} is not a day like 2026-03-02"))
-        }
+        Day::parse(text.as_bytes()).ok_or_else(|| format!("{text:?} is not a day like 2026-03-02"))
     }
 }
 
@@ -28,6 +82,11 @@ impl TryFrom<String> for Day {
 pub struct Segment(String);
 
 impl Segment {
+    fn accepts(bytes: &[u8]) -> bool {
+        let allowed = |b: &u8| b.is_ascii_alphanumeric() || b"-_.:~".contains(b);
+        !bytes.is_empty() && bytes.iter().all(allowed) && !bytes.iter().all(|b| *b == b'.')
+    }
+
     pub fn as_str(&self) -> &str {
         &self.0
     }
@@ -37,8 +96,7 @@ impl TryFrom<String> for Segment {
     type Error = String;
 
     fn try_from(text: String) -> Result<Self, String> {
-        let allowed = |c: char| c.is_ascii_alphanumeric() || "-_.:~".contains(c);
-        if !text.is_empty() && text.chars().all(allowed) && !text.chars().all(|c| c == '.') {
+        if Segment::accepts(text.as_bytes()) {
             Ok(Segment(text))
         } else {
             Err(format!("{text:?} cannot be used in a route path"))
@@ -53,12 +111,18 @@ pub const ID_LIMIT: usize = 64;
 #[serde(try_from = "String")]
 pub struct RecommendationId(String);
 
+impl RecommendationId {
+    fn accepts(bytes: &[u8]) -> bool {
+        let allowed = |b: &u8| b.is_ascii_alphanumeric() || *b == b'-';
+        !bytes.is_empty() && bytes.len() <= ID_LIMIT && bytes.iter().all(allowed)
+    }
+}
+
 impl TryFrom<String> for RecommendationId {
     type Error = String;
 
     fn try_from(text: String) -> Result<Self, String> {
-        let allowed = |c: char| c.is_ascii_alphanumeric() || c == '-';
-        if !text.is_empty() && text.len() <= ID_LIMIT && text.chars().all(allowed) {
+        if RecommendationId::accepts(text.as_bytes()) {
             Ok(RecommendationId(text))
         } else {
             Err(format!(
@@ -90,13 +154,23 @@ impl Verdict {
 #[serde(try_from = "String")]
 pub struct Note(String);
 
+impl Note {
+    fn over(text: &str, limit: usize) -> bool {
+        text.chars().nth(limit).is_some()
+    }
+
+    fn has_control(text: &str) -> bool {
+        text.chars().any(|c| c.is_control() && c != '\n')
+    }
+}
+
 impl TryFrom<String> for Note {
     type Error = String;
 
     fn try_from(text: String) -> Result<Self, String> {
-        if text.chars().count() > NOTE_LIMIT {
+        if Note::over(&text, NOTE_LIMIT) {
             Err(format!("a note is at most {NOTE_LIMIT} characters"))
-        } else if text.chars().any(|c| c.is_control() && c != '\n') {
+        } else if Note::has_control(&text) {
             Err("a note cannot hold control characters".into())
         } else {
             Ok(Note(text))
@@ -183,7 +257,7 @@ fn query(pairs: &[(&str, Option<String>)]) -> String {
 }
 
 fn day(value: &Option<Day>) -> Option<String> {
-    value.as_ref().map(|d| d.0.clone())
+    value.map(|d| d.to_string())
 }
 
 impl Route {
@@ -234,6 +308,9 @@ impl Route {
         }
     }
 }
+
+#[cfg(kani)]
+mod proofs;
 
 #[cfg(test)]
 mod tests {
@@ -379,6 +456,17 @@ mod tests {
     }
 
     #[test]
+    fn a_note_refuses_the_two_byte_control_characters() {
+        for (text, ok) in [("a\u{85}b", false), ("a\u{9f}", false), ("a\u{a0}b", true)] {
+            assert_eq!(
+                decision(json!({"id": "r-1", "verdict": "approved", "note": text})).is_ok(),
+                ok,
+                "{text:?}"
+            );
+        }
+    }
+
+    #[test]
     fn a_decision_cannot_carry_a_path_or_extra_fields() {
         assert!(
             decision(json!({"id": "r-1", "verdict": "approved", "path": "/shutdown"})).is_err()
@@ -414,5 +502,66 @@ mod tests {
                 "{bad:?}"
             );
         }
+    }
+
+    #[test]
+    fn a_day_that_is_not_on_the_calendar_is_refused() {
+        for bad in [
+            "2026-02-31",
+            "2026-02-29",
+            "2100-02-29",
+            "2026-04-31",
+            "2026-06-31",
+            "2026-09-31",
+            "2026-11-31",
+            "0000-01-01",
+            "2026-00-10",
+            "2026-01-00",
+            "+026-01-01",
+            "２０２６-01-01",
+        ] {
+            assert!(
+                parse(json!({"route": "home", "as_of": bad})).is_err(),
+                "{bad:?}"
+            );
+        }
+        for good in [
+            "2024-02-29",
+            "2000-02-29",
+            "2026-02-28",
+            "0001-01-01",
+            "9999-12-31",
+        ] {
+            assert!(
+                parse(json!({"route": "home", "as_of": good})).is_ok(),
+                "{good:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn day_agrees_with_chrono_on_every_date_of_two_leap_cycles() {
+        for year in 1..=800u16 {
+            for month in 1..=12u8 {
+                for day in 1..=31u8 {
+                    let text = format!("{year:04}-{month:02}-{day:02}");
+                    let real = chrono::NaiveDate::from_ymd_opt(
+                        i32::from(year),
+                        u32::from(month),
+                        u32::from(day),
+                    )
+                    .is_some();
+                    assert_eq!(Day::parse(text.as_bytes()).is_some(), real, "{text}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_limit_outside_u32_is_refused() {
+        assert!(parse(json!({"route": "home", "limit": 4_294_967_295u64})).is_ok());
+        assert!(parse(json!({"route": "home", "limit": 4_294_967_296u64})).is_err());
+        assert!(parse(json!({"route": "home", "limit": -1})).is_err());
+        assert!(parse(json!({"route": "home", "offset": 1.5})).is_err());
     }
 }

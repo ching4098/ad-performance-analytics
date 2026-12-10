@@ -138,6 +138,20 @@ pub enum UploadPlatform {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub struct Generation(u64);
 
+#[cfg(kani)]
+impl Generation {
+    pub fn proving(number: u64) -> Generation {
+        Generation(number)
+    }
+}
+
+#[cfg(kani)]
+impl HandleId {
+    pub fn proving(tag: &str) -> HandleId {
+        HandleId(tag.to_owned())
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PreviewRequest {
     pub body: String,
@@ -181,6 +195,20 @@ pub struct Uploads {
     entries: Vec<Entry>,
 }
 
+impl Entry {
+    fn reissue(&mut self) -> Generation {
+        self.previewed = None;
+        self.generation = Generation(self.generation.0 + 1);
+        self.generation
+    }
+
+    fn accept(&mut self, generation: Generation, upload_id: String) {
+        if self.generation == generation {
+            self.previewed = Some(upload_id);
+        }
+    }
+}
+
 impl Uploads {
     pub fn hold(&mut self, file: ExportFile) -> Chosen {
         self.issued += 1;
@@ -216,9 +244,7 @@ impl Uploads {
         platform: UploadPlatform,
     ) -> Result<PreviewRequest, HandleError> {
         let entry = self.entry(id)?;
-        entry.previewed = None;
-        entry.generation = Generation(entry.generation.0 + 1);
-        let generation = entry.generation;
+        let generation = entry.reissue();
         let path = entry.file.path.to_str().ok_or(HandleError::UnknownHandle)?;
         let body = serde_json::json!({
             "path": path,
@@ -230,10 +256,8 @@ impl Uploads {
     }
 
     pub fn previewed(&mut self, id: &HandleId, generation: Generation, upload_id: String) {
-        if let Ok(entry) = self.entry(id)
-            && entry.generation == generation
-        {
-            entry.previewed = Some(upload_id);
+        if let Ok(entry) = self.entry(id) {
+            entry.accept(generation, upload_id);
         }
     }
 
@@ -247,6 +271,9 @@ impl Uploads {
         self.entries.retain(|e| &e.id != id);
     }
 }
+
+#[cfg(kani)]
+mod proofs;
 
 pub fn upload_id_of(body: &serde_json::Value) -> Option<String> {
     body.get("data")?
