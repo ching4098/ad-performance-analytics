@@ -24,7 +24,7 @@ from revenue_changes import (
 )
 
 from adperf.config import get_settings
-from adperf.engine._changes import Z_FLAG, _chi2_median, _day_dispersion, _fit_excess
+from adperf.engine import change_noise
 
 MODELS = ("base", "two_term", "per_series")
 MEASURES = ("purchases", "revenue")
@@ -61,15 +61,15 @@ def two_term(values: pd.DataFrame, n: int) -> tuple[float, float]:
     k = n - 1
     if len(m) < 4:
         return 1.0, 0.0
-    q = _chi2_median(k) / k
+    q = change_noise._chi2_median(k) / k
     split = np.median(m)
     lo, hi = m <= split, m > split
     a, phi = 1.0, 0.0
     with np.errstate(divide="ignore", invalid="ignore"):
         for _ in range(ALTERNATIONS):
-            new_phi = _fit_excess(ss[hi], a * k * m[hi], k * m[hi] ** 2, q)
+            new_phi = change_noise._fit_excess(ss[hi], a * k * m[hi], k * m[hi] ** 2, q)
             new_phi = 0.0 if math.isnan(new_phi) else new_phi
-            new_a = _fit_excess(ss[lo], new_phi * k * m[lo] ** 2, k * m[lo], q)
+            new_a = change_noise._fit_excess(ss[lo], new_phi * k * m[lo] ** 2, k * m[lo], q)
             new_a = a if math.isnan(new_a) else new_a
             done = abs(new_a - a) < 1e-6 and abs(new_phi - phi) < 1e-9
             a, phi = new_a, new_phi
@@ -83,7 +83,7 @@ def per_series(values: pd.DataFrame, n: int, pooled: float) -> dict[str, float]:
     for key in values.index:
         row = values.loc[[key]]
         _, m = windows(row, n)
-        own = _day_dispersion(row, n)
+        own = change_noise._day_dispersion(row, n)
         w = len(m) / (len(m) + SHRINK_WINDOWS)
         out[key] = w * own + (1 - w) * pooled
     return out
@@ -118,7 +118,7 @@ def pairs(frame: pd.DataFrame) -> pd.DataFrame:
         }
         for measure, values in units.items():
             history = values.loc[:, hist].fillna(0.0)
-            pooled = _day_dispersion(history, WINDOW)
+            pooled = change_noise._day_dispersion(history, WINDOW)
             coef_two, phi_two = two_term(history, WINDOW)
             own = per_series(history, WINDOW, pooled)
             window = values.loc[:, span]
@@ -146,10 +146,12 @@ def pairs(frame: pd.DataFrame) -> pd.DataFrame:
     for model in MODELS:
         coef, phi = out[f"coef_{model}"].to_numpy(), out[f"phi_{model}"].to_numpy()
         a, b = out["a"].to_numpy(), out["b"].to_numpy()
-        out[f"flag_{model}"] = np.abs(z_score(a, b, coef, phi)) > Z_FLAG
+        out[f"flag_{model}"] = np.abs(z_score(a, b, coef, phi)) > change_noise.Z_FLAG
         for shift in SHIFTS:
             z = z_score(a, b * shift, coef, phi)
-            out[f"found_{model}_{shift}"] = (z > Z_FLAG) if shift > 1 else (z < -Z_FLAG)
+            out[f"found_{model}_{shift}"] = (
+                (z > change_noise.Z_FLAG) if shift > 1 else (z < -change_noise.Z_FLAG)
+            )
     out["band"] = (out["a"] + out["b"]).map(size_band)
     return out
 
