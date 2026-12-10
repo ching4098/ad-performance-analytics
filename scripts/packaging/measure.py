@@ -63,7 +63,9 @@ def hello(port: int, token: str) -> int:
         conn.close()
 
 
-def serve_to_hello(engine: list[str], env: dict[str, str], svc: Path) -> tuple[float, subprocess.Popen]:
+def serve_to_hello(
+    engine: list[str], env: dict[str, str], svc: Path
+) -> tuple[float, subprocess.Popen]:
     info_file = svc / "service.json"
     if info_file.exists():
         info_file.unlink()
@@ -102,13 +104,36 @@ def stop(engine: list[str], env: dict[str, str], proc: subprocess.Popen) -> dict
     return {"stop_code": result["code"], "parent_exited": exited}
 
 
+def failures(report: dict, hello_budget: float | None) -> list[str]:
+    found = []
+    for name, value in report.items():
+        if isinstance(value, dict) and "code" in value and value["code"] != 0:
+            found.append(f"{name} exited with {value['code']}")
+    for index, outcome in enumerate([*report.get("stop", []), report.get("served_stop")]):
+        if outcome is None:
+            continue
+        if outcome["stop_code"] != 0:
+            found.append(f"service stop {index} exited with {outcome['stop_code']}")
+        if not outcome["parent_exited"]:
+            found.append(f"serve process {index} did not exit after service stop")
+    if hello_budget is not None and report["hello_median"] > hello_budget:
+        found.append(f"hello median {report['hello_median']} s over budget {hello_budget} s")
+    return found
+
+
 def main() -> None:
-    parser = argparse.ArgumentParser()
+    parser = argparse.ArgumentParser(
+        description="Time serve to /hello and the main commands for one engine build. "
+        "Exits 1 when a command or service stop fails, or the /hello median is over --hello-budget."
+    )
     parser.add_argument("--engine", required=True, help="program and leading arguments, split on |")
     parser.add_argument("--label", required=True)
     parser.add_argument("--replay", required=True, type=Path)
     parser.add_argument("--upload", required=True, type=Path)
-    parser.add_argument("--runs", type=int, default=5)
+    parser.add_argument("--runs", type=int, default=7)
+    parser.add_argument(
+        "--hello-budget", type=float, help="seconds; fail when the /hello median is over it"
+    )
     parser.add_argument("--out", type=Path)
     parser.add_argument("--skip-commands", action="store_true")
     args = parser.parse_args()
@@ -123,7 +148,7 @@ def main() -> None:
         first = None
         times = []
         stops = []
-        for i in range(args.runs):
+        for _ in range(args.runs):
             seconds, proc = serve_to_hello(engine, env, root / "svc")
             if first is None:
                 first = seconds
@@ -151,10 +176,14 @@ def main() -> None:
             report["served_run_json"] = run_once(engine, ["run", "--json", "--as-of", AS_OF], env)
             report["served_hello_seconds"] = round(seconds, 3)
             report["served_stop"] = stop(engine, env, proc)
+    report["runs"] = args.runs
+    report["failures"] = failures(report, args.hello_budget)
     text = json.dumps(report, indent=2)
     if args.out:
         args.out.write_text(text, encoding="utf-8")
     print(text, file=sys.stdout)
+    if report["failures"]:
+        sys.exit(1)
 
 
 if __name__ == "__main__":
