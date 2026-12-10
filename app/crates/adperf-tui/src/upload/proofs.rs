@@ -84,7 +84,7 @@ fn not_waiting(which: Waiting) -> Upload {
             chosen: chosen("a"),
             preview: Box::new(preview("held")),
             focus: Choice::Go,
-            note: Some(MAPPING_NOTE),
+            note: Some("held"),
         },
         Waiting::Stuck => Stage::Stuck {
             chosen: chosen("a"),
@@ -110,7 +110,7 @@ fn same_stage(upload: &Upload, which: Waiting) -> bool {
             chosen.handle == HandleId::proving("a")
                 && preview.upload_id == "held"
                 && *focus == Choice::Go
-                && *note == Some(MAPPING_NOTE)
+                && *note == Some("held")
         }
         (Stage::Stuck { chosen, text }, Waiting::Stuck) => {
             chosen.handle == HandleId::proving("a") && text == "held"
