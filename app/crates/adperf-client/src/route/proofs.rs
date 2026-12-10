@@ -108,7 +108,7 @@ fn control(c: char) -> bool {
 
 #[kani::proof]
 #[kani::unwind(8)]
-fn a_note_holds_no_control_character_but_newline() {
+fn an_ascii_note_of_up_to_three_bytes_holds_no_control_character_but_newline() {
     let bytes: [u8; 3] = kani::any();
     let length: usize = kani::any();
     kani::assume(length <= 3);
@@ -119,7 +119,7 @@ fn a_note_holds_no_control_character_but_newline() {
 
 #[kani::proof]
 #[kani::unwind(8)]
-fn a_note_counts_characters_against_any_limit() {
+fn an_ascii_note_of_up_to_four_bytes_counts_characters_against_limits_up_to_four() {
     let bytes: [u8; 4] = kani::any();
     let length: usize = kani::any();
     let limit: usize = kani::any();

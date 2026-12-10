@@ -1,56 +1,66 @@
 use super::*;
 
-const ACTIONS: [Action; 4] = [Action::Flip, Action::Accept, Action::Cancel, Action::Up];
-
-fn decisions(effects: &[Effect]) -> usize {
-    effects
-        .iter()
-        .filter(|effect| matches!(effect, Effect::Decide { .. }))
-        .count()
-}
-
-#[kani::proof]
-#[kani::unwind(6)]
-fn a_confirm_sends_at_most_one_decision_until_the_service_answers() {
-    let verdict = if kani::any() {
+fn any_verdict() -> Verdict {
+    if kani::any() {
         Verdict::Approved
     } else {
         Verdict::Rejected
-    };
-    let mut confirm = Confirm::new("r-1".to_owned(), verdict, String::new());
-    let mut effects = Vec::new();
-    let mut sent = 0;
-    let mut answered = 0;
-    for _ in 0..4 {
-        if kani::any() && confirm.sending {
-            confirm.sending = false;
-            confirm.problem = Some(String::new());
-            answered += 1;
-        } else {
-            let pick: u8 = kani::any();
-            kani::assume(usize::from(pick) < ACTIONS.len());
-            let action = ACTIONS[usize::from(pick)];
-            let exit = confirm.act(action, &mut effects);
-            if confirm.sending {
-                assert!(matches!(exit, Exit::Stay | Exit::Sent));
-            }
-        }
-        sent = decisions(&effects);
-        assert!(sent - answered <= 1);
-        assert_eq!(confirm.sending, sent - answered == 1);
     }
-    assert!(sent <= answered + 1);
+}
+
+fn any_confirm() -> Confirm {
+    let mut confirm = Confirm::new(String::new(), any_verdict(), String::new());
+    confirm.focus = kani::any();
+    confirm.sending = kani::any();
+    confirm
 }
 
 #[kani::proof]
-#[kani::unwind(4)]
-fn a_confirm_defaults_to_the_safe_choice_and_never_sends_from_it() {
-    let verdict = if kani::any() {
-        Verdict::Approved
+#[kani::unwind(3)]
+fn any_action_sends_a_decision_only_when_none_is_in_flight_and_then_marks_one() {
+    let mut confirm = any_confirm();
+    let was_sending = confirm.sending;
+    let action: Action = kani::any();
+    let mut effects = Vec::new();
+    let exit = confirm.act(action, &mut effects);
+    assert!(effects.len() <= 1);
+    let sent = matches!(effects.first(), Some(Effect::Decide { .. }));
+    assert_eq!(sent, !effects.is_empty());
+    assert_eq!(sent, exit == Exit::Sent);
+    if was_sending {
+        assert!(!sent);
+        assert!(confirm.sending);
+        assert_eq!(exit, Exit::Stay);
+    }
+    if sent {
+        assert!(confirm.sending);
+        assert!(confirm.problem.is_none());
     } else {
-        Verdict::Rejected
-    };
-    let mut confirm = Confirm::new("r-1".to_owned(), verdict, String::new());
+        assert_eq!(confirm.sending, was_sending);
+    }
+    if let Some(Effect::Decide { id, verdict }) = effects.first() {
+        assert_eq!(*id, confirm.id);
+        assert_eq!(*verdict, confirm.verdict);
+    }
+}
+
+#[kani::proof]
+#[kani::unwind(3)]
+fn a_decision_is_sent_only_by_accepting_the_go_choice() {
+    let mut confirm = any_confirm();
+    let focus = confirm.focus;
+    let was_sending = confirm.sending;
+    let action: Action = kani::any();
+    let mut effects = Vec::new();
+    let exit = confirm.act(action, &mut effects);
+    let wanted = !was_sending && action == Action::Accept && focus == Choice::Go;
+    assert_eq!(exit == Exit::Sent, wanted);
+}
+
+#[kani::proof]
+#[kani::unwind(3)]
+fn a_confirm_defaults_to_the_safe_choice_and_never_sends_from_it() {
+    let mut confirm = Confirm::new(String::new(), any_verdict(), String::new());
     let mut effects = Vec::new();
     let exit = confirm.act(Action::Accept, &mut effects);
     assert_eq!(exit, Exit::Close);
