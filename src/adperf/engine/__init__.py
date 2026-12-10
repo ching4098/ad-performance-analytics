@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from . import _calibration as calibration
+from . import _changes as change_noise
 from . import _say as say
 from ._analyses import ANALYSES
 from ._answers import (
@@ -143,6 +144,7 @@ __all__ = [
     "campaign_accounts",
     "campaign_on",
     "capabilities_view",
+    "change_noise",
     "changes",
     "changes_view",
     "commit_upload",
