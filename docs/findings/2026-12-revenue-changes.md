@@ -15,7 +15,7 @@ Written on 10 Dec 2026, before any revenue comparison was computed.
 **Revenue as a count.** The detector's noise model is built for counts: a Poisson term plus fitted day-to-day overdispersion. Revenue is put on that scale by dividing each day's revenue by the series' average order value. That average is total revenue over total purchases in the same 91-day history the detector uses for noise, so there is no look-ahead. One unit then means "one average order's worth".
 
 **Detector.** As shipped, per window end, with 7-day windows and ends stepping by 7 days from day 13:
-- The overdispersion `phi` is fitted with `_day_dispersion` on all sampled series' daily values over the 91 days before the current window.
+- The overdispersion `phi` is fitted with `_day_dispersion` on all sampled series' daily values before the current window: the 91 days before the previous window, plus the previous window itself (98 days), as the engine does.
 - The variance term is `rel = 2·phi/7`.
 - `z = log((cur+½)/(prev+½)) / sqrt(2/(m+½) + rel)`, where `m` is the mean of the two windows.
 - A comparison is flagged when `|z| > Z_FLAG` (the 90% level).
@@ -50,7 +50,7 @@ The overall rate hides the real problem: **revenue false alarms depend on size.*
 
 Small brands get too many false alarms on revenue, and large brands too few. Across all 143 series the overall rate is 8.9%, which would pass, only because large pairs dominate. Whether the rule passes depends on the brand mix, not on the detector being right.
 
-**Why.** The detector's noise model is a Poisson term for counts plus day-to-day overdispersion, `phi`, fitted on all series together. Revenue in "orders' worth" has extra noise that a count does not: order values vary. That noise is relatively large in a small window and negligible in a big one. The Poisson term misses it in small windows, so they over-alarm. Fitting one `phi` on all series together pushes it up to cover that noise, and then large windows, which do not need it, under-alarm. The same flaw appears in the revenue totals' ranges (`2026-12-revenue-totals.md`), where coverage swings by size.
+**Why (a hypothesis, not tested here).** The detector's noise model is a Poisson term for counts plus day-to-day overdispersion, `phi`, fitted on all series together. Revenue in "orders' worth" has extra noise that a count does not: order values vary. That noise is relatively large in a small window and negligible in a big one. The Poisson term misses it in small windows, so they over-alarm. Fitting one `phi` on all series together pushes it up to cover that noise, and then large windows, which do not need it, under-alarm. The same flaw appears in the revenue totals' ranges (`2026-12-revenue-totals.md`), where coverage swings by size.
 
 **Detection.** Revenue finds a 20% shift less often than purchases do, because revenue is noisier:
 - 36% of rises and 47% of falls on the 40 series, against 45% and 58% for purchases;

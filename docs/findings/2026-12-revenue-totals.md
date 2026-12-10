@@ -112,7 +112,7 @@ Not runnable, as stated before the run. 92 days leave no day with 60 matured coh
 
 ## What this means for the product
 
-1. **Revenue totals can ship behind the same research gate as conversions.** The method holds on two datasets for 7-day totals and on GA360 for 30 days.
+1. **Revenue totals pass the research gate, but on one shop.** The method holds on both samples for 7-day totals and on GA360 for 30 days. Both samples are the Google Merchandise Store, so this is one shop tested twice. Before revenue totals ship, they need a replay on a second business.
 2. **Use the value curve, and accept about a point more error for no bias.** A forecast that is low by 2 to 4% on average makes ROAS look worse than it will be, and a reader can't tell from a single number. An unbiased point with an honest range is the better trade.
 3. **Show totals, not daily revenue forecasts.** Day cells are worse than the revenue seen so far.
 4. **Size-band calibration is the open work.** The engine's calibration (`_calibration.py`, size bands and `widen`) is built for counts, with whole numbers and a +0.5 log offset. Revenue needs bands in money and no whole-number rounding. Until then, a revenue range is honest only on average.
@@ -134,7 +134,7 @@ Not runnable, as stated before the run. 92 days leave no day with 60 matured coh
 
 ## A side finding: the GA4 conversion replay drops 882 purchases
 
-`scripts/replay_ga4.py` deduplicates purchases with `partition by coalesce(transaction_id, user || ts)`. The id `(not set)` is a string, not null, so all 883 `(not set)` purchase events fall into one partition and count as one order. The 883 events are worth $30,489. The GA4 conversion replay (`2026-11-ga4-replay.md`, 4,475 transactions) is therefore short 882 purchases, about 15% of purchase events. `scripts/revenue_replay.py` counts them once per user and timestamp. This is not fixed in `replay_ga4.py` here, because fixing it changes published numbers and needs its own rerun.
+`scripts/replay_ga4.py` deduplicates purchases with `partition by coalesce(transaction_id, user || ts)`. The id `(not set)` is a string, not null, so all 883 `(not set)` purchase events fall into one partition and count as one order. The 883 events are worth $30,489. The GA4 conversion replay (`2026-11-ga4-replay.md`, 4,475 transactions) is therefore short 882 purchases, about 16% of the corrected count. `scripts/revenue_replay.py` counts them once per user and timestamp. The fix to `replay_ga4.py`, with a rerun, is in PR #98 and the correction section of `2026-11-ga4-replay.md`.
 
 ## Reproduce
 
