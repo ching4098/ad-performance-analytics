@@ -370,6 +370,9 @@ impl Upload {
     }
 }
 
+#[cfg(kani)]
+mod proofs;
+
 fn cursor(ascii: bool) -> &'static str {
     if ascii { "_" } else { "▏" }
 }

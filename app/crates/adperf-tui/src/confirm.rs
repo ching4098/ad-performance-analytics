@@ -58,6 +58,9 @@ impl Confirm {
     }
 }
 
+#[cfg(kani)]
+mod proofs;
+
 pub fn draw(model: &Model, confirm: &Confirm, frame: &mut Frame, rect: Rect) {
     let theme = &model.theme;
     let width = rect.width.saturating_sub(6) as usize;
