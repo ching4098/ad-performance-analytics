@@ -63,7 +63,7 @@ A finished job keeps its `result` for `RESULT_TTL` (60 s) and then drops it; the
 
 ## Routes
 
-Every response is an `Envelope` of the contract (`1.11.0`). Errors are `Envelope[Say]` with a code `service.<name>`, except auth failures, which have no body. A refusal of an upload (`uploads/preview`, `uploads/commit`) is `Envelope[RefusalPayload]`: the `Say` plus `kind`, `field` and `next_steps`, with the status from `adperf.errors.RULES`.
+Every response is an `Envelope` of the contract (`1.12.0`). Errors are `Envelope[Say]` with a code `service.<name>`, except auth failures, which have no body. A refusal of an upload (`uploads/preview`, `uploads/commit`) is `Envelope[RefusalPayload]`: the `Say` plus `kind`, `field` and `next_steps`, with the status from `adperf.errors.RULES`.
 
 | Route | Verb | Answer |
 |---|---|---|
@@ -80,7 +80,7 @@ Every response is an `Envelope` of the contract (`1.11.0`). Errors are `Envelope
 | `why/{estimate_id}` | GET | `ExplainPayload`, with `sources` naming each evidence upload the ledger records (an id with no upload row has none); 404 for no or several matches |
 | `decision` | POST `{id, verdict, note?, as_of?}` | `Rec`. `verdict` is `approved`, `rejected` or `pending`; `pending` undoes a decision (the row leaves `engine.decisions`, so the pick is back in the brief's `items`, and an approval's follow-up and note go with it) and is a no-op for one nobody decided. Waits up to 2 seconds for the write; otherwise 202 and a `Job`. Repeating a decision gives the same answer |
 | `uploads/preview` | POST | `UploadPreview`, nothing written. Body: JSON `{path, platform?, known_at?, currency?, dimensions?}` (`platform` is a key from `platforms.PLATFORMS` or `auto`, which scores each platform mapping's own headers against the file and falls back to `generic` on a tie or no match) for a local file, or the file's bytes as `application/octet-stream` with `?name=&platform=&known_at=&currency=&dimension=name=Header` |
-| `uploads/commit` | POST `{upload_id}` | 202 and a `Job`. It writes the object the preview built, kept in memory (the last four). An unknown or blocked upload is 409 |
+| `uploads/commit` | POST `{upload_id, accepted?}` | 202 and a `Job`. It writes the object the preview built, kept in memory (the last four). An unknown upload, or one with a block whose code is not overridable or not in `accepted`, is 409 |
 | `jobs`, `jobs/{id}` | GET | `JobsPayload`, `Job`; a done job with an envelope is a `FinishedJob` that adds `result` (the decision `Rec`, the `UploadCommitted` built from the commit's report, or the recompute's answer as first computed). Read routes keep returning the cached answer, whose `newly_logged` is 0 |
 | `events?after=N&wait=25` | GET | `EventsPayload{cursor, events}`. Holds up to `wait` seconds (a finite number, 0 or more, else 400; cap 30) until something newer than `after` exists. A `cursor` lower than the `after` you sent means the service restarted |
 | `shutdown` | POST `{}` | 202; the service drains its queue and exits |

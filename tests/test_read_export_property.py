@@ -34,7 +34,9 @@ def mutate(data: bytes, ending: bytes, cut: int | None, junk: bytes) -> bytes:
 
 def prepare(export: Path, blob: bytes, platform: str = "auto") -> engine.PreparedUpload:
     export.write_bytes(blob)
-    return engine.prepare_upload(export, platform=platform, known_at=KNOWN, dimensions={})
+    return engine.prepare_upload(
+        export, platform=platform, known_at=KNOWN, dimensions={}, today=date(2026, 12, 9)
+    )
 
 
 def read_or_refuse(export: Path, blob: bytes) -> None:

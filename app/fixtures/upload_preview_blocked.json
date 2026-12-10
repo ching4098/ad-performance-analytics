@@ -1,5 +1,5 @@
 {
-  "contract": "1.11.0",
+  "contract": "1.12.0",
   "command": "upload.preview",
   "as_of": "2026-03-02",
   "data": {
@@ -73,15 +73,18 @@
         "code": "unknown_headers",
         "severity": "info",
         "count": 2,
-        "detail": "ignored columns: \"Audience\", \"Reach\""
+        "detail": "ignored columns: \"Audience\", \"Reach\"",
+        "overridable": false
       },
       {
         "code": "unmapped_breakdown",
         "severity": "block",
         "count": 32,
-        "detail": "32 rows share a day and an ad with another row. The file is split by a column that was not mapped (\"Audience\"?). Map it with --dimension x_audience=\"Audience\" and upload again."
+        "detail": "32 rows share a day and an ad with another row. The file is split by a column that was not mapped (\"Audience\"?). Map it with --dimension x_audience=\"Audience\" and upload again.",
+        "overridable": false
       }
     ],
+    "level": "block",
     "blocked": true,
     "already_loaded": false,
     "say": {
