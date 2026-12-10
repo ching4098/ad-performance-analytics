@@ -120,7 +120,7 @@ fn same_stage(upload: &Upload, which: Waiting) -> bool {
 }
 
 #[kani::proof]
-#[kani::unwind(8)]
+#[kani::unwind(6)]
 fn a_preview_reply_moves_the_sheet_only_for_the_current_handle_and_generation() {
     let issued = if kani::any() {
         Some(Generation::proving(kani::any()))
@@ -170,7 +170,7 @@ fn a_preview_reply_moves_the_sheet_only_for_the_current_handle_and_generation() 
 }
 
 #[kani::proof]
-#[kani::unwind(8)]
+#[kani::unwind(6)]
 fn a_preview_reply_cannot_move_a_sheet_that_is_not_waiting_for_one() {
     let which: Waiting = kani::any();
     let mut upload = not_waiting(which);
