@@ -61,4 +61,5 @@ The GA4 loader (`replay_ga4.py::load_events`) collapsed every purchase with tran
 
 - **"46 calls fall to 43 and the 3 removed all held":** the before-and-after of the noise change is not rerun (it needs an engine checkout at `3181f0f`). On the fixed loader the engine as it is today makes 29 calls, not 43.
 - **Hold rate 69% (80% interval 57% to 79%):** close to the 65.7% under the old loader; 29 overlapping calls cannot separate them.
+- `ranking_holdout.py` crashes with `KeyError: 'before'` when given only an `after=` replay. The JSON is written first, so the figures are valid; the rerun above passed `before=`. The script is not changed here.
 - The Criteo rows and the interval widening itself are unaffected.

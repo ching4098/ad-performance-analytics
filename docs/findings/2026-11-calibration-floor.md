@@ -29,3 +29,14 @@ The GA360 replay also found that corrected lower ends sit a hair above a whole c
 
 - GA4 at 71.8% is still under 75%. The GA360 replay found the December holiday weeks break the raw forecast (2.65 times the actual on GA360, 2.49 on GA4), which no calibration of the range can fix.
 - The whole-number rule for count lower ends, as above.
+
+## Correction (2026-12-11): GA4 figures rerun on the fixed loader
+
+The GA4 loader (`replay_ga4.py::load_events`) collapsed every purchase with transaction id `(not set)` into one conversion, so the GA4 change-detection replay behind this study read 4,475 conversions instead of 5,357 (see `2026-11-ga4-replay.md`). Conjura, Criteo and GA360 are untouched.
+
+| GA4 claim | Original | Rerun, fixed loader, today's engine (main at ce35829) |
+|---|---|---|
+| Change-detection next-window coverage after the floor fix, rule 75% | 71.8% (390 forecasts), still under 75% | 74.5% (432 forecasts, `changes.py ga4 --lags 0 --noises day`, judged with `ranges.py`), still under 75% |
+| December holiday weeks, raw forecast against actual on GA4 | 2.49 times | **not rerun**: not a script output |
+
+Verdict unchanged: GA4 is still under 75%. The comparison is of two engines as well as two loaders (the floor fix was the first of the engine changes since November), so the 2.7-point rise is not attributable to the loader alone. The "2.49 times" figure came from the old loader's 4,475 conversions and should not be quoted until it is recomputed.

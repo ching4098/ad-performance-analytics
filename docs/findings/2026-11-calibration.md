@@ -172,25 +172,24 @@ The synthetic exports in `tests/synthetic.py` make conversions arrive later from
 
 The GA4 loader (`replay_ga4.py::load_events`) collapsed every purchase with transaction id `(not set)` into one conversion, so the GA4 replay behind this study read 4,475 conversions instead of 5,357 (see `2026-11-ga4-replay.md`). Criteo is untouched. This section reruns the GA4 part on the fixed loader (`replay_ga4.py` defaults, 91 days) with today's engine (main at ce35829).
 
-**One verdict changed in kind, none in count.** The shipped design failed 2 of 5 GA4 checks. On today's engine and the fixed loader it still fails 2 of 5, but not the same two: the campaign-total check now passes, and the delay forecast's under-1 band now fails by over-covering.
+**The shipped design now fails 3 of 5 GA4 checks, not 2: the campaign-total check still fails, and the delay forecast's under-1 and 1-to-5 bands fail by over-covering.** The verdict (no, it does not pass the pre-set rule) is unchanged and slightly worse.
 
-**What could not be rerun.** `calibration_bakeoff.py` no longer reproduces the engine. Its `current_mismatch` check, which the study used to hold the harness to the engine, reports 4,143 estimates whose logged range the harness's `current` design does not reproduce (the study reported 0). The engine's calibration has changed since (versions, snapping). The design columns (before, (a) bands, (b) smooth, pooled with a 7-day half-life) and the failed-check count per design are therefore **not rerun**. The "shipped" column below is the engine's own scorecard instead, over **all scored forecasts**, not the study's judged rows (forecasts made once the old engine could act on their stratum). The rows are a looser set, so the comparison is indicative.
+**Row set.** The study judged forecasts made once calibration could act on their stratum. Rebuilt from the replay ledger: a forecast counts when its `as_of` day is on or after `calibration_first_acted` for its stratum. On today's engine with the old loader that rule reproduces the study's counts exactly (2,413 delay, 295, 984, 1,033, 330 totals), so the rows below are the study's rows. The `conversions,short_history` totals (54, calibration never acts on them) are not judged. It is computed from the ledger's `engine.estimates` and `engine.score_memo` and the replay JSON's `calibration_first_acted`.
 
-| GA4, corrected 80% coverage (pass: 75% to 85%) | Original, shipped (judged rows) | Rerun, engine (all scored) |
-|---|---|---|
-| Delay, all | 78.0% (2,413) | 84.8% (3,234), pass |
-| Delay, under 1 expected conversion | 82.4% (295) | 99.0% (478), fail |
-| Delay, 1 to 5 | 74.7% (984) | 89.7% (1,126), fail |
-| Delay, 5 to 25 | 79.9% (1,033) | 77.7% (1,506), pass |
-| Delay, 25 to 100 (under 200, not judged) | not listed | 72.6% (124) |
-| Campaign totals, conversions | 71.2% (330), fail | 78.4% (444), pass |
-| Totals by size, 25 to 100 / 100 to 1,000 (not judged) | not listed | 75.9% (216) / 66.1% (65) |
-| Raw coverage, delay / totals | 94.5% / 78.5% | 96.9% / 87.6% |
-| Weighted error, delay, corrected | 11.99% | 12.69% |
-| Weighted error, totals, corrected / raw | not listed | 7.84% / 7.43% |
-| Checks failed | 2 of 5 | 2 of 5 (under 1, 1 to 5) |
+**Not rerun.** `calibration_bakeoff.py` no longer reproduces the engine: its `current_mismatch` check reports 4,143 estimates whose logged range the harness's `current` design does not reproduce (the study reported 0). The design columns (before, (a) bands, (b) smooth, pooled with a 7-day half-life) and the failed-check count per design are not rerun. The "shipped" figures below are the engine's own corrected ranges.
 
-- **"Did the shipped design pass the pre-set rule?" Still no, on GA4 too.** The checks that fail changed from under-coverage (1 to 5 delay, totals) to over-coverage (under 1, 1 to 5 delay). The raw delay range is wider than before (96.9%) and calibration now pulls it from 96.9% to 84.8%, where before it pulled 94.5% to 78.0%.
-- **"GA4 totals swing by week; no design reaches 75%":** not rerun for weekly coverage or the best alternative design (the harness is out). The engine's totals now cover 78.4% on all 444 totals (390 `conversions`, 54 `conversions,short_history`). The 54 short-history totals cover 98.1%.
+| GA4, corrected 80% coverage (pass: 75% to 85%) | Original | Today's engine, old loader | Rerun, fixed loader | Fixed loader, all scored rows |
+|---|---|---|---|---|
+| Delay, all | 78.0% (2,413) | 86.9% (2,413) | 82.9% (2,802), pass | 84.8% (3,234) |
+| Delay, under 1 expected conversion | 82.4% (295) | 98.6% (295) | 98.7% (312), fail | 99.0% (478) |
+| Delay, 1 to 5 | 74.7% (984) | 92.3% (984) | 89.3% (1,040), fail | 89.7% (1,126) |
+| Delay, 5 to 25 | 79.9% (1,033) | 80.0% (1,033) | 75.2% (1,329), pass at the edge | 77.7% (1,506) |
+| Campaign totals, conversions | 71.2% (330), fail | 75.5% (330) | 72.4% (330), fail | 78.4% (444, incl. 54 short-history) |
+| Totals where calibration changed the range | not listed | 72.6% (292) | 68.3% (287) | |
+| Checks failed | 2 of 5 | 3 of 5 | 3 of 5 | |
+
+- **The totals check does not pass.** On the study's rows it is 72.4%; the 78.4% on all 444 totals counts the short-history stratum (98.1%, never calibrated) and 60 totals made before calibration acted.
+- **Most of the move in the delay bands is the engine.** With the old loader today's engine already gives 98.6% (under 1) and 92.3% (1 to 5), against 82.4% and 74.7% originally. The ranges widened between November and today; the loader fix moves them a few points back (92.3% to 89.3%, 80.0% to 75.2%).
+- **"GA4 totals swing by week; no design reaches 75%":** not rerun for weekly coverage or the best alternative design (the harness is out).
 - **The rate-bias test on GA4 segment conversion rate (weighted error 0.81 to 1.16 under `events`, coverage 71.2% to 59.0%):** not rerun. The engine's conversion-rate ranking now has weighted error 64.4% corrected (45.2% on usable cells) and coverage 78.4% (68.9% on usable cells); see `2026-11-segment-defaults.md` and `2026-11-ranges.md`.
-- **Criteo tables, the criteria, the `/r` split and the decisions for the product owner** are unaffected by the GA4 loader and were not rerun.
+- **Criteo tables, the criteria, the `/r` split and the decisions for the product owner** are unaffected by the GA4 loader and were not rerun. They were produced on the November engine; see the note on engine drift in `2026-11-ga4-replay.md`.

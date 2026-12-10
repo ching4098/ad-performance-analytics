@@ -138,7 +138,7 @@ These are deviations from `docs/design/engine-core.md` (not edited):
 
 The GA4 loader (`replay_ga4.py::load_events`) collapsed every purchase with transaction id `(not set)` into one conversion, so the GA4 replay behind this study read 4,475 conversions instead of 5,357 (see `2026-11-ga4-replay.md`). Criteo is untouched. This section reruns the GA4 part with `python scripts/replay_ga4.py` and `--totals learned,independent`, on today's engine (main at ce35829). The "old loader" column is the same engine and script with the old purchase partition, so it separates the loader's effect from the engine's changes since this study.
 
-**One verdict flips on GA4: the shipped range's raw coverage is no longer inside the 75% to 85% rule (86.2%).** The flip comes from the engine, not the loader: with the old loader today's engine already gave 89.5%. The loader fix moved it toward the band (89.5% to 86.2%). Nothing else on GA4 changes a verdict.
+**One verdict flips on GA4: the shipped range's raw coverage is no longer inside the 75% to 85% rule (86.2%).** The flip comes from the engine, not the loader: with the old loader today's engine already gave 89.5%. The loader fix moved it toward the band (89.5% to 86.2%). The flip also removes the reason learned-forward was chosen: it was the only option whose raw range was inside 75% to 85% on both replays, and on GA4 the independent sum (82.9% raw) is now inside the band while learned-forward is not. Beyond that, no other GA4 verdict here changes.
 
 | GA4 claim | Original | Today's engine, old loader | Rerun |
 |---|---|---|---|

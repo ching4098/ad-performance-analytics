@@ -139,3 +139,7 @@ Calibration first acted on day 16 for click rate and on days 40 to 46 for the de
 - **`scripts/replay_conjura.py` imports `scripts/changes.py`** for `answers`, `matured_days` and `judge`, so the judging code is shared, not copied.
 
 The test CSV in `tests/test_conjura_mmm.py` is a small synthetic frame with the real file's header; no number here comes from it.
+
+## Correction (2026-12-11): the GA4 comparison column is stale
+
+The GA4 column in this note's comparison tables (P1 6.6%, P2 78.4%, P3 not judged at n 15, P4 99.8%, P5a 98.5%, P5b 79.0%, 63.8% corrected coverage, 7.7% volume-weighted total error) came from the GA4 replay with the faulty loader (4,475 conversions instead of 5,357; see `2026-11-ga4-replay.md`). On the fixed loader with today's engine: P1 6.5%, P2 76.9%, P3 not judged (n 19, 42.1%), P4 99.7%, P5a 96.8%, P5b 77.3% (see `2026-11-change-detection.md`); change-detection corrected coverage 74.5% (`2026-11-ranges.md`); total error 7.7% raw, 8.2% corrected (`2026-11-campaign-totals.md`). No Conjura figure and no Conjura verdict changes. The Criteo column was produced on the November engine and was not rerun.

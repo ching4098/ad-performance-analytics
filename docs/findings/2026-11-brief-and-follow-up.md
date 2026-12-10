@@ -217,7 +217,7 @@ Verdicts against what the study claimed:
 
 - **The cap cannot be tested on GA4:** unchanged. No day has more than 5 picks.
 - **The shipped order fixes the first-choice failure of `effect_lo`:** unchanged. 66.7% against 22.2% at rank 1. The post-hoc repair's one test is now 66.7%, not 87.5%, and `effect_lo_z` ties plain `effect`, `z` and `effect_x_conf` at rank 1 (all 66.7%), as it did.
-- **GA4 predictions were far too small (3.6 times), blamed on the holiday weeks:** weakened. Realised gain over predicted is 1.5 times across the 29 picks, and the 80% range now holds 86.2% of them. The inference about holiday drift rests on a gap that is a third of the size.
+- **GA4 predictions were far too small (3.6 times), blamed on the holiday weeks:** mixed. Across all 29 picks realised over predicted is 1.5 times and the 80% range holds 86.2% of them. In the approve-top-5 engine simulation (5 approvals) it is 7.7 times (28 realised against 4 predicted). Five approvals are too few to say the gap shrank where it was measured on approvals, so the holiday-drift inference is neither confirmed nor retracted.
 - **The stated chance of holding understates on GA4:** unchanged in sign (stated 55% to 62%, held 67% to 80%).
 - **`--rotate` regime (approve each day's top 5 once):** 5 picks approved; precision at 5 is 80.0% against 69.0% uncapped, but the day-bootstrap range of the difference is undefined (NaN) with so few days, so it is not judged.
 - Criteo rows, the pass rule and the ordering the engine ships are unchanged.
