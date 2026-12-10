@@ -9,14 +9,14 @@ fn chosen(handle: &str) -> Chosen {
     }
 }
 
-fn say() -> Say {
+fn say(text: &str) -> Say {
     Say {
         code: String::new(),
-        text: String::new(),
+        text: text.to_owned(),
     }
 }
 
-fn preview() -> UploadPreview {
+fn preview(upload_id: &str) -> UploadPreview {
     UploadPreview {
         already_loaded: false,
         blocked: false,
@@ -34,8 +34,8 @@ fn preview() -> UploadPreview {
         platform_detected: false,
         quality: Vec::new(),
         rows: 0,
-        say: say(),
-        upload_id: String::new(),
+        say: say(upload_id),
+        upload_id: upload_id.to_owned(),
     }
 }
 
@@ -54,10 +54,10 @@ fn load(kind: Kind) -> Load<EnvelopeUploadPreview> {
             as_of: Default::default(),
             command: String::new(),
             contract: String::new(),
-            data: preview(),
+            data: preview("late"),
         }),
-        Kind::Refused => Load::Refused(say()),
-        Kind::Broken => Load::Broken(String::new()),
+        Kind::Refused => Load::Refused(say("late")),
+        Kind::Broken => Load::Broken("late".to_owned()),
     }
 }
 
@@ -82,13 +82,13 @@ fn not_waiting(which: Waiting) -> Upload {
         Waiting::Path => return Upload::new(),
         Waiting::Review => Stage::Review {
             chosen: chosen("a"),
-            preview: Box::new(preview()),
-            focus: Choice::Safe,
-            note: None,
+            preview: Box::new(preview("held")),
+            focus: Choice::Go,
+            note: Some(MAPPING_NOTE),
         },
         Waiting::Stuck => Stage::Stuck {
             chosen: chosen("a"),
-            text: String::new(),
+            text: "held".to_owned(),
         },
         Waiting::Sending => Stage::Sending,
     };
@@ -98,14 +98,29 @@ fn not_waiting(which: Waiting) -> Upload {
 fn same_stage(upload: &Upload, which: Waiting) -> bool {
     match (&upload.stage, which) {
         (Stage::Path { .. }, Waiting::Path) | (Stage::Sending, Waiting::Sending) => true,
-        (Stage::Review { chosen, .. }, Waiting::Review)
-        | (Stage::Stuck { chosen, .. }, Waiting::Stuck) => chosen.handle == HandleId::proving("a"),
+        (
+            Stage::Review {
+                chosen,
+                preview,
+                focus,
+                note,
+            },
+            Waiting::Review,
+        ) => {
+            chosen.handle == HandleId::proving("a")
+                && preview.upload_id == "held"
+                && *focus == Choice::Go
+                && *note == Some(MAPPING_NOTE)
+        }
+        (Stage::Stuck { chosen, text }, Waiting::Stuck) => {
+            chosen.handle == HandleId::proving("a") && text == "held"
+        }
         _ => false,
     }
 }
 
 #[kani::proof]
-#[kani::unwind(4)]
+#[kani::unwind(8)]
 fn a_preview_reply_moves_the_sheet_only_for_the_current_handle_and_generation() {
     let issued = if kani::any() {
         Some(Generation::proving(kani::any()))
@@ -133,14 +148,21 @@ fn a_preview_reply_moves_the_sheet_only_for_the_current_handle_and_generation() 
             assert!(chosen.handle == HandleId::proving("a"));
             assert_eq!(*now, issued);
         }
-        Stage::Review { chosen, focus, .. } => {
+        Stage::Review {
+            chosen,
+            preview,
+            focus,
+            ..
+        } => {
             assert!(matched && kind == Kind::Ready);
             assert!(chosen.handle == HandleId::proving("a"));
+            assert_eq!(preview.upload_id, "late");
             assert_eq!(*focus, Choice::Safe);
         }
-        Stage::Stuck { chosen, .. } => {
+        Stage::Stuck { chosen, text } => {
             assert!(matched && kind != Kind::Ready);
             assert!(chosen.handle == HandleId::proving("a"));
+            assert_eq!(text == "late", kind != Kind::Loading);
         }
         _ => panic!("a preview reply only keeps the sheet reading or moves it to review or stuck"),
     }
@@ -148,7 +170,7 @@ fn a_preview_reply_moves_the_sheet_only_for_the_current_handle_and_generation() 
 }
 
 #[kani::proof]
-#[kani::unwind(4)]
+#[kani::unwind(8)]
 fn a_preview_reply_cannot_move_a_sheet_that_is_not_waiting_for_one() {
     let which: Waiting = kani::any();
     let mut upload = not_waiting(which);
