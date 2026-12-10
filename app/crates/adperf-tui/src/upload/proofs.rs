@@ -1,22 +1,106 @@
+use adperf_client::contract::{Say, UploadPreviewLevel};
+
 use super::*;
 
-fn reading(handle: &str, issued: Option<Generation>) -> Upload {
-    Upload {
-        stage: Stage::Reading {
-            chosen: Chosen {
-                handle: HandleId::proving(handle),
-                name: String::new(),
-            },
-            issued,
-        },
+fn chosen(handle: &str) -> Chosen {
+    Chosen {
+        handle: HandleId::proving(handle),
+        name: String::new(),
     }
 }
 
-fn previewed(handle: &str, generation: Generation) -> UploadMsg {
+fn say() -> Say {
+    Say {
+        code: String::new(),
+        text: String::new(),
+    }
+}
+
+fn preview() -> UploadPreview {
+    UploadPreview {
+        already_loaded: false,
+        blocked: false,
+        breakdown: Vec::new(),
+        file: String::new(),
+        first_day: Default::default(),
+        ignored_headers: Vec::new(),
+        known_at: Default::default(),
+        last_day: Default::default(),
+        level: UploadPreviewLevel::Ok,
+        matched: Vec::new(),
+        next_steps: Vec::new(),
+        platform: String::new(),
+        platform_choices: Vec::new(),
+        platform_detected: false,
+        quality: Vec::new(),
+        rows: 0,
+        say: say(),
+        upload_id: String::new(),
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, kani::Arbitrary)]
+enum Kind {
+    Loading,
+    Ready,
+    Refused,
+    Broken,
+}
+
+fn load(kind: Kind) -> Load<EnvelopeUploadPreview> {
+    match kind {
+        Kind::Loading => Load::Loading,
+        Kind::Ready => Load::Ready(EnvelopeUploadPreview {
+            as_of: Default::default(),
+            command: String::new(),
+            contract: String::new(),
+            data: preview(),
+        }),
+        Kind::Refused => Load::Refused(say()),
+        Kind::Broken => Load::Broken(String::new()),
+    }
+}
+
+fn previewed(handle: &str, generation: Generation, kind: Kind) -> UploadMsg {
     UploadMsg::Previewed {
         handle: HandleId::proving(handle),
         generation,
-        load: Box::new(Load::Broken(String::new())),
+        load: Box::new(load(kind)),
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, kani::Arbitrary)]
+enum Waiting {
+    Path,
+    Review,
+    Stuck,
+    Sending,
+}
+
+fn not_waiting(which: Waiting) -> Upload {
+    let stage = match which {
+        Waiting::Path => return Upload::new(),
+        Waiting::Review => Stage::Review {
+            chosen: chosen("a"),
+            preview: Box::new(preview()),
+            focus: Choice::Safe,
+            note: None,
+        },
+        Waiting::Stuck => Stage::Stuck {
+            chosen: chosen("a"),
+            text: String::new(),
+        },
+        Waiting::Sending => Stage::Sending,
+    };
+    Upload { stage }
+}
+
+fn same_stage(upload: &Upload, which: Waiting) -> bool {
+    match (&upload.stage, which) {
+        (Stage::Path { .. }, Waiting::Path) | (Stage::Sending, Waiting::Sending) => true,
+        (Stage::Review { chosen, .. }, Waiting::Review)
+        | (Stage::Stuck { chosen, .. }, Waiting::Stuck) => chosen.handle == HandleId::proving("a"),
+        _ => false,
     }
 }
 
@@ -28,29 +112,50 @@ fn a_preview_reply_moves_the_sheet_only_for_the_current_handle_and_generation() 
     } else {
         None
     };
-    let mut upload = reading("a", issued);
+    let mut upload = Upload {
+        stage: Stage::Reading {
+            chosen: chosen("a"),
+            issued,
+        },
+    };
     let handle = if kani::any() { "a" } else { "b" };
     let generation = Generation::proving(kani::any());
+    let kind: Kind = kani::any();
     let mut effects = Vec::new();
-    upload.on(previewed(handle, generation), &mut effects);
-    let moved = !matches!(upload.stage, Stage::Reading { .. });
-    assert_eq!(moved, handle == "a" && issued == Some(generation));
+    upload.on(previewed(handle, generation, kind), &mut effects);
+    let matched = handle == "a" && issued == Some(generation);
+    match &upload.stage {
+        Stage::Reading {
+            chosen,
+            issued: now,
+        } => {
+            assert!(!matched);
+            assert!(chosen.handle == HandleId::proving("a"));
+            assert_eq!(*now, issued);
+        }
+        Stage::Review { chosen, focus, .. } => {
+            assert!(matched && kind == Kind::Ready);
+            assert!(chosen.handle == HandleId::proving("a"));
+            assert_eq!(*focus, Choice::Safe);
+        }
+        Stage::Stuck { chosen, .. } => {
+            assert!(matched && kind != Kind::Ready);
+            assert!(chosen.handle == HandleId::proving("a"));
+        }
+        _ => panic!("a preview reply only keeps the sheet reading or moves it to review or stuck"),
+    }
     assert!(effects.is_empty());
 }
 
 #[kani::proof]
 #[kani::unwind(4)]
 fn a_preview_reply_cannot_move_a_sheet_that_is_not_waiting_for_one() {
+    let which: Waiting = kani::any();
+    let mut upload = not_waiting(which);
     let generation = Generation::proving(kani::any());
-    let mut upload = if kani::any() {
-        Upload::new()
-    } else {
-        Upload {
-            stage: Stage::Sending,
-        }
-    };
+    let kind: Kind = kani::any();
     let mut effects = Vec::new();
-    upload.on(previewed("a", generation), &mut effects);
-    assert!(matches!(upload.stage, Stage::Path { .. } | Stage::Sending));
+    upload.on(previewed("a", generation, kind), &mut effects);
+    assert!(same_stage(&upload, which));
     assert!(effects.is_empty());
 }
