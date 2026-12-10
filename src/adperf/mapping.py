@@ -237,6 +237,39 @@ def match_header(rows: list[list[str]], mapping: PlatformMapping, scan: int = 15
     return best
 
 
+MEASURE_TARGETS = ("impressions", "clicks", "spend", "conversions")
+
+
+@dataclass(frozen=True)
+class Coverage:
+    platform: str
+    measures: dict[str, str]
+    matched: int
+    total: int
+
+
+def measure_coverage(table: Table, chosen: set[str]) -> Coverage | None:
+    best: Coverage | None = None
+    best_key = (0, 0)
+    for platform in PLATFORMS[:-1]:
+        try:
+            header = match_header(table.rows, load_mapping(platform))
+        except Refusal:
+            continue
+        head = table.rows[header.row_index]
+        measures = {t: head[j] for t, j in header.columns.items() if t in MEASURE_TARGETS}
+        found = Coverage(
+            platform,
+            measures,
+            len({*header.columns.values(), *header.dimensions.values()}),
+            sum(1 for cell in head if cell.strip()),
+        )
+        key = (len(measures.keys() - chosen), found.matched)
+        if key > best_key:
+            best, best_key = found, key
+    return best if best_key[0] else None
+
+
 def has_known_headers(rows: list[list[str]], mapping: PlatformMapping | None = None) -> bool:
     try:
         match_header(rows, mapping or load_mapping("generic"))

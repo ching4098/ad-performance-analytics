@@ -623,7 +623,11 @@ def in_process(fc: FileCase, w: World, deadline: float) -> Seen:
     def work() -> None:
         try:
             prepared = engine.prepare_upload(
-                make_file(w, fc), platform=fc.platform, known_at=day_type.today(), dimensions={}
+                make_file(w, fc),
+                platform=fc.platform,
+                known_at=day_type.today(),
+                dimensions={},
+                today=day_type.today(),
             )
         except ValueError as exc:
             outcome.append(
@@ -634,7 +638,9 @@ def in_process(fc: FileCase, w: World, deadline: float) -> Seen:
             outcome.append(Seen("crash", last_frame(exc)))
             return
         codes = {i.code.value for i in prepared.quality.issues}
-        outcome.append(judge(fc, len(prepared.rows), codes, prepared.blocked, prepared))
+        outcome.append(
+            judge(fc, len(prepared.rows), codes, prepared.level.value == "block", prepared)
+        )
 
     thread = threading.Thread(target=work, daemon=True)
     thread.start()

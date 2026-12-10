@@ -88,13 +88,17 @@ def test_a_header_only_export_is_refused_by_the_mapping_step(tmp_path):
     path = tmp_path / "header.csv"
     path.write_bytes(HEADER.encode())
     with pytest.raises(Refusal) as caught:
-        engine.prepare_upload(path, platform="auto", known_at=date(2026, 12, 1))
+        engine.prepare_upload(
+            path, platform="auto", known_at=date(2026, 12, 1), today=date(2026, 12, 9)
+        )
     assert caught.value.code is Code.empty_file
 
 
 def test_an_unreadable_path_is_a_refusal_not_an_os_error(tmp_path):
     with pytest.raises(Refusal) as caught:
-        engine.prepare_upload(tmp_path, platform="auto", known_at=date(2026, 12, 1))
+        engine.prepare_upload(
+            tmp_path, platform="auto", known_at=date(2026, 12, 1), today=date(2026, 12, 9)
+        )
     assert caught.value.code is Code.unreadable_file
 
 
@@ -108,7 +112,9 @@ def test_days_in_year_one_are_refused_not_crashed(tmp_path):
     path = tmp_path / "old.csv"
     path.write_bytes((HEADER + "0001-01-01,c1,10.5,1000,20\n").encode())
     with pytest.raises(Refusal) as caught:
-        engine.prepare_upload(path, platform="auto", known_at=date(2026, 12, 1))
+        engine.prepare_upload(
+            path, platform="auto", known_at=date(2026, 12, 1), today=date(2026, 12, 9)
+        )
     assert caught.value.code is Code.unreadable_file
 
 
@@ -146,7 +152,11 @@ def test_a_dimension_name_adperf_does_not_know_is_a_refusal(tmp_path):
     path.write_bytes((HEADER + ROW).encode())
     with pytest.raises(Refusal) as caught:
         engine.prepare_upload(
-            path, platform="auto", known_at=date(2026, 12, 1), dimensions={"bogus name!": "X"}
+            path,
+            platform="auto",
+            known_at=date(2026, 12, 1),
+            dimensions={"bogus name!": "X"},
+            today=date(2026, 12, 9),
         )
     assert caught.value.code is Code.bad_text and caught.value.field == "dimensions"
 
@@ -154,7 +164,9 @@ def test_a_dimension_name_adperf_does_not_know_is_a_refusal(tmp_path):
 def test_one_out_of_range_day_drops_only_its_own_row(tmp_path):
     path = tmp_path / "sentinel.csv"
     path.write_bytes((HEADER + ROW + "9999-12-31,c1,10.5,1000,20\n").encode())
-    prepared = engine.prepare_upload(path, platform="auto", known_at=date(2026, 12, 1))
+    prepared = engine.prepare_upload(
+        path, platform="auto", known_at=date(2026, 12, 1), today=date(2026, 12, 9)
+    )
     assert len(prepared.rows) == 1 and str(prepared.rows["date"].iloc[0]) == "2026-09-01"
     dropped = [i for i in prepared.quality.issues if i.code is engine.IssueCode.DROPPED_ROWS]
     assert dropped and dropped[0].count == 1 and "undated" in dropped[0].detail

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import http.client
 import json
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date
@@ -69,7 +69,7 @@ OUTCOME = TypeAdapter(Envelope[Outcome])
 class Upload(Protocol):
     preview: Envelope[UploadPreview]
 
-    def commit(self) -> Envelope[UploadCommitted]: ...
+    def commit(self, accepted: Sequence[str] = ()) -> Envelope[UploadCommitted]: ...
 
 
 class Backend(Protocol):
@@ -107,11 +107,13 @@ class LocalUpload:
     prepared: PreparedUpload
     preview: Envelope[UploadPreview]
 
-    def commit(self) -> Envelope[UploadCommitted]:
+    def commit(self, accepted: Sequence[str] = ()) -> Envelope[UploadCommitted]:
         from adperf import engine
 
         with self.local.ledger() as con:
-            report = engine.commit_upload(con, self.prepared)
+            report = engine.commit_upload(
+                con, self.prepared, [engine.IssueCode(code) for code in accepted]
+            )
         return engine.upload_committed_view(report)
 
 
@@ -193,11 +195,13 @@ class Local:
             currency=currency,
             mapping=load_mapping(platform, mapping) if mapping else None,
             dimensions=dimensions,
+            today=date.today(),
         )
         settings = get_settings()
         loaded = False
         if settings.ledger.exists() or settings.warehouse.exists():
             with self.ledger() as con:
+                prepared = engine.note_overlap(con, prepared)
                 loaded = engine.is_loaded(con, prepared.upload_id)
         preview = engine.upload_preview_view(prepared, already_loaded=loaded)
         return LocalUpload(self, prepared, preview)
@@ -218,9 +222,12 @@ class RemoteUpload:
     remote: Remote
     preview: Envelope[UploadPreview]
 
-    def commit(self) -> Envelope[UploadCommitted]:
+    def commit(self, accepted: Sequence[str] = ()) -> Envelope[UploadCommitted]:
         raw = self.remote.send(
-            "POST", "uploads/commit", {"upload_id": self.preview.data.upload_id}, accept=(202,)
+            "POST",
+            "uploads/commit",
+            {"upload_id": self.preview.data.upload_id, "accepted": list(accepted)},
+            accept=(202,),
         )
         job = self.remote.finish(Envelope[Job].model_validate_json(raw, extra="ignore").data.id)
         return self.remote.result(job, Envelope[UploadCommitted])

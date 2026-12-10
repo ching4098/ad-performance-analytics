@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Literal, TypeVar
 from urllib.parse import parse_qs
 
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from adperf import __version__, engine, errors
 from adperf.contract.types import (
@@ -380,10 +380,12 @@ def _prepared(svc: Service, file: Path, request: PreviewRequest) -> Reply:
         currency=request.currency,
         mapping=None,
         dimensions=request.dimensions,
+        today=date.today(),
     )
-    svc.keep(prepared)
     with svc.reader() as cur:
+        prepared = engine.note_overlap(cur, prepared)
         loaded = engine.is_loaded(cur, prepared.upload_id)
+    svc.keep(prepared)
     return Reply(
         200,
         engine.upload_preview_view(prepared, already_loaded=loaded),
@@ -422,6 +424,7 @@ def preview(svc: Service, req: Request) -> Reply:
 
 class CommitRequest(Body):
     upload_id: str
+    accepted: list[engine.IssueCode] = Field(default_factory=list)
 
 
 def _committed(
@@ -436,11 +439,10 @@ def commit(svc: Service, req: Request) -> Reply:
     prepared = svc.prepared(body.upload_id)
     if prepared is None:
         raise errors.Refusal(Code.unknown_upload, "That upload is not waiting to be written.")
-    if prepared.blocked:
-        raise errors.Refusal(Code.upload_blocked, "The file has a problem to fix.")
+    engine.refuse_unaccepted(prepared, body.accepted)
 
     def work(con: duckdb.DuckDBPyConnection) -> Done:
-        report = engine.commit_upload(con, prepared)
+        report = engine.commit_upload(con, prepared, body.accepted)
         return Done(
             engine.upload_committed_view(report),
             engine.say.upload_committed(report.rows),

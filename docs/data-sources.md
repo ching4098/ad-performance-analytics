@@ -83,7 +83,17 @@ These were comments in the source, staging SQL and mapping files. They live here
   aliases, merged at load time.
 - **criteo_attribution**: `timestamp` and `conversion_timestamp` are seconds from the start
   of the 30-day window; `conversion_timestamp` is -1 when there was no conversion, and
-  staging turns it into NULL.
+  staging turns it into NULL. `scripts/derive_criteo.py` builds the daily files the Criteo
+  replays read (`data/derived/criteo_{delivery,conversions}.parquet`):
+  - A day is the timestamp divided by 86,400.
+  - The segment (`x_cat6` in the replays) is one of the six most common `cat6` values, or
+    `other`. That gives 7 values and 4,465 campaign × segment cells.
+  - A conversion is a row with `attribution = 1`, counted on its click day and again by the
+    day it arrived.
+
+  This definition was rebuilt on 8 Dec 2026, because the original step was never committed.
+  It reproduces the figures in `2026-11-segment-defaults.md`: over click days 0 to 27, 80.6%
+  of cells hold under 40 day-7 conversions, and those cells hold 9.4% of conversions.
 - **criteo_uplift**: v2.1 is randomised with 85% treated. `exposure` is whether a treated
   user actually saw an ad; it is post-treatment, so staging keeps it out of the features.
 - **sklift_uplift**: Lenta's `group` is `test` or `control` and `response_att` is the
