@@ -1,5 +1,5 @@
 {
-  "contract": "1.12.0",
+  "contract": "1.13.0",
   "command": "upload.preview",
   "as_of": "2026-03-02",
   "data": {
@@ -72,15 +72,18 @@
         "code": "unparsed_numbers",
         "severity": "warn",
         "count": 1,
-        "detail": "1 cell(s) in \"Purchases\" were not numbers, e.g. \"about 3\""
+        "detail": "1 cell(s) in \"Purchases\" were not numbers, e.g. \"about 3\"",
+        "overridable": false
       },
       {
         "code": "unknown_headers",
         "severity": "info",
         "count": 1,
-        "detail": "ignored columns: \"Reach\""
+        "detail": "ignored columns: \"Reach\"",
+        "overridable": false
       }
     ],
+    "level": "warn",
     "blocked": false,
     "already_loaded": false,
     "say": {

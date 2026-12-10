@@ -271,6 +271,34 @@ def test_an_upload_through_the_service_prints_what_the_in_process_commands_print
     assert [(r.exit_code, r.stdout) for r in served] == [(r.exit_code, r.stdout) for r in local]
 
 
+def test_an_accepted_block_commits_through_the_service_as_it_does_in_process(
+    settings, monkeypatch, tmp_path
+):
+    args = ["ingest", "upload", str(META), "--platform", "google_ads"]
+    accepted = [*args, "--accept", "measure_lost", "--yes"]
+    _fresh_ledger(monkeypatch, tmp_path, "local")
+    local = _cmd(*accepted)
+    assert local.exit_code == 0, local.output
+
+    _fresh_ledger(monkeypatch, tmp_path, "served")
+    svc = Service(get_settings())
+    svc.start()
+    try:
+        hold_ledger(monkeypatch)
+        refused = _cmd(*args, "--yes")
+        served = _cmd(*accepted)
+    finally:
+        svc.stop()
+
+    assert refused.exit_code != 0 and "measure_lost" in refused.output
+    assert (served.exit_code, served.stdout) == (0, local.stdout)
+    con = connect_ledger(settings=get_settings())
+    try:
+        assert con.execute("SELECT count(*) FROM raw.upload_delivery").fetchone() == (2,)
+    finally:
+        con.close()
+
+
 def test_an_upload_with_a_custom_mapping_still_names_the_stop_command(
     history, start_service, tmp_path, monkeypatch
 ):
@@ -325,6 +353,22 @@ def test_an_in_process_decision_is_dated_the_day_the_ledger_resolved_it_against(
 
     assert env.command == "decision"
     assert env.as_of == day(8)
+
+
+def test_an_in_process_decision_on_no_recommendation_names_the_id_field(settings):
+    from adperf.backend import Local
+    from adperf.contract.types import Code
+    from adperf.errors import Refusal
+
+    con = connect_ledger(settings=settings)
+    for d in range(9):
+        ingest_day(con, d)
+    con.close()
+
+    with pytest.raises(Refusal) as refused:
+        Local(lambda text: None).decide("ffff", "approved", None)
+
+    assert (refused.value.code, refused.value.field) == (Code.unknown_recommendation, "id")
 
 
 GROWN = "added_by_a_later_minor"

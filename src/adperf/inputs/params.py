@@ -4,6 +4,7 @@ from typing import Annotated, ClassVar, Literal
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
 
+from adperf.engine import IssueCode
 from adperf.inputs import limits
 from adperf.inputs.types import (
     AsOfIn,
@@ -27,6 +28,7 @@ from adperf.inputs.types import (
     ShowIn,
     UploadIdIn,
     UploadNameIn,
+    absent_not_null,
     blank_is_absent,
 )
 from adperf.platforms import AUTO
@@ -82,12 +84,15 @@ class EventsParams(Params):
 class DecisionRequest(Body):
     id: RecommendationIdIn
     verdict: Literal["pending", "approved", "rejected"]
-    note: Annotated[NoteIn | None, BeforeValidator(blank_is_absent)] = None
-    as_of: AsOfIn | None = None
+    note: Annotated[
+        NoteIn | None, BeforeValidator(blank_is_absent), BeforeValidator(absent_not_null)
+    ] = None
+    as_of: Annotated[AsOfIn | None, BeforeValidator(absent_not_null)] = None
 
 
 class CommitRequest(Body):
     upload_id: UploadIdIn
+    accepted: list[IssueCode] = Field(default_factory=list)
 
 
 class PreviewRequest(Body):

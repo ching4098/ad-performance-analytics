@@ -27,6 +27,7 @@ from ._types import (
     Flag,
     Issue,
     Metric,
+    PreviewLevel,
     Reason,
     ScorecardRow,
     Severity,
@@ -717,7 +718,7 @@ NOTHING_SCORED = Say(code="record.none", text="no forecast has been scored yet")
 
 def upload_preview(p: PreparedUpload, already_loaded: bool) -> Say:
     first, last = p.rows["date"].min(), p.rows["date"].max()
-    if p.blocked:
+    if p.level is PreviewLevel.BLOCK:
         return Say(code="upload.blocked", text="Nothing is written. The file has a problem to fix.")
     if already_loaded:
         return Say(
@@ -730,7 +731,7 @@ def upload_preview(p: PreparedUpload, already_loaded: bool) -> Say:
 
 
 def upload_steps(p: PreparedUpload, already_loaded: bool) -> tuple[NextStep, ...]:
-    if p.blocked or already_loaded:
+    if p.level is PreviewLevel.BLOCK or already_loaded:
         return ()
     flags = ["--platform", p.platform, "--known-at", p.known_at.isoformat()]
     flags += [f'--dimension {d}="{p.matched[d]}"' for d in p.breakdown.dims if d in p.matched]

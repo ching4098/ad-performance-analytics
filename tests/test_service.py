@@ -437,6 +437,23 @@ def test_a_blocked_or_unknown_upload_cannot_be_committed_and_a_bad_file_is_refus
     assert status == 400
 
 
+def test_a_lossy_upload_commits_only_with_its_code_accepted(served):
+    svc = served()
+    c = Client(svc)
+    status, env = c.post("/uploads/preview", {"path": str(META), "platform": "google_ads"})
+    assert status == 200 and env.data.level == "block" and env.data.blocked
+    upload_id = env.data.upload_id
+    status, env = c.post("/uploads/commit", {"upload_id": upload_id})
+    assert status == 409 and "measure_lost" in env.data.text
+    status, env = c.post(
+        "/uploads/commit", {"upload_id": upload_id, "accepted": ["negative_spend"]}
+    )
+    assert status == 409
+    status, env = c.post("/uploads/commit", {"upload_id": upload_id, "accepted": ["measure_lost"]})
+    assert status == 202
+    assert c.until_job_done(env.data.id).state == "done"
+
+
 @pytest.mark.parametrize(
     ("body", "kind", "status"),
     [
@@ -1535,8 +1552,8 @@ def test_a_finished_job_drops_its_result_after_the_ttl_and_keeps_its_record(serv
 def served_empty(settings, tmp_path):
     started: list[Service] = []
 
-    def start() -> Service:
-        svc = Service(settings.model_copy(update={"service_dir": tmp_path / "state"}))
+    def start(**kwargs) -> Service:
+        svc = Service(settings.model_copy(update={"service_dir": tmp_path / "state"}), **kwargs)
         svc.start()
         started.append(svc)
         return svc
@@ -1631,6 +1648,11 @@ def _refusal(c: Client, path: str, status: int, kind: str, field: str) -> Refusa
         ("/events?wait=nan", "bad_number", "wait"),
         ("/changes?since=2026-02-31", "bad_day", "since"),
         ("/jobs/a%20b", "bad_id", "id"),
+        ("/run?show=" + "9" * 4400, "out_of_range", "show"),
+        ("/run?as_of=nope&as_of=2026-03-02", "bad_body", "as_of"),
+        ("/run?as_of=2026-03-02&as_of=nope", "bad_body", "as_of"),
+        ("/changes?since=2026-03-01&since=2026-03-01", "bad_body", "since"),
+        ("/events?after=0&after=1", "bad_body", "after"),
     ],
 )
 def test_a_bad_value_gets_one_typed_refusal_before_any_work(served, path, kind, field):
@@ -1676,6 +1698,49 @@ def test_a_day_up_to_tomorrow_is_accepted_by_the_clock_the_service_was_given(
         svc.stop()
 
 
+def test_a_parameter_the_route_does_not_take_is_ignored_however_often_it_is_given(served):
+    svc = served()
+    c = Client(svc)
+
+    assert c.get("/hello?z=1&z=2")[0] == 200
+    assert c.get("/readiness?z=1&z=2&as_of=" + day(8).isoformat())[0] in (200, 202)
+
+
+def test_an_upload_without_a_known_at_is_known_on_the_day_the_service_was_given(
+    served_empty, tmp_path
+):
+    svc = served_empty(today=lambda: day(8))
+    c = Client(svc)
+
+    status, env = c.post("/uploads/preview", {"path": str(META), "platform": "meta"})
+    assert (status, env.data.known_at) == (200, day(8))
+    status, _, raw = c.call(
+        "POST",
+        "/uploads/preview?name=export.csv&platform=meta",
+        body=META.read_bytes(),
+        content_type="application/octet-stream",
+    )
+    assert (status, ANY.validate_json(raw).data.known_at) == (200, day(8))
+
+
+def test_an_upload_with_a_dimension_named_twice_or_a_non_ascii_currency_is_refused(served_empty):
+    c = Client(served_empty())
+    for query, field in (
+        ("dimension=device=Device&dimension=device=Platform", "dimension"),
+        ("currency=u%C5%BFd", "currency"),
+        ("platform=meta&platform=meta", "platform"),
+    ):
+        status, _, raw = c.call(
+            "POST",
+            f"/uploads/preview?name=export.csv&{query}",
+            body=META.read_bytes(),
+            content_type="application/octet-stream",
+        )
+        env = ANY.validate_json(raw)
+        assert status == 400
+        assert isinstance(env.data, RefusalPayload) and env.data.field == field
+
+
 @pytest.mark.parametrize(
     ("payload", "kind", "field"),
     [
@@ -1684,6 +1749,8 @@ def test_a_day_up_to_tomorrow_is_accepted_by_the_clock_the_service_was_given(
         ({"id": "abc", "verdict": "approved", "note": "x" * 501}, "bad_text", "note"),
         ({"id": "abc", "verdict": "approved", "as_of": "2099-01-01"}, "future_day", "as_of"),
         ({"verdict": "approved"}, "bad_body", "id"),
+        ({"id": "abc", "verdict": "approved", "note": None}, "bad_body", "note"),
+        ({"id": "abc", "verdict": "approved", "as_of": None}, "bad_body", "as_of"),
     ],
 )
 def test_a_decision_with_a_bad_value_is_refused_with_its_field(served, payload, kind, field):
@@ -1704,4 +1771,4 @@ def test_a_decision_on_no_recommendation_is_an_unknown_recommendation(served):
 
     assert status == 404
     assert isinstance(env.data, RefusalPayload)
-    assert env.data.kind == "unknown_recommendation"
+    assert (env.data.kind, env.data.field) == ("unknown_recommendation", "id")

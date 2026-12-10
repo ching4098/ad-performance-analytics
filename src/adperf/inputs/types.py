@@ -104,7 +104,7 @@ def _text(code: Code, pattern: re.Pattern[str], maximum: int, rule: str) -> Call
 
 def _currency(raw: object) -> str:
     return _text(Code.bad_text, CURRENCY, 3, "must be three capital letters")(
-        raw.upper() if isinstance(raw, str) else raw
+        raw.upper() if isinstance(raw, str) and raw.isascii() else raw
     )
 
 
@@ -247,12 +247,23 @@ def _dimensions(raw: object) -> dict[str, str]:
                 Code.bad_text,
                 f"must be written name=Header, with a name and a header (got {_shown(raw)}).",
             )
+        if key.strip() in parsed:
+            raise _bad(
+                Code.bad_text,
+                f"names {key.strip()!r} more than once; give each name once (got {_shown(raw)}).",
+            )
         parsed[key.strip()] = value.strip()
     return parsed
 
 
 def blank_is_absent(raw: object) -> object:
     return None if isinstance(raw, str) and not raw.strip() else raw
+
+
+def absent_not_null(raw: object) -> object:
+    if raw is None:
+        raise _bad(Code.bad_body, "must be left out rather than sent as null.")
+    return raw
 
 
 def _upload_name(raw: object) -> object:

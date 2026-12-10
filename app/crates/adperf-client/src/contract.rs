@@ -1892,6 +1892,7 @@ pub struct Issue {
     pub code: IssueCode,
     pub count: i64,
     pub detail: ::std::string::String,
+    pub overridable: bool,
     pub severity: IssueSeverity,
 }
 #[derive(
@@ -1927,6 +1928,14 @@ pub enum IssueCode {
     RestatedDown,
     #[serde(rename = "backfill_drift")]
     BackfillDrift,
+    #[serde(rename = "measure_lost")]
+    MeasureLost,
+    #[serde(rename = "negative_spend")]
+    NegativeSpend,
+    #[serde(rename = "future_rows")]
+    FutureRows,
+    #[serde(rename = "overlaps_upload")]
+    OverlapsUpload,
 }
 impl ::std::fmt::Display for IssueCode {
     fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
@@ -1941,6 +1950,10 @@ impl ::std::fmt::Display for IssueCode {
             Self::CutMismatch => f.write_str("cut_mismatch"),
             Self::RestatedDown => f.write_str("restated_down"),
             Self::BackfillDrift => f.write_str("backfill_drift"),
+            Self::MeasureLost => f.write_str("measure_lost"),
+            Self::NegativeSpend => f.write_str("negative_spend"),
+            Self::FutureRows => f.write_str("future_rows"),
+            Self::OverlapsUpload => f.write_str("overlaps_upload"),
         }
     }
 }
@@ -1958,6 +1971,10 @@ impl ::std::str::FromStr for IssueCode {
             "cut_mismatch" => Ok(Self::CutMismatch),
             "restated_down" => Ok(Self::RestatedDown),
             "backfill_drift" => Ok(Self::BackfillDrift),
+            "measure_lost" => Ok(Self::MeasureLost),
+            "negative_spend" => Ok(Self::NegativeSpend),
+            "future_rows" => Ok(Self::FutureRows),
+            "overlaps_upload" => Ok(Self::OverlapsUpload),
             _ => Err("invalid value".into()),
         }
     }
@@ -3859,6 +3876,7 @@ pub struct UploadPreview {
     pub ignored_headers: ::std::vec::Vec<::std::string::String>,
     pub known_at: ::chrono::naive::NaiveDate,
     pub last_day: ::chrono::naive::NaiveDate,
+    pub level: UploadPreviewLevel,
     pub matched: ::std::vec::Vec<MatchedField>,
     pub next_steps: ::std::vec::Vec<NextStep>,
     pub platform: ::std::string::String,
@@ -3868,6 +3886,60 @@ pub struct UploadPreview {
     pub rows: i64,
     pub say: Say,
     pub upload_id: ::std::string::String,
+}
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum UploadPreviewLevel {
+    #[serde(rename = "ok")]
+    Ok,
+    #[serde(rename = "warn")]
+    Warn,
+    #[serde(rename = "block")]
+    Block,
+}
+impl ::std::fmt::Display for UploadPreviewLevel {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Ok => f.write_str("ok"),
+            Self::Warn => f.write_str("warn"),
+            Self::Block => f.write_str("block"),
+        }
+    }
+}
+impl ::std::str::FromStr for UploadPreviewLevel {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "ok" => Ok(Self::Ok),
+            "warn" => Ok(Self::Warn),
+            "block" => Ok(Self::Block),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for UploadPreviewLevel {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for UploadPreviewLevel {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
 }
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 pub struct UploadRow {

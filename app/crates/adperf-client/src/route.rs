@@ -1,4 +1,4 @@
-use serde::Deserialize;
+use serde::{Deserialize, Deserializer};
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(try_from = "String")]
@@ -109,7 +109,12 @@ impl TryFrom<String> for Note {
 pub struct Decision {
     id: RecommendationId,
     verdict: Verdict,
+    #[serde(default, deserialize_with = "absent_not_null")]
     note: Option<Note>,
+}
+
+fn absent_not_null<'de, D: Deserializer<'de>>(found: D) -> Result<Option<Note>, D::Error> {
+    Note::deserialize(found).map(Some)
 }
 
 impl Decision {
@@ -364,6 +369,13 @@ mod tests {
         assert!(decision(json!({"id": "r-1", "verdict": "approved", "note": "a\u{7}b"})).is_err());
         let wide = "é".repeat(NOTE_LIMIT);
         assert!(decision(json!({"id": "r-1", "verdict": "approved", "note": wide})).is_ok());
+    }
+
+    #[test]
+    fn a_decision_note_is_left_out_never_null() {
+        let absent = decision(json!({"id": "r-1", "verdict": "approved"})).expect("ok");
+        assert_eq!(absent.note, None);
+        assert!(decision(json!({"id": "r-1", "verdict": "approved", "note": null})).is_err());
     }
 
     #[test]

@@ -72,6 +72,8 @@ def test_a_number_is_plain_ascii_digits(raw):
         (HomeParams, "offset", "10000001"),
         (EventsParams, "after", str(2**53 + 1)),
         (EventsParams, "after", "9" * 400),
+        (RunParams, "show", "9" * 4400),
+        (HomeParams, "offset", "-" + "9" * 4400),
     ],
 )
 def test_a_number_outside_its_range_is_out_of_range(model, field, raw):
@@ -144,6 +146,11 @@ def test_a_decision_refuses_a_bad_id_verdict_day_and_shape():
     refused_body(b'{"verdict": "approved"}', Code.bad_body, "id")
 
 
+@pytest.mark.parametrize("field", ["note", "as_of"])
+def test_a_decision_field_sent_as_null_is_refused_because_the_schema_has_no_null(field):
+    refused_body(body(**{field: None}), Code.bad_body, field)
+
+
 def test_a_window_whose_start_is_after_the_day_answered_is_refused_before_any_work():
     with pytest.raises(Refusal) as caught:
         check_window(date(2026, 3, 2), date(2026, 3, 3), lambda: date(2026, 4, 1))
@@ -184,6 +191,13 @@ def test_a_currency_is_three_capitals_after_upper_casing():
         refused(PreviewQuery, {"currency": raw}, Code.bad_text, "currency")
 
 
+@pytest.mark.parametrize("raw", ["u\u017fd", "\u0131dr", "US\u0110"])
+def test_a_currency_with_a_letter_outside_ascii_is_refused_not_folded_into_a_code(raw):
+    refused(PreviewQuery, {"currency": raw}, Code.bad_text, "currency")
+    with pytest.raises(Refusal):
+        parse_body(PreviewRequest, json.dumps({"path": "x", "currency": raw}).encode(), today=TODAY)
+
+
 def test_a_platform_is_auto_or_a_known_key():
     assert parse_query(PreviewQuery, {"platform": "meta"}, today=TODAY).platform == "meta"
     refused(PreviewQuery, {"platform": "myspace"}, Code.bad_choice, "platform")
@@ -194,3 +208,20 @@ def test_a_dimension_is_name_equals_header():
     assert got.dimensions == {"device": "Device", "age": "Age"}
     for raw in (["bad"], ["=x"], ["device="], ["device=a=b"]):
         refused(PreviewQuery, {"dimension": raw}, Code.bad_text, "dimension")
+
+
+def test_a_dimension_named_twice_is_refused_not_overwritten():
+    refusal = refused(
+        PreviewQuery,
+        {"dimension": ["device=Device", " device=Platform"]},
+        Code.bad_text,
+        "dimension",
+    )
+    assert "'device'" in str(refusal)
+    with pytest.raises(Refusal) as caught:
+        parse_body(
+            PreviewRequest,
+            b'{"path": "x", "dimensions": {"device": "Device", " device": "Platform"}}',
+            today=TODAY,
+        )
+    assert caught.value.field == "dimensions"

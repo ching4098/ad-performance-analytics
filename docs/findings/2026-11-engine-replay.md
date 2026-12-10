@@ -2,7 +2,7 @@
 
 The engine core (`src/adperf/engine/`, design in `docs/design/engine-core.md`) was run over 31 days of Criteo Attribution data, fed in one day at a time the way a client would upload daily exports. Each day's upload restated the last 8 click days in two cuts, campaign totals and campaign by one context field (`x_cat6`), with conversions counted only once they had arrived.
 
-Reproduce with `python scripts/replay_criteo.py` (needs `data/derived/criteo_*.parquet`, built from the Criteo source). Output: `logs/an/replay_criteo.json`.
+Reproduce with `python scripts/replay_criteo.py` (needs `data/derived/criteo_*.parquet`, built from the Criteo source by `python scripts/derive_criteo.py`). Output: `logs/an/replay_criteo.json`.
 
 ## Answer
 

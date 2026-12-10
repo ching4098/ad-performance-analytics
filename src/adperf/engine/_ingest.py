@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 import hashlib
+from collections.abc import Collection
 from dataclasses import dataclass, replace
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -10,16 +11,25 @@ from adperf.contract.types import Code
 from adperf.errors import Refusal
 from adperf.inputs import read_export
 from adperf.inputs.limits import MAX_UPLOAD
-from adperf.platforms import AUTO
+from adperf.platforms import AUTO, PLATFORM_NAMES
 
 from . import _ledger
 from ._ledger import ensure_schema
-from ._types import DIMENSIONS, Breakdown, Issue, IssueCode, QualityReport, Segment, Severity
+from ._types import (
+    DIMENSIONS,
+    Breakdown,
+    Issue,
+    IssueCode,
+    PreviewLevel,
+    QualityReport,
+    Segment,
+)
 
 if TYPE_CHECKING:
     import duckdb
     import pandas as pd
 
+    from adperf.inputs import Table
     from adperf.mapping import MappedExport, PlatformMapping
 
 
@@ -48,8 +58,11 @@ class PreparedUpload:
     detected: bool = False
 
     @property
-    def blocked(self) -> bool:
-        return self.quality.blocked
+    def level(self) -> PreviewLevel:
+        return self.quality.level
+
+    def blocking(self, accepted: Collection[IssueCode] = ()) -> tuple[Issue, ...]:
+        return self.quality.blocking(accepted)
 
 
 _TEXT = ("account_id", "campaign_id", "campaign_name", "ad_id", "ad_name", "currency")
@@ -95,6 +108,7 @@ def prepare_upload(
     currency: str | None = None,
     mapping: PlatformMapping | None = None,
     dimensions: dict[str, str] | None = None,
+    today: date,
 ) -> PreparedUpload:
     from adperf.mapping import detect_platform, load_mapping, map_export
 
@@ -118,6 +132,9 @@ def prepare_upload(
         platform, detected = "generic", False
         mapping, mapped = read(platform, None)
     detected = detected and platform != "generic"
+    if detected and _measure_lost(table, mapped.matched):
+        platform, detected = "generic", False
+        mapping, mapped = read(platform, None)
     if mapped.frame.empty:
         raise Refusal(
             Code.unreadable_file,
@@ -125,9 +142,8 @@ def prepare_upload(
             field="upload",
         )
     issues = [
-        Issue(
+        Issue.of(
             IssueCode.UNPARSED_NUMBERS,
-            Severity.WARN,
             n,
             f'{n} cell(s) in "{header}" were not numbers, e.g. "{example}"',
         )
@@ -135,9 +151,8 @@ def prepare_upload(
     ]
     if mapped.dropped_rows:
         issues.append(
-            Issue(
+            Issue.of(
                 IssueCode.DROPPED_ROWS,
-                Severity.INFO,
                 mapped.dropped_rows,
                 f"{mapped.dropped_rows} total or undated row(s) were dropped",
             )
@@ -145,13 +160,15 @@ def prepare_upload(
     ignored = tuple(str(c) for c in mapped.unmatched.columns)
     if ignored:
         issues.append(
-            Issue(
+            Issue.of(
                 IssueCode.UNKNOWN_HEADERS,
-                Severity.INFO,
                 len(ignored),
                 "ignored columns: " + ", ".join(f'"{n}"' for n in ignored),
             )
         )
+    lost = _measure_lost(table, mapped.matched)
+    if lost:
+        issues.append(lost)
     prepared = _normalise(
         mapped.frame,
         platform=mapping.platform,
@@ -162,8 +179,50 @@ def prepare_upload(
         parse_issues=QualityReport(tuple(issues)),
         raw=raw,
         ignored=mapped.unmatched,
+        today=today,
     )
     return replace(prepared, detected=detected)
+
+
+def _measure_lost(table: Table, matched: dict[str, str]) -> Issue | None:
+    from adperf.mapping import MEASURE_TARGETS, measure_coverage
+
+    found = measure_coverage(table, {t for t in matched if t in MEASURE_TARGETS})
+    if found is None:
+        return None
+    lost = {t: h for t, h in found.measures.items() if t not in matched}
+    columns = ", ".join(f'"{h}" ({t})' for t, h in lost.items())
+    return Issue.of(
+        IssueCode.MEASURE_LOST,
+        len(lost),
+        f"columns of this file are not read: {columns}. "
+        f"{PLATFORM_NAMES[found.platform]} matches {found.matched} of {found.total} columns",
+    )
+
+
+def note_overlap(con: duckdb.DuckDBPyConnection, prepared: PreparedUpload) -> PreparedUpload:
+    if not _has_uploads(con):
+        return prepared
+    row = con.execute(
+        "SELECT count(*) FROM engine.uploads WHERE known_at = ? AND upload_id <> ? "
+        "AND date_min <= ? AND date_max >= ?",
+        [
+            prepared.known_at,
+            prepared.upload_id,
+            prepared.rows["date"].max(),
+            prepared.rows["date"].min(),
+        ],
+    ).fetchone()
+    n = int(row[0]) if row else 0
+    if not n:
+        return prepared
+    issue = Issue.of(
+        IssueCode.OVERLAPS_UPLOAD,
+        n,
+        f"{n} upload(s) already hold days of this file with the same known-at day "
+        f"({prepared.known_at}). Writing it counts those days twice",
+    )
+    return replace(prepared, quality=QualityReport((*prepared.quality.issues, issue)))
 
 
 def _split_issue(duplicates: pd.Series, unmatched: pd.DataFrame) -> Issue:
@@ -184,7 +243,7 @@ def _split_issue(duplicates: pd.Series, unmatched: pd.DataFrame) -> Issue:
         )
     else:
         detail = f"{head}. Map it with --dimension name=Header and upload again."
-    return Issue(IssueCode.UNMAPPED_BREAKDOWN, Severity.BLOCK, n, detail)
+    return Issue.of(IssueCode.UNMAPPED_BREAKDOWN, n, detail)
 
 
 def _normalise(
@@ -198,6 +257,7 @@ def _normalise(
     parse_issues: QualityReport | None = None,
     raw: bytes | None = None,
     ignored: pd.DataFrame | None = None,
+    today: date | None = None,
 ) -> PreparedUpload:
     import pandas as pd
 
@@ -232,12 +292,22 @@ def _normalise(
     dup = _cell_duplicates(rows)
     if dup.any():
         issues.append(_split_issue(dup, ignored if ignored is not None else pd.DataFrame()))
-    bad = (rows["clicks"] > rows["impressions"]) | (rows[list(_ledger.MEASURES)] < 0).any(axis=1)
+    refunds = rows["spend"] < 0
+    if refunds.any():
+        issues.append(
+            Issue.of(
+                IssueCode.NEGATIVE_SPEND,
+                int(refunds.sum()),
+                f"{int(refunds.sum())} row(s) have negative spend, "
+                f"e.g. {rows[refunds].iloc[0]['date']}",
+            )
+        )
+    other = [m for m in _ledger.MEASURES if m != "spend"]
+    bad = (rows["clicks"] > rows["impressions"]) | (rows[other] < 0).any(axis=1)
     if bad.any():
         issues.append(
-            Issue(
+            Issue.of(
                 IssueCode.IMPOSSIBLE_COUNTS,
-                Severity.WARN,
                 int(bad.sum()),
                 f"{int(bad.sum())} row(s) have more clicks than impressions or a "
                 f"negative count, e.g. {rows[bad].iloc[0]['date']}",
@@ -246,13 +316,23 @@ def _normalise(
     currencies = rows["currency"].dropna().unique()
     if len(currencies) > 1:
         issues.append(
-            Issue(
+            Issue.of(
                 IssueCode.MIXED_CURRENCY,
-                Severity.WARN,
                 len(currencies),
                 "rows are in several currencies: " + ", ".join(sorted(currencies)),
             )
         )
+    if today is not None:
+        future = rows["date"] > today + timedelta(days=1)
+        if future.any():
+            issues.append(
+                Issue.of(
+                    IssueCode.FUTURE_ROWS,
+                    int(future.sum()),
+                    f"{int(future.sum())} row(s) are dated after {today + timedelta(days=1)}, "
+                    f"the latest day {today} can have, e.g. {rows[future].iloc[0]['date']}",
+                )
+            )
     digest = hashlib.sha256()
     digest.update(pd.util.hash_pandas_object(rows, index=False).to_numpy().tobytes())
     digest.update(f"{platform}|{breakdown.key}|{known_at.isoformat()}".encode())
@@ -270,23 +350,39 @@ def _normalise(
     )
 
 
-def commit_upload(con: duckdb.DuckDBPyConnection, prepared: PreparedUpload) -> UploadReport:
+def refuse_unaccepted(prepared: PreparedUpload, accepted: Collection[IssueCode]) -> None:
+    blocking = prepared.blocking(accepted)
+    if blocking:
+        raise Refusal(
+            Code.upload_blocked,
+            "; ".join(f"{i.code.value}: {i.detail}" for i in blocking),
+            field="accepted",
+        )
+
+
+def commit_upload(
+    con: duckdb.DuckDBPyConnection,
+    prepared: PreparedUpload,
+    accepted: Collection[IssueCode] = (),
+) -> UploadReport:
     from adperf.config import get_settings
 
     ensure_schema(con)
+    quality = QualityReport(
+        tuple(
+            replace(i, accepted=i.overridable and i.code in accepted)
+            for i in prepared.quality.issues
+        )
+    )
     report = UploadReport(
         prepared.upload_id,
         prepared.known_at,
         prepared.breakdown,
         0,
         prepared.matched,
-        prepared.quality,
+        quality,
     )
-    if prepared.blocked:
-        raise Refusal(
-            Code.upload_blocked,
-            "; ".join(i.detail for i in report.quality.issues if i.severity is Severity.BLOCK),
-        )
+    refuse_unaccepted(prepared, accepted)
     if prepared.raw is not None:
         archive = (
             get_settings().raw_dir / "upload_csv" / prepared.known_at.isoformat() / "originals"
@@ -304,17 +400,21 @@ def commit_upload(con: duckdb.DuckDBPyConnection, prepared: PreparedUpload) -> U
         platform=prepared.platform,
         source_file=prepared.file_name,
         matched=prepared.matched,
-        quality=prepared.quality,
+        quality=quality,
     )
     return replace(report, rows=written)
 
 
-def is_loaded(con: duckdb.DuckDBPyConnection, upload_id: str) -> bool:
+def _has_uploads(con: duckdb.DuckDBPyConnection) -> bool:
     table = con.execute(
         "SELECT count(*) FROM information_schema.tables "
         "WHERE table_schema = 'engine' AND table_name = 'uploads'"
     ).fetchone()
-    if not table or not table[0]:
+    return bool(table and table[0])
+
+
+def is_loaded(con: duckdb.DuckDBPyConnection, upload_id: str) -> bool:
+    if not _has_uploads(con):
         return False
     row = con.execute("SELECT 1 FROM engine.uploads WHERE upload_id = ?", [upload_id]).fetchone()
     return row is not None

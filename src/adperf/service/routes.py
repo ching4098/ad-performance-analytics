@@ -102,9 +102,17 @@ class Route:
         if issubclass(self.params, Body) and request.content_type == JSON:
             return parse_body(self.params, request.body(), today=today)
         model = self.stream if self.stream and request.content_type != JSON else self.params
-        values: dict[str, Any] = {
-            name: found if name in model.repeated else found[-1] for name, found in query.items()
-        }
+        named = {field.alias or key for key, field in model.model_fields.items()}
+        values: dict[str, Any] = {}
+        for name, found in query.items():
+            if name in model.repeated:
+                values[name] = found
+            elif len(found) > 1 and name in named:
+                raise errors.Refusal(
+                    Code.bad_body, f"{name} was given {len(found)} times; give it once.", field=name
+                )
+            else:
+                values[name] = found[-1]
         if arg is not None:
             values["id"] = arg
         return parse_query(model, values, today=today)
@@ -339,10 +347,12 @@ def _prepared(svc: Service, file: Path, request: PreviewRequest | PreviewQuery) 
         currency=request.currency,
         mapping=None,
         dimensions=request.dimensions,
+        today=svc.today(),
     )
-    svc.keep(prepared)
     with svc.reader() as cur:
+        prepared = engine.note_overlap(cur, prepared)
         loaded = engine.is_loaded(cur, prepared.upload_id)
+    svc.keep(prepared)
     return Reply(
         200,
         engine.upload_preview_view(prepared, already_loaded=loaded),
@@ -384,11 +394,10 @@ def commit(svc: Service, body: CommitRequest, req: Request) -> Reply:
     prepared = svc.prepared(body.upload_id)
     if prepared is None:
         raise errors.Refusal(Code.unknown_upload, "That upload is not waiting to be written.")
-    if prepared.blocked:
-        raise errors.Refusal(Code.upload_blocked, "The file has a problem to fix.")
+    engine.refuse_unaccepted(prepared, body.accepted)
 
     def work(con: duckdb.DuckDBPyConnection) -> Done:
-        report = engine.commit_upload(con, prepared)
+        report = engine.commit_upload(con, prepared, body.accepted)
         return Done(
             engine.upload_committed_view(report),
             engine.say.upload_committed(report.rows),

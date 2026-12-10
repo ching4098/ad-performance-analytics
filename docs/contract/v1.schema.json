@@ -1894,7 +1894,11 @@
             "mixed_currency",
             "cut_mismatch",
             "restated_down",
-            "backfill_drift"
+            "backfill_drift",
+            "measure_lost",
+            "negative_spend",
+            "future_rows",
+            "overlaps_upload"
           ],
           "title": "Code",
           "type": "string"
@@ -1906,6 +1910,10 @@
         "detail": {
           "title": "Detail",
           "type": "string"
+        },
+        "overridable": {
+          "title": "Overridable",
+          "type": "boolean"
         },
         "severity": {
           "enum": [
@@ -1921,7 +1929,8 @@
         "code",
         "severity",
         "count",
-        "detail"
+        "detail",
+        "overridable"
       ],
       "title": "Issue",
       "type": "object"
@@ -3250,6 +3259,15 @@
           "title": "Last Day",
           "type": "string"
         },
+        "level": {
+          "enum": [
+            "ok",
+            "warn",
+            "block"
+          ],
+          "title": "Level",
+          "type": "string"
+        },
         "matched": {
           "items": {
             "$ref": "#/$defs/MatchedField"
@@ -3312,6 +3330,7 @@
         "matched",
         "ignored_headers",
         "quality",
+        "level",
         "blocked",
         "already_loaded",
         "say",

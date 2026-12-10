@@ -6,7 +6,7 @@ from typing import Annotated, Any, Final, Literal
 
 from pydantic import BaseModel, ConfigDict, Discriminator, Field, Tag
 
-CONTRACT_VERSION: Final = "1.12.0"
+CONTRACT_VERSION: Final = "1.13.0"
 
 Flag = Literal["thin", "immature", "uncalibrated", "no_own_curve", "no_season_precedent", "final"]
 Metric = Literal["conversions", "clicks", "ctr", "cvr", "cpa"]
@@ -33,8 +33,13 @@ IssueCode = Literal[
     "cut_mismatch",
     "restated_down",
     "backfill_drift",
+    "measure_lost",
+    "negative_spend",
+    "future_rows",
+    "overlaps_upload",
 ]
 Severity = Literal["block", "warn", "info"]
+PreviewLevel = Literal["ok", "warn", "block"]
 Level = Literal["campaign", "ad"]
 Verdict = Literal["pending", "approved", "rejected"]
 Call = Literal["shift", "steady", "too_early"]
@@ -190,6 +195,7 @@ class Issue(Wire):
     severity: Severity
     count: int
     detail: str
+    overridable: bool
 
 
 class Rec(Wire):
@@ -537,6 +543,7 @@ class UploadPreview(Wire):
     matched: list[MatchedField]
     ignored_headers: list[str]
     quality: list[Issue]
+    level: PreviewLevel
     blocked: bool
     already_loaded: bool
     say: Say
