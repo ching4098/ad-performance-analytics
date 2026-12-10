@@ -133,3 +133,33 @@ These are deviations from `docs/design/engine-core.md` (not edited):
 - **`RunReport.totals`** returns the campaign totals, largest first, and `adperf run` prints them before the summary line. The second-round note "`adperf run` lists segment forecasts before delay forecasts" still holds for the lines after the totals.
 - **`explain` headlines** name a day range ("06 Jan to 12 Jan") when the target spans several days, and have a cost-per-conversion form.
 - **Replay scripts** take `--totals` (CampaignTotal options). `replay_ga4.py`'s summary table no longer crashes on rows without a `pooled_curve` baseline.
+
+## Correction (2026-12-11): GA4 figures rerun on the fixed loader
+
+The GA4 loader (`replay_ga4.py::load_events`) collapsed every purchase with transaction id `(not set)` into one conversion, so the GA4 replay behind this study read 4,475 conversions instead of 5,357 (see `2026-11-ga4-replay.md`). Criteo is untouched. This section reruns the GA4 part with `python scripts/replay_ga4.py` and `--totals learned,independent`, on today's engine (main at ce35829). The "old loader" column is the same engine and script with the old purchase partition, so it separates the loader's effect from the engine's changes since this study.
+
+**One verdict flips on GA4: the shipped range's raw coverage is no longer inside the 75% to 85% rule (86.2%).** The flip comes from the engine, not the loader: with the old loader today's engine already gave 89.5%. The loader fix moved it toward the band (89.5% to 86.2%). Nothing else on GA4 changes a verdict.
+
+| GA4 claim | Original | Today's engine, old loader | Rerun |
+|---|---|---|---|
+| Totals scored | 390 | 390 | 444: 390 `conversions` and 54 `conversions,short_history` (new stratum, reachable now) |
+| Engine against "seen so far", weighted error, raw | 7.66% against 13.7% | 7.66% against 13.7% | 7.71% against 13.9% |
+| The same, corrected | 7.69% | 7.87% | 8.17% |
+| Beats seen so far? | Yes | Yes | **Yes, unchanged** |
+| Shipped range, raw 80% coverage (rule 75% to 85%) | 81.5%, pass | 89.5%, fail | **86.2%, fail** (87.7% on all 444) |
+| Shipped range, corrected coverage | 76.4% | 79.0% | 75.6% (78.4% on all 444) |
+| Independent sum, raw / corrected | 78.2% / 76.7% | not run | 82.9% / 73.2% (444 totals) |
+| Summed forecast / summed actual, corrected | 1.018 | 1.012 | 1.016 (1.008 raw) |
+| Median error, engine / seen so far | 8.6% / 11.1% | 9.1% / 11.1% | 9.9% / 11.2% |
+| Weighted error, summed own curve / pooled curve | 7.51% / 7.33% | 7.51% / 7.33% | 6.67% / 6.54% |
+| Totals over 100 conversions, raw coverage | 61.2% (49 totals) | not run | 80.0% by expected size (65 totals); 66.1% corrected |
+
+Verdicts, claim by claim:
+
+- **"The total is better than seen so far" (GA4 7.7% against 13.7%):** holds. 7.7% (raw) or 8.2% (corrected) against 13.9%.
+- **"Learned forward is the only option whose raw range covered 75% to 85% on both replays":** no longer true on GA4. The learned-forward range is now above the band (86.2%), and the independent sum (82.9%) is inside it. The independent sum failed on Criteo (66.5%, not rerun). Re-deciding the option needs the Criteo rerun with today's engine, which this correction does not do, so the shipped option is not changed here.
+- **"Summing the old seen/share forecasts beats the engine on totals" (7.3% against 7.7%):** holds, and the gap is wider: 6.5% against 7.7% (raw) or 8.2% (corrected). The old-loader column reproduces the original sums exactly, so their fall to 6.7% and 6.5% is the loader fix; the engine's raw error moved only from 7.66% to 7.71%.
+- **"GA4 over 100 is one or two channels, 61% coverage":** weakened. Raw coverage in the 100 to 1,000 band is 80.0% (65 totals), corrected 66.1%. The band is by expected conversions here; the original banded by outcome.
+- **"Self-correction brings GA4 corrected coverage to 76.4%":** 75.6% on the 390, 78.4% on all 444. Unchanged in verdict.
+
+**Not rerun:** the prototype options (comonotone, learned in-sample, ρ from scored history, fixed ρ), which no longer exist in the engine; the raw coverage by outcome size for GA4; GA4's forward ρ over time (0.00 to 0.26); the Criteo tables, run times and every Criteo verdict.

@@ -188,3 +188,36 @@ Deviations from `docs/design/engine-core.md`:
 ## Method note (27 Nov 2026)
 
 In `track`, P(right) uses a uniform prior within each z quintile; the quintile edges come from the resolved history.
+
+## Correction (2026-12-11): GA4 figures rerun on the fixed loader
+
+**No verdict changed.** The GA4 half of this study could not test the cap before and cannot now. The orderings' relative result holds. The GA4 numbers below were low-count: the loader (`replay_ga4.py::load_events`) collapsed every purchase with transaction id `(not set)` into one conversion (4,475 conversions instead of 5,357; see `2026-11-ga4-replay.md`). Criteo numbers are untouched.
+
+Rerun: `replay_ga4.py --ranking metric=cvr --totals ""`, then `brief_eval.py G.duckdb --max-day 77` (and `--rotate`), and the shipped-engine simulation, on today's engine (main at ce35829). The original ran on the engine of its day, so the differences below mix the loader fix with engine changes since. `brief_simulate.py` fails on today's main (`engine.brief_lines` no longer exists); the simulation row was run from a copy outside the repository with only that day-0 print line removed.
+
+| GA4 claim | Original | Rerun |
+|---|---|---|
+| Recommendations judged | 38, on 8 days (26 to 35), never more than 5 a day | 29, on 9 days (39 to 43, 62, 63, 65, 66), never more than 5 a day |
+| Uncapped list right | 71.1% | 69.0% |
+| Shipped order (`effect_lo_z`) puts a right pick first | 87.5% (7 of 8 days) | 66.7% (6 of 9 days) |
+| `effect_lo` alone puts a right pick first | 12.5% | 22.2% |
+| Right at rank 3, shipped / `effect_lo` | 95.8% / 58.3% | 84.2% / 57.9% |
+| Picks with an effect range clear of zero | none | none |
+| Can the cap be tested? | No (top 5 is the whole list) | No (top 5 is the whole list, difference 0) |
+| Engine simulation, approved and scored | 5 and 5 | 5 and 5 |
+| Engine simulation, favoured segment really better | 3 of 5 | 4 of 5 |
+| Engine simulation, real gain inside the range | 5 of 5 | 4 of 5 |
+| Engine simulation, predicted / real gain (conversions) | 2 / -2 | 4 / 28 |
+| All picks, held | 71.1% | 69.0% |
+| All picks, real gain inside the range | 76.3% | 86.2% |
+| All picks, predicted / real gain (conversions) | 57 / 205 (3.6 times) | 96 / 143 (1.5 times) |
+| Stated confidence of every pick | 51% to 60%, 71% held | 55% (24 picks) held 66.7%; 62% (5 picks) held 80% |
+
+Verdicts against what the study claimed:
+
+- **The cap cannot be tested on GA4:** unchanged. No day has more than 5 picks.
+- **The shipped order fixes the first-choice failure of `effect_lo`:** unchanged. 66.7% against 22.2% at rank 1. The post-hoc repair's one test is now 66.7%, not 87.5%, and `effect_lo_z` ties plain `effect`, `z` and `effect_x_conf` at rank 1 (all 66.7%), as it did.
+- **GA4 predictions were far too small (3.6 times), blamed on the holiday weeks:** weakened. Realised gain over predicted is 1.5 times across the 29 picks, and the 80% range now holds 86.2% of them. The inference about holiday drift rests on a gap that is a third of the size.
+- **The stated chance of holding understates on GA4:** unchanged in sign (stated 55% to 62%, held 67% to 80%).
+- **`--rotate` regime (approve each day's top 5 once):** 5 picks approved; precision at 5 is 80.0% against 69.0% uncapped, but the day-bootstrap range of the difference is undefined (NaN) with so few days, so it is not judged.
+- Criteo rows, the pass rule and the ordering the engine ships are unchanged.
