@@ -62,16 +62,23 @@ The count model has terms whose meaning depends on the unit. With value in place
 - the +0.5 offset in the log ranges and the spread (`_delay.py`);
 - the variance term `own_curve - seen` over `(point + 0.5)²`;
 - the `seen >= 1` stratum split (`age={a}d` against `age={a}d,none_seen`);
-- the 200-event `restated_history` requirement;
 - `_window_correlation`, learned from conversion restatements (`_totals.py`);
 - whole-number ranges (`2026-12-whole-number-ranges.md`) and the click prior in `_delay_point`.
+
+The `restated_history` requirement is not on this list. It counts restated conversions (`_capability.py`), not value, so it does not change with the currency, and revenue keeps it as is.
 
 So the revenue model works in **orders' worth**: revenue divided by the campaign's mean value per conversion over its history, the unit the change research used (`2026-12-revenue-changes.md`). Every term above is then in the same unit as for counts. The point and range are multiplied back into money at the end. `_window_correlation` is learned on revenue restatements in orders' worth, not reused from conversions. Two parts still do not carry over:
 
 - **The click prior.** The replay tested only seen ÷ share, so revenue uses that. A value-per-click prior is a later research question.
 - **Whole-number ranges.** Revenue ranges are not rounded.
 
+In orders' worth, `own_curve - seen` is a Poisson-sized variance. `2026-12-revenue-noise.md` fitted a count coefficient of about 1.93 for revenue in that unit, so raw revenue ranges are expected to run narrow on small campaigns. Calibration by size (Phase 2) is what corrects that.
+
 Both replay datasets are in US dollars, so no real data tests other currencies. Phase 1 checks scale instead: GA360 with every value multiplied by 100 must give the same ranges divided by 100 and the same coverage.
+
+### Requirements
+
+The revenue analyses require non-zero `conversion_value` (a new requirement that reports `missing_column`) and the delay forecast's existing `restated_history` on conversions. They do not use `min_events` for `conversion_value`: `min_events` counts clicks for any column other than `conversions` (`_capability.py`), so it would test the wrong thing.
 
 ### Calibration by size, in orders' worth
 
@@ -118,7 +125,8 @@ ROAS is unavailable when spend is zero or missing, or when revenue is. It is per
 
 - `MoneyMetric = Literal["revenue", "roas"]`.
 - `MoneyReasonCode = Literal["missing_column", "no_value", "no_spend", "no_currency", "mixed_currency_campaign", "single_upload", "needs_restated_history"]`, its own closed list.
-- `MoneyReason{code: MoneyReasonCode, say, next_steps}` and `MoneyUnavailable{state: "unavailable", reasons: list[MoneyReason]}` (at least one).
+- `MoneyReason{code: MoneyReasonCode, say, next_steps, reminders}`. `reminders: list[Reminder]` is the field `Reason` has carried since 1.10, so the money forms of `single_upload` and `needs_restated_history` keep their reminder day.
+- `MoneyUnavailable{state: "unavailable", reasons: list[MoneyReason]}` (at least one).
 - `MoneyFigure{metric: MoneyMetric, currency: str, number: Estimated | Settled | MoneyUnavailable}`. ROAS carries the revenue currency, so a client never mixes them.
 - `CampaignRow.money: list[MoneyFigure]` for Overview, `CampaignPayload.money: list[MoneyFigure]` for the Campaign screen, and `RunPayload.money_claims: list[MoneyClaim]` with `MoneyClaim{subject, metric, currency, number}`. Each is empty when the engine makes no money claim.
 - `ReasonCode` does not change. `tests/test_contract.py` pins its values at the 1.12.0 list, so a money reason cannot leak into `UnavailableGroup`, `CapabilityRow` or `ChangesPayload.unmet`.
@@ -154,10 +162,10 @@ Each phase is one PR and ends in a check a reviewer can verify. Every predictive
 | Phase | Scope | Gate |
 |---|---|---|
 | 1. Revenue curve in the engine | `Metric.REVENUE`, the `revenue_forecast` and `revenue_total` analyses in orders' worth, the value-weighted share and shrink, revenue rows logged with `currency` and `events`. Not in `ANALYSES`. No contract or client change | (a) The conversion replays on GA360 and GA4 give byte-identical conversion estimates and calibration before and after the change (**new**). (b) Engine replay on GA360 (7 and 30 days) and GA4 (7 days), judging raw ranges. Pass on each cell: weighted error below "seen so far", and 80% coverage between 75% and 85% (`2026-12-revenue-totals.md`); and the sum ratio between 0.98 and 1.02 (**new**; the offline value curve scored 0.992 to 1.015 and the rejected order curve 0.960 to 0.977). A cell with fewer than 100 scored totals is inconclusive. (c) GA360 with value × 100 gives the same ranges divided by 100 and the same coverage (**new**). Results in a new findings file, compared with `2026-12-revenue-totals.md` |
-| 2. Calibration in orders' worth | Size bands in orders' worth with the edges above, calibration of the `revenue_total` keys | Same replay. Pass on each cell: raw coverage of 70% to 90% in every band with at least 100 totals (`2026-11-campaign-totals.md`), and the Phase 1 rule still holds. **New:** a cell with fewer than three such bands is inconclusive, at least two of the three cells must be conclusive, and bands under 100 totals are reported with their coverage |
+| 2. Calibration in orders' worth | Size bands in orders' worth with the edges above, calibration of the `revenue_total` keys | Same replay. Pass on each cell: **calibrated** coverage, as the engine applies it and fitted only on scores resolved before each forecast day, of 70% to 90% in every band with at least 100 totals. The band range and minimum come from `2026-11-campaign-totals.md`, which judged raw ranges; judging calibrated coverage is **new**, because this phase delivers the calibration. Raw coverage by band is reported beside it, and the Phase 1 rule still holds on raw ranges. **New:** a cell with fewer than three such bands is inconclusive, at least two of the three cells must be conclusive, and bands under 100 totals are reported with their coverage |
 | 3. Second business | Replay Phases 1 and 2 on the second dataset described above. Blocked until one exists | The Phase 1 and Phase 2 rules, unchanged, on the new data. A fail is reported and the surfaces stay off |
 | 4. ROAS and the contract | `Metric.ROAS`, the currency rules, the money types and reasons, the schema regenerated, the next contract minor | On the Phase 3 dataset, which has spend: at least 100 ROAS figures (**new**), and every ROAS lo and hi equals the revenue lo and hi over the spend known on the forecast day. A campaign with zero spend, no value column, all-zero value, no currency or two currencies returns the named money reason. `tests/test_contract.py` passes, with `ReasonCode` unchanged |
-| 5. Clients | The revenue analyses join `ANALYSES`. Overview and Campaign money fields, the chart line, the inspector sentence, the terminal interface. Rust and TS clients read the new fields | `pnpm check:contract`, `cargo run -p gen-contract -- --check` and the client tests pass. A reader on the previous minor still parses every envelope, including one with money reasons |
+| 5. Clients | The revenue analyses join `ANALYSES`. The views send `revenue_forecast` and `revenue_total` estimates only to the money fields, never through `forecast_claim` or into `groups`, `CapabilityRow` or `UnavailableGroup`; their unavailability travels only as `MoneyUnavailable`. `RunReport.totals` stays on `campaign_total`, and `run_view` skips the revenue keys by name, because `forecast_claim` writes the metric under a `type: ignore` that would let `revenue` reach the closed `Metric` list. Overview and Campaign money fields, the chart line, the inspector sentence, the terminal interface. Rust and TS clients read the new fields | `pnpm check:contract`, `cargo run -p gen-contract -- --check` and the client tests pass. A reader on the previous minor still parses every envelope, including one with money reasons. A test runs `run_view` and the capabilities view on a ledger with revenue estimates and finds no money metric or money reason outside the money fields |
 
 Phase 4 can be written while Phase 3 waits for data, and merges only after Phase 3 passes. Revenue change detection is not a phase here. It returns as its own issue once `two_term` has a second revenue dataset (`2026-12-revenue-noise.md`).
 
