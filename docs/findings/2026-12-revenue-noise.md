@@ -42,7 +42,7 @@ Revenue P1 by size band (pairs):
 | two_term | 6.4% | 9.0% | 9.6% | 7.9% | **passes** |
 | per_series | 10.4% | 9.6% | 7.7% | 5.7% | fails (≥ 1k below 6%) |
 
-**By the fixed rule, `two_term` is chosen.** It is the only model whose revenue false alarms stay inside 6–12% in every band, and it raises detection of ±20% revenue shifts from 28%/38% to 34%/42%. The fitted `a` for revenue is 1.93, so order-value noise roughly doubles the count variance, which matches a `1 + CV²` term. Purchases fit `a` = 1.17, close to Poisson as expected.
+**By the fixed rule, `two_term` is chosen.** It is the only model whose revenue false alarms stay inside 6–12% in every band, and it raises detection of ±20% revenue shifts from 28%/38% to 34%/42%. The fitted `a` for revenue is 1.93, so order-value noise roughly doubles the count variance. That is consistent with a `1 + CV²` term, but order-value CV was not measured here. Purchases fit `a` = 1.17, close to Poisson as expected.
 
 ### Post-hoc check on the 40 series judged before (not part of the rule)
 
@@ -54,11 +54,11 @@ Run after the verdict above, on the series the earlier finding judged:
 | two_term | 10.2% | 10.0% (just above 10%) | 9.1% / 9.4% / 11.1% / 10.0% |
 | per_series | 8.6% | 8.6% | 10.2% / 12.3% / 8.1% / 7.0% |
 
-On these series, `two_term` flattens the size gradient again: every band is within 6–12%. But its overall rate is 10.2% for revenue and just over 10% for purchases, so it would fail the overall and guard parts of the rule. This set's pooled `φ` is lower (0.027 vs 0.039 for revenue), and false alarms sit about a point higher in every model.
+On these series, `two_term` flattens the size gradient again: every band is within 6–12%. But its overall rate is 10.2% for revenue and just over 10% for purchases, so it would fail the overall and guard parts of the rule. This set's pooled `φ` is lower (0.027 vs 0.039 for revenue), and revenue false alarms sit 1.2 to 2.0 points higher than on the holdout (`base` 2.0, `two_term` 1.5, `per_series` 1.2).
 
 ## What this means
 
-- **The size problem is the variance shape, not the level.** A free count coefficient fixes the band gradient on both sets. A per-series `φ` does not fix it, because the gradient is within series, not between them.
-- **The overall level still varies by about a point between series sets.** That is the shipped model's spread too (8.8% vs 10.8% for `base`). A size-aware term alone will not keep every set under 10%.
+- **The size problem is the variance shape, not the level.** A free count coefficient fixes the band gradient on both sets. A per-series `φ` does not fix it. A likely reason, not tested here, is that the gradient is within series, not between them.
+- **The overall level still varies by 1.2 to 2.0 points between series sets.** The shipped model varies the most (8.8% vs 10.8% for `base`). A size-aware term alone will not keep every set under 10%.
 - **Not ready to ship.** This is one dataset, and the post-hoc set misses the overall line. Before an engine change: test `two_term` on a second revenue dataset, and decide whether the 10% line should hold per set or pooled. Raising `Z_FLAG` slightly for revenue alone would also be an option to test.
 - The engine is unchanged. `scripts/revenue_noise.py` reuses `_day_dispersion`, `_fit_excess` and `_chi2_median` from `_changes.py`.
