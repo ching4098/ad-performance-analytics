@@ -9,6 +9,7 @@ import duckdb
 import numpy as np
 
 from adperf import engine
+from adperf.contract.render import text_of
 
 
 def main() -> None:
@@ -34,7 +35,7 @@ def main() -> None:
         for p in b.items:
             engine.decide(con, p.recommendation.recommendation_id, "approved", as_of=day)
         if d == 0:
-            print("\n".join(engine.brief_lines(b)))
+            print(text_of(engine.brief_view(b)))
     ups = engine.follow_ups(con, as_of=last)
     done = [u for u in ups if u.resolved]
     pred = np.array([u.pick.effect for u in done])
@@ -55,7 +56,7 @@ def main() -> None:
     started = time.perf_counter()
     b = engine.brief(con, as_of=first + timedelta(days=args.max_day + 7), limit=args.limit)
     print(f"brief 7 days after the last approval ({time.perf_counter() - started:.1f} s):")
-    print("\n".join(engine.brief_lines(b)))
+    print(text_of(engine.brief_view(b)))
 
 
 if __name__ == "__main__":

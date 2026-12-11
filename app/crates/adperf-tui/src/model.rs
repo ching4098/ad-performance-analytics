@@ -20,6 +20,7 @@ use adperf_client::route::Verdict;
 use adperf_client::upload::{HandleId, UploadPlatform};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
 pub enum Screen {
     Overview,
     Brief,

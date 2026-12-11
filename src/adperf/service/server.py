@@ -120,9 +120,10 @@ class Handler(BaseHTTPRequestHandler):
                 )
         else:
             length = 0
-        request = Request(query, arg, content_type, lambda: self._read(length))
+        request = Request(content_type, lambda: self._read(length))
         try:
-            reply = route.handler(svc, request)
+            params = route.build(query, arg, request, svc.today())
+            reply = route.handler(svc, params, request)
         except Refusal as refusal:
             return self._refuse(refusal, command)
         except errors.Refusal as refusal:

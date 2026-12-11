@@ -183,7 +183,7 @@ def test_decisions_through_the_service_print_what_the_in_process_commands_print(
     ]
     local = {v: _cmd("recommend", v, rec_id) for v in ("approve", "reject")}
     unknown = _cmd("recommend", "approve", "zzzz")
-    assert all(r.exit_code == 0 for r in local.values()) and unknown.exit_code == 1
+    assert all(r.exit_code == 0 for r in local.values()) and unknown.exit_code == 2
 
     start_service()
     hold_ledger(monkeypatch)
@@ -191,7 +191,7 @@ def test_decisions_through_the_service_print_what_the_in_process_commands_print(
         served = _cmd("recommend", verb, rec_id)
         assert (served.exit_code, served.stdout) == (0, expected.stdout)
     refused = _cmd("recommend", "approve", "zzzz")
-    assert (refused.exit_code, refused.stderr) == (1, unknown.stderr)
+    assert (refused.exit_code, refused.stderr) == (2, unknown.stderr)
 
 
 def test_a_decision_that_outlives_the_wait_prints_the_recommendation_as_recorded(
@@ -271,6 +271,34 @@ def test_an_upload_through_the_service_prints_what_the_in_process_commands_print
     assert [(r.exit_code, r.stdout) for r in served] == [(r.exit_code, r.stdout) for r in local]
 
 
+def test_an_accepted_block_commits_through_the_service_as_it_does_in_process(
+    settings, monkeypatch, tmp_path
+):
+    args = ["ingest", "upload", str(META), "--platform", "google_ads"]
+    accepted = [*args, "--accept", "measure_lost", "--yes"]
+    _fresh_ledger(monkeypatch, tmp_path, "local")
+    local = _cmd(*accepted)
+    assert local.exit_code == 0, local.output
+
+    _fresh_ledger(monkeypatch, tmp_path, "served")
+    svc = Service(get_settings())
+    svc.start()
+    try:
+        hold_ledger(monkeypatch)
+        refused = _cmd(*args, "--yes")
+        served = _cmd(*accepted)
+    finally:
+        svc.stop()
+
+    assert refused.exit_code != 0 and "measure_lost" in refused.output
+    assert (served.exit_code, served.stdout) == (0, local.stdout)
+    con = connect_ledger(settings=get_settings())
+    try:
+        assert con.execute("SELECT count(*) FROM raw.upload_delivery").fetchone() == (2,)
+    finally:
+        con.close()
+
+
 def test_an_upload_with_a_custom_mapping_still_names_the_stop_command(
     history, start_service, tmp_path, monkeypatch
 ):
@@ -325,6 +353,22 @@ def test_an_in_process_decision_is_dated_the_day_the_ledger_resolved_it_against(
 
     assert env.command == "decision"
     assert env.as_of == day(8)
+
+
+def test_an_in_process_decision_on_no_recommendation_names_the_id_field(settings):
+    from adperf.backend import Local
+    from adperf.contract.types import Code
+    from adperf.errors import Refusal
+
+    con = connect_ledger(settings=settings)
+    for d in range(9):
+        ingest_day(con, d)
+    con.close()
+
+    with pytest.raises(Refusal) as refused:
+        Local(lambda text: None).decide("ffff", "approved", None)
+
+    assert (refused.value.code, refused.value.field) == (Code.unknown_recommendation, "id")
 
 
 GROWN = "added_by_a_later_minor"
