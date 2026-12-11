@@ -510,6 +510,13 @@ def leaving_from(ref: dict, res: dict) -> list[tuple[str, str, float]]:
     ]
 
 
+def stratum_label(analysis: str) -> str:
+    head = analysis.split("@")[0]
+    if "[" not in analysis:
+        return head
+    return f"{head}[{analysis.split('[')[-1][:-1]}]"
+
+
 def render_ages(results: dict[str, dict], reference: str) -> list[str]:
     lines = [
         "",
@@ -553,9 +560,7 @@ def render_ages(results: dict[str, dict], reference: str) -> list[str]:
     ]
     for name, res in results.items():
         gone = leaving_from(results[reference], res)
-        named = "; ".join(
-            f"{a.split('@')[0]}[{a.split('[')[-1][:-1]}] {s} {100 * c:.1f}" for a, s, c in gone
-        )
+        named = "; ".join(f"{stratum_label(a)} {s} {100 * c:.1f}" for a, s, c in gone)
         lines.append(f"- {name}: {len(gone)}" + (f" ({named})" if named else ""))
     return lines
 

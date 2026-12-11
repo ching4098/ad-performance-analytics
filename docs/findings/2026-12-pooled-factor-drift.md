@@ -95,7 +95,7 @@ Extending #29's own factor to ages 0 to 4 passes the half criteria on GA360 and 
 
 This section scores the two ideas listed above as not tested. **No new fix was found.**
 - (a) A pool weighted by each stratum's own widen fails the bar.
-- (b) An age cutoff per horizon clears the bar only in one combination: #29's own factor up to age 4 at 30 days, and age 0 only at 7 days. That combination is not new evidence. At 30 days it is `age04_seen_shrunk_300`, which this note already scored. At 7 days it is #29 as shipped. It was assembled after seeing that the 7-day part of `age04_seen_shrunk_300` fails, so it is the 30-day restriction this note called "a fit to this sample". The late-half day-bootstrap intervals for 30-day ages 0 and 1 also still reach 73.4 and 73.3, below the band.
+- (b) An age cutoff per horizon clears the bar only when the 7-day cutoff is age 0: #29's own factor up to age 4 (or a smaller age) at 30 days, and age 0 only at 7 days. That combination is not new evidence. At 30 days it is `age04_seen_shrunk_300`, which this note already scored. At 7 days it is #29 as shipped. It was assembled after seeing that the 7-day part of `age04_seen_shrunk_300` fails, so it is the 30-day restriction this note called "a fit to this sample". The late-half day-bootstrap intervals for 30-day ages 0 and 1 also still reach 73.4 and 73.3, below the band.
 
 The scores come from fresh replays of main (5b9d4d8) into scratch warehouses. The harness reproduces this note's baseline exactly: on GA360 30-day age 0, pooled 78.3 / 67.5 and #29 80.5 / 77.1; on Criteo, pooled 86.4 / 78.3 and #29 86.6 / 81.8. It also rebuilds the engine's logged ranges for #29 with 0 mismatches on both datasets.
 
