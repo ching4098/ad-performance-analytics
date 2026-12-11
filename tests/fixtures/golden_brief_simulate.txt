@@ -1,0 +1,16 @@
+Brief for 2026-01-09
+  1. For "C1", favour device mobile over device desktop (click rate 5.00% vs 3.33%).
+     Next week device desktop should get about 210,000 impressions; at device mobile's rate that would bring about 3,499 more clicks (80% range 3,308 to 3,690). Chance it holds: over 95%.
+     id r-ID
+  2. For "C2", favour device mobile over device desktop (click rate 5.00% vs 3.33%).
+     Next week device desktop should get about 189,000 impressions; at device mobile's rate that would bring about 3,149 more clicks (80% range 2,967 to 3,331). Chance it holds: over 95%.
+     id r-ID
+  2 more recommendation(s) held back; `adperf run` lists all.
+approved 4, resolved 2, held 1.000, range coverage 1.000, below range 0.000, predicted 6,648, realised 6,650, ratio 1.000, median ratio 1.000, median held back 0
+brief seconds: first 0.5, median 0.5, last 0.5
+brief 7 days after the last approval (0.5 s):
+Brief for 2026-01-22
+  Nothing to decide today.
+  4 approved recommendation(s) were scored in the last 7 days and 4 held. Showing 2: any that did not hold first, then the latest.
+  Follow-up on r-ID (approved): for "C3" from 11 Jan to 17 Jan it expected device mobile at 5.00% and device desktop at 3.33%. They came out at 5.00% and 3.33%. It held: the move would have brought about 2,800 more clicks, against 2,799 more expected.
+  Follow-up on r-ID (approved): for "C4" from 11 Jan to 17 Jan it expected device mobile at 5.00% and device desktop at 3.33%. They came out at 5.00% and 3.33%. It held: the move would have brought about 2,450 more clicks, against 2,449 more expected.

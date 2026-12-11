@@ -680,6 +680,26 @@ def render(dataset: str, results: dict[str, dict], reference: str = "shipped") -
     return "\n".join(lines)
 
 
+def json_key(key: object) -> str:
+    if isinstance(key, tuple):
+        return "|".join(str(part) for part in key)
+    return str(key)
+
+
+def jsonable(value: object) -> object:
+    if isinstance(value, dict):
+        return {json_key(k): jsonable(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [jsonable(v) for v in value]
+    if isinstance(value, np.generic):
+        return value.item()
+    return value
+
+
+def results_json(results: dict) -> str:
+    return json.dumps(jsonable(results), indent=1, default=str)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(
         description="Replay the size-factor shapes offline on a replayed ledger and print the"
@@ -713,7 +733,7 @@ def main() -> None:
     text = render(args.name, results, args.reference)
     print(text)
     if args.out:
-        args.out.write_text(json.dumps(results, indent=1, default=str))
+        args.out.write_text(results_json(results))
 
 
 if __name__ == "__main__":
