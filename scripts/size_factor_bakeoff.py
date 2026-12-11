@@ -32,6 +32,25 @@ class Variant:
     seen_only: bool = False
     floored_weight: float = 1.0
     own_to_age: int = 0
+    widen_weight: str = ""
+    own_to_age_by_horizon: tuple[tuple[int, int], ...] = ()
+
+    def oldest_own(self, analysis: str) -> int:
+        m = HORIZON.search(analysis)
+        horizon = int(m.group(1)) if m else 0
+        return dict(self.own_to_age_by_horizon).get(horizon, self.own_to_age)
+
+
+def residual_weight(variant: Variant, floored: bool, widen: float) -> float:
+    if variant.widen_weight == "capped":
+        return min(widen, 1.0)
+    if variant.widen_weight == "raw":
+        return widen
+    return variant.floored_weight if floored else 1.0
+
+
+def seen_shrunk_300(**kw) -> Variant:
+    return Variant(scope="stratum", age0_only=True, seen_only=True, shrink_k=300.0, **kw)
 
 
 VARIANTS: dict[str, Variant] = {
@@ -81,6 +100,16 @@ VARIANTS: dict[str, Variant] = {
     "age0_seen_shrunk_300_drop_floored": Variant(
         scope="stratum", age0_only=True, seen_only=True, shrink_k=300.0, drop_floored=True
     ),
+    "widen_weight_capped": Variant(widen_weight="capped"),
+    "widen_weight_raw": Variant(widen_weight="raw"),
+    "age0_seen_shrunk_300_widen_weight_capped": seen_shrunk_300(widen_weight="capped"),
+    **{f"age0{k}_seen_shrunk_300": seen_shrunk_300(own_to_age=k) for k in (1, 2, 3, 6, 9)},
+    **{
+        f"age0{k30}_30d_age0{k7}_7d_seen_shrunk_300": seen_shrunk_300(
+            own_to_age_by_horizon=((30, k30), (7, k7))
+        )
+        for k30, k7 in ((4, 0), (2, 0), (4, 1), (2, 1))
+    },
 }
 
 
@@ -185,7 +214,14 @@ def fit_day(df, a, train: np.ndarray, variant: Variant):
         for i, zi in zip(idx, z, strict=True):
             if a["has_events"][i]:
                 residual.append(
-                    ((analysis, stratum), a["band"][i], a["ageband"][i], zi / widen, floored)
+                    (
+                        (analysis, stratum),
+                        a["band"][i],
+                        a["ageband"][i],
+                        zi / widen,
+                        floored,
+                        widen,
+                    )
                 )
     factors = factor_table(residual, variant, df)
     return by_stratum, factors, residual
@@ -200,13 +236,16 @@ def factor_table(residual, variant: Variant, df):
     pooled: dict[tuple, list[float]] = defaultdict(list)
     weights: dict[tuple, list[float]] = defaultdict(list)
     child: dict[tuple, list[float]] = defaultdict(list)
-    for (analysis, stratum), band, ageb, ratio, floored in residual:
+    weighted = variant.floored_weight != 1.0 or variant.widen_weight != ""
+    for (analysis, stratum), band, ageb, ratio, floored, widen in residual:
         if variant.drop_floored and floored:
             continue
         pooled[(analysis, band)].append(ratio)
-        weights[(analysis, band)].append(variant.floored_weight if floored else 1.0)
+        weights[(analysis, band)].append(residual_weight(variant, floored, widen))
         if variant.age0_only and (
-            not seen_up_to(stratum, variant.own_to_age) if variant.seen_only else ageb != "a0+"
+            not seen_up_to(stratum, variant.oldest_own(analysis))
+            if variant.seen_only
+            else ageb != "a0+"
         ):
             continue
         if variant.scope == "stratum":
@@ -221,7 +260,7 @@ def factor_table(residual, variant: Variant, df):
         if n >= cal.MIN_SCORED:
             q = (
                 _quantile(r, levels[key[0]])
-                if variant.floored_weight == 1.0
+                if not weighted
                 else float(np.quantile(r, levels[key[0]], weights=w, method="inverted_cdf"))
             )
             base[key] = 1.0 + (q - 1.0) * n / (n + cal.SHRINK)
@@ -317,7 +356,9 @@ def pooled_by_day(df: pd.DataFrame, a: dict) -> pd.DataFrame:
         if not train.any():
             continue
         _, factors, residual = fit_day(df, a, train, VARIANTS["shipped"])
-        tab = pd.DataFrame(residual, columns=["key", "band", "ageband", "ratio", "floored"])
+        tab = pd.DataFrame(
+            residual, columns=["key", "band", "ageband", "ratio", "floored", "widen"]
+        )
         tab["analysis"] = [k[0] for k in tab.key]
         tab["stratum"] = [k[1] for k in tab.key]
         for (analysis, band), g in tab.groupby(["analysis", "band"]):
@@ -563,6 +604,7 @@ def main() -> None:
     ap.add_argument("--name", default="dataset")
     ap.add_argument("--out", type=Path)
     ap.add_argument("--by-day", type=Path)
+    ap.add_argument("--workers", type=int)
     args = ap.parse_args()
     if not args.cache.exists():
         load(args.warehouse).to_parquet(args.cache)
@@ -572,7 +614,7 @@ def main() -> None:
     names = args.variants.split(",")
     if "shipped" not in names:
         names.insert(0, "shipped")
-    with ProcessPoolExecutor() as pool:
+    with ProcessPoolExecutor(max_workers=args.workers) as pool:
         done = {n: r for n, r, _ in pool.map(run_variant, [(n, str(args.cache)) for n in names])}
     results = {n: done[n] for n in names}
     text = render(args.name, results)
