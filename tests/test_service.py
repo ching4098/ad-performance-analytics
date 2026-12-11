@@ -1252,8 +1252,32 @@ def test_a_damaged_service_file_is_refused_not_read_as_no_service(script_state, 
     assert kept == written
     assert stop.exit_code == 0, stop.output
     assert "removed a damaged service file" in stop.stdout
+    assert "A service may still be running" in stop.stdout
     assert not path.exists()
     assert state.read_info(script_state) is None
+
+
+def test_stop_keeps_a_service_file_it_could_not_read_this_time(script_state, monkeypatch):
+    _record(script_state, pid=os.getpid(), port=1)
+    path = state.info_path(script_state)
+    written = path.read_bytes()
+    read = Path.read_bytes
+
+    def locked(self: Path) -> bytes:
+        if self == path:
+            raise PermissionError(13, "in use by another process", str(self))
+        return read(self)
+
+    monkeypatch.setattr(Path, "read_bytes", locked)
+
+    stop = CliRunner().invoke(app, ["service", "stop"])
+
+    monkeypatch.undo()
+    assert stop.exit_code == 1, stop.output
+    assert stop.exception is None or isinstance(stop.exception, SystemExit)
+    assert "it is not readable" in stop.output
+    assert "removed" not in stop.output
+    assert path.read_bytes() == written
 
 
 def test_stop_reports_a_damaged_service_file_it_cannot_remove(script_state):

@@ -453,7 +453,11 @@ def _remove_damaged(path: Path, damaged: Refusal) -> None:
             path.unlink(missing_ok=True)
         except OSError:
             raise damaged from None
-    typer.echo(f"removed a damaged service file at {path}; no service could be reached through it")
+    typer.echo(
+        f"removed a damaged service file at {path}. A service may still be running without it "
+        "and holding the ledger: if a command says the ledger is in use, end the "
+        "`adperf serve` process (Task Manager on Windows, `ps` on macOS and Linux)."
+    )
 
 
 @service_app.command("stop")
@@ -464,9 +468,12 @@ def service_stop() -> None:
     settings = get_settings()
     try:
         info = state.read_info(settings)
-    except Refusal as damaged:
+    except state.DamagedInfo as damaged:
         _remove_damaged(state.info_path(settings), damaged)
         return
+    except Refusal as unreadable:
+        with _friendly_errors():
+            raise unreadable from None
     if info is None:
         typer.echo("no service is running")
         return

@@ -38,7 +38,9 @@
     "\u0085",
     "\u001f",
     "a=b",
-    "Device_"
+    "Device_",
+    "Device\n",
+    "c1\n"
   ],
   "repeated": {
     "chars": [

@@ -216,18 +216,10 @@ impl Decision {
 }
 
 fn count(found: &serde_json::Number, low: u64, high: u64) -> Option<u32> {
-    let value = match found.as_u64() {
-        Some(whole) => whole,
-        None => {
-            let real = found.as_f64()?;
-            let whole = real.is_finite() && real.fract() == 0.0;
-            let inside = real >= low as f64 && real <= high as f64;
-            if !(whole && inside) {
-                return None;
-            }
-            real as u64
-        }
-    };
+    let minus_zero = found
+        .as_f64()
+        .is_some_and(|real| real == 0.0 && real.is_sign_negative());
+    let value = found.as_u64().or(minus_zero.then_some(0))?;
     if (low..=high).contains(&value) {
         u32::try_from(value).ok()
     } else {
@@ -661,22 +653,28 @@ mod tests {
     }
 
     #[test]
-    fn a_whole_number_written_as_a_real_counts_as_the_schema_integer_reads_it() {
+    fn a_count_is_written_as_an_integer_and_minus_zero_is_zero() {
         let target = |text: &str| {
             serde_json::from_str::<Route>(&format!(r#"{{"route": "home", {text}}}"#))
                 .map(|route| route.target())
         };
         assert_eq!(target(r#""offset": -0"#).expect("route"), "/home?offset=0");
-        assert_eq!(target(r#""offset": 0.0"#).expect("route"), "/home?offset=0");
-        assert_eq!(target(r#""limit": 5e1"#).expect("route"), "/home?limit=50");
+        assert_eq!(target(r#""offset": 0"#).expect("route"), "/home?offset=0");
         assert_eq!(
-            target(r#""limit": 1000.0"#).expect("route"),
+            target(r#""limit": 1000"#).expect("route"),
             "/home?limit=1000"
         );
-        assert!(target(r#""limit": -0"#).is_err());
-        assert!(target(r#""limit": 0.0"#).is_err());
-        assert!(target(r#""limit": 1000.5"#).is_err());
-        assert!(target(r#""offset": -1.0"#).is_err());
+        for refused in [
+            r#""limit": -0"#,
+            r#""offset": 0.0"#,
+            r#""limit": 5e1"#,
+            r#""limit": 1e3"#,
+            r#""limit": 1000.0"#,
+            r#""limit": 1000.5"#,
+            r#""offset": -1"#,
+        ] {
+            assert!(target(refused).is_err(), "{refused}");
+        }
     }
 
     #[test]

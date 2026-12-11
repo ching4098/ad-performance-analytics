@@ -227,17 +227,20 @@ fn a_limit_and_an_offset_take_the_schema_range() {
 }
 
 #[test]
-fn a_limit_and_an_offset_take_any_json_number_with_an_integer_value_in_range() {
+fn a_limit_and_an_offset_take_the_integers_the_service_reads_from_a_query() {
+    let written = regress::Regex::new("^-?[0-9]+$").expect("pattern");
     for (name, key) in [("Limit", "limit"), ("Offset", "offset")] {
         let def = input(name);
-        let low = def["minimum"].as_u64().expect("minimum") as f64;
-        let high = def["maximum"].as_u64().expect("maximum") as f64;
+        let low = def["minimum"].as_i64().expect("minimum");
+        let high = def["maximum"].as_i64().expect("maximum");
         for text in [
-            "-0", "-0.0", "0", "0.0", "1", "1.0", "1e0", "5e2", "1000.0", "1000", "1001", "1e3",
-            "0.5", "-1", "-1.0", "1e400",
+            "-0", "0", "1", "50", "1000", "1001", "10000000", "10000001", "-1", "0.0", "1.0",
+            "1e0", "5e1", "1e3", "1000.0", "0.5", "1e400",
         ] {
-            let value: f64 = text.parse().expect("number");
-            let wanted = value.is_finite() && value.fract() == 0.0 && (low..=high).contains(&value);
+            let wanted = written.find(text).is_some()
+                && text
+                    .parse::<i64>()
+                    .is_ok_and(|value| (low..=high).contains(&value));
             let route: Result<Route, _> =
                 serde_json::from_str(&format!(r#"{{"route":"home","{key}":{text}}}"#));
             assert_eq!(route.is_ok(), wanted, "{key}={text}");

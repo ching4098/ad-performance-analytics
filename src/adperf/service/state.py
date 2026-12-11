@@ -26,6 +26,10 @@ class StateError(RuntimeError):
     pass
 
 
+class DamagedInfo(Refusal):
+    pass
+
+
 class ServiceInfo(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -139,12 +143,17 @@ def pid_alive(pid: int) -> bool:
 def read_info(settings: Settings) -> ServiceInfo | None:
     path = info_path(settings)
     try:
-        return ServiceInfo.model_validate_json(path.read_bytes())
+        written = path.read_bytes()
     except FileNotFoundError:
         return None
-    except (OSError, ValidationError) as exc:
-        reason = "it is not readable" if isinstance(exc, OSError) else "it does not parse"
-        raise Refusal(Code.service_state_corrupt, f"{path} exists but {reason}.") from None
+    except OSError:
+        raise Refusal(
+            Code.service_state_corrupt, f"{path} exists but it is not readable."
+        ) from None
+    try:
+        return ServiceInfo.model_validate_json(written)
+    except ValidationError:
+        raise DamagedInfo(Code.service_state_corrupt, f"{path} does not parse.") from None
 
 
 def remove_info(settings: Settings, service_id: str) -> None:

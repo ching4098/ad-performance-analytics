@@ -279,7 +279,7 @@ def schema_accepts(definition: dict[str, object], text: str) -> bool:
     assert isinstance(low, int) and isinstance(high, int)
     pattern = definition["pattern"]
     assert isinstance(pattern, str)
-    return low <= len(text) <= high and re.search(pattern, text) is not None
+    return low <= len(text) <= high and re.fullmatch(pattern, text) is not None
 
 
 def test_the_committed_schema_holds_the_limits_the_inputs_export():

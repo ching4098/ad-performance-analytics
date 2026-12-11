@@ -243,7 +243,7 @@ def write_report(
         "| INCONSISTENT | service, commands and the Rust client (`route.rs`) disagree on the same input |",
         "| HANG | no answer within the case deadline |",
         "",
-        "Rust client limits are mirrored in `abnormal_http.py` (`client_day`, `client_segment`, `client_id`, `client_note`, `client_count`) from `app/crates/adperf-client/src/route.rs` and the schema limits in `adperf.inputs.limits`; a future day is a context rule the client does not check, so the client has no vote on it. The client is not executed.",
+        "Rust client limits are mirrored in `abnormal_http.py` (`client_day`, `client_segment`, `client_id`, `client_note`, `client_count`) from `app/crates/adperf-client/src/route.rs` and the schema limits in `adperf.inputs.limits`; a future day is a context rule the client does not check, so the client has no vote on it. A count probe is query text to the service and the same characters as a JSON number to the client; both accept only an integer written `-?[0-9]+` in range. The client is not executed.",
         f"Hypothesis is not installed in the venv, so upload-reader fuzzing uses seeded random generation ({args.random} cases, seed {args.seed}).",
         "A real 1 GB body is simulated: the declared-length cases send only headers, and the large valid-row cases stream a generated body (service: 40 MB; reader: "
         f"{abnormal_files.os.environ.get('ABNORMAL_BIG_MB', '48')} MB, in memory only).",
