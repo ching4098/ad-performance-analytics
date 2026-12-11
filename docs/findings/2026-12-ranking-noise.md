@@ -44,3 +44,22 @@ Scorable means a full next week exists in the source (as-of days 0 to 23) and bo
 - **Where the factor lives.** `_discounted(a, b, dispersion)` gives the effective posterior once. The window interval and the forecast both read it, so the two cannot disagree. The point still uses the undiscounted counts. The two shapes considered (a discounted pair of columns, or a per-row posterior type) are in the session scratch; the first was chosen because the window interval is a vectorised column operation with two readers.
 - **`segment_ranking@5`.** Calibration of the forecast ranges restarts, as it did at version 4, because estimate keys include the version. `tests/fixtures/golden_brief.txt` changes only in the recommendation ids (four lines); nothing else in the brief moves.
 - **Not done.** No `ranking.*` step tells a reader the window range was widened for noisier-than-binomial counts; the forecast's `ranking.drift` step still carries `dispersion`. Adding one would change every stored explanation.
+
+## Correction (2026-12-11): GA4 figures rerun on the fixed loader
+
+The GA4 loader (`replay_ga4.py::load_events`) collapsed every purchase with transaction id `(not set)` into one conversion, so the GA4 replay behind this study read 4,475 conversions instead of 5,357 (see `2026-11-ga4-replay.md`). Criteo is untouched. `scripts/ranking_holdout.py --source ga4` scores a GA4 replay's leader calls against the loader's next-week conversions, so it carried the same error twice, in the replay and in the truth. This section reruns the GA4 replay (`replay_ga4.py` defaults) and `ranking_holdout.py --source ga4` on the fixed loader with today's engine (main at ce35829). The old-loader column is the same engine with the old purchase partition.
+
+**No verdict changed: GA4 still cannot say.** 29 calls over 91 days from 6 channels is too few to judge.
+
+| GA4 leader calls | Original (engine before / after the noise change) | Today's engine, old loader | Rerun |
+|---|---|---|---|
+| Calls, every day | 46 / 43 | 43 | 29 |
+| Calls scored against the next 7 days | not listed | 35 | 29 |
+| Calls that held | 3 removed by the change all held | 23 of 35 (65.7%) | 20 of 29 (69.0%) |
+| Confidently reversed | not listed | 6 | 4 |
+| Weekly calls (every 7th day) | not listed | 0 | 5, of which 4 held |
+
+- **"46 calls fall to 43 and the 3 removed all held":** the before-and-after of the noise change is not rerun (it needs an engine checkout at `3181f0f`). On the fixed loader the engine as it is today makes 29 calls, not 43.
+- **Hold rate 69% (80% interval 57% to 79%):** close to the 65.7% under the old loader; 29 overlapping calls cannot separate them.
+- `ranking_holdout.py` needs `before=`. The first chained run passed only `after=` and the script failed with `KeyError: 'before'`, so that was a misuse, not a crash. The figures come from the later `before=` run. The script is not changed here.
+- The Criteo rows and the interval widening itself are unaffected.

@@ -128,3 +128,39 @@ P3 by size band, Criteo day model: 29% at 10 to 29 conversions, 48% at 30 to 99,
 - **`explain` dispatches on the analysis name** for change answers (`_changes.headline`). The other headlines dispatch on metric and commitment.
 - **A lagged window logs no forecast.** With `lag_days > 0` the next window is partly known, so only the answer is logged. The CLI always uses lag 0.
 - **Public surface additions:** `ChangeDetection`, `changes`, `ChangeReport`, `Change`.
+
+## Correction (2026-12-11): GA4 figures rerun on the fixed loader
+
+The GA4 loader (`replay_ga4.py::load_events`) collapsed every purchase with transaction id `(not set)` into one conversion, so the GA4 replay behind this study read 4,475 conversions instead of 5,357 (see `2026-11-ga4-replay.md`). Criteo is untouched. This section reruns `python scripts/changes.py ga4` (all lags and both noise models, 91 cohort days) on the fixed loader with today's engine (main at ce35829). The original ran on the engine of its day, so differences mix the loader fix and engine changes since.
+
+**No GA4 verdict changed.** Every GA4 line that was judged passes as before, and P3 is still not judged (19 comparisons, under 30). Criteo's columns, and with them the choice of the day model, are untouched.
+
+| GA4 line (pass) | Day model, original | Day model, rerun | Week model, original | Week model, rerun |
+|---|---|---|---|---|
+| P1 placebo flag rate (at most 10%) | 6.6% pass | 6.5% pass | 2.3% pass | 6.5% pass |
+| P2 flags that persist (at least 75%) | 78.4% pass | 76.9% pass (n=117) | 86.1% pass | 78.1% pass (n=114) |
+| P2 ceiling, large moves that persist | 84.4% | 81.8% | 84.4% | 81.8% |
+| P3 traffic-confirmed shifts detected (at least 50%) | 53.3% (n=15, not judged) | 42.1% (n=19, not judged) | 53.3% (n=15, not judged) | 42.1% (n=19, not judged) |
+| P4 early calls that agree with matured (at least 90%) | 99.8% pass | 99.7% pass | 99.8% pass | 99.8% pass |
+| P5a segment named early = named matured (at least 80%) | 98.5% pass | 96.8% pass | 99.5% pass | 97.0% pass |
+| P5b named segment's own change persists (at least 70%) | 79.0% pass | 77.3% pass | 86.8% pass | 77.6% pass |
+| Flag rate on real comparisons (reported) | 37.0% | 31.4% | 19.6% | 28.3% |
+
+- **P2 is closer to its line on the day model:** 76.9% against 75%, on 117 flags from 6 overlapping channels. A pass by 2 points on that sample is not stronger than the original's pass by 3. The week model's lead on GA4 shrinks from 7.7 points to 1.2.
+- **P3 on GA4 is still not judged and now reads below the line (42.1%, 8 of 19).** It was 53.3% on 15. Neither number is evidence either way.
+- **GA4 at day 0 (day model):** the original reported 29% too early, 99.3% agree, seen-so-far 90.9% with 15 false drops. Rerun: 23.2% too early, 99.4% agree, seen-so-far 90.4% with 15 false drops (426 comparisons). The claim that the delay-corrected call beats "seen so far" holds at every maturity: 99.4% to 100% against 90.4% to 99.8%.
+- **"A real shift beats the week before as a forecast":** holds on GA4. Weighted error of the new level against the week before is 0.55 against 1.55 (raw point, day model), from 0.87 against 1.99.
+
+Scored next-window forecasts on GA4, day model, raw 80% coverage and weighted error of new level / seen so far / week before:
+
+| Call | n (original, rerun) | Coverage (original, rerun) | Original | Rerun |
+|---|---|---|---|---|
+| Shift | 73, 72 | 82%, 68.1% | 0.87 / 0.75 / 1.99 | 0.55 / 0.48 / 1.55 |
+| Steady | 239, 270 | 94%, 71.5% | 0.39 / 0.42 / 0.48 | 0.35 / 0.38 / 0.41 |
+| Too early | 78, 90 | 91%, 72.2% | 0.44 / 0.46 / 0.72 | 0.47 / 0.50 / 0.72 |
+
+The raw coverage on GA4 drops by 14 to 23 points. That is not a change of claim here (the pass rule judges calls, not coverage), but it feeds `2026-11-ranges.md`, where GA4 change-detection coverage is a judged line; see that file's correction. On shift calls the new level still loses to "seen so far" on GA4 (0.55 against 0.48), as it did (0.87 against 0.75).
+
+- **Account total to campaign attribution (P5c, reported, not judged):** 76.9% of named campaigns' moves persist against 73.8% for the raw largest mover (65 comparisons), from 78% against 80% (69). The named campaign now beats the raw largest mover on GA4; it did not.
+
+**Not rerun:** Criteo, the GA4 week-model noise floor (rel 0.33) and the by-size-band P2 and P3 tables.
