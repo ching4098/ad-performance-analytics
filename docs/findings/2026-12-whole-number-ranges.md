@@ -64,15 +64,14 @@ The "before" columns cannot be rerun on this engine: they come from engines (`de
 | GA4 claim | 6 Dec ("after") | 12 Dec rerun | Verdict |
 |---|---|---|---|
 | Delay forecasts, 7 days, raw coverage | 97.1% (2,856) | 96.9% (3,234) | Holds |
-| Delay forecasts, corrected coverage | **90.4%** | **84.8%** | Moved toward 80%; the finding that corrected reads above nominal holds, by less |
-| Delay forecasts, corrected coverage without the "none seen" strata | not given | 82.5% (2,750) | n/a |
+| Delay forecasts, corrected coverage | **90.4%** | **84.8%** (3,234, with "none seen"); 82.5% (2,750, without) | Moved toward 80%; the old 2,856 sits between the two samples, so the move is 6 to 8 points either way; the finding that corrected reads above nominal holds, by less |
 | Campaign totals, raw coverage | 89.5% (390) | 86.2% (390) | Weakened: still above 85% |
-| Campaign totals, corrected coverage | **79.5%** | **75.6%** | Weakened: now below 80% |
+| Campaign totals, corrected coverage | **79.5%** (390) | **75.6%** (390; leaves out 54 `short_history` totals at 98.1%; all 444 pooled: 78.4%) | New finding: below 80%, cause not investigated (see below) |
 | Median corrected width, delay (conversions) | 2.00 | 1.00 | Moved |
 | Median corrected width, totals (conversions) | 9.00 | 10.00 | Moved |
 | Delay ranges one conversion wide: share, coverage | 45%, 97.4% | 55.5%, 90.1% | Weakened |
 | Delay ranges 2 to 3 wide: coverage | 88.3% | 79.5% | Weakened |
-| Delay ranges 4 or more wide: coverage | 77.1% | 75.6% | Holds, near nominal |
+| Delay ranges 4 or more wide: coverage | 77.1% | 75.6% | Holds: a little under 80% both times |
 | Segment ranking, conversion rate: coverage | 75.4% (1,147) | 78.4% (1,322) | Moved; the claim of identical before and after is not testable |
 | Change detection, whole coverage, all | 76.2% (390) | 74.5% (432) | Weakened |
 | Change detection, whole coverage, holiday weeks | 75.9% (282) | 66.0% (324) | No longer holds as "the same shortfall as the holiday round": it is larger |
@@ -80,7 +79,7 @@ The "before" columns cannot be rerun on this engine: they come from engines (`de
 | Change detection, median width, all / holiday / other | 68 / 81 / 34.5 | 46 / 42 / 88.5 | Moved |
 | Change detection, raw whole coverage, all | 85.9% | 71.1% | Moved |
 
-- **What holds.** Counting a range as whole numbers makes the scorecard and the whole-number reading one figure. The one-conversion-wide delay ranges still cover well above nominal (90.1%), and ranges 4 or more wide are still near 80% (75.6%), so the lattice still explains why the pooled delay coverage is above 80%.
-- **What no longer holds for GA4 totals.** "The remaining gap to 80% is the lattice, not calibration" described the totals as above nominal. On the rerun GA4 campaign totals are below it: 75.6% corrected, and 73.4% in the 349 totals whose range is 4 or more wide. That is a calibration shortfall, not the lattice. The cause was not investigated here.
+- **What holds.** Counting a range as whole numbers makes the scorecard and the whole-number reading one figure. The one-conversion-wide delay ranges still cover well above nominal (90.1%), and ranges 4 or more wide cover a little under 80% (75.6%), so the lattice still explains why the pooled delay coverage is above 80%. The lattice sentence in this note is about delay forecasts and is unchanged in kind.
+- **New finding for GA4 totals.** On the rerun, GA4 campaign totals cover 75.6% corrected, below 80%. It is 390 totals; the 54 `short_history` totals, which the scorecard keeps in their own stratum, cover 98.1%, and all 444 pooled cover 78.4%. The 349 totals with a range 4 or more wide cover 73.4%, also below 80%. The cause was not investigated here. This is not a claim from this note that has failed: the lattice sentence was about delay forecasts.
 - **What no longer holds for GA4 change detection.** The note that holiday-week coverage "is the same shortfall, not a new one" no longer fits GA4: 66.0% in the season and 100.0% after it. The reason is probably calibration widening after the Christmas misses (see `2026-12-holiday-forecast.md`, Correction), which was not tested here.
 - **Not rerun.** The "before" columns, and the cost-per-conversion row (Criteo only). The Conjura and Criteo change replays and GA360 were not rerun. The 7-day horizon only was replayed, as in the original.

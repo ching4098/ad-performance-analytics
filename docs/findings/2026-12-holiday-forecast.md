@@ -15,9 +15,9 @@ Change detection logs a forecast of the next window's conversions, and calibrati
 | Median error, all weeks | 14.4% | 14.0% | 42.3% | 42.3% | **36.0%** | not run |
 | Median error, holiday weeks | 24.5% | **20.8%** | 38.8% | 38.8% | **32.7%** | not run |
 | Median error, other weeks | 13.0% | 13.0% | 48.9% | 48.9% | **40.9%** | not run |
-| Forecast / actual, week after Black Friday (median; total) | 1.78; 2.25 | **1.18; 1.29** | 0.88; 0.87 | same | 0.90; 0.85 | not run |
-| Forecast / actual, Christmas week (median; total) | 1.08; 1.05 | 1.09; 1.11 | 3.25; 3.50 | same | 3.27; 3.41 | not run; 2.65 for forecasts made in the week of 19 Dec under `change@2` |
-| Forecast / actual, all holiday weeks (median; total) | 1.02; 1.03 | 1.01; 1.03 | 1.07; 1.16 | same | 1.02; 1.14 | not run |
+| Forecast / actual, week after Black Friday (median; total) | 1.78; 2.25 | **1.18; 1.29** | 0.88; 0.87 | same | 0.90; 0.85 (corrected = raw; 0.82; 0.80 on the overlap reading, 78 forecasts) | not run |
+| Forecast / actual, Christmas week (median; total) | 1.08; 1.05 | 1.09; 1.11 | 3.25; 3.50 | same | 3.27; 3.41 corrected (raw 3.12; 3.19) | not run; 2.65 for forecasts made in the week of 19 Dec under `change@2` |
+| Forecast / actual, all holiday weeks (median; total) | 1.02; 1.03 | 1.01; 1.03 | 1.07; 1.16 | same | 1.02; 1.14 corrected (raw 1.01; 1.08) | not run |
 
 - **On Conjura, where a prior year exists, the fix works.** In the week after Black Friday the forecast fell from 1.85 to 1.04 times the actual (median, 63 forecasts with a prior year), and coverage rose from 36.5% to 77.8%. On the two seasons held out from every choice (2022 and 2023), holiday coverage rose from 71.2% to 79.2%.
 - **Other weeks are unchanged.** Their raw forecasts and ranges are identical bit for bit. After calibration, coverage moved by -0.23 points (95% interval -0.49 to +0.05) and median error by 0.00 points, paired forecast by forecast. That is within noise (see Method).
@@ -125,14 +125,14 @@ The run scores 432 forecasts (324 in the season, 108 outside it), every one of t
 | Coverage, holiday weeks | 72.0% (282) | 66.0% (324) | Weakened: further under 80% |
 | Coverage, other weeks | 71.3% (108) | 100.0% (108) | Moved: now far over 80% (see below) |
 | Median error, all / holiday / other | 42.3% / 38.8% / 48.9% | 36.0% / 32.7% / 40.9% | Moved down; not the point of the finding |
-| Forecast / actual, week after Black Friday (median; total) | 0.88; 0.87 | 0.90; 0.85 | Holds |
-| Forecast / actual, Christmas week (median; total) | 3.25; 3.50 | 3.27; 3.41 | Holds |
+| Forecast / actual, week after Black Friday (median; total), corrected = raw | 0.88; 0.87 | 0.90; 0.85 (overlap reading: 0.82; 0.80, 78 forecasts) | Holds on either reading |
+| Forecast / actual, Christmas week (median; total), corrected | 3.25; 3.50 | 3.27; 3.41 (raw 3.12; 3.19) | Holds |
 | Christmas-week coverage | 11.9% (5 of 42) | 23.8% (10 of 42) | Holds: still far under 80% |
-| Forecast / actual, all holiday weeks (median; total) | 1.07; 1.16 | 1.02; 1.14 | Holds |
-| Forecast / actual, forecasts made 14 to 20 Dec (median) | 2.49 | 2.44 | Holds (definition inferred, see below) |
+| Forecast / actual, all holiday weeks (median; total), corrected | 1.07; 1.16 | 1.02; 1.14 (raw 1.01; 1.08) | Holds |
+| Forecast / actual, raw point, forecasts made 14 to 20 Dec (median) | 2.49 | 2.44 raw (total 2.29; corrected median 2.73) | Holds, but the definition is inferred and the figure is sensitive to it (see below) |
 | Holiday forecasts flagged `no_season_precedent` | 282 | 324 of 324 in the season | Holds |
 
 - **Conclusions that hold.** GA4 has no prior season, so `change@3` cannot move its holiday forecasts; the Christmas-week forecast is still about 3.3 times the actual; the holiday weeks are the part the forecast cannot see; and nothing here says how wide a first holiday range should be.
 - **Holiday coverage is worse, not better, and other weeks are now 100%.** The 108 forecasts for targets after 7 January all fell in their range, with a median width of 88.5 whole conversions against 42 in the season. Their points are low too (0.74 of the actual, median). The range is wide there, and the cause is probably calibration after the Christmas misses. That was not tested, and the 6 Dec figure of 71.3% on the same weeks did not show it.
-- **Two figures are not directly comparable.** "Week after Black Friday" is taken here as the 42 forecasts whose target week starts 28 November to 4 December; the original definition is not recorded, so the 0.90 and 0.85 are for that definition. "Forecasts made 14 to 20 Dec" (42, raw point, median of (point + 0.5) / (actual + 0.5)) is the reading of the "week of 14 December" figure in `2026-11-ga360-replay.md` that fits its 42 forecasts; the original raw coverage there was 40.5%, and the rerun is 23.8%. The Christmas-week row uses the Method definition (target week holds 25 December) and reproduces the earlier 42 forecasts and 11.9%.
+- **Two definitions are inferred, and the figures depend on them.** The 42-forecast match does not confirm a definition, because every 7-day window of forecasts has 42 (6 campaigns). "Forecasts made 14 to 20 Dec" (raw point, median of (point + 0.5) / (actual + 0.5)) is a reading of the "week of 14 December" figure in `2026-11-ga360-replay.md`: it gives 2.44, against 2.49 originally, and 23.8% raw coverage, against 40.5%. Shifted a day earlier (forecasts made 13 to 19 Dec) it gives 2.17. "Week after Black Friday" is taken as the 42 forecasts whose target week starts 28 November to 4 December (0.90; 0.85); the reading where the target week overlaps 28 November to 4 December gives 78 forecasts at 0.82; 0.80. The Christmas-week row uses the Method definition (target week holds 25 December); that definition also happens to give 42 forecasts, so the 11.9% match to the old figure is a consistency check, not a proof. The first two figures are corrected-point ratios and the 2.44 row is raw.
 - **Not rerun.** The calibration routing table's GA4 columns (the alternative routings are not in the code), the `change@2` against `change@3` comparison on GA4, GA360 (its source data is not on this machine) and all Conjura figures. `2.65` for GA360 is the November figure.
