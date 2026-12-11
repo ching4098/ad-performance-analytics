@@ -20,6 +20,7 @@ SEEN = re.compile(r"age=(\d+)d")
 HORIZON = re.compile(r"horizon=(\d+)")
 AGE_EDGES = (0, 1, 3, 7, 14)
 BAND_LOW, BAND_HIGH, MIN_STRATUM = 0.75, 0.85, 200
+OLDEST_HALF_AGE, OLDEST_BOOT_AGE = 13, 4
 
 
 @dataclass(frozen=True)
@@ -385,7 +386,16 @@ def pooled_by_day(df: pd.DataFrame, a: dict) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def halves(r: pd.DataFrame) -> dict:
+def day_bootstrap(g: pd.DataFrame, boot: int, seed: int) -> tuple[float, float]:
+    by_day = g.groupby("as_of").hit.agg(["sum", "count"])
+    hits = by_day["sum"].to_numpy(dtype=float)
+    counts = by_day["count"].to_numpy(dtype=float)
+    pick = np.random.default_rng(seed).integers(0, len(hits), size=(boot, len(hits)))
+    cov = hits[pick].sum(axis=1) / counts[pick].sum(axis=1)
+    return float(np.quantile(cov, 0.025)), float(np.quantile(cov, 0.975))
+
+
+def halves(r: pd.DataFrame, boot: int = 2000, seed: int = 0) -> dict:
     days = np.sort(r.as_of.unique())
     median = days[len(days) // 2]
     r = r.assign(
@@ -400,7 +410,20 @@ def halves(r: pd.DataFrame) -> dict:
         ["analysis", "stratum", "late"]
     ):
         strata[(an, st, bool(late))] = (len(g), float(g.hit.mean()))
-    return {"age0": age0.to_dict(), "strata": strata}
+    seen = delay[delay.stratum.str.fullmatch(r"age=\d+d")]
+    seen = seen.assign(age=[age_of(s) for s in seen.stratum])
+    seen = seen[seen.age <= OLDEST_HALF_AGE]
+    ages = {
+        (int(h), int(age), bool(late)): (len(g), float(g.hit.mean()))
+        for (h, age, late), g in seen.groupby(["horizon", "age", "late"])
+    }
+    spread = {
+        (int(h), int(age)): day_bootstrap(g, boot, seed)
+        for (h, age), g in seen[seen.late & (seen.age <= OLDEST_BOOT_AGE)].groupby(
+            ["horizon", "age"]
+        )
+    }
+    return {"age0": age0.to_dict(), "strata": strata, "ages": ages, "late_spread": spread}
 
 
 def covers(lo, hi, x) -> np.ndarray:
@@ -441,8 +464,8 @@ def table(r: pd.DataFrame) -> dict:
     return out
 
 
-def run_variant(args: tuple[str, str]) -> tuple[str, dict, int]:
-    name, cache = args
+def run_variant(args: tuple[str, str, int, int]) -> tuple[str, dict, int]:
+    name, cache, boot, seed = args
     df = pd.read_parquet(cache)
     a = prepare(df)
     r = simulate(df, a, VARIANTS[name])
@@ -451,7 +474,7 @@ def run_variant(args: tuple[str, str]) -> tuple[str, dict, int]:
         r.c_hi, r.hi, rtol=1e-6, atol=1e-6
     )
     result = table(r)
-    result["halves"] = halves(r)
+    result["halves"] = halves(r, boot, seed)
     result["logged_range_mismatch"] = int((~exact).sum())
     result["logged_coverage_flips"] = mismatch
     return name, result, len(df)
@@ -478,7 +501,66 @@ def band_state(cov: float) -> str:
     return "below" if cov < BAND_LOW else "above" if cov > BAND_HIGH else "in"
 
 
-def render(dataset: str, results: dict[str, dict]) -> str:
+def leaving_from(ref: dict, res: dict) -> list[tuple[str, str, float]]:
+    was = {(a, s): band_state(c) for a, s, _, c in ref["strata"]}
+    return [
+        (a, s, c)
+        for a, s, _, c in res["strata"]
+        if was.get((a, s)) == "in" and band_state(c) != "in"
+    ]
+
+
+def render_ages(results: dict[str, dict], reference: str) -> list[str]:
+    lines = [
+        "",
+        "Corrected coverage by seen age, early / late half, delay forecasts:",
+    ]
+    horizons = sorted({h for res in results.values() for h, _, _ in res["halves"]["ages"]})
+    for h in horizons:
+        ages = sorted(
+            {a for res in results.values() for hh, a, _ in res["halves"]["ages"] if hh == h}
+        )
+        lines += ["", f"{h}d:", ""]
+        lines += ["| Variant | " + " | ".join(f"age {a}" for a in ages) + " |"]
+        lines += ["|" + "---|" * (len(ages) + 1)]
+        for name, res in results.items():
+            got = res["halves"]["ages"]
+            cells = [
+                f"{100 * got[(h, a, False)][1]:.1f} / {100 * got[(h, a, True)][1]:.1f}"
+                if (h, a, False) in got and (h, a, True) in got
+                else "-"
+                for a in ages
+            ]
+            lines.append(f"| {name} | " + " | ".join(cells) + " |")
+    lines += [
+        "",
+        "Late half, day-bootstrap 95% interval, ages 0 to "
+        f"{OLDEST_BOOT_AGE} (resampling late as-of days):",
+        "",
+    ]
+    for name, res in results.items():
+        spread = res["halves"]["late_spread"]
+        got = res["halves"]["ages"]
+        cells = [
+            f"{h}d age {a} {100 * got[(h, a, True)][1]:.1f} [{100 * lo:.1f}, {100 * hi:.1f}]"
+            for (h, a), (lo, hi) in sorted(spread.items())
+        ]
+        lines.append(f"- {name}: " + "; ".join(cells))
+    lines += [
+        "",
+        f"Strata (>=200 forecasts) in band under {reference} that leave it, full sample:",
+        "",
+    ]
+    for name, res in results.items():
+        gone = leaving_from(results[reference], res)
+        named = "; ".join(
+            f"{a.split('@')[0]}[{a.split('[')[-1][:-1]}] {s} {100 * c:.1f}" for a, s, c in gone
+        )
+        lines.append(f"- {name}: {len(gone)}" + (f" ({named})" if named else ""))
+    return lines
+
+
+def render(dataset: str, results: dict[str, dict], reference: str = "shipped") -> str:
     base = results["shipped"]
     lines = [f"## {dataset}", ""]
     horizons = sorted({k.split("|")[0] for k in base["per_age_seen"]}, key=lambda s: int(s[:-1]))
@@ -561,6 +643,7 @@ def render(dataset: str, results: dict[str, dict]) -> str:
             + " | ".join(f"{counts[0][i]} / {counts[1][i]}" for i in range(3))
             + " |"
         )
+    lines += render_ages(results, reference)
     lines += [
         "",
         "Weighted error and sum ratio per age against shipped:",
@@ -605,6 +688,9 @@ def main() -> None:
     ap.add_argument("--out", type=Path)
     ap.add_argument("--by-day", type=Path)
     ap.add_argument("--workers", type=int)
+    ap.add_argument("--reference", default="shipped")
+    ap.add_argument("--boot", type=int, default=2000)
+    ap.add_argument("--seed", type=int, default=0)
     args = ap.parse_args()
     if not args.cache.exists():
         load(args.warehouse).to_parquet(args.cache)
@@ -612,12 +698,14 @@ def main() -> None:
         frame = pd.read_parquet(args.cache)
         pooled_by_day(frame, prepare(frame)).to_csv(args.by_day, index=False)
     names = args.variants.split(",")
-    if "shipped" not in names:
-        names.insert(0, "shipped")
+    for required in (args.reference, "shipped"):
+        if required not in names:
+            names.insert(0, required)
+    jobs = [(n, str(args.cache), args.boot, args.seed) for n in names]
     with ProcessPoolExecutor(max_workers=args.workers) as pool:
-        done = {n: r for n, r, _ in pool.map(run_variant, [(n, str(args.cache)) for n in names])}
+        done = {n: r for n, r, _ in pool.map(run_variant, jobs)}
     results = {n: done[n] for n in names}
-    text = render(args.name, results)
+    text = render(args.name, results, args.reference)
     print(text)
     if args.out:
         args.out.write_text(json.dumps(results, indent=1, default=str))
