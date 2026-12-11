@@ -376,9 +376,9 @@ def segment_cases() -> Iterator[Case]:
         if not svc.start():
             return Seen("silent", "fixture service did not start")
         rows = (
-            "date,account_id,campaign_id,campaign_name,impressions,clicks,spend,currency\n"
+            "date,account_id,campaign_id,campaign_name,device,impressions,clicks,spend,currency\n"
             + "".join(
-                f"{(w.today - timedelta(days=i)).isoformat()},{a},dup,Dup,1000,10,5.0,USD\n"
+                f"{(w.today - timedelta(days=i)).isoformat()},{a},dup,Dup,mobile,1000,10,5.0,USD\n"
                 for i in range(1, 15)
                 for a in ("a1", "a2")
             )
