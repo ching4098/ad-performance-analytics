@@ -395,7 +395,8 @@ def serve_cmd() -> None:
     try:
         service = Service(settings)
     except LedgerInUse:
-        running = state.read_info(settings)
+        with _friendly_errors():
+            running = state.read_info(settings)
         who = f"service pid {running.pid} on port {running.port}" if running else "another process"
         typer.secho(f"error: the ledger {settings.ledger} is in use by {who}", fg="red", err=True)
         raise typer.Exit(1) from None
@@ -434,7 +435,8 @@ def service_status(as_json: bool = JsonOpt) -> None:
     """Say whether the service is running, and which version."""
     from adperf.service import state
 
-    info = state.read_info(get_settings())
+    with _friendly_errors():
+        info = state.read_info(get_settings())
     if info is None:
         typer.echo("no service is running")
         raise typer.Exit(1)
@@ -445,13 +447,33 @@ def service_status(as_json: bool = JsonOpt) -> None:
     _emit(found.hello, as_json)
 
 
+def _remove_damaged(path: Path, damaged: Refusal) -> None:
+    with _friendly_errors():
+        try:
+            path.unlink(missing_ok=True)
+        except OSError:
+            raise damaged from None
+    typer.echo(
+        f"removed a damaged service file at {path}. A service may still be running without it "
+        "and holding the ledger: if a command says the ledger is in use, end the "
+        "`adperf serve` process (Task Manager on Windows, `ps` on macOS and Linux)."
+    )
+
+
 @service_app.command("stop")
 def service_stop() -> None:
     """Stop the service after it finishes the writes it has queued."""
     from adperf.service import client, state
 
     settings = get_settings()
-    info = state.read_info(settings)
+    try:
+        info = state.read_info(settings)
+    except state.DamagedInfo as damaged:
+        _remove_damaged(state.info_path(settings), damaged)
+        return
+    except Refusal as unreadable:
+        with _friendly_errors():
+            raise unreadable from None
     if info is None:
         typer.echo("no service is running")
         return
@@ -465,7 +487,9 @@ def service_stop() -> None:
         state.info_path(settings).unlink(missing_ok=True)
         typer.echo(_REMOVED[found.verdict].format(pid=info.pid, port=info.port))
         return
-    if not client.stop(settings, info):
+    with _friendly_errors():
+        stopped = client.stop(settings, info)
+    if not stopped:
         typer.secho("error: the service did not stop in time", fg="red", err=True)
         raise typer.Exit(1)
     typer.echo("stopped")

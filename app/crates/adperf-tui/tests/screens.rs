@@ -349,10 +349,16 @@ fn loading_says_so_instead_of_showing_zeros() {
 #[test]
 fn a_refusal_shows_the_services_sentence() {
     let body = json!({
-        "contract": "1.8.0",
+        "contract": "1.14.0",
         "command": "home",
         "as_of": "2026-01-09",
-        "data": {"code": "service.busy", "text": "The service is busy. Try again in a moment."}
+        "data": {
+            "code": "env.ledger_locked",
+            "text": "Another process is using the ledger.",
+            "kind": "ledger_locked",
+            "field": "",
+            "next_steps": [{"label": "Stop the service", "command": "adperf service stop"}]
+        }
     });
     let load = reading::home(Reply { status: 503, body });
     let mut session = Session::running();
@@ -360,7 +366,7 @@ fn a_refusal_shows_the_services_sentence() {
     assert!(
         session
             .screen(80, 24)
-            .contains("The service is busy. Try again in a moment.")
+            .contains("Another process is using the ledger.")
     );
 }
 

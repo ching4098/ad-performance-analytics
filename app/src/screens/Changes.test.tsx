@@ -183,7 +183,18 @@ describe("Changes for the service's other states", () => {
     unmount();
     render(
       <ChangesView
-        answer={parseChanges({ status: 400, body: { data: { code: "service.bad_day", text: "since" } } })}
+        answer={parseChanges({
+          status: 400,
+          body: {
+            data: {
+              code: "input.bad_day",
+              text: "since must be a real day written like 2026-03-02, on or after 2000-01-01 (got '2026-02-31'). Use a day written like 2026-03-02.",
+              kind: "bad_day",
+              field: "since",
+              next_steps: [{ label: "Correct the input and try again", command: "" }],
+            },
+          },
+        })}
       />,
     );
     expect(screen.getByTestId("refused")).toHaveTextContent("(400)");

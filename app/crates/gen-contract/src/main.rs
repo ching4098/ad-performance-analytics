@@ -68,8 +68,66 @@ fn rustfmt(source: &str) -> Result<String, String> {
     String::from_utf8(output.stdout).map_err(|e| e.to_string())
 }
 
+const LIMIT_KEYWORDS: [&str; 7] = [
+    "minLength",
+    "maxLength",
+    "minimum",
+    "maximum",
+    "maxBytes",
+    "formatMinimum",
+    "pattern",
+];
+
+fn screaming(name: &str) -> String {
+    let mut out = String::new();
+    for (i, c) in name.chars().enumerate() {
+        if c.is_ascii_uppercase() && i > 0 {
+            out.push('_');
+        }
+        out.push(c.to_ascii_uppercase());
+    }
+    out
+}
+
+fn constant(name: &str, keyword: &str, value: &Value) -> Result<String, String> {
+    let ident = format!("{}_{}", screaming(name), screaming(keyword));
+    match (keyword, value) {
+        ("minLength" | "maxLength", Value::Number(n)) => n
+            .as_u64()
+            .map(|n| format!("pub const {ident}: usize = {n};")),
+        ("minimum" | "maximum" | "maxBytes", Value::Number(n)) => {
+            n.as_u64().map(|n| format!("pub const {ident}: u64 = {n};"))
+        }
+        ("formatMinimum" | "pattern", Value::String(text)) => {
+            Some(format!("pub const {ident}: &str = {text:?};"))
+        }
+        _ => None,
+    }
+    .ok_or_else(|| format!("{name}.{keyword} is not a limit gen-contract can write: {value}"))
+}
+
+fn limits(schema: &Value) -> Result<String, String> {
+    let defs = schema
+        .get("$defs")
+        .and_then(Value::as_object)
+        .ok_or("the schema has no $defs")?;
+    let mut lines = Vec::new();
+    for (name, def) in defs {
+        if def.get("properties").is_some() {
+            continue;
+        }
+        for keyword in LIMIT_KEYWORDS {
+            if let Some(value) = def.get(keyword) {
+                lines.push(constant(name, keyword, value)?);
+            }
+        }
+    }
+    Ok(format!("pub mod limits {{\n{}\n}}\n", lines.join("\n")))
+}
+
 fn generate(schema_text: &str) -> Result<String, String> {
     let mut schema: Value = serde_json::from_str(schema_text).map_err(|e| e.to_string())?;
+    let limits = limits(&schema)?;
     tolerate_unknown_fields(&mut schema);
     let root: schemars::schema::RootSchema =
         serde_json::from_value(schema).map_err(|e| e.to_string())?;
@@ -90,7 +148,7 @@ fn generate(schema_text: &str) -> Result<String, String> {
             )
         })
         .collect();
-    rustfmt(&format!("{HEADER}{body}"))
+    rustfmt(&format!("{HEADER}{body}\n{limits}"))
 }
 
 fn main() -> ExitCode {

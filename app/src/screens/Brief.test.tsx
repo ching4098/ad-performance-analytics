@@ -10,6 +10,13 @@ import { type BriefAnswer, type Reply, parseBrief, parseDecision } from "../api"
 import { count } from "../format";
 import { BriefView, waitingCount } from "./Brief";
 
+const outOfRange = {
+  code: "input.out_of_range",
+  text: "limit must be between 1 and 1000 (got '0'). Use a value inside the allowed range.",
+  kind: "out_of_range",
+  field: "limit",
+  next_steps: [{ label: "Correct the input and try again", command: "" }],
+};
 const fresh = (body: unknown): BriefAnswer => parseBrief({ status: 200, body });
 const readyEnv = ready as unknown as EnvelopeBriefPayload;
 const followEnv = followups as unknown as EnvelopeBriefPayload;
@@ -324,7 +331,15 @@ describe("Brief decisions", () => {
   it("shows the engine's refusal and leaves the buttons so the person can try again", async () => {
     const send = vi.fn(async (): Promise<Reply> => ({
       status: 404,
-      body: { data: { code: "no_such_recommendation", text: "no single recommendation 'x'" } },
+      body: {
+        data: {
+          code: "input.unknown_recommendation",
+          text: "no single recommendation 'x'. Choose a recommendation from the current list.",
+          kind: "unknown_recommendation",
+          field: "id",
+          next_steps: [{ label: "List the recommendations", command: "adperf brief" }],
+        },
+      },
     }));
     const reload = vi.fn();
     view(fresh(ready), { send, reload });
@@ -355,10 +370,17 @@ describe("Brief decisions", () => {
       verdict: "pending",
     });
     expect(parseDecision({ status: 202, body: { data: job } })).toEqual({ kind: "queued", job });
-    expect(parseDecision({ status: 400, body: { data: { code: "bad_body", text: "no" } } })).toEqual({
+    const refusal = {
+      code: "input.bad_body",
+      text: "id is required. Send a request the service can read.",
+      kind: "bad_body",
+      field: "id",
+      next_steps: [{ label: "Correct the input and try again", command: "" }],
+    };
+    expect(parseDecision({ status: 400, body: { data: refusal } })).toEqual({
       kind: "refused",
       status: 400,
-      say: { code: "bad_body", text: "no" },
+      say: refusal,
     });
   });
 });
@@ -382,7 +404,7 @@ describe("Brief for the service's other states", () => {
   });
 
   it("shows a refusal with its status", () => {
-    view(parseBrief({ status: 400, body: { data: { code: "service.bad_number", text: "limit" } } }));
+    view(parseBrief({ status: 400, body: { data: outOfRange } }));
     expect(screen.getByTestId("refused")).toHaveTextContent("(400)");
   });
 });

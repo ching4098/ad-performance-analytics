@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import json
+import re
 from datetime import date
+from pathlib import Path
 
 import pytest
 
@@ -225,3 +227,96 @@ def test_a_dimension_named_twice_is_refused_not_overwritten():
             today=TODAY,
         )
     assert caught.value.field == "dimensions"
+
+
+@pytest.mark.parametrize("field", ["known_at", "currency"])
+def test_a_preview_field_sent_as_null_is_refused_because_the_schema_has_no_null(field):
+    with pytest.raises(Refusal) as caught:
+        parse_body(PreviewRequest, json.dumps({"path": "x", field: None}).encode(), today=TODAY)
+    assert (caught.value.code, caught.value.field) == (Code.bad_body, field)
+
+
+def test_a_dimension_name_and_header_hold_the_schema_limits():
+    longest = "n" * limits.DIMENSION_NAME_LIMIT
+    widest = "H" * limits.DIMENSION_HEADER_LIMIT
+    got = parse_query(PreviewQuery, {"dimension": [f"{longest}={widest}"]}, today=TODAY)
+    assert got.dimensions == {longest: widest}
+    for raw in (
+        f"{longest}n=Device",
+        "device name=Device",
+        "devicé=Device",
+        f"device={widest}H",
+        "device=Dev\x07ice",
+        "device=\x1cDevice",
+        "device=Device\x1f",
+        "device=Device\x85",
+        "device\x1f=Device",
+        "device=　",
+    ):
+        refused(PreviewQuery, {"dimension": [raw]}, Code.bad_text, "dimension")
+
+
+SCHEMA = Path(__file__).resolve().parents[1] / "docs" / "contract" / "v1.schema.json"
+CORPUS = Path(__file__).resolve().parent / "fixtures" / "text_corpus.json"
+
+
+def committed_defs() -> dict[str, dict[str, object]]:
+    return json.loads(SCHEMA.read_text(encoding="utf-8"))["$defs"]
+
+
+def corpus() -> list[str]:
+    found = json.loads(CORPUS.read_text(encoding="utf-8"))
+    repeated = found["repeated"]
+    return [
+        *found["texts"],
+        *(unit * count for unit in repeated["chars"] for count in repeated["counts"]),
+    ]
+
+
+def schema_accepts(definition: dict[str, object], text: str) -> bool:
+    low = definition.get("minLength", 0)
+    high = definition.get("maxLength", len(text))
+    assert isinstance(low, int) and isinstance(high, int)
+    pattern = definition["pattern"]
+    assert isinstance(pattern, str)
+    return low <= len(text) <= high and re.fullmatch(pattern, text) is not None
+
+
+def test_the_committed_schema_holds_the_limits_the_inputs_export():
+    defs = committed_defs()
+    assert defs["Day"]["pattern"] == limits.DAY_PATTERN
+    assert defs["Day"]["formatMinimum"] == limits.EARLIEST_DAY.isoformat() == "2000-01-01"
+    assert (defs["Limit"]["minimum"], defs["Limit"]["maximum"]) == (
+        limits.LIMIT_MIN,
+        limits.LIMIT_MAX,
+    )
+    assert (defs["Offset"]["minimum"], defs["Offset"]["maximum"]) == (0, limits.OFFSET_MAX)
+    assert defs["RouteId"]["maxLength"] == limits.ROUTE_ID_LIMIT
+    assert defs["RouteId"]["pattern"] == limits.ROUTE_ID_PATTERN
+    assert defs["RecommendationId"]["maxLength"] == limits.RECOMMENDATION_ID_LIMIT
+    assert defs["UploadId"]["pattern"] == limits.UPLOAD_ID_PATTERN
+    assert defs["Note"]["maxLength"] == limits.NOTE_LIMIT
+    assert defs["Note"]["pattern"] == limits.NOTE_PATTERN
+    assert defs["Currency"]["pattern"] == limits.CURRENCY_PATTERN
+    assert defs["DimensionName"]["maxLength"] == limits.DIMENSION_NAME_LIMIT
+    assert defs["DimensionName"]["pattern"] == limits.DIMENSION_NAME_PATTERN
+    assert defs["DimensionHeader"]["maxLength"] == limits.DIMENSION_HEADER_LIMIT
+    assert defs["DimensionHeader"]["pattern"] == limits.DIMENSION_HEADER_PATTERN
+    assert defs["LocalFile"]["maxBytes"] == limits.MAX_UPLOAD
+
+
+def preview_takes(dimensions: dict[str, str]) -> bool:
+    raw = json.dumps({"path": "x", "dimensions": dimensions}).encode()
+    try:
+        parse_body(PreviewRequest, raw, today=TODAY)
+    except Refusal as caught:
+        assert (caught.code, caught.field) == (Code.bad_text, "dimensions")
+        return False
+    return True
+
+
+@pytest.mark.parametrize("text", corpus())
+def test_a_preview_takes_the_breakdown_names_and_headers_the_committed_schema_takes(text):
+    defs = committed_defs()
+    assert preview_takes({text: "Device"}) == schema_accepts(defs["DimensionName"], text)
+    assert preview_takes({"device": text}) == schema_accepts(defs["DimensionHeader"], text)

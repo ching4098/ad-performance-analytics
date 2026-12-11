@@ -457,4 +457,4 @@ def exists(path: str) -> bool:
 
 def split(raw: str) -> tuple[str, dict[str, list[str]]]:
     path, _, query = raw.partition("?")
-    return path.strip("/"), parse_qs(query, keep_blank_values=True)
+    return path.removeprefix("/"), parse_qs(query, keep_blank_values=True)

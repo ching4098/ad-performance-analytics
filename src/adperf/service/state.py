@@ -8,25 +8,33 @@ import subprocess
 import sys
 from pathlib import Path
 
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from adperf.config import Settings
+from adperf.contract.types import Code
+from adperf.errors import Refusal
 
 FILE = "service.json"
 PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 ERROR_ACCESS_DENIED = 5
 STILL_ACTIVE = 259
+PID_MAX = 2**32 - 1 if sys.platform == "win32" else 2**31 - 1
+PORT_MAX = 65535
 
 
 class StateError(RuntimeError):
     pass
 
 
+class DamagedInfo(Refusal):
+    pass
+
+
 class ServiceInfo(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    pid: int
-    port: int
+    pid: int = Field(ge=1, le=PID_MAX)
+    port: int = Field(ge=1, le=PORT_MAX)
     token: str
     service_id: str
     engine: str
@@ -95,6 +103,8 @@ def write_info(settings: Settings, info: ServiceInfo) -> Path:
     fd = os.open(partial, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as f:
         f.write(info.model_dump_json())
+        f.flush()
+        os.fsync(f.fileno())
     os.replace(partial, target)
     if not only_the_user(target):
         target.unlink(missing_ok=True)
@@ -133,12 +143,23 @@ def pid_alive(pid: int) -> bool:
 def read_info(settings: Settings) -> ServiceInfo | None:
     path = info_path(settings)
     try:
-        return ServiceInfo.model_validate_json(path.read_text(encoding="utf-8"))
-    except (OSError, ValidationError):
+        written = path.read_bytes()
+    except FileNotFoundError:
         return None
+    except OSError:
+        raise Refusal(
+            Code.service_state_corrupt, f"{path} exists but it is not readable."
+        ) from None
+    try:
+        return ServiceInfo.model_validate_json(written)
+    except ValidationError:
+        raise DamagedInfo(Code.service_state_corrupt, f"{path} does not parse.") from None
 
 
 def remove_info(settings: Settings, service_id: str) -> None:
-    current = read_info(settings)
+    try:
+        current = read_info(settings)
+    except Refusal:
+        return
     if current is not None and current.service_id == service_id:
         info_path(settings).unlink(missing_ok=True)

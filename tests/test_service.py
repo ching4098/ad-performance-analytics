@@ -21,6 +21,7 @@ from adperf.commands import app
 from adperf.config import get_settings
 from adperf.contract.types import (
     AnyEnvelope,
+    Code,
     Computing,
     Empty,
     EventsPayload,
@@ -33,6 +34,7 @@ from adperf.contract.types import (
     StaleAnswer,
     UploadsPayload,
 )
+from adperf.errors import Refusal
 from adperf.service import client as service_client
 from adperf.service import jobs as jobs_module
 from adperf.service import routes, state
@@ -1214,6 +1216,141 @@ def test_a_foreign_server_on_the_port_is_reported_stale_without_a_traceback(
     assert state.read_info(script_state) is None
 
 
+INFO = {"pid": 1, "port": 1, "token": "t", "service_id": "s", "engine": "0", "contract": "1"}
+
+
+@pytest.mark.parametrize(
+    "written",
+    [
+        b"",
+        bytes(range(256)),
+        b'{"pid": "\xff"}',
+        b"[1, 2, 3]",
+        b'{"pid": 1}',
+        json.dumps({**INFO, "pid": 2**40}).encode(),
+        json.dumps({**INFO, "port": 70000}).encode(),
+    ],
+)
+def test_a_damaged_service_file_is_refused_not_read_as_no_service(script_state, written):
+    path = state.info_path(script_state)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(written)
+
+    with pytest.raises(Refusal) as refused:
+        state.read_info(script_state)
+    status = CliRunner().invoke(app, ["service", "status"])
+    brief = CliRunner().invoke(app, ["brief"])
+    kept = path.read_bytes()
+    stop = CliRunner().invoke(app, ["service", "stop"])
+
+    assert refused.value.code == Code.service_state_corrupt
+    assert refused.value.say.code == "env.service_state_corrupt"
+    for result in (status, brief):
+        assert result.exit_code == 1, result.output
+        assert result.exception is None or isinstance(result.exception, SystemExit)
+        assert "The service file is damaged." in result.output
+    assert kept == written
+    assert stop.exit_code == 0, stop.output
+    assert "removed a damaged service file" in stop.stdout
+    assert "A service may still be running" in stop.stdout
+    assert not path.exists()
+    assert state.read_info(script_state) is None
+
+
+def test_stop_keeps_a_service_file_it_could_not_read_this_time(script_state, monkeypatch):
+    _record(script_state, pid=os.getpid(), port=1)
+    path = state.info_path(script_state)
+    written = path.read_bytes()
+    read = Path.read_bytes
+
+    def locked(self: Path) -> bytes:
+        if self == path:
+            raise PermissionError(13, "in use by another process", str(self))
+        return read(self)
+
+    monkeypatch.setattr(Path, "read_bytes", locked)
+
+    stop = CliRunner().invoke(app, ["service", "stop"])
+
+    monkeypatch.undo()
+    assert stop.exit_code == 1, stop.output
+    assert stop.exception is None or isinstance(stop.exception, SystemExit)
+    assert "it is not readable" in stop.output
+    assert "removed" not in stop.output
+    assert path.read_bytes() == written
+
+
+def test_stop_reports_a_damaged_service_file_it_cannot_remove(script_state):
+    path = state.info_path(script_state)
+    path.mkdir(parents=True)
+
+    stop = CliRunner().invoke(app, ["service", "stop"])
+
+    assert stop.exit_code == 1, stop.output
+    assert stop.exception is None or isinstance(stop.exception, SystemExit)
+    assert "The service file is damaged." in stop.output
+    assert path.is_dir()
+
+
+def test_the_service_file_is_on_disk_before_it_replaces_the_old_one(script_state, monkeypatch):
+    events: list[tuple[str, int]] = []
+    sync, replace = os.fsync, os.replace
+
+    def fsync(fd: int) -> None:
+        events.append(("fsync", os.fstat(fd).st_size))
+        sync(fd)
+
+    def swap(source, target) -> None:
+        events.append(("replace", Path(source).stat().st_size))
+        replace(source, target)
+
+    monkeypatch.setattr(state.os, "fsync", fsync)
+    monkeypatch.setattr(state.os, "replace", swap)
+
+    _record(script_state, pid=os.getpid(), port=1)
+
+    written = state.info_path(script_state).stat().st_size
+    assert events == [("fsync", written), ("replace", written)]
+
+
+def test_stop_reports_a_service_file_damaged_while_it_waits_as_one_error_line(
+    script_state, served, short_waits, monkeypatch
+):
+    served()
+    read = state.read_info
+    calls = iter(range(1_000_000))
+
+    def damaged_after_the_first_read(settings):
+        if next(calls) == 0:
+            return read(settings)
+        raise Refusal(Code.service_state_corrupt, "service.json exists but it is not readable.")
+
+    monkeypatch.setattr(state, "read_info", damaged_after_the_first_read)
+
+    stop = CliRunner().invoke(app, ["service", "stop"])
+
+    assert stop.exit_code == 1, stop.output
+    assert stop.exception is None or isinstance(stop.exception, SystemExit)
+    assert "error: " in stop.stderr
+    assert "The service file is damaged." in stop.stderr
+
+
+def test_a_missing_service_file_still_means_no_service(script_state):
+    assert state.read_info(script_state) is None
+    status = CliRunner().invoke(app, ["service", "status"])
+    assert (status.exit_code, status.stdout.strip()) == (1, "no service is running")
+
+
+def test_a_service_does_not_remove_a_damaged_file_it_did_not_write(script_state):
+    path = state.info_path(script_state)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"not json")
+
+    state.remove_info(script_state, "s")
+
+    assert path.read_bytes() == b"not json"
+
+
 def test_unauthenticated_traffic_does_not_keep_the_service_awake(served):
     svc = served(service_idle_seconds=1.0)
     c = Client(svc)
@@ -1773,6 +1910,50 @@ def test_a_decision_with_a_bad_value_is_refused_with_its_field(served, payload, 
     assert isinstance(env.data, RefusalPayload)
     assert (env.data.kind, env.data.field) == (kind, field)
     assert svc.jobs.listing() == []
+
+
+@pytest.mark.parametrize("field", ["known_at", "currency"])
+def test_a_preview_refuses_null_where_a_value_may_only_be_left_out(served, field):
+    svc = served()
+
+    status, env = Client(svc).post("/uploads/preview", {"path": str(META), field: None})
+
+    assert status == 400
+    assert isinstance(env.data, RefusalPayload)
+    assert (env.data.kind, env.data.field) == ("bad_body", field)
+
+
+@pytest.mark.parametrize(
+    ("dimensions", "kind"),
+    [
+        ({"a" * 41: "Device"}, "bad_text"),
+        ({"device name": "Device"}, "bad_text"),
+        ({"device": "D" * 201}, "bad_text"),
+        ({"device": "Dev\tice"}, "bad_text"),
+    ],
+)
+def test_a_preview_refuses_a_breakdown_outside_the_schema_limits(served, dimensions, kind):
+    svc = served()
+
+    status, env = Client(svc).post(
+        "/uploads/preview", {"path": str(META), "platform": "meta", "dimensions": dimensions}
+    )
+
+    assert status == 400
+    assert isinstance(env.data, RefusalPayload)
+    assert (env.data.kind, env.data.field) == (kind, "dimensions")
+
+
+@pytest.mark.parametrize("path", ["/campaigns/c1/", "/segments/c1/", "/why/c1/", "/jobs/j1/"])
+def test_a_trailing_slash_is_part_of_the_id_and_refused(served, path):
+    svc = served()
+
+    status, _, raw = Client(svc).call("GET", path)
+
+    env = ANY.validate_json(raw)
+    assert status == 400
+    assert isinstance(env.data, RefusalPayload)
+    assert (env.data.kind, env.data.field) == ("bad_id", "id")
 
 
 def test_a_decision_on_no_recommendation_is_an_unknown_recommendation(served):

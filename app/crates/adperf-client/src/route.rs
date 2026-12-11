@@ -2,6 +2,13 @@ use std::fmt::Write as _;
 
 use serde::{Deserialize, Deserializer};
 
+use crate::contract::limits;
+
+pub const NOTE_LIMIT: usize = limits::NOTE_MAX_LENGTH;
+pub const ID_LIMIT: usize = limits::RECOMMENDATION_ID_MAX_LENGTH;
+pub const SEGMENT_LIMIT: usize = limits::ROUTE_ID_MAX_LENGTH;
+pub const EARLIEST_DAY: &str = limits::DAY_FORMAT_MINIMUM;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(try_from = "String")]
 pub struct Day {
@@ -40,7 +47,8 @@ impl Day {
         let real = year >= 1
             && (1..=12).contains(&month)
             && (1..=days_in_month(year, month)).contains(&day);
-        real.then_some(Day { year, month, day })
+        let early = bytes.as_slice() < EARLIEST_DAY.as_bytes();
+        (real && !early).then_some(Day { year, month, day })
     }
 
     fn bytes(self) -> [u8; 10] {
@@ -73,7 +81,9 @@ impl TryFrom<String> for Day {
     type Error = String;
 
     fn try_from(text: String) -> Result<Self, String> {
-        Day::parse(text.as_bytes()).ok_or_else(|| format!("{text:?} is not a day like 2026-03-02"))
+        Day::parse(text.as_bytes()).ok_or_else(|| {
+            format!("{text:?} is not a day like 2026-03-02, on or after {EARLIEST_DAY}")
+        })
     }
 }
 
@@ -84,7 +94,10 @@ pub struct Segment(String);
 impl Segment {
     fn accepts(bytes: &[u8]) -> bool {
         let allowed = |b: &u8| b.is_ascii_alphanumeric() || b"-_.:~".contains(b);
-        !bytes.is_empty() && bytes.iter().all(allowed) && !bytes.iter().all(|b| *b == b'.')
+        !bytes.is_empty()
+            && bytes.len() <= SEGMENT_LIMIT
+            && bytes.iter().all(allowed)
+            && !bytes.iter().all(|b| *b == b'.')
     }
 
     pub fn as_str(&self) -> &str {
@@ -99,13 +112,12 @@ impl TryFrom<String> for Segment {
         if Segment::accepts(text.as_bytes()) {
             Ok(Segment(text))
         } else {
-            Err(format!("{text:?} cannot be used in a route path"))
+            Err(format!(
+                "{text:?} cannot be used in a route path (1 to {SEGMENT_LIMIT} letters, digits or - _ . : ~, not only dots)"
+            ))
         }
     }
 }
-
-pub const NOTE_LIMIT: usize = 500;
-pub const ID_LIMIT: usize = 64;
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(try_from = "String")]
@@ -203,14 +215,66 @@ impl Decision {
     }
 }
 
+fn count(found: &serde_json::Number, low: u64, high: u64) -> Option<u32> {
+    let minus_zero = found
+        .as_f64()
+        .is_some_and(|real| real == 0.0 && real.is_sign_negative());
+    let value = found.as_u64().or(minus_zero.then_some(0))?;
+    if (low..=high).contains(&value) {
+        u32::try_from(value).ok()
+    } else {
+        None
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(try_from = "serde_json::Number")]
+pub struct Limit(u32);
+
+impl TryFrom<serde_json::Number> for Limit {
+    type Error = String;
+
+    fn try_from(found: serde_json::Number) -> Result<Self, String> {
+        count(&found, limits::LIMIT_MINIMUM, limits::LIMIT_MAXIMUM)
+            .map(Limit)
+            .ok_or_else(|| {
+                format!(
+                    "{found} is not a limit (a whole number from {} to {})",
+                    limits::LIMIT_MINIMUM,
+                    limits::LIMIT_MAXIMUM
+                )
+            })
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(try_from = "serde_json::Number")]
+pub struct Offset(u32);
+
+impl TryFrom<serde_json::Number> for Offset {
+    type Error = String;
+
+    fn try_from(found: serde_json::Number) -> Result<Self, String> {
+        count(&found, limits::OFFSET_MINIMUM, limits::OFFSET_MAXIMUM)
+            .map(Offset)
+            .ok_or_else(|| {
+                format!(
+                    "{found} is not an offset (a whole number from {} to {})",
+                    limits::OFFSET_MINIMUM,
+                    limits::OFFSET_MAXIMUM
+                )
+            })
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(tag = "route", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Route {
     Hello,
     Home {
         as_of: Option<Day>,
-        limit: Option<u32>,
-        offset: Option<u32>,
+        limit: Option<Limit>,
+        offset: Option<Offset>,
     },
     Campaign {
         id: Segment,
@@ -225,7 +289,7 @@ pub enum Route {
     },
     Recommendations {
         as_of: Option<Day>,
-        limit: Option<u32>,
+        limit: Option<Limit>,
     },
     Changes {
         as_of: Option<Day>,
@@ -272,8 +336,8 @@ impl Route {
                 "/home{}",
                 query(&[
                     ("as_of", day(as_of)),
-                    ("limit", limit.map(|n| n.to_string())),
-                    ("offset", offset.map(|n| n.to_string())),
+                    ("limit", limit.map(|n| n.0.to_string())),
+                    ("offset", offset.map(|n| n.0.to_string())),
                 ])
             ),
             Route::Campaign { id, as_of } => {
@@ -291,7 +355,7 @@ impl Route {
                 "/recommendations{}",
                 query(&[
                     ("as_of", day(as_of)),
-                    ("limit", limit.map(|n| n.to_string()))
+                    ("limit", limit.map(|n| n.0.to_string()))
                 ])
             ),
             Route::Changes { as_of, since } => format!(
@@ -515,6 +579,8 @@ mod tests {
             "2026-09-31",
             "2026-11-31",
             "0000-01-01",
+            "0001-01-01",
+            "1999-12-31",
             "2026-00-10",
             "2026-01-00",
             "+026-01-01",
@@ -529,7 +595,7 @@ mod tests {
             "2024-02-29",
             "2000-02-29",
             "2026-02-28",
-            "0001-01-01",
+            "2000-01-01",
             "9999-12-31",
         ] {
             assert!(
@@ -540,28 +606,82 @@ mod tests {
     }
 
     #[test]
-    fn day_agrees_with_chrono_on_every_date_of_two_leap_cycles() {
-        for year in 1..=800u16 {
+    fn day_agrees_with_chrono_from_the_earliest_day_over_two_leap_cycles() {
+        let earliest = Day::try_from(EARLIEST_DAY.to_owned()).expect("the earliest day is a day");
+        let earliest = chrono::NaiveDate::from_ymd_opt(
+            i32::from(earliest.year),
+            u32::from(earliest.month),
+            u32::from(earliest.day),
+        )
+        .expect("a real date");
+        for year in 1990..=2800u16 {
             for month in 1..=12u8 {
                 for day in 1..=31u8 {
                     let text = format!("{year:04}-{month:02}-{day:02}");
-                    let real = chrono::NaiveDate::from_ymd_opt(
+                    let wanted = chrono::NaiveDate::from_ymd_opt(
                         i32::from(year),
                         u32::from(month),
                         u32::from(day),
                     )
-                    .is_some();
-                    assert_eq!(Day::parse(text.as_bytes()).is_some(), real, "{text}");
+                    .is_some_and(|date| date >= earliest);
+                    assert_eq!(Day::parse(text.as_bytes()).is_some(), wanted, "{text}");
                 }
             }
         }
     }
 
     #[test]
-    fn a_limit_outside_u32_is_refused() {
-        assert!(parse(json!({"route": "home", "limit": 4_294_967_295u64})).is_ok());
-        assert!(parse(json!({"route": "home", "limit": 4_294_967_296u64})).is_err());
-        assert!(parse(json!({"route": "home", "limit": -1})).is_err());
-        assert!(parse(json!({"route": "home", "offset": 1.5})).is_err());
+    fn a_limit_or_offset_outside_its_schema_range_is_refused() {
+        let home = |key: &str, value: serde_json::Value| {
+            let mut route = json!({"route": "home"});
+            route[key] = value;
+            parse(route)
+        };
+        assert!(home("limit", json!(1)).is_ok());
+        assert!(home("limit", json!(1000)).is_ok());
+        assert!(home("limit", json!(0)).is_err());
+        assert!(home("limit", json!(1001)).is_err());
+        assert!(home("offset", json!(0)).is_ok());
+        assert!(home("offset", json!(10_000_000)).is_ok());
+        assert!(home("offset", json!(10_000_001)).is_err());
+        assert!(home("limit", json!(4_294_967_296u64)).is_err());
+        assert!(home("limit", json!(-1)).is_err());
+        assert!(home("offset", json!(1.5)).is_err());
+        assert!(home("offset", json!("5")).is_err());
+        let recommendations = json!({"route": "recommendations", "limit": 1001});
+        assert!(parse(recommendations).is_err());
+    }
+
+    #[test]
+    fn a_count_is_written_as_an_integer_and_minus_zero_is_zero() {
+        let target = |text: &str| {
+            serde_json::from_str::<Route>(&format!(r#"{{"route": "home", {text}}}"#))
+                .map(|route| route.target())
+        };
+        assert_eq!(target(r#""offset": -0"#).expect("route"), "/home?offset=0");
+        assert_eq!(target(r#""offset": 0"#).expect("route"), "/home?offset=0");
+        assert_eq!(
+            target(r#""limit": 1000"#).expect("route"),
+            "/home?limit=1000"
+        );
+        for refused in [
+            r#""limit": -0"#,
+            r#""offset": 0.0"#,
+            r#""limit": 5e1"#,
+            r#""limit": 1e3"#,
+            r#""limit": 1000.0"#,
+            r#""limit": 1000.5"#,
+            r#""offset": -1"#,
+        ] {
+            assert!(target(refused).is_err(), "{refused}");
+        }
+    }
+
+    #[test]
+    fn a_segment_is_at_most_the_schema_length() {
+        let longest = "a".repeat(SEGMENT_LIMIT);
+        let over = "a".repeat(SEGMENT_LIMIT + 1);
+        assert!(parse(json!({"route": "campaign", "id": longest})).is_ok());
+        assert!(parse(json!({"route": "campaign", "id": over})).is_err());
     }
 }

@@ -2,10 +2,11 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import threading
 from collections.abc import Callable, Iterator
 from dataclasses import replace
-from datetime import timedelta
+from datetime import date, timedelta
 from typing import Any
 from urllib.parse import quote, unquote
 
@@ -22,6 +23,8 @@ from abnormal_world import (
     seen_http,
 )
 
+from adperf.inputs import limits
+
 if os.name == "nt":
     SYSTEM_FILE = "C:\\Windows\\win.ini"
     TRAVERSAL_TAIL = "\\..\\..\\..\\..\\Windows\\win.ini"
@@ -32,24 +35,31 @@ else:
     TRAVERSAL_TAIL = "/../../../../etc/passwd"
     LONG_PREFIX = "/"
     LONG_SEP = "/"
-U32_MAX = 4294967295
-NOTE_LIMIT = 500
-ID_LIMIT = 64
+NOTE_LIMIT = limits.NOTE_LIMIT
+ID_LIMIT = limits.RECOMMENDATION_ID_LIMIT
+CLIENT_DAY = re.compile(limits.DAY_PATTERN)
+CountRange = tuple[int, int]
+LIMIT_RANGE: CountRange = (limits.LIMIT_MIN, limits.LIMIT_MAX)
+OFFSET_RANGE: CountRange = (0, limits.OFFSET_MAX)
 
 
-def client_day(text: str) -> Expect:
-    shaped = len(text) == 10 and all(
-        c == "-" if i in (4, 7) else c in "0123456789" for i, c in enumerate(text)
-    )
-    if not shaped:
+def client_day(text: str) -> Expect | None:
+    if not CLIENT_DAY.fullmatch(text):
         return "refuse"
-    month, day = int(text[5:7]), int(text[8:10])
-    return "handle" if 1 <= month <= 12 and 1 <= day <= 31 else "refuse"
+    try:
+        day = date.fromisoformat(text)
+    except ValueError:
+        return "refuse"
+    if day < limits.EARLIEST_DAY:
+        return "refuse"
+    forwarded_to_a_context_rule = day > date.today() + limits.FUTURE_SLACK
+    return None if forwarded_to_a_context_rule else "handle"
 
 
 def client_segment(text: str) -> Expect:
     allowed = all(c.isascii() and (c.isalnum() or c in "-_.:~") for c in text)
-    return "handle" if text and allowed and set(text) != {"."} else "refuse"
+    sized = 0 < len(text) <= limits.ROUTE_ID_LIMIT
+    return "handle" if sized and allowed and set(text) != {"."} else "refuse"
 
 
 def client_id(text: str) -> Expect:
@@ -71,9 +81,15 @@ def client_note(text: str) -> Expect:
     )
 
 
-def client_u32(text: str) -> Expect:
-    ok = text.isascii() and text.isdigit() and int(text) <= U32_MAX
-    return "handle" if ok else "refuse"
+def client_count(text: str, bounds: CountRange) -> Expect:
+    if text == "-0":
+        value = 0
+    elif text.isascii() and text.isdigit():
+        value = int(text)
+    else:
+        return "refuse"
+    low, high = bounds
+    return "handle" if low <= value <= high else "refuse"
 
 
 def enc(value: str) -> str:
@@ -246,14 +262,14 @@ def date_cases() -> Iterator[Case]:
 
 
 def number_cases() -> Iterator[Case]:
-    targets = [
-        ("run", "run", "show", "run", False),
-        ("recommendations", "recommendations", "limit", "brief", True),
-        ("home", "home", "limit", "home", True),
-        ("home", "home", "offset", "home", True),
-        ("events", "events", "after", "events", False),
+    targets: list[tuple[str, str, str, str, CountRange | None]] = [
+        ("run", "run", "show", "run", None),
+        ("recommendations", "recommendations", "limit", "brief", LIMIT_RANGE),
+        ("home", "home", "limit", "home", LIMIT_RANGE),
+        ("home", "home", "offset", "home", OFFSET_RANGE),
+        ("events", "events", "after", "events", None),
     ]
-    for path, entry, param, op, client_has in targets:
+    for path, entry, param, op, client_bounds in targets:
         for name, value, expect in NUMBERS:
             if path == "home" and param == "limit" and value in ("0", "-0"):
                 expect = "refuse"
@@ -269,7 +285,7 @@ def number_cases() -> Iterator[Case]:
                 expect,
                 lambda w, p=path, k=param, v=value: w.svc.get(f"{p}?{k}={enc(v)}"),
                 group=f"{op}|{param}={name}",
-                client=client_u32(value) if client_has else None,
+                client=client_count(value, client_bounds) if client_bounds else None,
             )
     waits: list[tuple[str, str, Expect]] = [
         ("negative", "-1", "refuse"),

@@ -18,7 +18,7 @@ pub struct Launch {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Invocation {
     Tui(Launch),
-    Plain { as_of: Option<String> },
+    Plain { as_of: Option<Day> },
     PassThrough(Vec<OsString>),
 }
 
@@ -110,10 +110,19 @@ fn bare(around: Surroundings) -> Invocation {
 }
 
 fn plain(args: &[OsString]) -> Result<Invocation, Usage> {
-    let mut found = options("--plain", args, &["--as-of"])?;
-    Ok(Invocation::Plain {
-        as_of: found.take("--as-of"),
-    })
+    const COMMAND: &str = "--plain";
+    let mut found = options(COMMAND, args, &["--as-of"])?;
+    let as_of = found
+        .take("--as-of")
+        .map(|text| {
+            Day::try_from(text).map_err(|why| Usage::Invalid {
+                command: COMMAND,
+                option: "--as-of".to_owned(),
+                why,
+            })
+        })
+        .transpose()?;
+    Ok(Invocation::Plain { as_of })
 }
 
 fn tui(args: &[OsString], around: Surroundings) -> Result<Invocation, Usage> {
@@ -207,11 +216,11 @@ fn options(
     Ok(Found(found))
 }
 
-pub fn plain_args(as_of: Option<&str>) -> Vec<OsString> {
+pub fn plain_args(as_of: Option<&Day>) -> Vec<OsString> {
     let mut args = vec![OsString::from("run")];
     if let Some(day) = as_of {
         args.push(OsString::from("--as-of"));
-        args.push(OsString::from(day));
+        args.push(OsString::from(day.to_string()));
     }
     args
 }
@@ -342,6 +351,35 @@ mod tests {
     }
 
     #[test]
+    fn tui_takes_its_day_and_campaign_limits_from_the_contract() {
+        let refused = |list: &[&str]| parse(args(list), TERMINAL).is_err();
+        let before = format!(
+            "{}-12-31",
+            adperf_client::route::EARLIEST_DAY[..4]
+                .parse::<u16>()
+                .expect("year")
+                - 1
+        );
+        assert!(refused(&["tui", "--as-of", &before]));
+        assert!(!refused(&[
+            "tui",
+            "--as-of",
+            adperf_client::route::EARLIEST_DAY
+        ]));
+        assert!(refused(&["tui", "--as-of", "2026-02-31"]));
+        let longest = format!(
+            "campaign:{}",
+            "c".repeat(adperf_client::route::SEGMENT_LIMIT)
+        );
+        let over = format!(
+            "campaign:{}",
+            "c".repeat(adperf_client::route::SEGMENT_LIMIT + 1)
+        );
+        assert!(!refused(&["tui", "--screen", &longest]));
+        assert!(refused(&["tui", "--screen", &over]));
+    }
+
+    #[test]
     fn tui_screens_are_the_tab_names() {
         for screen in Screen::TABS {
             let parsed = parse(args(&["tui", "--screen", screen.title()]), TERMINAL);
@@ -390,14 +428,23 @@ mod tests {
         assert_eq!(
             parse(args(&["--plain", "--as-of", "2026-03-02"]), PIPED),
             Ok(Invocation::Plain {
-                as_of: Some("2026-03-02".to_owned())
+                as_of: Some(day("2026-03-02"))
             })
         );
         assert_eq!(plain_args(None), args(&["run"]));
         assert_eq!(
-            plain_args(Some("2026-03-02")),
+            plain_args(Some(&day("2026-03-02"))),
             args(&["run", "--as-of", "2026-03-02"])
         );
+        for refused in ["soon", "2026-02-30", "1999-12-31"] {
+            assert!(
+                parse(args(&["--plain", "--as-of", refused]), PIPED)
+                    .unwrap_err()
+                    .to_string()
+                    .contains("is not a day"),
+                "{refused}"
+            );
+        }
         assert_eq!(
             parse(args(&["--plain", "--json"]), PIPED)
                 .unwrap_err()
