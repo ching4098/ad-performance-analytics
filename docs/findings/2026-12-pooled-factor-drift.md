@@ -8,7 +8,7 @@ Issue #63. Under the pooled rule, GA360 30-day age-0 coverage was 78.3% in the e
 |---|---|
 | Is the drift real? | Yes. GA360 30-day age 0 falls 10.8 points (day-bootstrap 95% interval -16.3 to -5.4) and falls at every split point from 30% to 70% (-7.2 to -11.0). Criteo age 0 falls 8.1 points (-10.7 to -5.0). GA360 7-day age 0 does not (+0.2). |
 | Is it the floor? | On GA360, yes, for ages 0 to 4. On Criteo, no. |
-| Is there a clean fix? | None of the tested variants is clean. Each one that removes the GA360 drift pushes 6 to 9 in-band strata above 85% in the late half or breaks a 7-day stratum. |
+| Is there a clean fix? | None of the tested variants is clean. Each one that removes the GA360 drift pushes 6 to 9 in-band strata above 85% in the late half or breaks a 7-day stratum. The follow-up (11 Dec) adds a widen-weighted pool (fails) and a per-horizon age cutoff. The cutoff clears the bar only as a 30-day-only rule picked on this sample, so it is not a fix. See "Follow-up: untested fixes". |
 
 ## The pooled factor by day
 
@@ -85,8 +85,92 @@ Extending #29's own factor to ages 0 to 4 passes the half criteria on GA360 and 
 - The pooled factor's drift on GA360 30 day is the floored share's two-step rise, as the issue guessed. #29's age-0 factor hides most of it for age 0 (77.1 late, inside noise of 80.5: difference -3.4, standard error about 2.5).
 - GA360 30-day ages 1 to 3 still fall 5 to 10 points late (age 1: 70.1, below the band). That is the open defect. A fix needs a way to widen young ages without moving ages 5 to 13, which one pooled factor cannot do.
 - Criteo's drift is a separate effect, not the floor.
-- Not tested: a per-horizon fit of the age cutoff, and a pool weighted by the stratum's own widen instead of its floored flag.
+- A per-horizon age cutoff and a pool weighted by the stratum's own widen were scored later. Neither gives a fix (see "Follow-up: untested fixes" below).
 
 ## Reproduce
 
 `python scripts/size_factor_bakeoff.py replay.duckdb --cache scored.parquet --name GA360 --variants shipped,none,drop_floored,floored_weight_50,floored_weight_25,age0_seen_shrunk_300,age0_seen_shrunk_300_drop_floored,age04_seen_shrunk_300 --by-day by_day.csv` on a scratch copy of each replay warehouse. The halves table and the per-day file come from that one run. The alternatives (mix, fresh scores, window, split points) were computed from the same cache and the harness's `fit_day`, `corrected` and `simulate`.
+
+## Follow-up: untested fixes (11 Dec 2026)
+
+This section scores the two ideas listed above as not tested. **No new fix was found.**
+- (a) A pool weighted by each stratum's own widen fails the bar.
+- (b) An age cutoff per horizon clears the bar only when the 7-day cutoff is age 0: #29's own factor up to age 4 (or a smaller age) at 30 days, and age 0 only at 7 days. That combination is not new evidence. At 30 days it is `age04_seen_shrunk_300`, which this note already scored. At 7 days it is #29 as shipped. It was assembled after seeing that the 7-day part of `age04_seen_shrunk_300` fails, so it is the 30-day restriction this note called "a fit to this sample". The late-half day-bootstrap intervals for 30-day ages 0 and 1 also still reach 73.4 and 73.3, below the band.
+
+The scores come from fresh replays of main (5b9d4d8) into scratch warehouses. The harness reproduces this note's baseline exactly: on GA360 30-day age 0, pooled 78.3 / 67.5 and #29 80.5 / 77.1; on Criteo, pooled 86.4 / 78.3 and #29 86.6 / 81.8. It also rebuilds the engine's logged ranges for #29 with 0 mismatches on both datasets.
+
+| Idea | Result |
+|---|---|
+| (a) Pool weighted by each stratum's own widen | **Fails.** On GA360 4 / 7 strata leave the band (early / late), and 5 leave on the full sample against #29. |
+| (b) Age cutoff per horizon | **No new fix.** Every per-horizon pair is #69's earlier single-cutoff results recombined. The pair that passes (30-day K = 4 or 2, 7-day K = 0) was chosen after the 7-day failure was known, so it is in sample by construction and gives no out-of-sample evidence. The late-half 95% intervals for 30-day ages 0 and 1 reach 73.4 and 73.3. On Criteo the rule is #29 itself. |
+
+### The bar
+
+This note's own columns, unchanged, on all strata with 200 or more forecasts (75 on GA360, 18 on Criteo):
+- **Leave, early / late.** Strata in band under the pooled rule in that half, and out of the band in either direction under the variant.
+- **Below, early / late.**
+- **Full-sample in to out against #29**, the column that rejected `age04_seen_shrunk_300` above.
+
+A variant passes if leave is 0 / 0, below is 0 / 0 and in to out is 0, on both datasets. "Below 0 in the late half" is what "restores ages 0 to 4" means here: under #29 the one stratum below the band late is GA360 30-day age 1. All columns are printed by the committed command under Reproduce.
+
+| Variant | GA360 30d late, ages 0 to 4 | GA360 in band e / l | below e / l | leave e / l | in to out vs #29 | Criteo leave e / l | Criteo in to out vs #29 | Verdict |
+|---|---|---|---|---|---|---|---|---|
+| pooled | 67.5, 70.1, 75.9, 76.4, 79.3 | 10 / 13 | 0 / 2 | n/a | 1 | n/a | 0 | |
+| #29 (`age0_seen_shrunk_300`) | 77.1, 70.1, 75.9, 76.4, 79.3 | 10 / 14 | 0 / 1 | 0 / 0 | 0 | 0 / 0 | 0 | 30d age 1 below |
+| widen-weighted, capped | 76.0, 77.3, 79.9, 81.7, 82.8 | 6 / 8 | 0 / 0 | 4 / 7 | 5 | 0 / 0 | 0 | fails |
+| widen-weighted, raw | 76.0, 77.3, 79.9, 81.7, 82.8 | 6 / 8 | 0 / 0 | 4 / 7 | 5 | 0 / 0 | 0 | fails |
+| #29 plus widen-weighted | 78.9, 77.3, 79.9, 81.7, 82.8 | 6 / 8 | 0 / 0 | 4 / 7 | 5 | 0 / 0 | 0 | fails |
+| K = 1, both horizons | 77.1, 76.8, 75.9, 76.4, 79.3 | 10 / 15 | 0 / 0 | 0 / 0 | 1 | 0 / 0 | 0 | fails: 7d age 1 |
+| K = 2, both horizons | 77.1, 76.8, 79.0, 76.4, 79.3 | 10 / 15 | 0 / 0 | 0 / 0 | 1 | 0 / 0 | 0 | fails: 7d age 1 |
+| K = 3, both horizons | 77.1, 76.8, 79.0, 80.3, 79.3 | 10 / 15 | 0 / 0 | 0 / 0 | 1 | 0 / 0 | 0 | fails: 7d age 1 |
+| K = 4, both horizons (above) | 77.1, 76.8, 79.0, 80.3, 81.8 | 10 / 15 | 0 / 0 | 0 / 0 | 1 | 0 / 0 | 0 | fails: 7d age 1 |
+| K = 6, both horizons | 77.1, 76.8, 79.0, 80.3, 81.8 | 10 / 14 | 0 / 0 | 0 / 1 | 2 | 0 / 1 | 1 | fails |
+| K = 9, both horizons | 77.1, 76.8, 79.0, 80.3, 81.8 | 9 / 11 | 0 / 0 | 1 / 4 | 3 | 0 / 1 | 1 | fails |
+| 30d K = 4, 7d K = 0 | 77.1, 76.8, 79.0, 80.3, 81.8 | 10 / 15 | 0 / 0 | 0 / 0 | 0 | 0 / 0 | 0 | clears the bar, in sample |
+| 30d K = 2, 7d K = 0 | 77.1, 76.8, 79.0, 76.4, 79.3 | 10 / 15 | 0 / 0 | 0 / 0 | 0 | 0 / 0 | 0 | clears the bar, in sample |
+| 30d K = 4, 7d K = 1 | 77.1, 76.8, 79.0, 80.3, 81.8 | 10 / 15 | 0 / 0 | 0 / 0 | 1 | 0 / 0 | 0 | fails: 7d age 1 |
+| 30d K = 2, 7d K = 1 | 77.1, 76.8, 79.0, 76.4, 79.3 | 10 / 15 | 0 / 0 | 0 / 0 | 1 | 0 / 0 | 0 | fails: 7d age 1 |
+
+### (a) Widen-weighted pool
+
+Each residual ratio enters the pooled 80% quantile with weight `min(widen, 1)` (`widen_weight_capped`) or `widen` (`widen_weight_raw`). A floored stratum therefore counts at 0.05 instead of 1.
+
+The weighted path in `factor_table` changes two other things, as #69's `floored_weight_*` rows did:
+- The effective count `n` becomes the sum of the weights. That sum feeds both the `MIN_SCORED` gate and the `n / (n + SHRINK)` shrink. With the cap, `n` falls in bands dominated by floored strata. Without the cap, widen above 1 raises it.
+- The quantile method switches from numpy's linear default to `inverted_cdf`.
+
+Neither side effect was isolated. Capped and raw print the same coverage everywhere on GA360 and Criteo, but they rebuild different ranges (5,507 against 5,855 GA360 ranges differ from the logged ones), so the weights do move the factor.
+
+- **GA360.** It lifts 30-day ages 0 to 4 into the band late (late-half table above). It also lifts 30-day ages 5 to 13 to 84.9–85.8 late, which is where the 4 / 7 leavers come from. On the full sample, 5 strata in band under #29 leave the band: 30-day ages 5, 6, 7 and 12, and 7-day age 1 at 85.6. In-band strata go from 10 to 7 of 75 against pooled, which also has 2 strata entering the band. Against #29's 11 of 75, 5 leave and 1 enters.
+- **Criteo.** It passes the columns: 0 leavers, and 7 to 8 strata in band late. But it moves coverage the wrong way. Late age 0 goes from 78.3 to 77.8, and late ages 1 to 4 go from 81.4, 82.8, 84.3, 85.6 to 80.4, 81.7, 82.8, 83.2.
+
+### (b) Age cutoff per horizon
+
+The variant is #29's shape, a stratum's own factor shrunk toward the pooled one at k = 300, applied to seen strata up to age K, with K set per horizon. The 30-day and 7-day analyses fit their factors separately. So a per-horizon pair gives exactly the single-K results for each horizon: the 30-day half matches the 30-day K run, and the 7-day half matches the 7-day K run. The table shows this. Every pair passes or fails on the same strata as its parts.
+
+- At 30 days, any K from 1 to 4 adds no leaver, and K = 6 or 9 adds 30-day ages 6 to 9.
+- At 7 days, any K above 0 takes 7-day age 1 from 83.7 to 86.0 on the full sample. That is the failure recorded above for `age04_seen_shrunk_300`.
+- GA360 7-day ages 1 to 4 sit at 81.1, 85.0, 89.5 and 93.2 in the late half under #29. None is below the band, so the 7-day horizon has nothing to restore.
+- The passing pairs combine these two known results. Under 30d K = 4 and 7d K = 0, late 30-day ages 0 to 4 are 77.1 [73.4, 80.7], 76.8 [73.3, 80.3], 79.0 [75.9, 82.3], 80.3 [77.3, 83.2] and 81.8 [78.7, 84.8]. The early half has 80.5, 81.9, 82.6, 84.1 and 84.9. So the young ages are back inside the band, but not back to the early level, and the intervals for ages 0 and 1 reach below 75.
+- Criteo has no 30-day horizon. With K = 0 at 7 days the rule is #29 there, with 0 logged-range mismatches. Its late ages 0 to 4 stay at 81.8, 81.4, 82.8, 84.3 and 85.6 (age 4 is above the band under pooled as well). The Criteo columns therefore test nothing about the cutoff.
+
+### What this leaves
+
+- Nothing tested here, in #69 above or in #29 widens GA360 30-day ages 1 to 4 without either moving ages 5 to 13 or 7-day age 1, except a 30-day-only cutoff. That cutoff was chosen on this sample.
+- The cutoff cannot be chosen out of sample on this data. The pooled rule does not drift in the early half, so every K keeps the early half in band. Only GA360 has a 30-day horizon. Testing it needs another 30-day source, or GA360 data after 1 Aug 2017.
+- Not tried: weight functions other than capped and raw widen, a cutoff of age 5 on its own, and a rerun of GA4 and Conjura.
+
+### Reproduce
+
+1. Replay both datasets into scratch warehouses. The GA360 source opens read-only.
+   - `python scripts/replay_ga360.py --source data/warehouse.duckdb --scratch <scratch>/ga360.duckdb --out <scratch>/ga360.json` (52 minutes here)
+   - `python scripts/replay_criteo.py --derived data/derived --warehouse <scratch>/criteo.duckdb --out <scratch>/criteo.json` (13 minutes here)
+2. `python scripts/size_factor_bakeoff.py <scratch>/ga360.duckdb --cache <scratch>/ga360_scored.parquet --name GA360 --workers 4 --reference age0_seen_shrunk_300 --boot 2000 --seed 0 --variants none,drop_floored,age0_seen_shrunk_300,widen_weight_capped,widen_weight_raw,age0_seen_shrunk_300_widen_weight_capped,age01_seen_shrunk_300,age02_seen_shrunk_300,age03_seen_shrunk_300,age04_seen_shrunk_300,age06_seen_shrunk_300,age09_seen_shrunk_300,age04_30d_age00_7d_seen_shrunk_300,age02_30d_age00_7d_seen_shrunk_300,age04_30d_age01_7d_seen_shrunk_300,age02_30d_age01_7d_seen_shrunk_300`. Run the same for Criteo with its warehouse and cache.
+
+The command prints every number in this section:
+- **The halves table.** In band, below and leave, early / late, where leave is against `shipped`, the pooled rule.
+- **"Corrected coverage by seen age, early / late half".** Ages 0 to 13 per horizon.
+- **The day-bootstrap intervals.** These are for late-half ages 0 to 4. The method resamples the late half's as-of days with replacement, 2,000 times with seed 0, for each (horizon, age).
+- **"Strata in band under age0_seen_shrunk_300 that leave it, full sample".** This is the in-to-out against #29.
+
+The first table's own "in to out" column is against pooled, not #29.

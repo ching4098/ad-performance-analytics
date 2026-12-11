@@ -146,3 +146,32 @@ Deviations from `docs/design/engine-core.md`:
 - **`tests/synthetic.py`** gives desktop 30 impressions per click instead of 20, so click rates differ by device and the CLI test still finds a recommendation.
 - **`scripts/replay_ga4.py`** takes `--ranking`, and its summary print no longer fails on scorecard rows without a pooled-curve baseline (segment forecasts are now scored on GA4).
 - **Calibration scale unchanged** (`log(x + 0.5)`); see Results.
+
+## Correction (2026-12-11): GA4 figures rerun on the fixed loader
+
+The GA4 loader (`replay_ga4.py::load_events`) collapsed every purchase with transaction id `(not set)` into one conversion, so the GA4 replay behind this study read 4,475 conversions instead of 5,357 (see `2026-11-ga4-replay.md`). Criteo is untouched. This section reruns `python scripts/replay_ga4.py --ranking metric=cvr` and `python scripts/segment_defaults.py score --last-answer-day 91 --last-forecast-day 77 ga4=G.duckdb` on the fixed loader with today's engine (main at ce35829). The shipped default (`ANALYSES`, no `--ranking`) gives identical ranking rows. The original ran on the engine of its day, so differences mix the loader fix and engine changes since.
+
+**No verdict changed.** GA4 still fails the pre-set gate (clear picks right at least 80%), and is still shipped for conversion rate because nothing else can run on that shape.
+
+| GA4, conversion rate | Original | Rerun |
+|---|---|---|
+| Ranking answers / THIN share | 1,440 / 52.9% | 1,620 / 51.0% |
+| Campaign-days with a usable answer | 77.9% | 79.6% |
+| Clear pick right next week (rule) | 71.1% of 38 | 69.0% of 29 |
+| Rank 1 beats rank 2 next week (any usable pair) | 50.2% of 225 | 50.4% of 276 |
+| Coverage raw / corrected, all | 66.5% / 70.4% | 75.2% / 78.8% |
+| Coverage raw / corrected, usable | 58.3% / 61.6% | 63.3% / 68.9% |
+| Coverage corrected once calibration acted, usable | 57.4% | 66.0% |
+| Error, engine / naive | 58.35% / 58.34% | 43.9% / 44.6% |
+| 80% range of the error gap (points) | -0.7 to +0.7 | -1.5 to +0.0 |
+| Per-campaign pick against global pick | +2.4% (0.5 to 4.5), 319 units | +1.8% (0.1 to 3.6), 371 units |
+| The same where both were usable | -0.1% (-1.0 to +0.7) | -0.5% (-1.4 to +0.4) |
+| Gate (picks right at least 80%; engine no worse than naive) | fail (picks right 71%) | fail (picks right 69%) |
+
+- **"It fails there: clear picks right 71% of 38":** now 69% of 29, same verdict. Only 29 of the 456 pairs are clear picks, so the rate is too thin to rank metrics by.
+- **"Usable-cell coverage 62% after correction; calibration did not help (58% to 57%)":** usable-cell coverage is 68.9% corrected, and calibration now helps a little (63.3% raw to 68.9%), but it is still well under the 77% to 83% gate the study set for the click-rate default. The coverage gate was judged on Criteo click rate, so this is reported, not judged.
+- **"The engine beats naive on GA4":** the gap range now touches zero from below (-1.5 to +0.0), so the engine is no worse than naive, as the gate required. Before it was a tie.
+- **Holiday drift as the cause of under-coverage (inferred, not tested):** not retested.
+- **The decision "ship conversion rate on GA4 anyway" stands;** nothing in the rerun gives a better metric for a no-impressions, no-spend shape.
+
+**Not rerun:** every Criteo number, the metric comparison (click rate, conversion rate, cost per conversion) and the CPA floor.

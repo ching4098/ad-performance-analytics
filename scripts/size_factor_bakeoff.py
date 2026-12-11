@@ -20,6 +20,7 @@ SEEN = re.compile(r"age=(\d+)d")
 HORIZON = re.compile(r"horizon=(\d+)")
 AGE_EDGES = (0, 1, 3, 7, 14)
 BAND_LOW, BAND_HIGH, MIN_STRATUM = 0.75, 0.85, 200
+OLDEST_HALF_AGE, OLDEST_BOOT_AGE = 13, 4
 
 
 @dataclass(frozen=True)
@@ -32,6 +33,25 @@ class Variant:
     seen_only: bool = False
     floored_weight: float = 1.0
     own_to_age: int = 0
+    widen_weight: str = ""
+    own_to_age_by_horizon: tuple[tuple[int, int], ...] = ()
+
+    def oldest_own(self, analysis: str) -> int:
+        m = HORIZON.search(analysis)
+        horizon = int(m.group(1)) if m else 0
+        return dict(self.own_to_age_by_horizon).get(horizon, self.own_to_age)
+
+
+def residual_weight(variant: Variant, floored: bool, widen: float) -> float:
+    if variant.widen_weight == "capped":
+        return min(widen, 1.0)
+    if variant.widen_weight == "raw":
+        return widen
+    return variant.floored_weight if floored else 1.0
+
+
+def seen_shrunk_300(**kw) -> Variant:
+    return Variant(scope="stratum", age0_only=True, seen_only=True, shrink_k=300.0, **kw)
 
 
 VARIANTS: dict[str, Variant] = {
@@ -81,6 +101,16 @@ VARIANTS: dict[str, Variant] = {
     "age0_seen_shrunk_300_drop_floored": Variant(
         scope="stratum", age0_only=True, seen_only=True, shrink_k=300.0, drop_floored=True
     ),
+    "widen_weight_capped": Variant(widen_weight="capped"),
+    "widen_weight_raw": Variant(widen_weight="raw"),
+    "age0_seen_shrunk_300_widen_weight_capped": seen_shrunk_300(widen_weight="capped"),
+    **{f"age0{k}_seen_shrunk_300": seen_shrunk_300(own_to_age=k) for k in (1, 2, 3, 6, 9)},
+    **{
+        f"age0{k30}_30d_age0{k7}_7d_seen_shrunk_300": seen_shrunk_300(
+            own_to_age_by_horizon=((30, k30), (7, k7))
+        )
+        for k30, k7 in ((4, 0), (2, 0), (4, 1), (2, 1))
+    },
 }
 
 
@@ -185,7 +215,14 @@ def fit_day(df, a, train: np.ndarray, variant: Variant):
         for i, zi in zip(idx, z, strict=True):
             if a["has_events"][i]:
                 residual.append(
-                    ((analysis, stratum), a["band"][i], a["ageband"][i], zi / widen, floored)
+                    (
+                        (analysis, stratum),
+                        a["band"][i],
+                        a["ageband"][i],
+                        zi / widen,
+                        floored,
+                        widen,
+                    )
                 )
     factors = factor_table(residual, variant, df)
     return by_stratum, factors, residual
@@ -200,13 +237,16 @@ def factor_table(residual, variant: Variant, df):
     pooled: dict[tuple, list[float]] = defaultdict(list)
     weights: dict[tuple, list[float]] = defaultdict(list)
     child: dict[tuple, list[float]] = defaultdict(list)
-    for (analysis, stratum), band, ageb, ratio, floored in residual:
+    weighted = variant.floored_weight != 1.0 or variant.widen_weight != ""
+    for (analysis, stratum), band, ageb, ratio, floored, widen in residual:
         if variant.drop_floored and floored:
             continue
         pooled[(analysis, band)].append(ratio)
-        weights[(analysis, band)].append(variant.floored_weight if floored else 1.0)
+        weights[(analysis, band)].append(residual_weight(variant, floored, widen))
         if variant.age0_only and (
-            not seen_up_to(stratum, variant.own_to_age) if variant.seen_only else ageb != "a0+"
+            not seen_up_to(stratum, variant.oldest_own(analysis))
+            if variant.seen_only
+            else ageb != "a0+"
         ):
             continue
         if variant.scope == "stratum":
@@ -221,7 +261,7 @@ def factor_table(residual, variant: Variant, df):
         if n >= cal.MIN_SCORED:
             q = (
                 _quantile(r, levels[key[0]])
-                if variant.floored_weight == 1.0
+                if not weighted
                 else float(np.quantile(r, levels[key[0]], weights=w, method="inverted_cdf"))
             )
             base[key] = 1.0 + (q - 1.0) * n / (n + cal.SHRINK)
@@ -317,7 +357,9 @@ def pooled_by_day(df: pd.DataFrame, a: dict) -> pd.DataFrame:
         if not train.any():
             continue
         _, factors, residual = fit_day(df, a, train, VARIANTS["shipped"])
-        tab = pd.DataFrame(residual, columns=["key", "band", "ageband", "ratio", "floored"])
+        tab = pd.DataFrame(
+            residual, columns=["key", "band", "ageband", "ratio", "floored", "widen"]
+        )
         tab["analysis"] = [k[0] for k in tab.key]
         tab["stratum"] = [k[1] for k in tab.key]
         for (analysis, band), g in tab.groupby(["analysis", "band"]):
@@ -344,7 +386,16 @@ def pooled_by_day(df: pd.DataFrame, a: dict) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def halves(r: pd.DataFrame) -> dict:
+def day_bootstrap(g: pd.DataFrame, boot: int, seed: int) -> tuple[float, float]:
+    by_day = g.groupby("as_of").hit.agg(["sum", "count"])
+    hits = by_day["sum"].to_numpy(dtype=float)
+    counts = by_day["count"].to_numpy(dtype=float)
+    pick = np.random.default_rng(seed).integers(0, len(hits), size=(boot, len(hits)))
+    cov = hits[pick].sum(axis=1) / counts[pick].sum(axis=1)
+    return float(np.quantile(cov, 0.025)), float(np.quantile(cov, 0.975))
+
+
+def halves(r: pd.DataFrame, boot: int = 2000, seed: int = 0) -> dict:
     days = np.sort(r.as_of.unique())
     median = days[len(days) // 2]
     r = r.assign(
@@ -359,7 +410,20 @@ def halves(r: pd.DataFrame) -> dict:
         ["analysis", "stratum", "late"]
     ):
         strata[(an, st, bool(late))] = (len(g), float(g.hit.mean()))
-    return {"age0": age0.to_dict(), "strata": strata}
+    seen = delay[delay.stratum.str.fullmatch(r"age=\d+d")]
+    seen = seen.assign(age=[age_of(s) for s in seen.stratum])
+    seen = seen[seen.age <= OLDEST_HALF_AGE]
+    ages = {
+        (int(h), int(age), bool(late)): (len(g), float(g.hit.mean()))
+        for (h, age, late), g in seen.groupby(["horizon", "age", "late"])
+    }
+    spread = {
+        (int(h), int(age)): day_bootstrap(g, boot, seed)
+        for (h, age), g in seen[seen.late & (seen.age <= OLDEST_BOOT_AGE)].groupby(
+            ["horizon", "age"]
+        )
+    }
+    return {"age0": age0.to_dict(), "strata": strata, "ages": ages, "late_spread": spread}
 
 
 def covers(lo, hi, x) -> np.ndarray:
@@ -400,8 +464,8 @@ def table(r: pd.DataFrame) -> dict:
     return out
 
 
-def run_variant(args: tuple[str, str]) -> tuple[str, dict, int]:
-    name, cache = args
+def run_variant(args: tuple[str, str, int, int]) -> tuple[str, dict, int]:
+    name, cache, boot, seed = args
     df = pd.read_parquet(cache)
     a = prepare(df)
     r = simulate(df, a, VARIANTS[name])
@@ -410,7 +474,7 @@ def run_variant(args: tuple[str, str]) -> tuple[str, dict, int]:
         r.c_hi, r.hi, rtol=1e-6, atol=1e-6
     )
     result = table(r)
-    result["halves"] = halves(r)
+    result["halves"] = halves(r, boot, seed)
     result["logged_range_mismatch"] = int((~exact).sum())
     result["logged_coverage_flips"] = mismatch
     return name, result, len(df)
@@ -437,7 +501,71 @@ def band_state(cov: float) -> str:
     return "below" if cov < BAND_LOW else "above" if cov > BAND_HIGH else "in"
 
 
-def render(dataset: str, results: dict[str, dict]) -> str:
+def leaving_from(ref: dict, res: dict) -> list[tuple[str, str, float]]:
+    was = {(a, s): band_state(c) for a, s, _, c in ref["strata"]}
+    return [
+        (a, s, c)
+        for a, s, _, c in res["strata"]
+        if was.get((a, s)) == "in" and band_state(c) != "in"
+    ]
+
+
+def stratum_label(analysis: str) -> str:
+    head = analysis.split("@")[0]
+    if "[" not in analysis:
+        return head
+    return f"{head}[{analysis.split('[')[-1][:-1]}]"
+
+
+def render_ages(results: dict[str, dict], reference: str) -> list[str]:
+    lines = [
+        "",
+        "Corrected coverage by seen age, early / late half, delay forecasts:",
+    ]
+    horizons = sorted({h for res in results.values() for h, _, _ in res["halves"]["ages"]})
+    for h in horizons:
+        ages = sorted(
+            {a for res in results.values() for hh, a, _ in res["halves"]["ages"] if hh == h}
+        )
+        lines += ["", f"{h}d:", ""]
+        lines += ["| Variant | " + " | ".join(f"age {a}" for a in ages) + " |"]
+        lines += ["|" + "---|" * (len(ages) + 1)]
+        for name, res in results.items():
+            got = res["halves"]["ages"]
+            cells = [
+                f"{100 * got[(h, a, False)][1]:.1f} / {100 * got[(h, a, True)][1]:.1f}"
+                if (h, a, False) in got and (h, a, True) in got
+                else "-"
+                for a in ages
+            ]
+            lines.append(f"| {name} | " + " | ".join(cells) + " |")
+    lines += [
+        "",
+        "Late half, day-bootstrap 95% interval, ages 0 to "
+        f"{OLDEST_BOOT_AGE} (resampling late as-of days):",
+        "",
+    ]
+    for name, res in results.items():
+        spread = res["halves"]["late_spread"]
+        got = res["halves"]["ages"]
+        cells = [
+            f"{h}d age {a} {100 * got[(h, a, True)][1]:.1f} [{100 * lo:.1f}, {100 * hi:.1f}]"
+            for (h, a), (lo, hi) in sorted(spread.items())
+        ]
+        lines.append(f"- {name}: " + "; ".join(cells))
+    lines += [
+        "",
+        f"Strata (>=200 forecasts) in band under {reference} that leave it, full sample:",
+        "",
+    ]
+    for name, res in results.items():
+        gone = leaving_from(results[reference], res)
+        named = "; ".join(f"{stratum_label(a)} {s} {100 * c:.1f}" for a, s, c in gone)
+        lines.append(f"- {name}: {len(gone)}" + (f" ({named})" if named else ""))
+    return lines
+
+
+def render(dataset: str, results: dict[str, dict], reference: str = "shipped") -> str:
     base = results["shipped"]
     lines = [f"## {dataset}", ""]
     horizons = sorted({k.split("|")[0] for k in base["per_age_seen"]}, key=lambda s: int(s[:-1]))
@@ -520,6 +648,7 @@ def render(dataset: str, results: dict[str, dict]) -> str:
             + " | ".join(f"{counts[0][i]} / {counts[1][i]}" for i in range(3))
             + " |"
         )
+    lines += render_ages(results, reference)
     lines += [
         "",
         "Weighted error and sum ratio per age against shipped:",
@@ -563,6 +692,10 @@ def main() -> None:
     ap.add_argument("--name", default="dataset")
     ap.add_argument("--out", type=Path)
     ap.add_argument("--by-day", type=Path)
+    ap.add_argument("--workers", type=int)
+    ap.add_argument("--reference", default="shipped")
+    ap.add_argument("--boot", type=int, default=2000)
+    ap.add_argument("--seed", type=int, default=0)
     args = ap.parse_args()
     if not args.cache.exists():
         load(args.warehouse).to_parquet(args.cache)
@@ -570,12 +703,14 @@ def main() -> None:
         frame = pd.read_parquet(args.cache)
         pooled_by_day(frame, prepare(frame)).to_csv(args.by_day, index=False)
     names = args.variants.split(",")
-    if "shipped" not in names:
-        names.insert(0, "shipped")
-    with ProcessPoolExecutor() as pool:
-        done = {n: r for n, r, _ in pool.map(run_variant, [(n, str(args.cache)) for n in names])}
+    for required in (args.reference, "shipped"):
+        if required not in names:
+            names.insert(0, required)
+    jobs = [(n, str(args.cache), args.boot, args.seed) for n in names]
+    with ProcessPoolExecutor(max_workers=args.workers) as pool:
+        done = {n: r for n, r, _ in pool.map(run_variant, jobs)}
     results = {n: done[n] for n in names}
-    text = render(args.name, results)
+    text = render(args.name, results, args.reference)
     print(text)
     if args.out:
         args.out.write_text(json.dumps(results, indent=1, default=str))

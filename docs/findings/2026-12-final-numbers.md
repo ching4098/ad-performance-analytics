@@ -46,3 +46,23 @@ The first is shipped. Its cost is that a single upload cannot be called final. T
 - **Not run.** GA360 (source not on this machine).
 
 Evidence. Scratch runs under the session's scratchpad `ef-final`: Conjura 4 series x 45 days (each day once, and restated 7), Conjura 20 series x 120 days restated 7, Criteo 30 days and GA4 91 days, each before (a clean checkout of `3181f0f`) and after. Tests: `tests/test_final_numbers.py`.
+
+## Correction (2026-12-11): GA4 figures rerun on the fixed loader
+
+The GA4 loader (`replay_ga4.py::load_events`) collapsed every purchase with transaction id `(not set)` into one conversion, so the GA4 replay behind this study read 4,475 conversions instead of 5,357 (see `2026-11-ga4-replay.md`). Criteo and Conjura are untouched. This section reruns `python scripts/replay_ga4.py` (91 days, restate 7) on the fixed loader with today's engine (main at ce35829), and recomputes the restatement evidence from that replay's ledger.
+
+**No verdict changed.** GA4 is still not final, so the engine still forecasts it. The claim this finding rests on, that the before-and-after scorecards are the same, compared two engines on the same loader and is not touched by the loader (not rerun: it needs a clean checkout of `3181f0f`).
+
+| GA4 claim | Original | Today's engine, old loader | Rerun |
+|---|---|---|---|
+| Scored forecasts / scorecard rows | 4,393 / 17 | 4,393 / 17 | 5,000 / 18 (adds the `conversions,short_history` totals stratum) |
+| Weighted corrected coverage | 78.58% | 84.20% | 82.54% |
+| Cells uploaded again, 7 or more days after delivery | 552 | 510 | 510 |
+| Cells that moved between first and latest version | 286 | 281 | 318 |
+| Conversions in those cells, first to latest | 2,248 to 3,283 | 2,202 to 3,231 | 2,636 to 3,850 |
+| Growth | up 46.0% | up 46.7% | up 46.1% |
+| Platform called final | no | no | no |
+
+- **"GA4 moved in 286 of 552 cells, up 46.0%; the test is exact so the engine never calls final a source that has moved":** the figures differ a little (my cell count is 510 against 552, from a slightly different reconstruction of the cell set; the old-loader column is the like-for-like comparison). The growth is the same (46.1%) and the engine still calls no GA4 platform final. Verdict unchanged.
+- **"GA4 78.58% weighted corrected coverage":** the absolute figure moves to 82.54% on 5,000 scored forecasts. The 78.58% was the November engine; today's engine on the old loader already reads 84.20%, so most of the shift is the engine, and the loader fix moves it down 1.7 points.
+- **The Conjura and Criteo rows, the "how the engine can know" argument and the limits:** unaffected by the GA4 loader.
