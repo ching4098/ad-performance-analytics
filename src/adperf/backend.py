@@ -18,6 +18,7 @@ from adperf.contract.types import (
     BriefPayload,
     CapabilitiesPayload,
     ChangesPayload,
+    Code,
     Empty,
     Envelope,
     ExplainPayload,
@@ -171,7 +172,12 @@ class Local:
         from adperf import engine
 
         with self.ledger() as con:
-            rec = engine.decide(con, recommendation_id, verdict, note=note)
+            try:
+                rec = engine.decide(con, recommendation_id, verdict, note=note)
+            except EmptyLedger:
+                raise
+            except ValueError as exc:
+                raise Refusal(Code.unknown_recommendation, str(exc), field="id") from None
             day = engine.latest_estimates_day(con) or date.today()
         return engine.decision_view(rec, day)
 
@@ -343,9 +349,10 @@ class Remote:
         return Envelope[ExplainPayload].model_validate_json(raw, extra="ignore")
 
     def decide(self, recommendation_id: str, verdict: Verdict, note: str | None) -> Envelope[Rec]:
-        status, raw = self.request(
-            "POST", "decision", {"id": recommendation_id, "verdict": verdict, "note": note}
-        )
+        body: dict[str, object] = {"id": recommendation_id, "verdict": verdict}
+        if note is not None:
+            body["note"] = note
+        status, raw = self.request("POST", "decision", body)
         if status == 200:
             return Envelope[Rec].model_validate_json(raw, extra="ignore")
         if status != 202:

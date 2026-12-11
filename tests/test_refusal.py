@@ -43,7 +43,7 @@ def test_a_refusal_survives_the_wire():
     refusal = Refusal(Code.binary_file, "a.csv is binary.", field="upload")
     payload = refusal.payload()
     wire = Envelope[RefusalPayload](
-        contract="1.11.0", command="uploads", as_of=date(2026, 12, 1), data=payload
+        contract="1.12.0", command="uploads", as_of=date(2026, 12, 1), data=payload
     ).model_dump_json()
     back = Envelope[RefusalPayload].model_validate_json(wire).data
     rebuilt = Refusal.from_payload(back)

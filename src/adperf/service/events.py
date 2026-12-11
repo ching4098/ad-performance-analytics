@@ -9,7 +9,6 @@ from adperf.contract.types import EventsPayload, JobChanged, LedgerChanged
 Event = JobChanged | LedgerChanged
 
 RING = 1000
-LONGEST_WAIT = 30.0
 
 
 class EventLog:
@@ -31,7 +30,7 @@ class EventLog:
             self._cond.notify_all()
 
     def since(self, after: int, wait: float) -> EventsPayload:
-        deadline = min(wait, LONGEST_WAIT) if wait > 0 else 0.0
+        deadline = wait
         with self._cond:
             self._cond.wait_for(lambda: self._last > after or self._closed, timeout=deadline)
             return EventsPayload(
