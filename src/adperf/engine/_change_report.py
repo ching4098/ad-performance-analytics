@@ -6,6 +6,9 @@ from typing import TYPE_CHECKING, Literal
 
 import numpy as np
 
+from adperf.contract.types import Code
+from adperf.errors import Refusal
+
 from . import _ledger
 from ._capability import Z80
 from ._changes import Call, ChangeDetection, _shrunk
@@ -76,7 +79,11 @@ def changes(
     day = _ledger.snapshot(con, as_of).as_of
     days = (day - since).days + 1 if since else 7
     if days < 1:
-        raise ValueError(f"--since {since} is after the day answered, {day}")
+        raise Refusal(
+            Code.since_after_answer,
+            f"since {since} is after the day answered, {day}.",
+            field="since",
+        )
     analysis = ChangeDetection(window_days=days)
     report = run(con, as_of=day, analyses=(analysis,))
     answers = [e for e in report.estimates if not e.is_prediction]

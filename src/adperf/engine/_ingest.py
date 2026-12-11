@@ -141,6 +141,13 @@ def prepare_upload(
             f"{file.name} has no rows with a date adperf can read.",
             field="upload",
         )
+    for name, header in (dimensions or {}).items():
+        if name.strip().casefold() not in mapped.matched:
+            raise Refusal(
+                Code.bad_text,
+                f"The breakdown {name} names the header {header!r}, which is not in {file.name}.",
+                field="dimensions",
+            )
     issues = [
         Issue.of(
             IssueCode.UNPARSED_NUMBERS,

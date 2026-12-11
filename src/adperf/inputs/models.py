@@ -92,16 +92,13 @@ class ChangesCommandParams(ChangesParams):
     show: ShowIn = Show(10)
 
 
-class UploadOptions(Params):
+class PreviewQuery(Params):
     repeated = frozenset({"dimension"})
+    name: UploadNameIn = limits.DEFAULT_UPLOAD_NAME
     platform: PlatformIn = AUTO
     known_at: KnownAtIn | None = None
     currency: Annotated[CurrencyIn | None, BeforeValidator(blank_is_absent)] = None
     dimensions: DimensionsIn = Field(default={}, alias="dimension")
-
-
-class PreviewQuery(UploadOptions):
-    name: UploadNameIn = limits.DEFAULT_UPLOAD_NAME
 
 
 class PreviewRequest(Body):

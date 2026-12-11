@@ -14,17 +14,25 @@ import typer
 from adperf import backend
 from adperf.config import get_settings
 from adperf.contract.render import text_of
-from adperf.contract.types import CONTRACT_VERSION, AnyEnvelope, Code, Envelope, RefusalPayload
-from adperf.errors import Refusal
+from adperf.contract.types import (
+    CONTRACT_VERSION,
+    AnyEnvelope,
+    Code,
+    Empty,
+    Envelope,
+    RefusalPayload,
+    Say,
+)
+from adperf.errors import EmptyLedger, Refusal, Unanswered
 from adperf.inputs.models import (
     AsOfParams,
     ChangesCommandParams,
     DecisionRequest,
     Params,
+    PreviewQuery,
     RecommendationsParams,
     RouteIdParams,
     RunParams,
-    UploadOptions,
 )
 from adperf.inputs.types import parse_query
 from adperf.platforms import AUTO, PLATFORMS
@@ -74,29 +82,51 @@ JsonOpt = typer.Option(False, "--json", help="Print the versioned JSON contract,
 DAY = "YYYY-MM-DD"
 
 
+LEDGER_HELD = (
+    "the ledger is in use by the adperf service or another process; "
+    "run `adperf service stop` and try again"
+)
+JsonAnswer = Envelope[RefusalPayload] | Envelope[Say] | Envelope[Empty]
+
+
 @contextmanager
 def _friendly_errors(as_json: bool = False, command: str = "") -> Iterator[None]:
     try:
         yield
-    except Refusal as refusal:
-        if as_json:
-            typer.echo(_refused(command, refusal).model_dump_json())
-        else:
-            typer.secho(f"error: {refusal}", fg=typer.colors.RED, err=True)
-        raise typer.Exit(refusal.exit) from refusal
     except Exception as exc:
         if not _reportable(exc):
             raise
-        if _ledger_held(exc):
-            typer.secho(
-                "error: the ledger is in use by the adperf service or another process; "
-                "run `adperf service stop` and try again",
-                fg=typer.colors.RED,
-                err=True,
-            )
+        answer = _json_answer(command, exc) if as_json else None
+        if answer is not None:
+            typer.echo(answer.model_dump_json())
         else:
-            typer.secho(f"error: {exc}", fg=typer.colors.RED, err=True)
-        raise typer.Exit(1) from exc
+            shown = LEDGER_HELD if _ledger_held(exc) else str(exc)
+            typer.secho(f"error: {shown}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(exc.exit if isinstance(exc, Refusal) else 1) from exc
+
+
+def _json_answer(command: str, exc: Exception) -> JsonAnswer | None:
+    today = date.today()
+    if isinstance(exc, Refusal):
+        return _refused(command, exc)
+    if _ledger_held(exc):
+        return _refused(command, Refusal(Code.ledger_locked))
+    if isinstance(exc, Unanswered):
+        return Envelope[Say](contract=CONTRACT_VERSION, command=command, as_of=today, data=exc.say)
+    if isinstance(exc, EmptyLedger):
+        return Envelope[Empty](
+            contract=CONTRACT_VERSION,
+            command=command,
+            as_of=today,
+            data=exc.empty or _empty_answer(),
+        )
+    return None
+
+
+def _empty_answer() -> Empty:
+    from adperf import engine
+
+    return Empty(state="empty", reason=engine.empty_reason())
 
 
 def _refused(command: str, refusal: Refusal) -> Envelope[RefusalPayload]:
@@ -211,7 +241,7 @@ def load(
 
 @ingest_app.command("upload")
 def ingest_upload(
-    file: Path = typer.Argument(..., exists=True, dir_okay=False),
+    file: Path = typer.Argument(..., help="The export to read."),
     platform: str = typer.Option(AUTO, help=f"auto, or one of: {', '.join(PLATFORMS)}"),
     currency: str | None = typer.Option(None, help="Currency if the export doesn't say."),
     mapping: Path | None = typer.Option(None, help="Custom mapping YAML."),
@@ -232,7 +262,7 @@ def ingest_upload(
     """Show how an ad platform export is read, then (after you confirm) append it to the ledger."""
     with _friendly_errors(as_json, "upload.preview"):
         options = _parsed(
-            UploadOptions,
+            PreviewQuery,
             platform=platform,
             known_at=known_at,
             currency=currency,

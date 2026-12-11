@@ -1,6 +1,4 @@
 {
- "cmd.other.analyze_ctr_unknown_dataset": "CRASH",
- "cmd.upload.dimension.missing_header": "SILENT",
  "config.dotenv.binary": "CRASH",
  "config.dotenv.invalid_utf8": "CRASH",
  "config.init.backoff_max_below_base": "SILENT",
@@ -50,7 +48,6 @@
  "file.service.name_starts_total": "SILENT",
  "file.service.spend_1e308": "SILENT",
  "file.service.spend_inf": "SILENT",
- "http.preview.dimension.missing_header": "SILENT",
  "http.transport.malformed.header_with_nul": "SILENT",
  "http.transport.malformed.header_without_colon": "SILENT",
  "ledger.command.directory_at_path": "CRASH",

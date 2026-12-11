@@ -3,7 +3,7 @@ from __future__ import annotations
 import http.client
 import json
 from collections.abc import Callable, Iterator, Sequence
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -33,10 +33,19 @@ from adperf.contract.types import (
     UploadCommitted,
     UploadPreview,
 )
-from adperf.errors import EmptyLedger, Refusal
-from adperf.inputs.models import UploadOptions
-from adperf.inputs.types import AsOf, Day, Limit, Note, RecommendationId, RouteId, Show
-from adperf.service import client, state
+from adperf.errors import EmptyLedger, Refusal, Unanswered
+from adperf.inputs.models import PreviewQuery
+from adperf.inputs.types import (
+    AsOf,
+    Day,
+    Limit,
+    Note,
+    RecommendationId,
+    RouteId,
+    Show,
+    check_window,
+)
+from adperf.service import client, say, state
 
 if TYPE_CHECKING:
     import duckdb
@@ -95,7 +104,7 @@ class Backend(Protocol):
     def upload(
         self,
         file: Path,
-        options: UploadOptions,
+        options: PreviewQuery,
         mapping: Path | None,
     ) -> Upload: ...
 
@@ -146,6 +155,8 @@ class Local:
         from adperf import engine
 
         with self.ledger() as con:
+            with suppress(EmptyLedger):
+                check_window(as_of, since, lambda: engine.latest_upload_day(con))
             return engine.answer_changes(con, as_of=as_of, since=since)
 
     def track_record(self, as_of: AsOf | None) -> Envelope[TrackRecordPayload]:
@@ -164,7 +175,10 @@ class Local:
         from adperf import engine
 
         with self.ledger() as con:
-            return engine.explain_view(con, estimate_id)
+            try:
+                return engine.explain_view(con, estimate_id)
+            except ValueError as exc:
+                raise Unanswered(say.refusal("no_such_estimate", str(exc))) from None
 
     def decide(
         self, recommendation_id: RecommendationId, verdict: Verdict, note: Note | None
@@ -174,7 +188,7 @@ class Local:
         with self.ledger() as con:
             try:
                 rec = engine.decide(con, recommendation_id, verdict, note=note)
-            except EmptyLedger:
+            except (EmptyLedger, Refusal):
                 raise
             except ValueError as exc:
                 raise Refusal(Code.unknown_recommendation, str(exc), field="id") from None
@@ -184,7 +198,7 @@ class Local:
     def upload(
         self,
         file: Path,
-        options: UploadOptions,
+        options: PreviewQuery,
         mapping: Path | None,
     ) -> Upload:
         from adperf import engine
@@ -216,7 +230,9 @@ def _refusal(raw: bytes) -> ValueError:
         return ValueError("the service sent an answer adperf could not read")
     if isinstance(env.data, RefusalPayload):
         return Refusal.from_payload(env.data)
-    return ValueError(env.data.text if isinstance(env.data, Say) else env.data.say.text)
+    if isinstance(env.data, Say):
+        return Unanswered(env.data)
+    return ValueError(env.data.say.text)
 
 
 @dataclass
@@ -311,11 +327,8 @@ class Remote:
             status, raw = self.request("GET", target)
             if status == 200:
                 if _is_empty(raw):
-                    raise EmptyLedger(
-                        Envelope[Empty]
-                        .model_validate_json(raw, extra="ignore")
-                        .data.reason.say.text
-                    )
+                    empty = Envelope[Empty].model_validate_json(raw, extra="ignore").data
+                    raise EmptyLedger(empty.reason.say.text, empty)
                 return model.model_validate_json(raw, extra="ignore")
             if status != 202:
                 raise _refusal(raw)
@@ -361,7 +374,7 @@ class Remote:
     def upload(
         self,
         file: Path,
-        options: UploadOptions,
+        options: PreviewQuery,
         mapping: Path | None,
     ) -> Upload:
         body: dict[str, object] = {

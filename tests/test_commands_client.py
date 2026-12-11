@@ -181,13 +181,14 @@ def test_decisions_through_the_service_print_what_the_in_process_commands_print(
     rec_id = json.loads(_cmd("run", "--json").stdout)["data"]["recommendations"][0][
         "recommendation_id"
     ]
-    local = {v: _cmd("recommend", v, rec_id) for v in ("approve", "reject")}
+    verbs = ("approve", "undo", "reject", "undo")
+    local = [_cmd("recommend", v, rec_id) for v in verbs]
     unknown = _cmd("recommend", "approve", "zzzz")
-    assert all(r.exit_code == 0 for r in local.values()) and unknown.exit_code == 2
+    assert all(r.exit_code == 0 for r in local) and unknown.exit_code == 2
 
     start_service()
     hold_ledger(monkeypatch)
-    for verb, expected in local.items():
+    for verb, expected in zip(verbs, local, strict=True):
         served = _cmd("recommend", verb, rec_id)
         assert (served.exit_code, served.stdout) == (0, expected.stdout)
     refused = _cmd("recommend", "approve", "zzzz")
@@ -202,14 +203,15 @@ def test_a_decision_that_outlives_the_wait_prints_the_recommendation_as_recorded
         "recommendation_id"
     ]
     prefix = rec_id[:6]
-    local = [_cmd("recommend", "approve", prefix), _cmd("recommend", "reject", prefix)]
+    verbs = ("approve", "undo", "reject", "undo")
+    local = [_cmd("recommend", v, prefix) for v in verbs]
     assert all(r.exit_code == 0 for r in local)
     assert rec_id in local[0].stdout
 
     start_service()
     hold_ledger(monkeypatch)
     monkeypatch.setattr(routes, "DECISION_WAIT", 0.0)
-    served = [_cmd("recommend", "approve", prefix), _cmd("recommend", "reject", prefix)]
+    served = [_cmd("recommend", v, prefix) for v in verbs]
 
     assert [(r.exit_code, r.stdout) for r in served] == [(r.exit_code, r.stdout) for r in local]
 

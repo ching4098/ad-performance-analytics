@@ -8,6 +8,8 @@ from typer.testing import CliRunner
 
 from adperf import engine
 from adperf.commands import app
+from adperf.contract.types import Code
+from adperf.errors import Refusal
 from adperf.ledger import connect_ledger
 from tests.conftest import FIXTURES
 from tests.synthetic import CAMPAIGNS, IMPRESSIONS_PER_CLICK, day, day_exports
@@ -144,18 +146,26 @@ def test_undoing_a_pick_nobody_decided_leaves_it_pending(ledger):
     assert engine.brief(ledger, as_of=day(8), limit=1).items == (top,)
 
 
-def test_changing_a_verdict_makes_that_pick_the_newest_decision(ledger):
+def test_a_verdict_changes_only_through_an_undo_and_that_makes_it_the_newest_decision(ledger):
     _ingest(ledger, range(9))
     engine.run(ledger, as_of=day(8))
     a, b = _ids(engine.brief(ledger, as_of=day(8), limit=2).items)
     engine.decide(ledger, a, "approved", as_of=day(8))
     engine.decide(ledger, b, "approved", as_of=day(8))
-    engine.decide(ledger, a, "rejected", as_of=day(8))
+    with pytest.raises(Refusal, match="already approved") as refused:
+        engine.decide(ledger, a, "rejected", as_of=day(8))
+    assert refused.value.code is Code.already_decided
+    assert _decided(ledger) == [(b, "approved"), (a, "approved")]
 
+    engine.decide(ledger, a, "pending", as_of=day(8))
+    engine.decide(ledger, a, "rejected", as_of=day(8))
+    assert _decided(ledger) == [(a, "rejected"), (b, "approved")]
+    engine.decide(ledger, b, "approved", as_of=day(8))
     assert _decided(ledger) == [(a, "rejected"), (b, "approved")]
 
     for verdict in ("approved", "rejected", "approved", "rejected"):
-        for rid in (b, a, b):
+        for rid in (b, a):
+            engine.decide(ledger, rid, "pending", as_of=day(8))
             engine.decide(ledger, rid, verdict, as_of=day(8))
             assert _decided(ledger)[0] == (rid, verdict)
 

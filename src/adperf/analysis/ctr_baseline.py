@@ -111,13 +111,16 @@ def run_on_warehouse(
     seed: int = 0,
     **kw: Any,
 ) -> CtrBaselineResult:
-    rows = con.execute(
-        "WITH events_of_dataset AS ("
-        "  SELECT * FROM marts.fct_ctr_events WHERE dataset = ?"
-        ") SELECT label, split, features FROM events_of_dataset"
-        f"{sample_clause(limit, seed)}",
-        [dataset],
-    ).fetchall()
+    try:
+        rows = con.execute(
+            "WITH events_of_dataset AS ("
+            "  SELECT * FROM marts.fct_ctr_events WHERE dataset = ?"
+            ") SELECT label, split, features FROM events_of_dataset"
+            f"{sample_clause(limit, seed)}",
+            [dataset],
+        ).fetchall()
+    except duckdb.CatalogException:
+        rows = []
     if not rows:
         raise ValueError(f"no rows for dataset {dataset!r}; run `adperf build` first")
     labels = np.array([r[0] for r in rows], dtype=int)

@@ -21,7 +21,6 @@ from adperf.inputs.models import (
     RecommendationsParams,
     RouteIdParams,
     RunParams,
-    UploadOptions,
 )
 from adperf.inputs.types import (
     CurrencyIn,
@@ -56,7 +55,6 @@ __all__ = [
     "RecommendationsParams",
     "RouteIdParams",
     "RunParams",
-    "UploadOptions",
 ]
 
 

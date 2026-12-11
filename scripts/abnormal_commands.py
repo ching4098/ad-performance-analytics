@@ -177,6 +177,15 @@ def option_cases() -> Iterator[Case]:
                 lambda w, v=value: ["changes", f"--since={resolved(v, w)}"],
                 group=f"changes|since={name}",
             )
+    yield cmd(
+        "cmd.changes.since_after_as_of",
+        "command changes",
+        "option.since",
+        "since later than as_of",
+        "refuse",
+        ["changes", "--since=2098-06-01"],
+        group="changes|since_after_as_of",
+    )
     for name, value, expect in COMMAND_NUMBERS:
         yield cmd(
             f"cmd.run.show.{name}",

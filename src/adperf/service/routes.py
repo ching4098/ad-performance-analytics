@@ -331,6 +331,8 @@ def decision(svc: Service, body: DecisionRequest, req: Request) -> Reply:
     record.finished.wait(DECISION_WAIT)
     if record.state == "failed":
         text = record.wire().say.text
+        if isinstance(record.error, errors.Refusal):
+            raise record.error
         if isinstance(record.error, ValueError):
             raise errors.Refusal(Code.unknown_recommendation, text, field="id")
         raise Refusal(500, "decision_failed", text)

@@ -4,13 +4,21 @@ from collections.abc import Mapping
 from enum import StrEnum
 from typing import NamedTuple
 
-from adperf.contract.types import Code, NextStep, RefusalPayload, Say
+from adperf.contract.types import Code, Empty, NextStep, RefusalPayload, Say
 
 ENVIRONMENT_PREFIXES = ("ledger_", "config_", "service_")
 
 
 class EmptyLedger(ValueError):
-    pass
+    def __init__(self, text: str, empty: Empty | None = None) -> None:
+        super().__init__(text)
+        self.empty = empty
+
+
+class Unanswered(ValueError):
+    def __init__(self, say: Say) -> None:
+        super().__init__(say.text)
+        self.say = say
 
 
 class NextStepKind(StrEnum):
