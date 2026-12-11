@@ -23,8 +23,10 @@ def main() -> None:
     args = ap.parse_args()
     con = duckdb.connect(str(args.warehouse))
     con.execute("DELETE FROM engine.decisions")
-    first = con.execute("SELECT min(as_of) FROM engine.estimates").fetchone()[0]
-    last = con.execute("SELECT max(as_of) FROM engine.estimates").fetchone()[0]
+    row = con.execute("SELECT min(as_of), max(as_of) FROM engine.estimates").fetchone()
+    if row is None or row[0] is None:
+        raise SystemExit("engine.estimates has no rows: pass a replay warehouse")
+    first, last = row
     held_back, seconds = [], []
     for d in range(args.max_day + 1):
         day = first + timedelta(days=d)
