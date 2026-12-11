@@ -26,6 +26,7 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "libc",
+ "regress",
  "serde",
  "serde_json",
  "sha1",

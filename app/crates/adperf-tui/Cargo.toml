@@ -19,3 +19,6 @@ serde_json.workspace = true
 
 [dev-dependencies]
 adperf-client = { path = "../adperf-client", features = ["testing"] }
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)"] }

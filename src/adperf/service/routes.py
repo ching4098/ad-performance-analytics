@@ -1,15 +1,12 @@
 from __future__ import annotations
 
-import math
 import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal, TypeVar
+from typing import TYPE_CHECKING, Any
 from urllib.parse import parse_qs
-
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from adperf import __version__, engine, errors
 from adperf.contract.types import (
@@ -29,26 +26,38 @@ from adperf.contract.types import (
     StaleAnswer,
     UploadCommitted,
 )
-from adperf.inputs.limits import MAX_UPLOAD
-from adperf.platforms import AUTO
+from adperf.inputs.limits import MAX_BODY, MAX_UPLOAD
+from adperf.inputs.params import (
+    AsOfParams,
+    Body,
+    CampaignParams,
+    ChangesParams,
+    CommitRequest,
+    DecisionRequest,
+    EventsParams,
+    HomeParams,
+    NoParams,
+    Params,
+    PreviewQuery,
+    PreviewRequest,
+    RecommendationsParams,
+    RouteIdParams,
+    RunParams,
+)
+from adperf.inputs.types import check_window, parse_body, parse_query
 
 from . import say
 from .jobs import Done
+
+JSON = "application/json"
+STREAM = "application/octet-stream"
 
 if TYPE_CHECKING:
     import duckdb
 
     from .app import Service
 
-MAX_BODY = 1024 * 1024
 DECISION_WAIT = 2.0
-
-
-class Body(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-
-M = TypeVar("M", bound=Body)
 
 
 class Refusal(Exception):
@@ -60,49 +69,8 @@ class Refusal(Exception):
 
 @dataclass(frozen=True)
 class Request:
-    query: dict[str, list[str]]
-    arg: str | None
     content_type: str
     body: Callable[[], bytes]
-
-    def one(self, name: str) -> str | None:
-        values = self.query.get(name)
-        return values[-1] if values else None
-
-    def day(self, name: str) -> date | None:
-        raw = self.one(name)
-        if raw is None:
-            return None
-        try:
-            return date.fromisoformat(raw)
-        except ValueError:
-            raise Refusal(400, "bad_date", f"{name} must be a day like 2026-03-02") from None
-
-    def number(self, name: str, default: int) -> int:
-        raw = self.one(name)
-        try:
-            return default if raw is None else int(raw)
-        except ValueError:
-            raise Refusal(400, "bad_number", f"{name} must be a whole number") from None
-
-    def seconds(self, name: str) -> float:
-        raw = self.one(name)
-        try:
-            value = 0.0 if raw is None else float(raw)
-        except ValueError:
-            value = math.nan
-        if not math.isfinite(value) or value < 0:
-            raise Refusal(400, "bad_number", f"{name} must be a number of seconds, 0 or more")
-        return value
-
-    def json(self, model: type[M]) -> M:
-        try:
-            return model.model_validate_json(self.body())
-        except ValidationError as exc:
-            detail = "; ".join(
-                f"{'.'.join(str(p) for p in e['loc'])}: {e['msg']}" for e in exc.errors()
-            )
-            raise Refusal(400, "bad_body", detail) from None
 
 
 @dataclass(frozen=True)
@@ -112,15 +80,42 @@ class Reply:
     after: Callable[[], None] | None = None
 
 
-Handler = Callable[["Service", Request], Reply]
+Handler = Callable[["Service", Any, Request], Reply]
 
 
 @dataclass(frozen=True)
 class Route:
     handler: Handler
+    params: type[Params]
     accepts: tuple[str, ...] = ()
     max_body: int = MAX_BODY
     command: str | None = None
+    stream: type[Params] | None = None
+
+    def build(
+        self,
+        query: dict[str, list[str]],
+        arg: str | None,
+        request: Request,
+        today: date,
+    ) -> Params:
+        if issubclass(self.params, Body) and request.content_type == JSON:
+            return parse_body(self.params, request.body(), today=today)
+        model = self.stream if self.stream and request.content_type != JSON else self.params
+        named = {field.alias or key for key, field in model.model_fields.items()}
+        values: dict[str, Any] = {}
+        for name, found in query.items():
+            if name in model.repeated:
+                values[name] = found
+            elif len(found) > 1 and name in named:
+                raise errors.Refusal(
+                    Code.bad_body, f"{name} was given {len(found)} times; give it once.", field=name
+                )
+            else:
+                values[name] = found[-1]
+        if arg is not None:
+            values["id"] = arg
+        return parse_query(model, values, today=today)
 
 
 def _today(command: str, data: Say) -> Envelope[Say]:
@@ -139,7 +134,7 @@ def _outcome_envelope(job: Job | FinishedJob) -> Envelope[Job] | Envelope[Finish
     return _job_envelope(job)
 
 
-def hello(svc: Service, req: Request) -> Reply:
+def hello(svc: Service, params: NoParams, req: Request) -> Reply:
     return Reply(
         200,
         Envelope[HelloPayload](
@@ -227,61 +222,62 @@ def _answer[E: Envelope](
     )
 
 
-def run(svc: Service, req: Request) -> Reply:
-    return _answer(svc, "run", engine.plan_run(as_of=req.day("as_of"), show=req.number("show", 10)))
+def run(svc: Service, params: RunParams, req: Request) -> Reply:
+    return _answer(svc, "run", engine.plan_run(as_of=params.as_of, show=params.show))
 
 
-def track_record(svc: Service, req: Request) -> Reply:
-    return _answer(svc, "track-record", engine.plan_track_record(as_of=req.day("as_of")))
+def track_record(svc: Service, params: AsOfParams, req: Request) -> Reply:
+    return _answer(svc, "track-record", engine.plan_track_record(as_of=params.as_of))
 
 
-def readiness(svc: Service, req: Request) -> Reply:
-    return _answer(svc, "readiness", engine.plan_capabilities(as_of=req.day("as_of")))
+def readiness(svc: Service, params: AsOfParams, req: Request) -> Reply:
+    return _answer(svc, "readiness", engine.plan_capabilities(as_of=params.as_of))
 
 
-def recommendations(svc: Service, req: Request) -> Reply:
+def recommendations(svc: Service, params: RecommendationsParams, req: Request) -> Reply:
     return _answer(
-        svc,
-        "recommendations",
-        engine.plan_brief(as_of=req.day("as_of"), limit=req.number("limit", 5)),
+        svc, "recommendations", engine.plan_brief(as_of=params.as_of, limit=params.limit)
     )
 
 
-def changes(svc: Service, req: Request) -> Reply:
-    return _answer(
-        svc, "changes", engine.plan_changes(as_of=req.day("as_of"), since=req.day("since"))
-    )
-
-
-def home(svc: Service, req: Request) -> Reply:
-    limit, offset = req.number("limit", 50), req.number("offset", 0)
-    if limit < 1 or offset < 0:
-        raise Refusal(400, "bad_number", "limit must be 1 or more and offset 0 or more")
-    return _answer(
-        svc, "home", engine.plan_home(as_of=req.day("as_of"), limit=limit, offset=offset)
-    )
-
-
-def campaign(svc: Service, req: Request) -> Reply:
-    assert req.arg is not None
-    return _answer(svc, "campaign", engine.plan_campaign(req.arg, as_of=req.day("as_of")), req.arg)
-
-
-def segments(svc: Service, req: Request) -> Reply:
-    assert req.arg is not None
-    return _answer(svc, "segments", engine.plan_segments(req.arg, as_of=req.day("as_of")), req.arg)
-
-
-def why(svc: Service, req: Request) -> Reply:
-    assert req.arg is not None
+def _check_window(svc: Service, params: ChangesParams) -> None:
     with svc.reader() as cur:
         try:
-            return Reply(200, engine.explain_view(cur, req.arg))
+            check_window(params.as_of, params.since, lambda: engine.latest_upload_day(cur))
+        except engine.EmptyLedger:
+            return
+
+
+def changes(svc: Service, params: ChangesParams, req: Request) -> Reply:
+    _check_window(svc, params)
+    return _answer(svc, "changes", engine.plan_changes(as_of=params.as_of, since=params.since))
+
+
+def home(svc: Service, params: HomeParams, req: Request) -> Reply:
+    return _answer(
+        svc,
+        "home",
+        engine.plan_home(as_of=params.as_of, limit=params.limit, offset=params.offset),
+    )
+
+
+def campaign(svc: Service, params: CampaignParams, req: Request) -> Reply:
+    return _answer(svc, "campaign", engine.plan_campaign(params.id, as_of=params.as_of), params.id)
+
+
+def segments(svc: Service, params: CampaignParams, req: Request) -> Reply:
+    return _answer(svc, "segments", engine.plan_segments(params.id, as_of=params.as_of), params.id)
+
+
+def why(svc: Service, params: RouteIdParams, req: Request) -> Reply:
+    with svc.reader() as cur:
+        try:
+            return Reply(200, engine.explain_view(cur, params.id))
         except ValueError as exc:
             raise Refusal(404, "no_such_estimate", str(exc)) from None
 
 
-def jobs(svc: Service, req: Request) -> Reply:
+def jobs(svc: Service, params: NoParams, req: Request) -> Reply:
     return Reply(
         200,
         Envelope[JobsPayload](
@@ -293,46 +289,35 @@ def jobs(svc: Service, req: Request) -> Reply:
     )
 
 
-def uploads(svc: Service, req: Request) -> Reply:
-    as_of = req.day("as_of")
+def uploads(svc: Service, params: AsOfParams, req: Request) -> Reply:
     with svc.reader() as cur:
         try:
-            return Reply(200, engine.uploads_view(cur, as_of=as_of))
+            return Reply(200, engine.uploads_view(cur, as_of=params.as_of))
         except engine.EmptyLedger:
-            return Reply(200, _empty("uploads", as_of))
+            return Reply(200, _empty("uploads", params.as_of))
 
 
-def job(svc: Service, req: Request) -> Reply:
-    assert req.arg is not None
-    record = svc.jobs.get(req.arg)
+def job(svc: Service, params: RouteIdParams, req: Request) -> Reply:
+    record = svc.jobs.get(params.id)
     if record is None:
-        raise Refusal(404, "no_such_job", f"no job {req.arg!r}")
+        raise Refusal(404, "no_such_job", f"no job {params.id!r}")
     with svc.reader() as cur:
         return Reply(200, _outcome_envelope(record.outcome(cur)))
 
 
-def events(svc: Service, req: Request) -> Reply:
+def events(svc: Service, params: EventsParams, req: Request) -> Reply:
     return Reply(
         200,
         Envelope[EventsPayload](
             contract=CONTRACT_VERSION,
             command="events",
             as_of=date.today(),
-            data=svc.events.since(req.number("after", 0), req.seconds("wait")),
+            data=svc.events.since(params.after, params.wait),
         ),
     )
 
 
-class DecisionRequest(Body):
-    id: str
-    verdict: Literal["pending", "approved", "rejected"]
-    note: str | None = None
-    as_of: date | None = None
-
-
-def decision(svc: Service, req: Request) -> Reply:
-    body = req.json(DecisionRequest)
-
+def decision(svc: Service, body: DecisionRequest, req: Request) -> Reply:
     def work(con: duckdb.DuckDBPyConnection) -> Done:
         rec = engine.decide(con, body.id, body.verdict, as_of=body.as_of, note=body.note)
         day = body.as_of or engine.latest_estimates_day(con) or date.today()
@@ -347,40 +332,22 @@ def decision(svc: Service, req: Request) -> Reply:
     if record.state == "failed":
         text = record.wire().say.text
         if isinstance(record.error, ValueError):
-            raise Refusal(404, "no_such_recommendation", text)
+            raise errors.Refusal(Code.unknown_recommendation, text, field="id")
         raise Refusal(500, "decision_failed", text)
     if record.state == "done":
         return Reply(200, record.value)
     return Reply(202, _job_envelope(record.wire()))
 
 
-class PreviewRequest(Body):
-    path: str
-    platform: str = AUTO
-    known_at: date | None = None
-    currency: str | None = None
-    dimensions: dict[str, str] = {}
-
-
-def _dimensions(items: list[str]) -> dict[str, str]:
-    parsed: dict[str, str] = {}
-    for item in items:
-        key, sep, value = item.partition("=")
-        if not sep or not key:
-            raise Refusal(400, "bad_dimension", f"dimension must be name=Header, got {item!r}")
-        parsed[key.strip()] = value.strip()
-    return parsed
-
-
-def _prepared(svc: Service, file: Path, request: PreviewRequest) -> Reply:
+def _prepared(svc: Service, file: Path, request: PreviewRequest | PreviewQuery) -> Reply:
     prepared = engine.prepare_upload(
         file,
         platform=request.platform,
-        known_at=request.known_at or date.today(),
+        known_at=request.known_at or svc.today(),
         currency=request.currency,
         mapping=None,
         dimensions=request.dimensions,
-        today=date.today(),
+        today=svc.today(),
     )
     with svc.reader() as cur:
         prepared = engine.note_overlap(cur, prepared)
@@ -392,39 +359,28 @@ def _prepared(svc: Service, file: Path, request: PreviewRequest) -> Reply:
     )
 
 
-def preview(svc: Service, req: Request) -> Reply:
-    if req.content_type == "application/json":
-        request = req.json(PreviewRequest)
-        file = Path(request.path)
+def preview(svc: Service, params: PreviewRequest | PreviewQuery, req: Request) -> Reply:
+    if isinstance(params, PreviewRequest):
+        file = Path(params.path)
         if not file.is_file():
             raise errors.Refusal(
-                Code.unreadable_file, f"{request.path} is not a file.", field="path"
+                Code.unreadable_file, f"{params.path} is not a file.", field="path"
             )
-        return _prepared(svc, file, request)
-    request = PreviewRequest(
-        path="",
-        platform=req.one("platform") or AUTO,
-        known_at=req.day("known_at"),
-        currency=req.one("currency"),
-        dimensions=_dimensions(req.query.get("dimension", [])),
-    )
-    name = Path(req.one("name") or "upload.csv").name
+        return _prepared(svc, file, params)
+    name = Path(params.name).name
     with tempfile.TemporaryDirectory() as tmp:
         file = Path(tmp) / name
         try:
             handle = file.open("xb")
         except (OSError, ValueError):
-            raise Refusal(
-                400, "bad_name", f"{name!r} is not a file name this system accepts"
+            raise errors.Refusal(
+                Code.bad_text,
+                f"name {name!r} is not a file name this system accepts.",
+                field="name",
             ) from None
         with handle:
             handle.write(req.body())
-        return _prepared(svc, file, request)
-
-
-class CommitRequest(Body):
-    upload_id: str
-    accepted: list[engine.IssueCode] = Field(default_factory=list)
+        return _prepared(svc, file, params)
 
 
 def _committed(
@@ -434,8 +390,7 @@ def _committed(
     return engine.upload_written_view(report.upload_id, known_at, rows if report.rows else 0)
 
 
-def commit(svc: Service, req: Request) -> Reply:
-    body = req.json(CommitRequest)
+def commit(svc: Service, body: CommitRequest, req: Request) -> Reply:
     prepared = svc.prepared(body.upload_id)
     if prepared is None:
         raise errors.Refusal(Code.unknown_upload, "That upload is not waiting to be written.")
@@ -456,31 +411,31 @@ def commit(svc: Service, req: Request) -> Reply:
     return Reply(202, _job_envelope(record.wire()))
 
 
-def shutdown(svc: Service, req: Request) -> Reply:
+def shutdown(svc: Service, params: NoParams, req: Request) -> Reply:
     return Reply(202, _today("shutdown", say.STOPPING), after=svc.stop_soon)
 
 
 ROUTES: dict[tuple[str, str], Route] = {
-    ("GET", "hello"): Route(hello),
-    ("GET", "run"): Route(run),
-    ("GET", "track-record"): Route(track_record),
-    ("GET", "readiness"): Route(readiness),
-    ("GET", "recommendations"): Route(recommendations),
-    ("GET", "changes"): Route(changes),
-    ("GET", "home"): Route(home),
-    ("GET", "campaigns/*"): Route(campaign, command="campaign"),
-    ("GET", "segments/*"): Route(segments),
-    ("GET", "why/*"): Route(why),
-    ("GET", "jobs"): Route(jobs),
-    ("GET", "jobs/*"): Route(job),
-    ("GET", "uploads"): Route(uploads),
-    ("GET", "events"): Route(events),
-    ("POST", "decision"): Route(decision, ("application/json",)),
+    ("GET", "hello"): Route(hello, NoParams),
+    ("GET", "run"): Route(run, RunParams),
+    ("GET", "track-record"): Route(track_record, AsOfParams),
+    ("GET", "readiness"): Route(readiness, AsOfParams),
+    ("GET", "recommendations"): Route(recommendations, RecommendationsParams),
+    ("GET", "changes"): Route(changes, ChangesParams),
+    ("GET", "home"): Route(home, HomeParams),
+    ("GET", "campaigns/*"): Route(campaign, CampaignParams, command="campaign"),
+    ("GET", "segments/*"): Route(segments, CampaignParams),
+    ("GET", "why/*"): Route(why, RouteIdParams),
+    ("GET", "jobs"): Route(jobs, NoParams),
+    ("GET", "jobs/*"): Route(job, RouteIdParams),
+    ("GET", "uploads"): Route(uploads, AsOfParams),
+    ("GET", "events"): Route(events, EventsParams),
+    ("POST", "decision"): Route(decision, DecisionRequest, (JSON,)),
     ("POST", "uploads/preview"): Route(
-        preview, ("application/json", "application/octet-stream"), MAX_UPLOAD
+        preview, PreviewRequest, (JSON, STREAM), MAX_UPLOAD, stream=PreviewQuery
     ),
-    ("POST", "uploads/commit"): Route(commit, ("application/json",)),
-    ("POST", "shutdown"): Route(shutdown, ("application/json",)),
+    ("POST", "uploads/commit"): Route(commit, CommitRequest, (JSON,)),
+    ("POST", "shutdown"): Route(shutdown, NoParams, (JSON,)),
 }
 
 

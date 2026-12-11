@@ -8,9 +8,11 @@ use adperf_client::service::Reply;
 use adperf_client::upload::{
     Chosen, Generation, Overrides, Rejection, UploadPlatform, Uploads, validate,
 };
+use adperf_tui::confirm::Confirm;
+use adperf_tui::keymap::Action;
 use adperf_tui::model::{Effect, Load, Msg, Screen, ServiceState};
 use adperf_tui::reading;
-use adperf_tui::sheet::{Purpose, Sheet};
+use adperf_tui::sheet::{Exit, Purpose, Sheet};
 use adperf_tui::theme::Theme;
 use adperf_tui::upload::{Stage, UploadMsg};
 use common::*;
@@ -1005,4 +1007,22 @@ mod flow {
             }
         }
     }
+}
+
+#[test]
+fn sending_a_decision_again_clears_the_problem_from_the_last_attempt() {
+    let mut confirm = Confirm::new("r-1".to_owned(), Verdict::Approved, String::new());
+    confirm.problem = Some("The service did not answer.".to_owned());
+    let mut effects = Vec::new();
+    assert_eq!(confirm.act(Action::Flip, &mut effects), Exit::Stay);
+    assert_eq!(confirm.act(Action::Accept, &mut effects), Exit::Sent);
+    assert!(confirm.problem.is_none());
+    assert!(confirm.sending);
+    assert_eq!(
+        effects,
+        vec![Effect::Decide {
+            id: "r-1".to_owned(),
+            verdict: Verdict::Approved,
+        }]
+    );
 }
