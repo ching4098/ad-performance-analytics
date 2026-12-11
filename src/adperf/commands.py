@@ -5,7 +5,7 @@ import subprocess
 import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import date, datetime
+from datetime import date
 from pathlib import Path
 from typing import TYPE_CHECKING, NoReturn
 
@@ -14,8 +14,19 @@ import typer
 from adperf import backend
 from adperf.config import get_settings
 from adperf.contract.render import text_of
-from adperf.contract.types import AnyEnvelope, Code
+from adperf.contract.types import CONTRACT_VERSION, AnyEnvelope, Code, Envelope, RefusalPayload
 from adperf.errors import Refusal
+from adperf.inputs.models import (
+    AsOfParams,
+    ChangesCommandParams,
+    DecisionRequest,
+    Params,
+    RecommendationsParams,
+    RouteIdParams,
+    RunParams,
+    UploadOptions,
+)
+from adperf.inputs.types import parse_query
 from adperf.platforms import AUTO, PLATFORMS
 
 if TYPE_CHECKING:
@@ -60,14 +71,18 @@ app.add_typer(service_app, name="service")
 
 OptionsArg = typer.Option(None, "--option", "-o", help="Source option as key=value (repeatable).")
 JsonOpt = typer.Option(False, "--json", help="Print the versioned JSON contract, not text.")
+DAY = "YYYY-MM-DD"
 
 
 @contextmanager
-def _friendly_errors() -> Iterator[None]:
+def _friendly_errors(as_json: bool = False, command: str = "") -> Iterator[None]:
     try:
         yield
     except Refusal as refusal:
-        typer.secho(f"error: {refusal}", fg=typer.colors.RED, err=True)
+        if as_json:
+            typer.echo(_refused(command, refusal).model_dump_json())
+        else:
+            typer.secho(f"error: {refusal}", fg=typer.colors.RED, err=True)
         raise typer.Exit(refusal.exit) from refusal
     except Exception as exc:
         if not _reportable(exc):
@@ -82,6 +97,17 @@ def _friendly_errors() -> Iterator[None]:
         else:
             typer.secho(f"error: {exc}", fg=typer.colors.RED, err=True)
         raise typer.Exit(1) from exc
+
+
+def _refused(command: str, refusal: Refusal) -> Envelope[RefusalPayload]:
+    return Envelope[RefusalPayload](
+        contract=CONTRACT_VERSION, command=command, as_of=date.today(), data=refusal.payload()
+    )
+
+
+def _parsed[P: Params](model: type[P], **given: str | list[str] | None) -> P:
+    values = {name: value for name, value in given.items() if value is not None}
+    return parse_query(model, values, today=date.today())
 
 
 def _ledger_held(exc: Exception) -> bool:
@@ -189,8 +215,8 @@ def ingest_upload(
     platform: str = typer.Option(AUTO, help=f"auto, or one of: {', '.join(PLATFORMS)}"),
     currency: str | None = typer.Option(None, help="Currency if the export doesn't say."),
     mapping: Path | None = typer.Option(None, help="Custom mapping YAML."),
-    known_at: datetime | None = typer.Option(
-        None, "--known-at", formats=["%Y-%m-%d"], help="Day the export was taken (default today)."
+    known_at: str | None = typer.Option(
+        None, "--known-at", metavar=DAY, help="Day the export was taken (default today)."
     ),
     dimension: list[str] | None = typer.Option(
         None, "--dimension", help='Segment column as name=Header, e.g. age="Age" (repeatable).'
@@ -204,15 +230,15 @@ def ingest_upload(
     as_json: bool = JsonOpt,
 ) -> None:
     """Show how an ad platform export is read, then (after you confirm) append it to the ledger."""
-    with _friendly_errors():
-        up = backend.choose(served=mapping is None).upload(
-            file,
+    with _friendly_errors(as_json, "upload.preview"):
+        options = _parsed(
+            UploadOptions,
             platform=platform,
-            known_at=known_at.date() if known_at else None,
+            known_at=known_at,
             currency=currency,
-            mapping=mapping,
-            dimensions=_parse_options(dimension),
+            dimension=dimension,
         )
+        up = backend.choose(served=mapping is None).upload(file, options, mapping)
         accepted = _accepted_codes(accept)
         preview = up.preview.data
         blocked = any(
@@ -263,11 +289,7 @@ def _confirmed(question: str) -> bool:
         return False
 
 
-def _day(value: datetime | None) -> date | None:
-    return value.date() if value else None
-
-
-AsOf = typer.Option(None, "--as-of", formats=["%Y-%m-%d"], help="Answer as of this day.")
+AsOf = typer.Option(None, "--as-of", metavar=DAY, help="Answer as of this day.")
 
 
 def _emit(env: AnyEnvelope, as_json: bool, *, show: int = 10) -> None:
@@ -275,10 +297,11 @@ def _emit(env: AnyEnvelope, as_json: bool, *, show: int = 10) -> None:
 
 
 @app.command("capabilities")
-def capabilities_cmd(as_of: datetime | None = AsOf, as_json: bool = JsonOpt) -> None:
+def capabilities_cmd(as_of: str | None = AsOf, as_json: bool = JsonOpt) -> None:
     """What the uploaded data supports, and what to upload for the rest."""
-    with _friendly_errors():
-        env = backend.choose().capabilities(_day(as_of))
+    with _friendly_errors(as_json, "capabilities"):
+        params = _parsed(AsOfParams, as_of=as_of)
+        env = backend.choose().capabilities(params.as_of)
     _emit(env, as_json)
 
 
@@ -292,61 +315,68 @@ def version_cmd(as_json: bool = JsonOpt) -> None:
 
 @app.command("run")
 def run_cmd(
-    as_of: datetime | None = AsOf,
-    show: int = typer.Option(10, help="Forecasts to print."),
+    as_of: str | None = AsOf,
+    show: str = typer.Option("10", metavar="INTEGER", help="Forecasts to print."),
     as_json: bool = JsonOpt,
 ) -> None:
     """Answer everything the data supports, log it, and list recommendations."""
-    with _friendly_errors():
-        env = backend.choose().run(_day(as_of), show)
-    _emit(env, as_json, show=show)
+    with _friendly_errors(as_json, "run"):
+        params = _parsed(RunParams, as_of=as_of, show=show)
+        env = backend.choose().run(params.as_of, params.show)
+    _emit(env, as_json, show=params.show)
 
 
 @app.command("explain")
 def explain_cmd(estimate_id: str, as_json: bool = JsonOpt) -> None:
     """Explain one logged answer in plain language."""
-    with _friendly_errors():
-        env = backend.choose().explain(estimate_id)
+    with _friendly_errors(as_json, "explain"):
+        params = _parsed(RouteIdParams, id=estimate_id)
+        env = backend.choose().explain(params.id)
     _emit(env, as_json)
 
 
 @app.command("track-record")
-def track_record_cmd(as_of: datetime | None = AsOf, as_json: bool = JsonOpt) -> None:
+def track_record_cmd(as_of: str | None = AsOf, as_json: bool = JsonOpt) -> None:
     """How earlier forecasts did once their outcome was known."""
-    with _friendly_errors():
-        env = backend.choose().track_record(_day(as_of))
+    with _friendly_errors(as_json, "track-record"):
+        params = _parsed(AsOfParams, as_of=as_of)
+        env = backend.choose().track_record(params.as_of)
     _emit(env, as_json)
 
 
 @app.command("brief")
 def brief_cmd(
-    as_of: datetime | None = AsOf,
-    limit: int = typer.Option(5, help="Recommendations to show; the rest are counted."),
+    as_of: str | None = AsOf,
+    limit: str = typer.Option(
+        "5", metavar="INTEGER", help="Recommendations to show; the rest are counted."
+    ),
     as_json: bool = JsonOpt,
 ) -> None:
     """The day's recommendations, best first, and how approved ones turned out."""
-    with _friendly_errors():
-        env = backend.choose().brief(_day(as_of), limit)
+    with _friendly_errors(as_json, "brief"):
+        params = _parsed(RecommendationsParams, as_of=as_of, limit=limit)
+        env = backend.choose().brief(params.as_of, params.limit)
     _emit(env, as_json)
 
 
 @app.command("changes")
 def changes_cmd(
-    since: datetime | None = typer.Option(
+    since: str | None = typer.Option(
         None,
         "--since",
-        formats=["%Y-%m-%d"],
+        metavar=DAY,
         help="First day of the period to explain; it is compared with as many days before. "
         "Default: the last 7 days.",
     ),
-    as_of: datetime | None = AsOf,
-    show: int = typer.Option(10, help="Campaigns to print."),
+    as_of: str | None = AsOf,
+    show: str = typer.Option("10", metavar="INTEGER", help="Campaigns to print."),
     as_json: bool = JsonOpt,
 ) -> None:
     """What changed against the period before, whether it is real, and where it came from."""
-    with _friendly_errors():
-        env = backend.choose().changes(_day(as_of), _day(since))
-    _emit(env, as_json, show=show)
+    with _friendly_errors(as_json, "changes"):
+        params = _parsed(ChangesCommandParams, as_of=as_of, since=since, show=show)
+        env = backend.choose().changes(params.as_of, params.since)
+    _emit(env, as_json, show=params.show)
 
 
 @recommend_app.command("approve")
@@ -372,8 +402,9 @@ def recommend_undo(recommendation_id: str, as_json: bool = JsonOpt) -> None:
 
 
 def _decide(recommendation_id: str, verdict: str, note: str | None, as_json: bool) -> None:
-    with _friendly_errors():
-        rec = backend.choose().decide(recommendation_id, verdict, note)  # type: ignore[arg-type]
+    with _friendly_errors(as_json, "decision"):
+        body = _parsed(DecisionRequest, id=recommendation_id, verdict=verdict, note=note)
+        rec = backend.choose().decide(body.id, body.verdict, body.note)
     if as_json:
         _emit(rec, True)
         return
@@ -435,8 +466,10 @@ def service_status(as_json: bool = JsonOpt) -> None:
     """Say whether the service is running, and which version."""
     from adperf.service import state
 
-    with _friendly_errors():
+    with _friendly_errors(as_json, "hello"):
         info = state.read_info(get_settings())
+        if info is None and as_json:
+            raise Refusal(Code.service_not_running)
     if info is None:
         typer.echo("no service is running")
         raise typer.Exit(1)

@@ -34,6 +34,8 @@ from adperf.contract.types import (
     UploadPreview,
 )
 from adperf.errors import EmptyLedger, Refusal
+from adperf.inputs.models import UploadOptions
+from adperf.inputs.types import AsOf, Day, Limit, Note, RecommendationId, RouteId, Show
 from adperf.service import client, state
 
 if TYPE_CHECKING:
@@ -74,31 +76,27 @@ class Upload(Protocol):
 
 
 class Backend(Protocol):
-    def run(self, as_of: date | None, show: int) -> Envelope[RunPayload]: ...
+    def run(self, as_of: AsOf | None, show: Show) -> Envelope[RunPayload]: ...
 
-    def brief(self, as_of: date | None, limit: int) -> Envelope[BriefPayload]: ...
+    def brief(self, as_of: AsOf | None, limit: Limit) -> Envelope[BriefPayload]: ...
 
-    def changes(self, as_of: date | None, since: date | None) -> Envelope[ChangesPayload]: ...
+    def changes(self, as_of: AsOf | None, since: Day | None) -> Envelope[ChangesPayload]: ...
 
-    def track_record(self, as_of: date | None) -> Envelope[TrackRecordPayload]: ...
+    def track_record(self, as_of: AsOf | None) -> Envelope[TrackRecordPayload]: ...
 
-    def capabilities(self, as_of: date | None) -> Envelope[CapabilitiesPayload]: ...
+    def capabilities(self, as_of: AsOf | None) -> Envelope[CapabilitiesPayload]: ...
 
-    def explain(self, estimate_id: str) -> Envelope[ExplainPayload]: ...
+    def explain(self, estimate_id: RouteId) -> Envelope[ExplainPayload]: ...
 
     def decide(
-        self, recommendation_id: str, verdict: Verdict, note: str | None
+        self, recommendation_id: RecommendationId, verdict: Verdict, note: Note | None
     ) -> Envelope[Rec]: ...
 
     def upload(
         self,
         file: Path,
-        *,
-        platform: str,
-        known_at: date | None,
-        currency: str | None,
+        options: UploadOptions,
         mapping: Path | None,
-        dimensions: dict[str, str],
     ) -> Upload: ...
 
 
@@ -132,43 +130,45 @@ class Local:
         finally:
             con.close()
 
-    def run(self, as_of: date | None, show: int) -> Envelope[RunPayload]:
+    def run(self, as_of: AsOf | None, show: Show) -> Envelope[RunPayload]:
         from adperf import engine
 
         with self.ledger() as con:
             return engine.answer_run(con, as_of=as_of, show=show)
 
-    def brief(self, as_of: date | None, limit: int) -> Envelope[BriefPayload]:
+    def brief(self, as_of: AsOf | None, limit: Limit) -> Envelope[BriefPayload]:
         from adperf import engine
 
         with self.ledger() as con:
             return engine.answer_brief(con, as_of=as_of, limit=limit)
 
-    def changes(self, as_of: date | None, since: date | None) -> Envelope[ChangesPayload]:
+    def changes(self, as_of: AsOf | None, since: Day | None) -> Envelope[ChangesPayload]:
         from adperf import engine
 
         with self.ledger() as con:
             return engine.answer_changes(con, as_of=as_of, since=since)
 
-    def track_record(self, as_of: date | None) -> Envelope[TrackRecordPayload]:
+    def track_record(self, as_of: AsOf | None) -> Envelope[TrackRecordPayload]:
         from adperf import engine
 
         with self.ledger() as con:
             return engine.answer_track_record(con, as_of=as_of)
 
-    def capabilities(self, as_of: date | None) -> Envelope[CapabilitiesPayload]:
+    def capabilities(self, as_of: AsOf | None) -> Envelope[CapabilitiesPayload]:
         from adperf import engine
 
         with self.ledger() as con:
             return engine.answer_capabilities(con, as_of=as_of)
 
-    def explain(self, estimate_id: str) -> Envelope[ExplainPayload]:
+    def explain(self, estimate_id: RouteId) -> Envelope[ExplainPayload]:
         from adperf import engine
 
         with self.ledger() as con:
             return engine.explain_view(con, estimate_id)
 
-    def decide(self, recommendation_id: str, verdict: Verdict, note: str | None) -> Envelope[Rec]:
+    def decide(
+        self, recommendation_id: RecommendationId, verdict: Verdict, note: Note | None
+    ) -> Envelope[Rec]:
         from adperf import engine
 
         with self.ledger() as con:
@@ -184,23 +184,19 @@ class Local:
     def upload(
         self,
         file: Path,
-        *,
-        platform: str,
-        known_at: date | None,
-        currency: str | None,
+        options: UploadOptions,
         mapping: Path | None,
-        dimensions: dict[str, str],
     ) -> Upload:
         from adperf import engine
         from adperf.mapping import load_mapping
 
         prepared = engine.prepare_upload(
             file,
-            platform=platform,
-            known_at=known_at or date.today(),
-            currency=currency,
-            mapping=load_mapping(platform, mapping) if mapping else None,
-            dimensions=dimensions,
+            platform=options.platform,
+            known_at=options.known_at or date.today(),
+            currency=options.currency,
+            mapping=load_mapping(options.platform, mapping) if mapping else None,
+            dimensions=options.dimensions,
             today=date.today(),
         )
         settings = get_settings()
@@ -327,28 +323,30 @@ class Remote:
             if isinstance(job, FinishedJob) and isinstance(job.result, model):
                 return job.result
 
-    def run(self, as_of: date | None, show: int) -> Envelope[RunPayload]:
+    def run(self, as_of: AsOf | None, show: Show) -> Envelope[RunPayload]:
         return self._answer("run", {"as_of": as_of, "show": show}, Envelope[RunPayload])
 
-    def brief(self, as_of: date | None, limit: int) -> Envelope[BriefPayload]:
+    def brief(self, as_of: AsOf | None, limit: Limit) -> Envelope[BriefPayload]:
         return self._answer(
             "recommendations", {"as_of": as_of, "limit": limit}, Envelope[BriefPayload]
         )
 
-    def changes(self, as_of: date | None, since: date | None) -> Envelope[ChangesPayload]:
+    def changes(self, as_of: AsOf | None, since: Day | None) -> Envelope[ChangesPayload]:
         return self._answer("changes", {"as_of": as_of, "since": since}, Envelope[ChangesPayload])
 
-    def track_record(self, as_of: date | None) -> Envelope[TrackRecordPayload]:
+    def track_record(self, as_of: AsOf | None) -> Envelope[TrackRecordPayload]:
         return self._answer("track-record", {"as_of": as_of}, Envelope[TrackRecordPayload])
 
-    def capabilities(self, as_of: date | None) -> Envelope[CapabilitiesPayload]:
+    def capabilities(self, as_of: AsOf | None) -> Envelope[CapabilitiesPayload]:
         return self._answer("readiness", {"as_of": as_of}, Envelope[CapabilitiesPayload])
 
-    def explain(self, estimate_id: str) -> Envelope[ExplainPayload]:
+    def explain(self, estimate_id: RouteId) -> Envelope[ExplainPayload]:
         raw = self.send("GET", f"why/{quote(estimate_id, safe='')}")
         return Envelope[ExplainPayload].model_validate_json(raw, extra="ignore")
 
-    def decide(self, recommendation_id: str, verdict: Verdict, note: str | None) -> Envelope[Rec]:
+    def decide(
+        self, recommendation_id: RecommendationId, verdict: Verdict, note: Note | None
+    ) -> Envelope[Rec]:
         body: dict[str, object] = {"id": recommendation_id, "verdict": verdict}
         if note is not None:
             body["note"] = note
@@ -363,22 +361,18 @@ class Remote:
     def upload(
         self,
         file: Path,
-        *,
-        platform: str,
-        known_at: date | None,
-        currency: str | None,
+        options: UploadOptions,
         mapping: Path | None,
-        dimensions: dict[str, str],
     ) -> Upload:
         body: dict[str, object] = {
             "path": str(file.resolve()),
-            "platform": platform,
-            "dimensions": dimensions,
+            "platform": options.platform,
+            "dimensions": options.dimensions,
         }
-        if known_at is not None:
-            body["known_at"] = known_at.isoformat()
-        if currency is not None:
-            body["currency"] = currency
+        if options.known_at is not None:
+            body["known_at"] = options.known_at.isoformat()
+        if options.currency is not None:
+            body["currency"] = options.currency
         raw = self.send("POST", "uploads/preview", body)
         return RemoteUpload(self, Envelope[UploadPreview].model_validate_json(raw, extra="ignore"))
 
