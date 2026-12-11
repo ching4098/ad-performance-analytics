@@ -370,17 +370,16 @@ class Remote:
         mapping: Path | None,
         dimensions: dict[str, str],
     ) -> Upload:
-        raw = self.send(
-            "POST",
-            "uploads/preview",
-            {
-                "path": str(file.resolve()),
-                "platform": platform,
-                "known_at": known_at.isoformat() if known_at else None,
-                "currency": currency,
-                "dimensions": dimensions,
-            },
-        )
+        body: dict[str, object] = {
+            "path": str(file.resolve()),
+            "platform": platform,
+            "dimensions": dimensions,
+        }
+        if known_at is not None:
+            body["known_at"] = known_at.isoformat()
+        if currency is not None:
+            body["currency"] = currency
+        raw = self.send("POST", "uploads/preview", body)
         return RemoteUpload(self, Envelope[UploadPreview].model_validate_json(raw, extra="ignore"))
 
 

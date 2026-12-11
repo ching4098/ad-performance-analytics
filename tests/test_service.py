@@ -21,6 +21,7 @@ from adperf.commands import app
 from adperf.config import get_settings
 from adperf.contract.types import (
     AnyEnvelope,
+    Code,
     Computing,
     Empty,
     EventsPayload,
@@ -33,6 +34,7 @@ from adperf.contract.types import (
     StaleAnswer,
     UploadsPayload,
 )
+from adperf.errors import Refusal
 from adperf.service import client as service_client
 from adperf.service import jobs as jobs_module
 from adperf.service import routes, state
@@ -1214,6 +1216,57 @@ def test_a_foreign_server_on_the_port_is_reported_stale_without_a_traceback(
     assert state.read_info(script_state) is None
 
 
+INFO = {"pid": 1, "port": 1, "token": "t", "service_id": "s", "engine": "0", "contract": "1"}
+
+
+@pytest.mark.parametrize(
+    "written",
+    [
+        b"",
+        bytes(range(256)),
+        b'{"pid": "\xff"}',
+        b"[1, 2, 3]",
+        b'{"pid": 1}',
+        json.dumps({**INFO, "pid": 2**40}).encode(),
+        json.dumps({**INFO, "port": 70000}).encode(),
+    ],
+)
+def test_a_damaged_service_file_is_refused_not_read_as_no_service(script_state, written):
+    path = state.info_path(script_state)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(written)
+
+    with pytest.raises(Refusal) as refused:
+        state.read_info(script_state)
+    status = CliRunner().invoke(app, ["service", "status"])
+    stop = CliRunner().invoke(app, ["service", "stop"])
+    brief = CliRunner().invoke(app, ["brief"])
+
+    assert refused.value.code == Code.service_state_corrupt
+    assert refused.value.say.code == "env.service_state_corrupt"
+    for result in (status, stop, brief):
+        assert result.exit_code == 1, result.output
+        assert result.exception is None or isinstance(result.exception, SystemExit)
+        assert "The service file is damaged." in result.output
+    assert path.read_bytes() == written
+
+
+def test_a_missing_service_file_still_means_no_service(script_state):
+    assert state.read_info(script_state) is None
+    status = CliRunner().invoke(app, ["service", "status"])
+    assert (status.exit_code, status.stdout.strip()) == (1, "no service is running")
+
+
+def test_a_service_does_not_remove_a_damaged_file_it_did_not_write(script_state):
+    path = state.info_path(script_state)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"not json")
+
+    state.remove_info(script_state, "s")
+
+    assert path.read_bytes() == b"not json"
+
+
 def test_unauthenticated_traffic_does_not_keep_the_service_awake(served):
     svc = served(service_idle_seconds=1.0)
     c = Client(svc)
@@ -1773,6 +1826,50 @@ def test_a_decision_with_a_bad_value_is_refused_with_its_field(served, payload, 
     assert isinstance(env.data, RefusalPayload)
     assert (env.data.kind, env.data.field) == (kind, field)
     assert svc.jobs.listing() == []
+
+
+@pytest.mark.parametrize("field", ["known_at", "currency"])
+def test_a_preview_refuses_null_where_a_value_may_only_be_left_out(served, field):
+    svc = served()
+
+    status, env = Client(svc).post("/uploads/preview", {"path": str(META), field: None})
+
+    assert status == 400
+    assert isinstance(env.data, RefusalPayload)
+    assert (env.data.kind, env.data.field) == ("bad_body", field)
+
+
+@pytest.mark.parametrize(
+    ("dimensions", "kind"),
+    [
+        ({"a" * 41: "Device"}, "bad_text"),
+        ({"device name": "Device"}, "bad_text"),
+        ({"device": "D" * 201}, "bad_text"),
+        ({"device": "Dev\tice"}, "bad_text"),
+    ],
+)
+def test_a_preview_refuses_a_breakdown_outside_the_schema_limits(served, dimensions, kind):
+    svc = served()
+
+    status, env = Client(svc).post(
+        "/uploads/preview", {"path": str(META), "platform": "meta", "dimensions": dimensions}
+    )
+
+    assert status == 400
+    assert isinstance(env.data, RefusalPayload)
+    assert (env.data.kind, env.data.field) == (kind, "dimensions")
+
+
+@pytest.mark.parametrize("path", ["/campaigns/c1/", "/segments/c1/", "/why/c1/", "/jobs/j1/"])
+def test_a_trailing_slash_is_part_of_the_id_and_refused(served, path):
+    svc = served()
+
+    status, _, raw = Client(svc).call("GET", path)
+
+    env = ANY.validate_json(raw)
+    assert status == 400
+    assert isinstance(env.data, RefusalPayload)
+    assert (env.data.kind, env.data.field) == ("bad_id", "id")
 
 
 def test_a_decision_on_no_recommendation_is_an_unknown_recommendation(served):

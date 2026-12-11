@@ -395,7 +395,8 @@ def serve_cmd() -> None:
     try:
         service = Service(settings)
     except LedgerInUse:
-        running = state.read_info(settings)
+        with _friendly_errors():
+            running = state.read_info(settings)
         who = f"service pid {running.pid} on port {running.port}" if running else "another process"
         typer.secho(f"error: the ledger {settings.ledger} is in use by {who}", fg="red", err=True)
         raise typer.Exit(1) from None
@@ -434,7 +435,8 @@ def service_status(as_json: bool = JsonOpt) -> None:
     """Say whether the service is running, and which version."""
     from adperf.service import state
 
-    info = state.read_info(get_settings())
+    with _friendly_errors():
+        info = state.read_info(get_settings())
     if info is None:
         typer.echo("no service is running")
         raise typer.Exit(1)
@@ -451,7 +453,8 @@ def service_stop() -> None:
     from adperf.service import client, state
 
     settings = get_settings()
-    info = state.read_info(settings)
+    with _friendly_errors():
+        info = state.read_info(settings)
     if info is None:
         typer.echo("no service is running")
         return

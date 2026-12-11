@@ -9,6 +9,13 @@ import { type HomeAnswer, type Reply, parseHome } from "../api";
 import { InspectProvider } from "../shared";
 import { OverviewScreen, OverviewView } from "./Overview";
 
+const outOfRange = {
+  code: "input.out_of_range",
+  text: "limit must be between 1 and 1000 (got '0'). Use a value inside the allowed range.",
+  kind: "out_of_range",
+  field: "limit",
+  next_steps: [{ label: "Correct the input and try again", command: "" }],
+};
 const fresh = (body: unknown): HomeAnswer => parseHome({ status: 200, body });
 const readyEnv = ready as unknown as EnvelopeHomePayload;
 
@@ -159,7 +166,7 @@ describe("Overview for the service's other states", () => {
   it("shows a refusal with its status", () => {
     const answer = parseHome({
       status: 400,
-      body: { data: { code: "service.bad_number", text: "limit must be 1 or more" } },
+      body: { data: outOfRange },
     });
     render(<OverviewView answer={answer} />);
     expect(screen.getByTestId("refused")).toHaveTextContent("(400)");

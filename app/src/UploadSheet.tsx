@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { Issue, Job, UploadPreview } from "../generated/contract";
+import { DIMENSION_NAME_MAX_LENGTH } from "../generated/limits";
 import {
   type Chosen,
   type Overrides,
@@ -36,8 +37,10 @@ const words = (field: string) => {
   return text.charAt(0).toUpperCase() + text.slice(1);
 };
 
-const customName = (header: string) =>
-  `x_${header.trim().toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "column"}`;
+export const customName = (header: string) =>
+  `x_${header.trim().toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "column"}`
+    .slice(0, DIMENSION_NAME_MAX_LENGTH)
+    .replace(/_+$/, "");
 
 const SEVERITY_LABEL: Record<Issue["severity"], string> = {
   block: "Blocks the upload",

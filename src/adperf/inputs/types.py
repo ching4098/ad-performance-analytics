@@ -29,6 +29,8 @@ RECOMMENDATION_ID = re.compile(limits.RECOMMENDATION_ID_PATTERN)
 UPLOAD_ID = re.compile(limits.UPLOAD_ID_PATTERN)
 NOTE = re.compile(limits.NOTE_PATTERN)
 CURRENCY = re.compile(limits.CURRENCY_PATTERN)
+DIMENSION_NAME = re.compile(limits.DIMENSION_NAME_PATTERN)
+DIMENSION_HEADER = re.compile(limits.DIMENSION_HEADER_PATTERN)
 SHOWN = 40
 BUILTIN_CODES = {"literal_error": Code.bad_choice}
 
@@ -126,7 +128,7 @@ UploadId = NewType("UploadId", str)
 Note = NewType("Note", str)
 Currency = NewType("Currency", str)
 
-DAY_SCHEMA = _limits(pattern=limits.DAY_PATTERN)
+DAY_SCHEMA = _limits(pattern=limits.DAY_PATTERN, formatMinimum=limits.EARLIEST_DAY.isoformat())
 
 DayIn = Annotated[Day, BeforeValidator(_day), DAY_SCHEMA]
 AsOfIn = Annotated[AsOf, BeforeValidator(_day), AfterValidator(_not_future), DAY_SCHEMA]
@@ -225,6 +227,20 @@ def _platform(raw: object) -> str:
     )
 
 
+_dimension_name = _text(
+    Code.bad_text,
+    DIMENSION_NAME,
+    limits.DIMENSION_NAME_LIMIT,
+    "must name a breakdown with 1 to 40 letters, digits or underscores",
+)
+_dimension_header = _text(
+    Code.bad_text,
+    DIMENSION_HEADER,
+    limits.DIMENSION_HEADER_LIMIT,
+    "must name a column header of at most 200 characters with no control character",
+)
+
+
 def _dimension_pairs(raw: object) -> list[tuple[object, object]]:
     if isinstance(raw, dict):
         return list(raw.items())
@@ -247,12 +263,13 @@ def _dimensions(raw: object) -> dict[str, str]:
                 Code.bad_text,
                 f"must be written name=Header, with a name and a header (got {_shown(raw)}).",
             )
-        if key.strip() in parsed:
+        name = _dimension_name(key.strip())
+        if name in parsed:
             raise _bad(
                 Code.bad_text,
-                f"names {key.strip()!r} more than once; give each name once (got {_shown(raw)}).",
+                f"names {name!r} more than once; give each name once (got {_shown(raw)}).",
             )
-        parsed[key.strip()] = value.strip()
+        parsed[name] = _dimension_header(value.strip())
     return parsed
 
 
@@ -273,6 +290,25 @@ def _upload_name(raw: object) -> object:
 UploadNameIn = Annotated[str, BeforeValidator(_upload_name)]
 PlatformIn = Annotated[str, BeforeValidator(_platform), _limits(enum=[AUTO, *PLATFORMS])]
 DimensionsIn = Annotated[dict[str, str], BeforeValidator(_dimensions)]
+DimensionNameIn = Annotated[
+    str,
+    BeforeValidator(_dimension_name),
+    _limits(
+        minLength=1,
+        maxLength=limits.DIMENSION_NAME_LIMIT,
+        pattern=limits.DIMENSION_NAME_PATTERN,
+    ),
+]
+DimensionHeaderIn = Annotated[
+    str,
+    BeforeValidator(_dimension_header),
+    _limits(
+        minLength=1,
+        maxLength=limits.DIMENSION_HEADER_LIMIT,
+        pattern=limits.DIMENSION_HEADER_PATTERN,
+    ),
+]
+LocalFileIn = Annotated[str, _limits(contentMediaType="text/csv", maxBytes=limits.MAX_UPLOAD)]
 
 
 def refusal(exc: ValidationError) -> Refusal:

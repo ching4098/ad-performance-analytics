@@ -12,7 +12,15 @@ from collections.abc import Callable, Iterator
 from dataclasses import replace
 from pathlib import Path
 
-from abnormal_http import AS_OF, NUMBERS, client_id, client_note, client_u32, resolved
+from abnormal_http import (
+    AS_OF,
+    LIMIT_RANGE,
+    NUMBERS,
+    client_count,
+    client_id,
+    client_note,
+    resolved,
+)
 from abnormal_world import (
     PYTHON,
     Case,
@@ -187,7 +195,7 @@ def option_cases() -> Iterator[Case]:
             expect,
             ["brief", f"--limit={value}"],
             group=f"brief|limit={name}",
-            client=client_u32(value),
+            client=client_count(value, LIMIT_RANGE),
         )
     for sub in ("run", "brief", "capabilities", "track-record", "changes"):
         yield cmd(

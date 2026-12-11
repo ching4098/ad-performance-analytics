@@ -225,3 +225,49 @@ def test_a_dimension_named_twice_is_refused_not_overwritten():
             today=TODAY,
         )
     assert caught.value.field == "dimensions"
+
+
+@pytest.mark.parametrize("field", ["known_at", "currency"])
+def test_a_preview_field_sent_as_null_is_refused_because_the_schema_has_no_null(field):
+    with pytest.raises(Refusal) as caught:
+        parse_body(PreviewRequest, json.dumps({"path": "x", field: None}).encode(), today=TODAY)
+    assert (caught.value.code, caught.value.field) == (Code.bad_body, field)
+
+
+def test_a_dimension_name_and_header_hold_the_schema_limits():
+    longest = "n" * limits.DIMENSION_NAME_LIMIT
+    widest = "H" * limits.DIMENSION_HEADER_LIMIT
+    got = parse_query(PreviewQuery, {"dimension": [f"{longest}={widest}"]}, today=TODAY)
+    assert got.dimensions == {longest: widest}
+    for raw in (
+        f"{longest}n=Device",
+        "device name=Device",
+        "devicé=Device",
+        f"device={widest}H",
+        "device=Dev\x07ice",
+    ):
+        refused(PreviewQuery, {"dimension": [raw]}, Code.bad_text, "dimension")
+
+
+def test_the_schema_holds_the_limits_the_inputs_export():
+    from adperf.contract.schema import generate
+
+    defs = generate()["$defs"]
+    assert defs["Day"]["pattern"] == limits.DAY_PATTERN
+    assert defs["Day"]["formatMinimum"] == limits.EARLIEST_DAY.isoformat()
+    assert (defs["Limit"]["minimum"], defs["Limit"]["maximum"]) == (
+        limits.LIMIT_MIN,
+        limits.LIMIT_MAX,
+    )
+    assert (defs["Offset"]["minimum"], defs["Offset"]["maximum"]) == (0, limits.OFFSET_MAX)
+    assert defs["RouteId"]["maxLength"] == limits.ROUTE_ID_LIMIT
+    assert defs["RouteId"]["pattern"] == limits.ROUTE_ID_PATTERN
+    assert defs["RecommendationId"]["maxLength"] == limits.RECOMMENDATION_ID_LIMIT
+    assert defs["UploadId"]["pattern"] == limits.UPLOAD_ID_PATTERN
+    assert defs["Note"]["maxLength"] == limits.NOTE_LIMIT
+    assert defs["Note"]["pattern"] == limits.NOTE_PATTERN
+    assert defs["Currency"]["pattern"] == limits.CURRENCY_PATTERN
+    assert defs["DimensionName"]["maxLength"] == limits.DIMENSION_NAME_LIMIT
+    assert defs["DimensionName"]["pattern"] == limits.DIMENSION_NAME_PATTERN
+    assert defs["DimensionHeader"]["maxLength"] == limits.DIMENSION_HEADER_LIMIT
+    assert defs["LocalFile"]["maxBytes"] == limits.MAX_UPLOAD

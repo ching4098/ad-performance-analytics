@@ -8,14 +8,18 @@ import subprocess
 import sys
 from pathlib import Path
 
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from adperf.config import Settings
+from adperf.contract.types import Code
+from adperf.errors import Refusal
 
 FILE = "service.json"
 PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 ERROR_ACCESS_DENIED = 5
 STILL_ACTIVE = 259
+PID_MAX = 2**32 - 1 if sys.platform == "win32" else 2**31 - 1
+PORT_MAX = 65535
 
 
 class StateError(RuntimeError):
@@ -25,8 +29,8 @@ class StateError(RuntimeError):
 class ServiceInfo(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    pid: int
-    port: int
+    pid: int = Field(ge=1, le=PID_MAX)
+    port: int = Field(ge=1, le=PORT_MAX)
     token: str
     service_id: str
     engine: str
@@ -133,12 +137,18 @@ def pid_alive(pid: int) -> bool:
 def read_info(settings: Settings) -> ServiceInfo | None:
     path = info_path(settings)
     try:
-        return ServiceInfo.model_validate_json(path.read_text(encoding="utf-8"))
-    except (OSError, ValidationError):
+        return ServiceInfo.model_validate_json(path.read_bytes())
+    except FileNotFoundError:
         return None
+    except (OSError, ValidationError) as exc:
+        reason = "it is not readable" if isinstance(exc, OSError) else "it does not parse"
+        raise Refusal(Code.service_state_corrupt, f"{path} exists but {reason}.") from None
 
 
 def remove_info(settings: Settings, service_id: str) -> None:
-    current = read_info(settings)
+    try:
+        current = read_info(settings)
+    except Refusal:
+        return
     if current is not None and current.service_id == service_id:
         info_path(settings).unlink(missing_ok=True)

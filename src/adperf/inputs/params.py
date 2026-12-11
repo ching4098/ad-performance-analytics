@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Annotated, ClassVar, Literal
+from typing import Annotated, Any, ClassVar, Literal
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
 
@@ -12,10 +12,13 @@ from adperf.inputs.types import (
     Cursor,
     CursorIn,
     DayIn,
+    DimensionHeaderIn,
+    DimensionNameIn,
     DimensionsIn,
     KnownAtIn,
     Limit,
     LimitIn,
+    LocalFileIn,
     NoteIn,
     Offset,
     OffsetIn,
@@ -98,8 +101,10 @@ class CommitRequest(Body):
 class PreviewRequest(Body):
     path: str
     platform: PlatformIn = AUTO
-    known_at: KnownAtIn | None = None
-    currency: Annotated[CurrencyIn | None, BeforeValidator(blank_is_absent)] = None
+    known_at: Annotated[KnownAtIn | None, BeforeValidator(absent_not_null)] = None
+    currency: Annotated[
+        CurrencyIn | None, BeforeValidator(blank_is_absent), BeforeValidator(absent_not_null)
+    ] = None
     dimensions: DimensionsIn = {}
 
 
@@ -113,3 +118,16 @@ class PreviewQuery(Params):
 
 
 SCHEMA_MODELS = (ChangesParams, DecisionRequest)
+SCHEMA_TYPES: dict[str, Any] = {
+    "Day": DayIn,
+    "Limit": LimitIn,
+    "Offset": OffsetIn,
+    "RouteId": RouteIdIn,
+    "RecommendationId": RecommendationIdIn,
+    "UploadId": UploadIdIn,
+    "Note": NoteIn,
+    "Currency": CurrencyIn,
+    "DimensionName": DimensionNameIn,
+    "DimensionHeader": DimensionHeaderIn,
+    "LocalFile": LocalFileIn,
+}

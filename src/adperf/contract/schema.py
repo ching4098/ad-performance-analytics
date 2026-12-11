@@ -9,7 +9,7 @@ from pydantic.json_schema import GenerateJsonSchema, JsonSchemaValue, models_jso
 from pydantic_core import core_schema
 
 from adperf.contract.types import CONTRACT_VERSION, AnyEnvelope
-from adperf.inputs.params import SCHEMA_MODELS
+from adperf.inputs.params import SCHEMA_MODELS, SCHEMA_TYPES
 
 SCHEMA_PATH = Path(__file__).resolve().parents[3] / "docs" / "contract" / "v1.schema.json"
 READERS = (
@@ -38,6 +38,10 @@ def generate() -> dict[str, Any]:
         schema_generator=AbsentNotNull,
     )
     schema["$defs"].update(inputs["$defs"])
+    schema["$defs"].update(
+        (name, TypeAdapter(kind).json_schema(schema_generator=AbsentNotNull))
+        for name, kind in SCHEMA_TYPES.items()
+    )
     return {"$id": SCHEMA_ID, "title": "adperf contract", "description": READERS, **schema}
 
 

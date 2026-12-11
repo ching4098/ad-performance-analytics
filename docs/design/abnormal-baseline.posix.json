@@ -1,10 +1,4 @@
 {
  "config.init.data_dir_invalid_chars": "SILENT",
- "http.preview.path.long_path": "CRASH",
- "state.brief.pid_beyond_int64": "CRASH",
- "state.brief.pid_huge": "CRASH",
- "state.status.pid_beyond_int64": "CRASH",
- "state.status.pid_huge": "CRASH",
- "state.stop.pid_beyond_int64": "CRASH",
- "state.stop.pid_huge": "CRASH"
+ "http.preview.path.long_path": "CRASH"
 }

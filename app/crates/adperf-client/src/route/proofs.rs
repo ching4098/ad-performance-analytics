@@ -33,7 +33,7 @@ fn day_accepts_only_real_calendar_dates() {
         let month = number(&bytes[5..7]);
         let day = number(&bytes[8..10]);
         assert!(bytes[4] == b'-' && bytes[7] == b'-');
-        assert!(year >= 1);
+        assert!(bytes.as_slice() >= EARLIEST_DAY.as_bytes());
         assert!((1..=12).contains(&month));
         assert!(day >= 1 && day <= month_length(year, month));
     }
@@ -67,7 +67,22 @@ fn every_real_calendar_date_is_accepted_and_survives_a_round_trip() {
     kani::assume((1..=12).contains(&month));
     kani::assume(day >= 1 && u32::from(day) <= month_length(u32::from(year), u32::from(month)));
     let real = Day { year, month, day };
+    kani::assume(real.bytes().as_slice() >= EARLIEST_DAY.as_bytes());
     assert_eq!(Day::parse(&real.bytes()), Some(real));
+}
+
+#[kani::proof]
+#[kani::unwind(12)]
+fn a_real_calendar_date_before_the_earliest_day_is_refused() {
+    let year: u16 = kani::any();
+    let month: u8 = kani::any();
+    let day: u8 = kani::any();
+    kani::assume((1..=9999).contains(&year));
+    kani::assume((1..=12).contains(&month));
+    kani::assume(day >= 1 && u32::from(day) <= month_length(u32::from(year), u32::from(month)));
+    let early = Day { year, month, day };
+    kani::assume(early.bytes().as_slice() < EARLIEST_DAY.as_bytes());
+    assert_eq!(Day::parse(&early.bytes()), None);
 }
 
 fn id_byte(b: u8) -> bool {
@@ -97,6 +112,7 @@ fn a_segment_is_a_nonempty_run_of_path_safe_bytes_that_is_not_all_dots() {
     kani::assume(length <= 16);
     let bytes = &bytes[..length];
     let wanted = !bytes.is_empty()
+        && bytes.len() <= SEGMENT_LIMIT
         && bytes.iter().all(|b| segment_byte(*b))
         && !bytes.iter().all(|b| *b == b'.');
     assert_eq!(Segment::accepts(bytes), wanted);
@@ -139,4 +155,6 @@ fn a_note_counts_a_two_byte_character_once() {
 fn the_limits_are_the_documented_numbers() {
     assert_eq!(ID_LIMIT, 64);
     assert_eq!(NOTE_LIMIT, 500);
+    assert_eq!(SEGMENT_LIMIT, 128);
+    assert_eq!(EARLIEST_DAY, "2000-01-01");
 }

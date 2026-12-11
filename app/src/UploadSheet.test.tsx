@@ -178,7 +178,15 @@ describe("UploadSheet preview", () => {
       if (calls === 1) {
         return {
           status: 400,
-          body: { data: { code: "unreadable_upload", text: "export has no recognisable date column" } },
+          body: {
+            data: {
+              code: "input.unreadable_file",
+              text: "The export has no recognisable date column. Export it with a daily breakdown. Choose a file adperf can read.",
+              kind: "unreadable_file",
+              field: "upload",
+              next_steps: [{ label: "Choose a different export file", command: "adperf ingest upload FILE" }],
+            },
+          },
         };
       }
       return { status: 200, body: clean };
@@ -223,10 +231,18 @@ describe("UploadSheet preview", () => {
     await screen.findByTestId("summary");
     invoke.mockImplementationOnce(async () => ({
       status: 409,
-      body: { data: { code: "upload_unknown", text: "Preview this upload again before writing it." } },
+      body: {
+        data: {
+          code: "input.unknown_upload",
+          text: "That upload is not waiting to be written. Preview the upload again before writing it.",
+          kind: "unknown_upload",
+          field: "",
+          next_steps: [{ label: "Preview the upload again", command: "adperf ingest upload FILE" }],
+        },
+      },
     }));
     fireEvent.click(upload());
-    expect(await screen.findByTestId("refusal")).toHaveTextContent("Preview this upload again");
+    expect(await screen.findByTestId("refusal")).toHaveTextContent("Preview the upload again");
     expect(props.onQueued).not.toHaveBeenCalled();
   });
 });

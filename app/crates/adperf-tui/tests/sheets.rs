@@ -71,16 +71,19 @@ fn first_pick(session: &Session) -> (String, String) {
     (pick.recommendation_id.clone(), pick.say.text.clone())
 }
 
-fn refusal_409() -> Reply {
+fn unknown_recommendation() -> Reply {
     Reply {
-        status: 409,
+        status: 404,
         body: serde_json::json!({
-            "contract": "1.8.0",
+            "contract": "1.14.0",
             "command": "decision",
             "as_of": "2026-01-09",
             "data": {
-                "code": "service.no_such_recommendation",
-                "text": "That recommendation is not on file."
+                "code": "input.unknown_recommendation",
+                "text": "That recommendation is not on file.",
+                "kind": "unknown_recommendation",
+                "field": "id",
+                "next_steps": [{"label": "List the recommendations", "command": "adperf brief"}]
             }
         }),
     }
@@ -276,7 +279,9 @@ mod decision {
         session.keys("a");
         session.key(KeyCode::Tab);
         session.key(KeyCode::Enter);
-        session.send(Msg::Decided(Box::new(reading::decision(refusal_409()))));
+        session.send(Msg::Decided(Box::new(reading::decision(
+            unknown_recommendation(),
+        ))));
         let Some(Sheet::Decide(confirm)) = &session.model.sheet else {
             panic!("the sheet stays");
         };
@@ -941,8 +946,10 @@ mod flow {
                 handle: held.chosen.handle.clone(),
                 generation,
                 load: Box::new(Load::Refused(Say {
-                    code: "service.bad_upload".to_owned(),
-                    text: "The file could not be read as text.".to_owned(),
+                    code: "input.binary_file".to_owned(),
+                    text:
+                        "The file could not be read as text. Export the data as a CSV or text file."
+                            .to_owned(),
                 })),
             },
         );

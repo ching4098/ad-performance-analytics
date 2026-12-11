@@ -6,13 +6,15 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use serde::{Deserialize, Serialize};
 use sha1::{Digest, Sha1};
 
+use crate::contract::limits;
+
 pub const EXPORT_EXTENSION: &str = "csv";
-pub const SIZE_LIMIT: u64 = 256 * 1024 * 1024;
+pub const SIZE_LIMIT: u64 = limits::LOCAL_FILE_MAX_BYTES;
 pub const HANDLE_LIMIT: usize = 8;
 pub const PREVIEW_TARGET: &str = "/uploads/preview";
 pub const COMMIT_TARGET: &str = "/uploads/commit";
-const NAME_LIMIT: usize = 40;
-const HEADER_LIMIT: usize = 200;
+pub const NAME_LIMIT: usize = limits::DIMENSION_NAME_MAX_LENGTH;
+pub const HEADER_LIMIT: usize = limits::DIMENSION_HEADER_MAX_LENGTH;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]

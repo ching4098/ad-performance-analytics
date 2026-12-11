@@ -342,6 +342,35 @@ mod tests {
     }
 
     #[test]
+    fn tui_takes_its_day_and_campaign_limits_from_the_contract() {
+        let refused = |list: &[&str]| parse(args(list), TERMINAL).is_err();
+        let before = format!(
+            "{}-12-31",
+            adperf_client::route::EARLIEST_DAY[..4]
+                .parse::<u16>()
+                .expect("year")
+                - 1
+        );
+        assert!(refused(&["tui", "--as-of", &before]));
+        assert!(!refused(&[
+            "tui",
+            "--as-of",
+            adperf_client::route::EARLIEST_DAY
+        ]));
+        assert!(refused(&["tui", "--as-of", "2026-02-31"]));
+        let longest = format!(
+            "campaign:{}",
+            "c".repeat(adperf_client::route::SEGMENT_LIMIT)
+        );
+        let over = format!(
+            "campaign:{}",
+            "c".repeat(adperf_client::route::SEGMENT_LIMIT + 1)
+        );
+        assert!(!refused(&["tui", "--screen", &longest]));
+        assert!(refused(&["tui", "--screen", &over]));
+    }
+
+    #[test]
     fn tui_screens_are_the_tab_names() {
         for screen in Screen::TABS {
             let parsed = parse(args(&["tui", "--screen", screen.title()]), TERMINAL);
