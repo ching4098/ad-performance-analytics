@@ -118,6 +118,23 @@ fn a_segment_is_a_nonempty_run_of_path_safe_bytes_that_is_not_all_dots() {
     assert_eq!(Segment::accepts(bytes), wanted);
 }
 
+#[kani::proof]
+#[kani::unwind(131)]
+fn a_segment_of_any_length_up_to_one_past_the_limit_is_refused_only_past_it_or_for_a_bad_byte() {
+    let length: usize = kani::any();
+    kani::assume(length <= SEGMENT_LIMIT + 1);
+    let at: usize = kani::any();
+    let byte: u8 = kani::any();
+    let mut bytes = [b'a'; SEGMENT_LIMIT + 1];
+    if at < bytes.len() {
+        bytes[at] = byte;
+    }
+    let wanted = (1..=SEGMENT_LIMIT).contains(&length)
+        && (at >= length || segment_byte(byte))
+        && !(length == 1 && at == 0 && byte == b'.');
+    assert_eq!(Segment::accepts(&bytes[..length]), wanted);
+}
+
 fn control(c: char) -> bool {
     matches!(u32::from(c), 0..=0x1f | 0x7f..=0x9f)
 }

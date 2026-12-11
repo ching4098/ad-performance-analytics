@@ -79,38 +79,25 @@ fn matches(def: &Value, text: &str) -> bool {
     long_enough && short_enough && regex.find(text).is_some()
 }
 
-const TEXTS: [&str; 22] = [
-    "",
-    "a",
-    "c1",
-    "abc-1",
-    "a_b",
-    "a.b:c~d",
-    ".",
-    "..",
-    "a b",
-    "a/b",
-    "a?b",
-    "r\u{e9}sum\u{e9}",
-    "\u{1f600}",
-    "tab\there",
-    "two\nlines",
-    "nul\u{0}",
-    "del\u{7f}",
-    "c1\u{85}",
-    "nbsp\u{a0}",
-    "\u{202e}c1",
-    "'; DROP TABLE x;--",
-    "Device_2",
-];
-
 fn texts() -> Vec<String> {
-    let mut all: Vec<String> = TEXTS.iter().map(|t| (*t).to_owned()).collect();
-    for n in [
-        39, 40, 41, 63, 64, 65, 127, 128, 129, 199, 200, 201, 499, 500, 501,
-    ] {
-        all.push("a".repeat(n));
-        all.push("\u{e9}".repeat(n));
+    let text = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../tests/fixtures/text_corpus.json"),
+    )
+    .expect("corpus");
+    let corpus: Value = serde_json::from_str(&text).expect("corpus is json");
+    let mut all: Vec<String> = corpus["texts"]
+        .as_array()
+        .expect("texts")
+        .iter()
+        .map(|t| t.as_str().expect("text").to_owned())
+        .collect();
+    let repeated = &corpus["repeated"];
+    for unit in repeated["chars"].as_array().expect("chars") {
+        for count in repeated["counts"].as_array().expect("counts") {
+            let count = count.as_u64().expect("count") as usize;
+            all.push(unit.as_str().expect("char").repeat(count));
+        }
     }
     all
 }
@@ -180,10 +167,9 @@ fn an_upload_override_accepts_the_names_and_headers_the_schema_accepts() {
             matches(&name, &text),
             "name {text:?}"
         );
-        let wanted = matches(&header, &text) && !text.trim().is_empty();
         assert_eq!(
             Header::try_from(text.clone()).is_ok(),
-            wanted,
+            matches(&header, &text),
             "header {text:?}"
         );
     }
@@ -236,6 +222,25 @@ fn a_limit_and_an_offset_take_the_schema_range() {
                 wanted,
                 "{key}={value}"
             );
+        }
+    }
+}
+
+#[test]
+fn a_limit_and_an_offset_take_any_json_number_with_an_integer_value_in_range() {
+    for (name, key) in [("Limit", "limit"), ("Offset", "offset")] {
+        let def = input(name);
+        let low = def["minimum"].as_u64().expect("minimum") as f64;
+        let high = def["maximum"].as_u64().expect("maximum") as f64;
+        for text in [
+            "-0", "-0.0", "0", "0.0", "1", "1.0", "1e0", "5e2", "1000.0", "1000", "1001", "1e3",
+            "0.5", "-1", "-1.0", "1e400",
+        ] {
+            let value: f64 = text.parse().expect("number");
+            let wanted = value.is_finite() && value.fract() == 0.0 && (low..=high).contains(&value);
+            let route: Result<Route, _> =
+                serde_json::from_str(&format!(r#"{{"route":"home","{key}":{text}}}"#));
+            assert_eq!(route.is_ok(), wanted, "{key}={text}");
         }
     }
 }

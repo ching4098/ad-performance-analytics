@@ -29,7 +29,7 @@ fn main() {
             }
         },
         Ok(Invocation::Plain { as_of }) => {
-            front::run_engine(&engine(), &front::plain_args(as_of.as_deref()), true)
+            front::run_engine(&engine(), &front::plain_args(as_of.as_ref()), true)
         }
         Ok(Invocation::PassThrough(args)) => front::run_engine(&engine(), &args, false),
     };

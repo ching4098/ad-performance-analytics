@@ -1239,16 +1239,76 @@ def test_a_damaged_service_file_is_refused_not_read_as_no_service(script_state, 
     with pytest.raises(Refusal) as refused:
         state.read_info(script_state)
     status = CliRunner().invoke(app, ["service", "status"])
-    stop = CliRunner().invoke(app, ["service", "stop"])
     brief = CliRunner().invoke(app, ["brief"])
+    kept = path.read_bytes()
+    stop = CliRunner().invoke(app, ["service", "stop"])
 
     assert refused.value.code == Code.service_state_corrupt
     assert refused.value.say.code == "env.service_state_corrupt"
-    for result in (status, stop, brief):
+    for result in (status, brief):
         assert result.exit_code == 1, result.output
         assert result.exception is None or isinstance(result.exception, SystemExit)
         assert "The service file is damaged." in result.output
-    assert path.read_bytes() == written
+    assert kept == written
+    assert stop.exit_code == 0, stop.output
+    assert "removed a damaged service file" in stop.stdout
+    assert not path.exists()
+    assert state.read_info(script_state) is None
+
+
+def test_stop_reports_a_damaged_service_file_it_cannot_remove(script_state):
+    path = state.info_path(script_state)
+    path.mkdir(parents=True)
+
+    stop = CliRunner().invoke(app, ["service", "stop"])
+
+    assert stop.exit_code == 1, stop.output
+    assert stop.exception is None or isinstance(stop.exception, SystemExit)
+    assert "The service file is damaged." in stop.output
+    assert path.is_dir()
+
+
+def test_the_service_file_is_on_disk_before_it_replaces_the_old_one(script_state, monkeypatch):
+    events: list[tuple[str, int]] = []
+    sync, replace = os.fsync, os.replace
+
+    def fsync(fd: int) -> None:
+        events.append(("fsync", os.fstat(fd).st_size))
+        sync(fd)
+
+    def swap(source, target) -> None:
+        events.append(("replace", Path(source).stat().st_size))
+        replace(source, target)
+
+    monkeypatch.setattr(state.os, "fsync", fsync)
+    monkeypatch.setattr(state.os, "replace", swap)
+
+    _record(script_state, pid=os.getpid(), port=1)
+
+    written = state.info_path(script_state).stat().st_size
+    assert events == [("fsync", written), ("replace", written)]
+
+
+def test_stop_reports_a_service_file_damaged_while_it_waits_as_one_error_line(
+    script_state, served, short_waits, monkeypatch
+):
+    served()
+    read = state.read_info
+    calls = iter(range(1_000_000))
+
+    def damaged_after_the_first_read(settings):
+        if next(calls) == 0:
+            return read(settings)
+        raise Refusal(Code.service_state_corrupt, "service.json exists but it is not readable.")
+
+    monkeypatch.setattr(state, "read_info", damaged_after_the_first_read)
+
+    stop = CliRunner().invoke(app, ["service", "stop"])
+
+    assert stop.exit_code == 1, stop.output
+    assert stop.exception is None or isinstance(stop.exception, SystemExit)
+    assert "error: " in stop.stderr
+    assert "The service file is damaged." in stop.stderr
 
 
 def test_a_missing_service_file_still_means_no_service(script_state):

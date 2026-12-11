@@ -216,10 +216,18 @@ impl Decision {
 }
 
 fn count(found: &serde_json::Number, low: u64, high: u64) -> Option<u32> {
-    let negative_zero = found
-        .as_f64()
-        .is_some_and(|f| f == 0.0 && f.is_sign_negative());
-    let value = found.as_u64().or(negative_zero.then_some(0))?;
+    let value = match found.as_u64() {
+        Some(whole) => whole,
+        None => {
+            let real = found.as_f64()?;
+            let whole = real.is_finite() && real.fract() == 0.0;
+            let inside = real >= low as f64 && real <= high as f64;
+            if !(whole && inside) {
+                return None;
+            }
+            real as u64
+        }
+    };
     if (low..=high).contains(&value) {
         u32::try_from(value).ok()
     } else {
@@ -637,27 +645,38 @@ mod tests {
             route[key] = value;
             parse(route)
         };
-        assert!(home("limit", json!(limits::LIMIT_MINIMUM)).is_ok());
-        assert!(home("limit", json!(limits::LIMIT_MAXIMUM)).is_ok());
-        assert!(home("limit", json!(limits::LIMIT_MINIMUM - 1)).is_err());
-        assert!(home("limit", json!(limits::LIMIT_MAXIMUM + 1)).is_err());
-        assert!(home("offset", json!(limits::OFFSET_MAXIMUM)).is_ok());
-        assert!(home("offset", json!(limits::OFFSET_MAXIMUM + 1)).is_err());
+        assert!(home("limit", json!(1)).is_ok());
+        assert!(home("limit", json!(1000)).is_ok());
+        assert!(home("limit", json!(0)).is_err());
+        assert!(home("limit", json!(1001)).is_err());
+        assert!(home("offset", json!(0)).is_ok());
+        assert!(home("offset", json!(10_000_000)).is_ok());
+        assert!(home("offset", json!(10_000_001)).is_err());
         assert!(home("limit", json!(4_294_967_296u64)).is_err());
         assert!(home("limit", json!(-1)).is_err());
         assert!(home("offset", json!(1.5)).is_err());
         assert!(home("offset", json!("5")).is_err());
-        let recommendations =
-            json!({"route": "recommendations", "limit": limits::LIMIT_MAXIMUM + 1});
+        let recommendations = json!({"route": "recommendations", "limit": 1001});
         assert!(parse(recommendations).is_err());
     }
 
     #[test]
-    fn a_negative_zero_offset_is_the_integer_zero_as_the_schema_reads_it() {
-        let route: Route =
-            serde_json::from_str(r#"{"route": "home", "offset": -0}"#).expect("route");
-        assert_eq!(route.target(), "/home?offset=0");
-        assert!(serde_json::from_str::<Route>(r#"{"route": "home", "limit": -0}"#).is_err());
+    fn a_whole_number_written_as_a_real_counts_as_the_schema_integer_reads_it() {
+        let target = |text: &str| {
+            serde_json::from_str::<Route>(&format!(r#"{{"route": "home", {text}}}"#))
+                .map(|route| route.target())
+        };
+        assert_eq!(target(r#""offset": -0"#).expect("route"), "/home?offset=0");
+        assert_eq!(target(r#""offset": 0.0"#).expect("route"), "/home?offset=0");
+        assert_eq!(target(r#""limit": 5e1"#).expect("route"), "/home?limit=50");
+        assert_eq!(
+            target(r#""limit": 1000.0"#).expect("route"),
+            "/home?limit=1000"
+        );
+        assert!(target(r#""limit": -0"#).is_err());
+        assert!(target(r#""limit": 0.0"#).is_err());
+        assert!(target(r#""limit": 1000.5"#).is_err());
+        assert!(target(r#""offset": -1.0"#).is_err());
     }
 
     #[test]

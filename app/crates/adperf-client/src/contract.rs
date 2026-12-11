@@ -1001,12 +1001,20 @@ impl ::std::convert::TryFrom<&str> for DimensionHeader {
         if value.chars().count() < 1usize {
             return Err("shorter than 1 characters".into());
         }
-        static PATTERN: ::std::sync::LazyLock<::regress::Regex> =
-            ::std::sync::LazyLock::new(|| {
-                ::regress::Regex::with_flags("^[^\\u0000-\\u001f\\u007f-\\u009f]*$", "u").unwrap()
-            });
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(
+            || {
+                ::regress::Regex::with_flags(
+                    "^[^\\u0000-\\u001f\\u007f-\\u009f]*[^\\u0000-\\u001f\\u007f-\\u009f\\u0020\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000][^\\u0000-\\u001f\\u007f-\\u009f]*$",
+                    "u",
+                )
+                .unwrap()
+            },
+        );
         if PATTERN.find(value).is_none() {
-            return Err("doesn't match pattern \"^[^\\u0000-\\u001f\\u007f-\\u009f]*$\"".into());
+            return Err(
+                "doesn't match pattern \"^[^\\u0000-\\u001f\\u007f-\\u009f]*[^\\u0000-\\u001f\\u007f-\\u009f\\u0020\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000][^\\u0000-\\u001f\\u007f-\\u009f]*$\""
+                    .into(),
+            );
         }
         Ok(Self(value.to_string()))
     }
@@ -4533,7 +4541,7 @@ pub mod limits {
     pub const DAY_PATTERN: &str = "^[0-9]{4}-[0-9]{2}-[0-9]{2}$";
     pub const DIMENSION_HEADER_MIN_LENGTH: usize = 1;
     pub const DIMENSION_HEADER_MAX_LENGTH: usize = 200;
-    pub const DIMENSION_HEADER_PATTERN: &str = "^[^\\u0000-\\u001f\\u007f-\\u009f]*$";
+    pub const DIMENSION_HEADER_PATTERN: &str = "^[^\\u0000-\\u001f\\u007f-\\u009f]*[^\\u0000-\\u001f\\u007f-\\u009f\\u0020\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000][^\\u0000-\\u001f\\u007f-\\u009f]*$";
     pub const DIMENSION_NAME_MIN_LENGTH: usize = 1;
     pub const DIMENSION_NAME_MAX_LENGTH: usize = 40;
     pub const DIMENSION_NAME_PATTERN: &str = "^[A-Za-z0-9_]{1,40}$";

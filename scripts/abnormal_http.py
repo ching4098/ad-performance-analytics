@@ -43,7 +43,7 @@ LIMIT_RANGE: CountRange = (limits.LIMIT_MIN, limits.LIMIT_MAX)
 OFFSET_RANGE: CountRange = (0, limits.OFFSET_MAX)
 
 
-def client_day(text: str) -> Expect:
+def client_day(text: str) -> Expect | None:
     if not CLIENT_DAY.fullmatch(text):
         return "refuse"
     try:
@@ -52,8 +52,8 @@ def client_day(text: str) -> Expect:
         return "refuse"
     if day < limits.EARLIEST_DAY:
         return "refuse"
-    forwarded_refusal = day > date.today() + limits.FUTURE_SLACK
-    return "refuse" if forwarded_refusal else "handle"
+    forwarded_to_a_context_rule = day > date.today() + limits.FUTURE_SLACK
+    return None if forwarded_to_a_context_rule else "handle"
 
 
 def client_segment(text: str) -> Expect:

@@ -447,14 +447,26 @@ def service_status(as_json: bool = JsonOpt) -> None:
     _emit(found.hello, as_json)
 
 
+def _remove_damaged(path: Path, damaged: Refusal) -> None:
+    with _friendly_errors():
+        try:
+            path.unlink(missing_ok=True)
+        except OSError:
+            raise damaged from None
+    typer.echo(f"removed a damaged service file at {path}; no service could be reached through it")
+
+
 @service_app.command("stop")
 def service_stop() -> None:
     """Stop the service after it finishes the writes it has queued."""
     from adperf.service import client, state
 
     settings = get_settings()
-    with _friendly_errors():
+    try:
         info = state.read_info(settings)
+    except Refusal as damaged:
+        _remove_damaged(state.info_path(settings), damaged)
+        return
     if info is None:
         typer.echo("no service is running")
         return
@@ -468,7 +480,9 @@ def service_stop() -> None:
         state.info_path(settings).unlink(missing_ok=True)
         typer.echo(_REMOVED[found.verdict].format(pid=info.pid, port=info.port))
         return
-    if not client.stop(settings, info):
+    with _friendly_errors():
+        stopped = client.stop(settings, info)
+    if not stopped:
         typer.secho("error: the service did not stop in time", fg="red", err=True)
         raise typer.Exit(1)
     typer.echo("stopped")

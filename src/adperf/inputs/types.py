@@ -237,39 +237,46 @@ _dimension_header = _text(
     Code.bad_text,
     DIMENSION_HEADER,
     limits.DIMENSION_HEADER_LIMIT,
-    "must name a column header of at most 200 characters with no control character",
+    "must name a column header of 1 to 200 characters, not all blank, with no control character",
 )
+
+
+WRITTEN_PADDING = " \t"
 
 
 def _dimension_pairs(raw: object) -> list[tuple[object, object]]:
     if isinstance(raw, dict):
         return list(raw.items())
     if isinstance(raw, list):
-        return [(key, value) for key, _, value in (str(item).partition("=") for item in raw)]
+        return [
+            (key.strip(WRITTEN_PADDING), value.strip(WRITTEN_PADDING))
+            for key, _, value in (str(item).partition("=") for item in raw)
+        ]
     raise _bad(Code.bad_text, f"must be written name=Header (got {_shown(raw)}).")
 
 
 def _dimensions(raw: object) -> dict[str, str]:
     parsed: dict[str, str] = {}
+    written = isinstance(raw, list)
     for key, value in _dimension_pairs(raw):
         if (
             not isinstance(key, str)
             or not isinstance(value, str)
-            or not key.strip()
-            or not value.strip()
-            or "=" in value
+            or not key
+            or not value
+            or (written and "=" in value)
         ):
             raise _bad(
                 Code.bad_text,
                 f"must be written name=Header, with a name and a header (got {_shown(raw)}).",
             )
-        name = _dimension_name(key.strip())
+        name = _dimension_name(key)
         if name in parsed:
             raise _bad(
                 Code.bad_text,
                 f"names {name!r} more than once; give each name once (got {_shown(raw)}).",
             )
-        parsed[name] = _dimension_header(value.strip())
+        parsed[name] = _dimension_header(value)
     return parsed
 
 

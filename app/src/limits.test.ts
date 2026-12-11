@@ -18,6 +18,7 @@ describe("the app's limits", () => {
     expect(limits.DIMENSION_NAME_MAX_LENGTH).toBe(def("DimensionName").maxLength);
     expect(limits.DIMENSION_NAME_PATTERN).toBe(def("DimensionName").pattern);
     expect(limits.DIMENSION_HEADER_MAX_LENGTH).toBe(def("DimensionHeader").maxLength);
+    expect(limits.DIMENSION_HEADER_PATTERN).toBe(def("DimensionHeader").pattern);
     expect(limits.NOTE_MAX_LENGTH).toBe(def("Note").maxLength);
     expect(limits.RECOMMENDATION_ID_MAX_LENGTH).toBe(def("RecommendationId").maxLength);
     expect(limits.ROUTE_ID_MAX_LENGTH).toBe(def("RouteId").maxLength);
@@ -47,5 +48,11 @@ describe("the app's limits", () => {
       expect(name).toMatch(/^x_[a-z0-9]/);
     }
     expect(customName("Audience")).toBe("x_audience");
+  });
+
+  it("drop the underscore a cut at the length limit leaves at the end of a custom name", () => {
+    const cut = customName(`${"a".repeat(37)} b`);
+    expect(cut).toBe(`x_${"a".repeat(37)}`);
+    expect(cut.endsWith("_")).toBe(false);
   });
 });
