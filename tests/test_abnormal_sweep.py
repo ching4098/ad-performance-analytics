@@ -62,9 +62,30 @@ def compare(
         problems.append(
             f"new failure outside the baseline: {case_id} [{found.outcome}] {found.detail}"
         )
+    for case_id in sorted(failing & baseline.keys()):
+        found = detail[case_id]
+        if found.outcome != baseline[case_id]:
+            problems.append(
+                f"class changed, record the new class in the baseline: {case_id} "
+                f"[{baseline[case_id]} -> {found.outcome}] {found.detail}"
+            )
     for case_id in sorted(k for k in baseline if keep(k) and k in ran_ids and k not in failing):
         problems.append(f"now passes, remove it from the baseline: {case_id}")
     return problems
+
+
+def test_a_baseline_id_that_fails_in_another_class_is_a_problem(probes: list[Case]) -> None:
+    case = probes[0]
+
+    def ran(outcome: str) -> list[abnormal_sweep.Result]:
+        return [abnormal_sweep.Result(case, outcome, "", "", 0.0, accepted=True)]
+
+    assert compare(ran("SILENT"), {case.id: "SILENT"}, lambda k: True) == []
+    changed = compare(ran("INCONSISTENT"), {case.id: "SILENT"}, lambda k: True)
+    assert len(changed) == 1 and "SILENT -> INCONSISTENT" in changed[0]
+    assert compare(ran("OK_REFUSED"), {case.id: "SILENT"}, lambda k: True) == [
+        f"now passes, remove it from the baseline: {case.id}"
+    ]
 
 
 def test_baseline_is_well_formed() -> None:

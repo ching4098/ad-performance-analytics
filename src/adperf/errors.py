@@ -105,7 +105,9 @@ RULES: Mapping[Code, Rule] = {
         "{detail} Choose a start day on or before the day the answer is for.",
         NextStepKind.correct_input,
     ),
-    Code.bad_number: Rule(400, 2, "{detail} Use a whole number.", NextStepKind.correct_input),
+    Code.bad_number: Rule(
+        400, 2, "{detail} Correct the number and try again.", NextStepKind.correct_input
+    ),
     Code.out_of_range: Rule(
         400, 2, "{detail} Use a value inside the allowed range.", NextStepKind.correct_input
     ),

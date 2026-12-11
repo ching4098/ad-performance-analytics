@@ -189,3 +189,48 @@ Deviations from `docs/design/engine-core.md` (not edited):
 - **`adperf run` prints one section per analysis** with the unmet requirement when an analysis has no forecasts. Segment forecasts still come first, in `ANALYSES` order.
 - **`adperf explain`** reads a count forecast's horizon from its own target window.
 - **Scripts.** `replay_ga4.py` takes `--restate-days`. Its 7-day diagnostics read only `horizon=7`. Its table printout skips segment-ranking rows: printing them crashed on a missing `pooled_curve` baseline, an existing bug since segment forecasts were scored. `delay_horizons.py` accepts one cells file holding several horizons.
+
+## Correction (2026-12-11): the GA4 30-day findings were mostly the loader
+
+The GA4 loader (`replay_ga4.py::load_events`) collapsed every purchase with transaction id `(not set)` into one conversion, so the GA4 replay behind this study read 4,475 conversions instead of 5,357 (see `2026-11-ga4-replay.md`). Criteo is untouched. This section reruns `python scripts/replay_ga4.py --restate-days 30` (92 upload days, default analyses) on the fixed loader with today's engine (main at ce35829). The original ran on the engine of its day, so figures mix the loader fix and engine changes since; the cohort table below isolates the loader, because it is computed from the loader alone.
+
+**The GA4 explanation for the 30-day forecast's failure does not survive.** The "early November cohorts converted far later" that taught the 30-day curve a delay of about 1.7 times was the loader collapsing `(not set)` purchases, which are concentrated in the first two weeks of the sample. On the fixed loader the early cohorts are only a little later than the rest. The 30-day forecast still overshoots and still loses to "seen so far" at most ages, but by 1.2 to 1.3 times, not 1.5 to 1.8. The overshoot, the cohort shift and the day the requirement is met are the loader: the old loader on today's engine reproduces the original sum ratios exactly (1.66, 1.77, 1.84, 1.75, 1.45, 1.06) and day 37. Corrected coverage at ages 0 to 2 is 70.7% to 80.0%, against 31.1% to 40.5% originally. A little over half of that gain is the engine: the old loader on today's engine already gives 59.5%, 62.0% and 59.3%.
+
+Cohort delay, from the loader alone (share of the 30-day count, and share seen by day 7; first sample day is 1 Nov). "Original" reproduces this document's table under the old loader.
+
+| Cohort week | Original, on the cohort day | Rerun, on the cohort day | Original, by day 7 | Rerun, by day 7 |
+|---|---|---|---|---|
+| 2 Nov | 0.05 | 0.45 | 0.10 | 0.63 |
+| 9 Nov | 0.35 | 0.48 | 0.59 | 0.69 |
+| 16 Nov | 0.47 | 0.47 | 0.67 | 0.68 |
+| 23 Nov to 28 Dec | 0.56 to 0.66 | 0.56 to 0.70 | 0.76 to 0.91 | 0.77 to 0.91 |
+
+GA4 scorecard (restate window 30, 92 upload days). Coverage is weighted by n. Weighted error is corrected / raw / seen so far / pooled curve.
+
+| Horizon | Seen so far | Age (days) | n | Outcome sum | Cov raw | Cov corr | wAPE corr / raw / naive / pooled | Sum ratio corr / raw |
+|---|---|---|---|---|---|---|---|---|
+| 7 | 1+ | 0 | 367 | 3,309 | 94.0% | 69.2% | 23.7% / 23.0% / 31.3% / 22.1% | 1.03 / 1.01 |
+| 7 | 1+ | 1 | 377 | 3,378 | 95.0% | 75.1% | 16.7% / 16.2% / 19.9% / 16.0% | 1.02 / 1.00 |
+| 7 | 1+ | 2 | 386 | 3,446 | 95.6% | 80.1% | 13.9% / 13.3% / 15.0% / 12.7% | 1.01 / 1.00 |
+| 7 | 1+ | 3-6 | 1,620 | 14,251 | 97.5% | 87.8% | 8.1% / 7.7% / 7.0% / 7.4% | 1.01 / 1.00 |
+| 7 | zero | 0-6 | 484 | 60 | 99.8% | 98.1% | (single days mostly end at 0) | 1.57 / 1.72 |
+| 30 | 1+ | 0 | 150 | 1,705 | 70.7% | 70.7% | 38.7% / 38.7% / 41.2% / 38.2% | 1.31 / 1.31 |
+| 30 | 1+ | 1 | 158 | 1,794 | 76.6% | 76.6% | 35.9% / 35.9% / 30.8% / 37.1% | 1.32 / 1.32 |
+| 30 | 1+ | 2 | 165 | 1,899 | 80.6% | 80.0% | 35.4% / 35.5% / 26.7% / 36.6% | 1.31 / 1.31 |
+| 30 | 1+ | 3-6 | 724 | 8,488 | 82.9% | 75.7% | 33.4% / 34.0% / 19.1% / 35.4% | 1.31 / 1.31 |
+| 30 | 1+ | 7-13 | 1,507 | 17,758 | 87.3% | 75.4% | 24.7% / 26.4% / 11.2% / 27.2% | 1.22 / 1.24 |
+| 30 | 1+ | 14-29 | 4,531 | 53,536 | 99.0% | 89.6% | 8.1% / 8.9% / 4.4% / 8.8% | 1.05 / 1.06 |
+| 30 | zero | 0-29 | 775 | 106 | 100.0% | 100.0% | (single days mostly end at 0) | 3.07 / 3.07 |
+
+Original, for comparison (same columns): 30-day ages 0 to 2 covered 40.5%, 35.7% and 31.1% corrected with sum ratios 1.66, 1.77 and 1.84; ages 3 to 6, 7 to 13 and 14 to 29 covered 36.6%, 55.4% and 87.2% corrected with sum ratios 1.75, 1.45 and 1.06.
+
+Verdicts against what the study claimed:
+
+- **"Does running both horizons change either one? No; the GA4 7-day scorecard is identical with and without the 30-day horizon":** holds. All 14 GA4 7-day rows in the 7-day-restate run and the 30-day-restate run have equal n, coverage and error.
+- **"GA4 met the 30-day requirement on day 37":** day 32 now, five days earlier. The requirement is 200 or more conversions in dates re-uploaded 30 or more days after delivery, and the fixed loader counts more of them.
+- **"The 30-day forecast does not hold up on GA4: 1.45 to 1.84 times the actual, 31% to 55% coverage, loses to seen so far":** changed. At ages 0 to 13 it forecasts 1.22 to 1.32 times the actual. Corrected coverage is 70.7% to 80.0% at ages 0 to 2 and 75% at ages 3 to 13, against 80% nominal, so it under-covers by up to 10 points, not 25 to 50. A little over half of the improvement is the engine (59% to 62% at ages 0 to 2, 61% and 64% at ages 3 to 6 and 7 to 13, with the old loader on today's engine), the rest the loader. It still loses to "seen so far" at ages 1 to 13 and 14 to 29 (for example 33.4% against 19.1% at ages 3 to 6) and now wins narrowly at age 0 (38.7% against 41.2%). The honest reading is "a weak forecast with ranges that are near-honest", not "badly wrong for its first weeks".
+- **"The cause is in the data: early November converted far later":** retracted for GA4. The cohort table above shows the first-week share on the cohort day is 0.45, not 0.05, once the missing purchases are counted. What remains is a smaller drift (0.45 to 0.70 on the cohort day from early November to late December), which still makes a 30-day curve lag, by less.
+- **"Calibration at ages 0 to 2 never acted: raw and corrected are equal":** holds at ages 0 and 1 (70.7% and 76.6% equal), and differs by 0.6 points at age 2.
+- **The Criteo results and the open product decisions** (the word "final", the re-export cadence): unaffected by the loader. Decision 3 ("show the 30-day forecast only after it has a track record, since GA4 was badly wrong") loses its GA4 evidence; Criteo's 5.1% against 8.6% error stands alone.
+
+**Not rerun:** the Criteo rows, the "early against 30-day, same campaign-day" table, the first-acted timeline for the 30-day strata, and the row counts of the warehouses.

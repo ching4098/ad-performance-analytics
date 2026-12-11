@@ -709,7 +709,7 @@ def decision_cases() -> Iterator[Case]:
         ("verdict_int", {"verdict": 5}, "refuse"),
         ("verdict_pending", {"verdict": "pending"}, "handle"),
         ("note_int", {"note": 5}, "refuse"),
-        ("note_null", {"note": None}, "handle"),
+        ("note_null", {"note": None}, "refuse"),
         ("note_empty", {"note": ""}, "handle"),
         ("note_500", {"note": "n" * 500}, "handle"),
         ("note_501", {"note": "n" * 501}, "refuse"),
@@ -738,7 +738,7 @@ def decision_cases() -> Iterator[Case]:
         if isinstance(id_value, str):
             client = client_id(id_value)
         elif "note" in extra and (note is not None or extra["note"] is None):
-            client = "handle" if note is None else client_note(note)
+            client = "refuse" if note is None else client_note(note)
         yield case(
             f"http.decision.field.{name}",
             "POST /decision",

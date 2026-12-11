@@ -6,8 +6,9 @@ import secrets
 import threading
 import time
 from collections import OrderedDict
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from datetime import date
 
 import duckdb
 
@@ -36,8 +37,9 @@ def _refuse_stopping() -> Refusal:
 
 
 class Service:
-    def __init__(self, settings: Settings) -> None:
+    def __init__(self, settings: Settings, today: Callable[[], date] = date.today) -> None:
         self.settings = settings
+        self.today = today
         self.token = secrets.token_urlsafe(32)
         self.service_id = secrets.token_hex(8)
         self.ledger = connect_ledger(settings=settings)

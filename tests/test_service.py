@@ -9,6 +9,7 @@ import sys
 import threading
 import time
 import typing
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -1552,8 +1553,8 @@ def test_a_finished_job_drops_its_result_after_the_ttl_and_keeps_its_record(serv
 def served_empty(settings, tmp_path):
     started: list[Service] = []
 
-    def start() -> Service:
-        svc = Service(settings.model_copy(update={"service_dir": tmp_path / "state"}))
+    def start(**kwargs) -> Service:
+        svc = Service(settings.model_copy(update={"service_dir": tmp_path / "state"}), **kwargs)
         svc.start()
         started.append(svc)
         return svc
@@ -1622,3 +1623,163 @@ def test_the_raw_upload_route_defaults_to_auto_and_the_fallback_is_not_called_de
     )
     _, env = c.post("/uploads/preview", {"path": str(tiktok)})
     assert env.data.platform == "generic" and not env.data.platform_detected
+
+
+def _refusal(c: Client, path: str, status: int, kind: str, field: str) -> RefusalPayload:
+    got, env = c.get(path)
+    assert got == status
+    assert isinstance(env.data, RefusalPayload)
+    assert (env.data.kind, env.data.field) == (kind, field)
+    return env.data
+
+
+@pytest.mark.parametrize(
+    ("path", "kind", "field"),
+    [
+        ("/run?as_of=20260302", "bad_day", "as_of"),
+        ("/readiness?as_of=2026-W10-1", "bad_day", "as_of"),
+        ("/track-record?as_of=2099-01-01", "future_day", "as_of"),
+        ("/campaigns/x?as_of=2099-01-01", "future_day", "as_of"),
+        ("/segments/x?as_of=0001-01-01", "bad_day", "as_of"),
+        ("/run?show=-1", "out_of_range", "show"),
+        ("/run?show=+1", "bad_number", "show"),
+        ("/recommendations?limit=0", "out_of_range", "limit"),
+        ("/home?offset=-1", "out_of_range", "offset"),
+        ("/events?after=%D9%A3", "bad_number", "after"),
+        ("/events?wait=nan", "bad_number", "wait"),
+        ("/changes?since=2026-02-31", "bad_day", "since"),
+        ("/jobs/a%20b", "bad_id", "id"),
+        ("/run?show=" + "9" * 4400, "out_of_range", "show"),
+        ("/run?as_of=nope&as_of=2026-03-02", "bad_body", "as_of"),
+        ("/run?as_of=2026-03-02&as_of=nope", "bad_body", "as_of"),
+        ("/changes?since=2026-03-01&since=2026-03-01", "bad_body", "since"),
+        ("/events?after=0&after=1", "bad_body", "after"),
+    ],
+)
+def test_a_bad_value_gets_one_typed_refusal_before_any_work(served, path, kind, field):
+    svc = served()
+
+    _refusal(Client(svc), path, 400, kind, field)
+
+    assert svc.jobs.listing() == []
+
+
+def test_a_since_after_the_day_answered_is_refused_and_queues_no_job(served):
+    svc = served()
+    c = Client(svc)
+
+    refused = _refusal(c, "/changes?since=2027-01-01", 400, "since_after_answer", "since")
+    assert "2027-01-01" in refused.text
+    _refusal(c, f"/changes?as_of={AS_OF}&since=2026-03-01", 400, "since_after_answer", "since")
+
+    assert svc.jobs.listing() == []
+
+
+def test_a_since_on_or_before_the_day_answered_is_accepted(served):
+    svc = served()
+
+    status, _ = Client(svc).get(f"/changes?as_of={AS_OF}&since={AS_OF}")
+
+    assert status in (200, 202)
+
+
+def test_a_day_up_to_tomorrow_is_accepted_by_the_clock_the_service_was_given(
+    served, settings, tmp_path
+):
+    svc = Service(
+        settings.model_copy(update={"service_dir": tmp_path / "state"}),
+        today=lambda: day(8),
+    )
+    svc.start()
+    try:
+        c = Client(svc)
+        assert c.get(f"/readiness?as_of={day(9).isoformat()}")[0] in (200, 202)
+        _refusal(c, f"/readiness?as_of={day(10).isoformat()}", 400, "future_day", "as_of")
+    finally:
+        svc.stop()
+
+
+def test_a_parameter_the_route_does_not_take_is_ignored_however_often_it_is_given(served):
+    svc = served()
+    c = Client(svc)
+
+    assert c.get("/hello?z=1&z=2")[0] == 200
+    assert c.get("/readiness?z=1&z=2&as_of=" + day(8).isoformat())[0] in (200, 202)
+
+
+def test_an_upload_without_a_known_at_is_known_on_the_day_the_service_was_given(
+    served_empty, tmp_path
+):
+    svc = served_empty(today=lambda: day(8))
+    c = Client(svc)
+
+    status, env = c.post("/uploads/preview", {"path": str(META), "platform": "meta"})
+    assert (status, env.data.known_at) == (200, day(8))
+    status, _, raw = c.call(
+        "POST",
+        "/uploads/preview?name=export.csv&platform=meta",
+        body=META.read_bytes(),
+        content_type="application/octet-stream",
+    )
+    assert (status, ANY.validate_json(raw).data.known_at) == (200, day(8))
+
+
+def test_an_upload_dated_after_the_service_clock_is_blocked_by_that_clock(served_empty):
+    svc = served_empty(today=lambda: date(2024, 1, 10))
+
+    status, env = Client(svc).post("/uploads/preview", {"path": str(META), "platform": "meta"})
+
+    assert status == 200
+    assert "future_rows" in [issue.code for issue in env.data.quality]
+    assert env.data.level == "block"
+
+
+def test_an_upload_with_a_dimension_named_twice_or_a_non_ascii_currency_is_refused(served_empty):
+    c = Client(served_empty())
+    for query, field in (
+        ("dimension=device=Device&dimension=device=Platform", "dimension"),
+        ("currency=u%C5%BFd", "currency"),
+        ("platform=meta&platform=meta", "platform"),
+    ):
+        status, _, raw = c.call(
+            "POST",
+            f"/uploads/preview?name=export.csv&{query}",
+            body=META.read_bytes(),
+            content_type="application/octet-stream",
+        )
+        env = ANY.validate_json(raw)
+        assert status == 400
+        assert isinstance(env.data, RefusalPayload) and env.data.field == field
+
+
+@pytest.mark.parametrize(
+    ("payload", "kind", "field"),
+    [
+        ({"id": "a b", "verdict": "approved"}, "bad_id", "id"),
+        ({"id": "abc", "verdict": "maybe"}, "bad_choice", "verdict"),
+        ({"id": "abc", "verdict": "approved", "note": "x" * 501}, "bad_text", "note"),
+        ({"id": "abc", "verdict": "approved", "as_of": "2099-01-01"}, "future_day", "as_of"),
+        ({"verdict": "approved"}, "bad_body", "id"),
+        ({"id": "abc", "verdict": "approved", "note": None}, "bad_body", "note"),
+        ({"id": "abc", "verdict": "approved", "as_of": None}, "bad_body", "as_of"),
+    ],
+)
+def test_a_decision_with_a_bad_value_is_refused_with_its_field(served, payload, kind, field):
+    svc = served()
+
+    status, env = Client(svc).post("/decision", payload)
+
+    assert status == 400
+    assert isinstance(env.data, RefusalPayload)
+    assert (env.data.kind, env.data.field) == (kind, field)
+    assert svc.jobs.listing() == []
+
+
+def test_a_decision_on_no_recommendation_is_an_unknown_recommendation(served):
+    svc = served()
+
+    status, env = Client(svc).post("/decision", {"id": "ffff", "verdict": "approved"})
+
+    assert status == 404
+    assert isinstance(env.data, RefusalPayload)
+    assert (env.data.kind, env.data.field) == ("unknown_recommendation", "id")
