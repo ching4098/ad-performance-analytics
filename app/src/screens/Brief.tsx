@@ -8,6 +8,7 @@ import {
   type Reply,
   type Settled,
   type Verdict,
+  ALREADY_RECORDED,
   decide,
   loadJob,
   parseDecision,
@@ -51,11 +52,12 @@ interface PickCardProps {
   recorded: Verdict | null;
   work: Work | null;
   problem: string | null;
+  already: string | null;
   onDecide: (verdict: Verdict) => void;
   onUndo: () => void;
 }
 
-function PickCard({ pick, recorded, work, problem, onDecide, onUndo }: PickCardProps) {
+function PickCard({ pick, recorded, work, problem, already, onDecide, onUndo }: PickCardProps) {
   const busy = work !== null;
   const { range } = pick.effect;
   const level = Math.round(range.level * 100);
@@ -83,6 +85,11 @@ function PickCard({ pick, recorded, work, problem, onDecide, onUndo }: PickCardP
         {busy ? (
           <p className="pending-note" role="status">
             {work === "undoing" ? "Undoing…" : "Recording…"}
+          </p>
+        ) : null}
+        {already ? (
+          <p className="pending-note" role="status">
+            {already}
           </p>
         ) : null}
         {problem ? (
@@ -123,26 +130,43 @@ const UNSURE = "The engine could not be reached, so it is not known whether this
 
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
+interface Outcome {
+  problem: string | null;
+  already: string | null;
+}
+
+const settled = (problem: string | null = null, already: string | null = null): Outcome => ({
+  problem,
+  already,
+});
+
 async function outcome(
   decided: Decided,
   watch: Watch,
   pollMs: number,
   alive: () => boolean,
-): Promise<string | null> {
-  if (decided.kind === "refused") return refusal(decided.status, decided.say);
-  if (decided.kind === "recorded") return null;
+): Promise<Outcome> {
+  if (decided.kind === "refused") return settled(refusal(decided.status, decided.say));
+  if (decided.kind === "recorded") {
+    return settled(
+      null,
+      decided.outcome === "already_recorded" ? `Already ${decided.verdict}: nothing changed.` : null,
+    );
+  }
   for (;;) {
     await pause(pollMs);
-    if (!alive()) return null;
-    let settled: Settled;
+    if (!alive()) return settled();
+    let result: Settled;
     try {
-      settled = parseJob(await watch(decided.job.id));
+      result = parseJob(await watch(decided.job.id));
     } catch {
-      return UNSURE;
+      return settled(UNSURE);
     }
-    if (settled.kind === "done") return null;
-    if (settled.kind === "failed") return settled.say.text;
-    if (settled.kind === "refused") return refusal(settled.status, settled.say);
+    if (result.kind === "done") {
+      return settled(null, result.say?.code === ALREADY_RECORDED ? result.say.text : null);
+    }
+    if (result.kind === "failed") return settled(result.say.text);
+    if (result.kind === "refused") return settled(refusal(result.status, result.say));
   }
 }
 
@@ -197,6 +221,7 @@ function Loaded({
   taken,
   work,
   problems,
+  already,
   onDecide,
   onUndo,
 }: {
@@ -205,6 +230,7 @@ function Loaded({
   taken: Taken[];
   work: ReadonlyMap<string, Work>;
   problems: Map<string, string>;
+  already: Map<string, string>;
   onDecide: (pick: Pick, verdict: Verdict) => void;
   onUndo: (pick: Pick) => void;
 }) {
@@ -231,6 +257,7 @@ function Loaded({
                 recorded={decidedOf(pick)}
                 work={work.get(pick.recommendation_id) ?? null}
                 problem={problems.get(pick.recommendation_id) ?? null}
+                already={already.get(pick.recommendation_id) ?? null}
                 onDecide={() => undefined}
                 onUndo={() => onUndo(pick)}
               />
@@ -250,6 +277,7 @@ function Loaded({
           recorded={taken.find((t) => t.pick.recommendation_id === pick.recommendation_id)?.verdict ?? null}
           work={work.get(pick.recommendation_id) ?? null}
           problem={problems.get(pick.recommendation_id) ?? null}
+          already={already.get(pick.recommendation_id) ?? null}
           onDecide={(verdict) => onDecide(pick, verdict)}
           onUndo={() => onUndo(pick)}
         />
@@ -288,6 +316,7 @@ export function BriefView({
   const [inFlight, setInFlight] = useState<Map<string, Work>>(new Map());
   const [settling, setSettling] = useState<Set<string>>(new Set());
   const [problems, setProblems] = useState<Map<string, string>>(new Map());
+  const [already, setAlready] = useState<Map<string, string>>(new Map());
   const work = new Map<string, Work>([...[...settling].map((id): [string, Work] => [id, "undoing"]), ...inFlight]);
 
   const mounted = useRef(true);
@@ -321,12 +350,18 @@ export function BriefView({
       next.delete(id);
       return next;
     });
+    setAlready((a) => {
+      const next = new Map(a);
+      next.delete(id);
+      return next;
+    });
     try {
       const decided = parseDecision(await send({ id, verdict }));
-      const problem = await outcome(decided, watch, pollMs, () => mounted.current);
+      const { problem, already: noted } = await outcome(decided, watch, pollMs, () => mounted.current);
       if (problem) {
         setProblems((p) => new Map(p).set(id, problem));
       } else {
+        if (noted) setAlready((a) => new Map(a).set(id, noted));
         done();
         if (verdict === "pending") setSettling((s) => new Set(s).add(id));
         reload();
@@ -382,6 +417,7 @@ export function BriefView({
             taken={taken}
             work={work}
             problems={problems}
+            already={already}
             onDecide={(pick, verdict) => void onDecide(pick, verdict)}
             onUndo={(pick) => void onUndo(pick)}
           />

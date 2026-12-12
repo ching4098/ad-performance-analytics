@@ -438,7 +438,10 @@ def _decide(recommendation_id: str, verdict: str, note: str | None, as_json: boo
     if as_json:
         _emit(rec, True)
         return
-    typer.echo(f"{rec.data.recommendation_id}  {rec.data.say.text}  [{rec.data.verdict}]")
+    suffix = (
+        "  (already recorded, nothing changed)" if rec.data.outcome == "already_recorded" else ""
+    )
+    typer.echo(f"{rec.data.recommendation_id}  {rec.data.say.text}  [{rec.data.verdict}]{suffix}")
 
 
 @app.command("serve")

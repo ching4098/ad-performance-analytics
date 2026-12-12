@@ -574,6 +574,51 @@
       "title": "DaysGroup",
       "type": "object"
     },
+    "DecisionAnswer": {
+      "additionalProperties": false,
+      "properties": {
+        "basis": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Basis",
+          "type": "array"
+        },
+        "outcome": {
+          "enum": [
+            "recorded",
+            "already_recorded"
+          ],
+          "title": "Outcome",
+          "type": "string"
+        },
+        "recommendation_id": {
+          "title": "Recommendation Id",
+          "type": "string"
+        },
+        "say": {
+          "$ref": "#/$defs/Say"
+        },
+        "verdict": {
+          "enum": [
+            "pending",
+            "approved",
+            "rejected"
+          ],
+          "title": "Verdict",
+          "type": "string"
+        }
+      },
+      "required": [
+        "recommendation_id",
+        "verdict",
+        "say",
+        "basis",
+        "outcome"
+      ],
+      "title": "DecisionAnswer",
+      "type": "object"
+    },
     "DecisionRequest": {
       "additionalProperties": false,
       "properties": {
@@ -838,6 +883,35 @@
       "title": "Envelope[Computing]",
       "type": "object"
     },
+    "Envelope_DecisionAnswer_": {
+      "additionalProperties": false,
+      "properties": {
+        "as_of": {
+          "format": "date",
+          "title": "As Of",
+          "type": "string"
+        },
+        "command": {
+          "title": "Command",
+          "type": "string"
+        },
+        "contract": {
+          "title": "Contract",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/DecisionAnswer"
+        }
+      },
+      "required": [
+        "contract",
+        "command",
+        "as_of",
+        "data"
+      ],
+      "title": "Envelope[DecisionAnswer]",
+      "type": "object"
+    },
     "Envelope_Empty_": {
       "additionalProperties": false,
       "properties": {
@@ -1097,35 +1171,6 @@
         "data"
       ],
       "title": "Envelope[JobsPayload]",
-      "type": "object"
-    },
-    "Envelope_Rec_": {
-      "additionalProperties": false,
-      "properties": {
-        "as_of": {
-          "format": "date",
-          "title": "As Of",
-          "type": "string"
-        },
-        "command": {
-          "title": "Command",
-          "type": "string"
-        },
-        "contract": {
-          "title": "Contract",
-          "type": "string"
-        },
-        "data": {
-          "$ref": "#/$defs/Rec"
-        }
-      },
-      "required": [
-        "contract",
-        "command",
-        "as_of",
-        "data"
-      ],
-      "title": "Envelope[Rec]",
       "type": "object"
     },
     "Envelope_RefusalPayload_": {
@@ -1645,7 +1690,7 @@
         "result": {
           "oneOf": [
             {
-              "$ref": "#/$defs/Envelope_Rec_"
+              "$ref": "#/$defs/Envelope_DecisionAnswer_"
             },
             {
               "$ref": "#/$defs/Envelope_UploadCommitted_"
@@ -3601,7 +3646,7 @@
       "$ref": "#/$defs/Envelope_Empty_"
     },
     {
-      "$ref": "#/$defs/Envelope_Rec_"
+      "$ref": "#/$defs/Envelope_DecisionAnswer_"
     },
     {
       "$ref": "#/$defs/Envelope_RefusalPayload_"
