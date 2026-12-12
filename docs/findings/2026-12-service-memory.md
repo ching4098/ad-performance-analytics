@@ -48,11 +48,11 @@ What else the numbers could be measuring, and the check:
 - A setting that did not apply: DuckDB's own accounting at the end of a 768MB or 1GB run is 50 to 54 MB against 152 MB in base, so the limit took effect (measured).
 - Noise (measured): peak spread, as a share of the median, is 0.4% in base, 1.6% at 768MB, 3.6% at 1GB and 2.0% at 1.5GB. Time spread is 36% in base (one 74.5 s run), 16% at 768MB, 6% at 1GB and 18% at 1.5GB. The 768MB and 1GB time increases (+75%, +48%) exceed these spreads, since their ranges do not overlap base's 54.1 to 74.5 s. The 1.5GB time change (-9%) is inside its own spread, so it is not a result.
 
-## Answers match across limits, but the 12-answer hash is not a usable gate
+## The 12-answer hash is not a usable gate
 
 Hashing the 12 reports of a run gave a different digest on almost every run, in the unmodified base as well (5 runs, 5 digests; measured). Per-answer hashing during the study found (not saved) that a single cold answer is stable (3 of 3 runs equal) and that a sequence of 5 days (26 to 30 Jan) gives identical digests across base, 768MB, 1GB and 1.5GB. A sequence of 12 days (`as_of` 20 to 31 Jan) diverged between two base runs from the 9th answer onward (`as_of` 2026-01-28), and the 768MB run diverged at the same two positions as the base runs.
 
-That sequence divergence was observed during the study but the per-answer output was not saved, so it is unconfirmed here. If it holds, the memory setting does not change answers and the differences come from the code. A separate bug fix is investigating it. What is saved: the 12-answer digest of each of the 20 runs, in `results.jsonl` (measured).
+That sequence divergence was observed during the study but the per-answer output was not saved, so it is unconfirmed here. If it holds, the memory setting does not change answers and the differences come from the code. What is saved: the 12-answer digest of each of the 20 runs, in `results.jsonl` (measured).
 
 ## Child process: can it work with the ledger lock?
 
@@ -68,7 +68,7 @@ On this DuckDB and OS, a read-write holder locks out a second process, reader or
 
 What the service would have to give up:
 
-1. Close the ledger around each recompute, so the child can open it. Every read route fails or waits for the whole recompute (about 5.4 s for `run` on a warm-memo ledger, measured in `2026-12-cold-run-profile.md`; longer cold).
+1. Close the ledger around each recompute, so the child can open it. Every read route fails or waits for the whole recompute (about 5.4 s for `run` on the latest day, measured in `2026-12-cold-run-profile.md`).
 2. Or let the child work on a copy and send results back. The parent would copy 129 MB per recompute (copy cost not timed), then replay the child's writes, which duplicates the answer-cache, estimate and score-memo logic.
 3. Either way the parent still receives the answer and holds it, but the child's heap goes back to the OS when it exits (inferred from how processes work, not tried).
 
