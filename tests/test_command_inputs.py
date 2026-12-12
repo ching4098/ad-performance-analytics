@@ -548,3 +548,19 @@ def test_a_named_header_the_platform_would_alias_is_still_refused_when_misspelt(
     assert "2 rows" in _ok(
         "ingest", "upload", str(path), "--platform=generic", "--dimension=device=device", "--yes"
     )
+
+
+@pytest.mark.parametrize("header", ["DEVICE", "Device", ' "device" ', "device  "])
+def test_a_named_header_that_differs_from_the_file_only_in_case_spacing_or_quotes_is_accepted(
+    tmp_path: Path, header: str
+) -> None:
+    path = tmp_path / "typo.csv"
+    path.write_text(TYPO, encoding="utf-8")
+    prepared = engine.prepare_upload(
+        path,
+        platform="generic",
+        known_at=date.today(),
+        dimensions={"device": header},
+        today=date.today(),
+    )
+    assert prepared.breakdown.dims == ("device",)
