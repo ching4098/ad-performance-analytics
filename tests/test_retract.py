@@ -404,25 +404,40 @@ def test_time_travel_and_the_answer_cache_agree_after_a_retract_its_repeat_and_a
     assert _no_new(engine.answer_run(filled, as_of=early)) == _no_new(before)
 
 
+def _defaults(ledger) -> dict[str, str]:
+    run = _no_new(engine.answer_run(ledger))
+    brief = engine.answer_brief(ledger)
+    rec = brief.data.items[0].recommendation_id
+    decided = engine.decide(ledger, rec, "pending")
+    return {
+        "run": run,
+        "home": engine.answer_home(ledger).model_dump_json(),
+        "brief": brief.model_dump_json(),
+        "decide": engine.decision_view(
+            decided, engine.latest_estimates_day(ledger)
+        ).model_dump_json(),
+    }
+
+
 def test_a_retract_moves_the_default_day_and_a_restore_gives_back_the_answers_from_before(
     filled,
 ):
-    run_before = _no_new(engine.answer_run(filled))
-    home_before = engine.answer_home(filled).model_dump_json()
+    before = _defaults(filled)
     assert engine.latest_upload_day(filled) == day(9)
+    assert engine.answer_brief(filled).as_of == day(9)
 
     for upload in _uploads_on(filled, day(9)):
         engine.retract_upload(filled, upload, today=day(14))
     retracted = engine.answer_run(filled)
     assert retracted.as_of == day(14)
     assert _no_new(retracted) == _fresh(filled, day(14))
-    assert _no_new(retracted) != run_before
+    assert _no_new(retracted) != before["run"]
+    assert engine.answer_brief(filled).as_of == day(14)
 
-    _reupload(filled, 9, today=day(14))
+    _reupload(filled, 9, today=day(15))
 
     assert engine.latest_upload_day(filled) == day(9)
-    assert _no_new(engine.answer_run(filled)) == run_before
-    assert engine.answer_home(filled).model_dump_json() == home_before
+    assert _defaults(filled) == before
 
 
 LATE_FROM_DAY_8 = {"late": 2.0, "late_from": 8}

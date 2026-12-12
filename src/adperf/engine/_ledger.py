@@ -1091,5 +1091,15 @@ def campaign_accounts(con: duckdb.DuckDBPyConnection, key: str) -> list[tuple[st
 
 
 def latest_estimates_day(con: duckdb.DuckDBPyConnection) -> date | None:
-    row = con.execute("SELECT max(as_of) FROM engine.estimates").fetchone()
-    return row[0] if row else None
+    moved = con.execute("SELECT count(*) FROM engine.upload_events").fetchone()
+    if not moved or not moved[0]:
+        row = con.execute("SELECT max(as_of) FROM engine.estimates").fetchone()
+        return row[0] if row else None
+    try:
+        default = latest_upload_day(con)
+    except AllRetracted as every:
+        default = every.since
+    capped = con.execute(
+        "SELECT max(as_of) FROM engine.estimates WHERE as_of <= ?", [default]
+    ).fetchone()
+    return capped[0] if capped else None

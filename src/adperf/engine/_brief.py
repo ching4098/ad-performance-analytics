@@ -135,8 +135,7 @@ def brief(con: duckdb.DuckDBPyConnection, *, as_of: date | None = None, limit: i
     ensure_schema(con)
     _ledger.latest_upload_day(con)
     if as_of is None:
-        row = con.execute("SELECT max(as_of) FROM engine.estimates").fetchone()
-        as_of = row[0] if row else None
+        as_of = _ledger.latest_estimates_day(con)
     if as_of is None:
         raise ValueError("nothing has been run yet; run `adperf run` first")
     ups = follow_ups(con, as_of=as_of)
