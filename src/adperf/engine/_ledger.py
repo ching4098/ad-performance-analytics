@@ -3,7 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 import tempfile
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import date
@@ -18,7 +18,7 @@ from adperf.errors import EmptyLedger
 from adperf.loading import LOAD_LOG_DDL, load_parquet
 
 from ._calibration import SIZE_BANDS, SIZE_EDGES, UNKNOWN_SIZE, ScoreTable
-from ._ordered import ordered_sums
+from ._exact import exact_sum
 from ._types import (
     NO_UPLOADS_TEXT,
     AnalysisKey,
@@ -423,16 +423,8 @@ def _names_cte(as_of: date, level: EntityLevel) -> str:
     )"""
 
 
-_CELLS_KEY = ("campaign_key", "ad_key")
-_TOTALS_KEY = ("campaign_key", "ad_key", "segment")
-_VERSION_KEY = ("campaign_key", "ad_key", "segment")
-_STATS_KEY = ("platform", "account_key", "campaign_key", "ad_key", "segment", "date")
-_SCORE_KEY = ("campaign_key", "ad_key", "breakdown", "segment", "date")
-
-
-def _sum_measures(key: Sequence[str], prefix: str = "") -> str:
-    sums = ordered_sums({m: prefix + m for m in MEASURES}, key=key, prefix=prefix)
-    return ", ".join(f"{expr} AS {m}" for m, expr in sums.items())
+def _sum_measures(prefix: str = "") -> str:
+    return ", ".join(f"{exact_sum(prefix + m)} AS {m}" for m in MEASURES)
 
 
 @dataclass(frozen=True)
@@ -474,7 +466,6 @@ class Snapshot:
 
     def cut_stats(self) -> pd.DataFrame:
         present = ", ".join(f"count({m}) AS n_{m}" for m in MEASURES)
-        stats = ordered_sums({"clicks": "clicks", "conversions": "conversions"}, key=_STATS_KEY)
         return self._con.execute(
             f"""
             WITH c AS (SELECT * FROM engine.delivery_as_of({self._d()}))
@@ -482,10 +473,11 @@ class Snapshot:
                    count(DISTINCT campaign_key) AS campaigns, count(DISTINCT ad_key) AS ads,
                    count(DISTINCT segment) AS segments, count(DISTINCT date) AS days,
                    min(date) AS date_min, max(date) AS date_max,
-                   coalesce({stats["clicks"]}, 0) AS clicks,
-                   coalesce({stats["conversions"]}, 0) AS conversions,
+                   coalesce({exact_sum("clicks")}, 0) AS clicks,
+                   coalesce({exact_sum("conversions")}, 0) AS conversions,
                    coalesce(median(conversions), 0) AS median_events,
-                   list(DISTINCT currency) FILTER (WHERE currency IS NOT NULL) AS currencies,
+                   list(DISTINCT currency ORDER BY currency)
+                       FILTER (WHERE currency IS NOT NULL) AS currencies,
                    {present}
             FROM c GROUP BY breakdown ORDER BY breakdown
             """
@@ -506,7 +498,7 @@ class Snapshot:
             SELECT d.date, d.platform, d.account_key, d.{ent} AS entity_key,
                    coalesce(max(n.entity_name), '') AS entity_name,
                    d.segment, list(DISTINCT d.upload_id ORDER BY d.upload_id) AS upload_ids,
-                   {_sum_measures(_CELLS_KEY, "d.")}
+                   {_sum_measures("d.")}
             FROM engine.delivery_as_of({self._d()}) d
             LEFT JOIN names n ON n.platform = d.platform AND n.account_key = d.account_key
                              AND n.entity_key = d.{ent}
@@ -532,7 +524,7 @@ class Snapshot:
             SELECT d.date, d.platform, d.account_key, d.{ent} AS entity_key,
                    coalesce(max(n.entity_name), '') AS entity_name,
                    list(DISTINCT d.upload_id ORDER BY d.upload_id) AS upload_ids,
-                   {_sum_measures(_TOTALS_KEY, "d.")}
+                   {_sum_measures("d.")}
             FROM engine.delivery_as_of({self._d()}) d
             JOIN cut ON cut.platform = d.platform AND cut.account_key = d.account_key
                     AND cut.entity_key = d.{ent} AND cut.cut = d.breakdown
@@ -583,7 +575,6 @@ class Snapshot:
             ),
             v AS (
                 SELECT g.platform, g.account_key, g.entity_key, g.date, g.version_at,
-                       g.campaign_key, g.ad_key, g.segment,
                        {", ".join(f"o.{m}" for m in MEASURES)}
                 FROM grid g ASOF JOIN obs o
                   ON g.platform = o.platform AND g.account_key = o.account_key
@@ -592,8 +583,7 @@ class Snapshot:
                  AND g.version_at >= o.known_at
             )
             SELECT date, platform, account_key, entity_key, version_at AS known_at,
-                   CAST(version_at - date AS INTEGER) AS age_days,
-                   {_sum_measures(_VERSION_KEY)}
+                   CAST(version_at - date AS INTEGER) AS age_days, {_sum_measures()}
             FROM v GROUP BY ALL ORDER BY ALL
             """
         ).df()
@@ -661,10 +651,8 @@ def _fill_memo(con: duckdb.DuckDBPyConnection, as_of: date, made: str, level: En
     num = " ".join(f"WHEN '{m.name}' THEN {m.numerator}" for m in Metric)
     den = " ".join(f"WHEN '{m.name}' THEN {m.denominator}" for m in Metric if m.denominator)
     counts = ", ".join(f"'{m.name}'" for m in Metric if not m.denominator)
-    totals = ordered_sums(
-        {"num": f"CASE metric {num} END", "den": f"CASE metric {den} END"}, key=_SCORE_KEY
-    )
-    total_num, total_den = totals["num"], totals["den"]
+    total_num = exact_sum(f"CASE metric {num} END")
+    total_den = exact_sum(f"CASE metric {den} END")
     d = f"DATE '{as_of.isoformat()}'"
     con.execute(
         f"""

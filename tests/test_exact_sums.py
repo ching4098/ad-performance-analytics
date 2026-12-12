@@ -1,19 +1,21 @@
 from __future__ import annotations
 
 import ast
+import math
+import random
 import re
 from datetime import date, timedelta
 from importlib import import_module
 from pathlib import Path
 
+import duckdb
 import pandas as pd
 import pytest
 
 from adperf import engine
 
 _ledger = import_module("adperf.engine._ledger")
-_ordered = import_module("adperf.engine._ordered")
-ordered_sums = _ordered.ordered_sums
+exact_sum = import_module("adperf.engine._exact").exact_sum
 snapshot = _ledger.snapshot
 ENGINE = Path(__file__).resolve().parents[1] / "src" / "adperf" / "engine"
 FLOAT_AGGREGATE = re.compile(
@@ -27,21 +29,25 @@ CAMPAIGNS = 10
 ADS = 30
 
 
-def _unordered_float_aggregates(root: Path) -> list[str]:
+def _raw_float_aggregates(root: Path) -> list[str]:
     found = []
-    for path in sorted(root.glob("*.py")):
-        if path.name == "_ordered.py":
+    for path in sorted(root.rglob("*.py")):
+        if path.name == "_exact.py":
             continue
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
             if isinstance(node, ast.Constant) and isinstance(node.value, str):
                 for hit in FLOAT_AGGREGATE.finditer(node.value):
                     found.append(f"{path.name}:{node.lineno}: {hit.group(0)}")
+    for path in sorted(root.rglob("*.sql")):
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            for hit in FLOAT_AGGREGATE.finditer(line):
+                found.append(f"{path.name}:{number}: {hit.group(0)}")
     return found
 
 
-def test_no_engine_sql_sums_floats_outside_the_ordered_helper():
-    assert _unordered_float_aggregates(ENGINE) == [], (
-        "an aggregate over floats depends on row order; build it with ordered_sums"
+def test_no_engine_sql_sums_floats_outside_exact_sum():
+    assert _raw_float_aggregates(ENGINE) == [], (
+        "an aggregate over floats depends on row order; build it with exact_sum"
     )
 
 
@@ -55,9 +61,20 @@ def test_no_engine_sql_sums_floats_outside_the_ordered_helper():
         "def f(m):\n    return f'SELECT sum({m}) FROM t'",
     ],
 )
-def test_the_guard_flags_an_unordered_float_aggregate(tmp_path, source):
+def test_the_guard_flags_a_raw_float_aggregate(tmp_path, source):
     (tmp_path / "m.py").write_text(source, encoding="utf-8")
-    assert _unordered_float_aggregates(tmp_path)
+    assert _raw_float_aggregates(tmp_path)
+
+
+def test_the_guard_flags_a_raw_float_aggregate_in_a_sql_file(tmp_path):
+    (tmp_path / "q.sql").write_text("SELECT\n  sum(spend)\nFROM t", encoding="utf-8")
+    assert _raw_float_aggregates(tmp_path)
+
+
+def test_the_guard_reads_nested_folders(tmp_path):
+    (tmp_path / "deep").mkdir()
+    (tmp_path / "deep" / "m.py").write_text("Q = 'SELECT sum(x) FROM t'", encoding="utf-8")
+    assert _raw_float_aggregates(tmp_path)
 
 
 @pytest.mark.parametrize(
@@ -67,16 +84,47 @@ def test_the_guard_flags_an_unordered_float_aggregate(tmp_path, source):
         "def f():\n    return sum(x for x in range(3))",
     ],
 )
-def test_the_guard_passes_order_free_aggregates(tmp_path, source):
+def test_the_guard_passes_aggregates_that_do_not_sum_floats(tmp_path, source):
     (tmp_path / "m.py").write_text(source, encoding="utf-8")
-    assert not _unordered_float_aggregates(tmp_path)
+    assert not _raw_float_aggregates(tmp_path)
 
 
-def test_the_helper_orders_each_sum_by_the_whole_key():
-    sums = ordered_sums({"a": "d.x", "b": "d.y"}, key=("k1", "k2"), prefix="d.")
-    assert set(sums) == {"a", "b"}
-    for expr in sums.values():
-        assert "ORDER BY d.k1, d.k2" in expr
+def _sum_in_duckdb(values: list[float], expr: str = "x") -> float | None:
+    with duckdb.connect() as con:
+        con.execute("CREATE TABLE t (x DOUBLE)")
+        if values:
+            con.executemany("INSERT INTO t VALUES (?)", [(v,) for v in values])
+        return con.execute(f"SELECT {exact_sum(expr)} FROM t").fetchone()[0]
+
+
+def test_exact_sum_is_the_correctly_rounded_sum_in_any_order():
+    rng = random.Random(7)
+    values = [rng.uniform(1e-5, 9.0) for _ in range(2000)]
+    expected = math.fsum(values)
+    for _ in range(3):
+        rng.shuffle(values)
+        assert _sum_in_duckdb(values) == expected
+
+
+def test_exact_sum_of_nothing_is_null():
+    assert _sum_in_duckdb([]) is None
+    assert _sum_in_duckdb([None]) is None
+
+
+@pytest.mark.parametrize("bad", [math.nan, math.inf, -math.inf])
+def test_a_non_finite_value_is_an_error_not_a_number(bad):
+    with pytest.raises(duckdb.Error, match="out of range"):
+        _sum_in_duckdb([1.0, bad])
+
+
+def test_a_value_beyond_the_scale_is_an_error_not_a_wrong_number():
+    with pytest.raises(duckdb.Error, match="out of range"):
+        _sum_in_duckdb([1.0, 1e30])
+
+
+def test_a_group_total_beyond_the_headroom_is_an_error_not_a_wrong_number():
+    with pytest.raises(duckdb.Error, match="Overflow"):
+        _sum_in_duckdb([1e17] * 2000)
 
 
 def _ingest_ads_with_uneven_spend(ledger) -> None:
@@ -145,28 +193,3 @@ def test_every_answer_is_the_same_whatever_order_the_rows_are_stored_in(ledger):
 
     for name, frame in first.items():
         pd.testing.assert_frame_equal(second[name], frame, check_exact=True, obj=name)
-
-
-SITES = {
-    "cells": (_ledger._CELLS_KEY, ("date", "platform", "account_key", "breakdown", "segment")),
-    "totals": (_ledger._TOTALS_KEY, ("date", "platform", "account_key", "breakdown")),
-    "restatements": (_ledger._VERSION_KEY, ("date", "platform", "account_key", "breakdown")),
-    "cut_stats": (_ledger._STATS_KEY, ("breakdown",)),
-    "score_memo": (_ledger._SCORE_KEY, ("platform", "account_key")),
-}
-
-
-@pytest.mark.parametrize("level", ["campaign", "ad"])
-@pytest.mark.parametrize("site", SITES)
-def test_each_sums_order_key_names_exactly_one_row_in_its_group(ledger, site, level):
-    _ingest_ads_with_uneven_spend(ledger)
-    key, group = SITES[site]
-    entity = "campaign_key" if level == "campaign" else "ad_key"
-    names = [*group, entity] if site != "cut_stats" else list(group)
-    columns = ", ".join([*names, *key])
-    rows, distinct = ledger.execute(
-        f"SELECT count(*), count(DISTINCT ({columns})) "
-        f"FROM engine.delivery_as_of(DATE '{FIRST_DAY + timedelta(days=DAYS)}')"
-    ).fetchone()
-    assert rows > 0
-    assert rows == distinct
