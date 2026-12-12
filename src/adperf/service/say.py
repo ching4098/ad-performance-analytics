@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from adperf.contract.types import JobKind, JobState, Say, Verdict
+from adperf.contract.types import DecisionOutcome, JobKind, JobState, Say, Verdict
 
 _WAITING: dict[JobKind, str] = {
     "commit_upload": "Waiting to write the upload.",
@@ -37,7 +37,9 @@ def refusal(code: str, text: str) -> Say:
 STOPPING = Say(code="service.stopping", text="The service is stopping.")
 
 
-def decision(verdict: Verdict) -> Say:
+def decision(verdict: Verdict, outcome: DecisionOutcome = "recorded") -> Say:
+    if outcome == "already_recorded":
+        return Say(code="decision.already_recorded", text=f"Already {verdict}: nothing changed.")
     if verdict == "pending":
         return Say(code="decision.undone", text="Undone: the advice is waiting again.")
     return Say(code="decision.recorded", text=f"Recorded: {verdict}.")

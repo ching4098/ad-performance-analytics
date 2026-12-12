@@ -22,6 +22,7 @@ from adperf.contract.types import (
     Confidence,
     DayForecast,
     DaysGroup,
+    DecisionAnswer,
     Driver,
     Effect,
     Envelope,
@@ -91,6 +92,7 @@ from ._ledger import ensure_schema
 from ._run import RunReport, entity_key, lead_of, recommend
 from ._types import (
     AnalysisKey,
+    Decision,
     Entity,
     Estimate,
     Interval,
@@ -206,9 +208,12 @@ def rec(r: Recommendation) -> Rec:
     )
 
 
-def decision_view(recommendation: Recommendation, as_of: date) -> Envelope[Rec]:
-    return Envelope[Rec](
-        contract=CONTRACT_VERSION, command="decision", as_of=as_of, data=rec(recommendation)
+def decision_view(decision: Decision, as_of: date) -> Envelope[DecisionAnswer]:
+    return Envelope[DecisionAnswer](
+        contract=CONTRACT_VERSION,
+        command="decision",
+        as_of=as_of,
+        data=DecisionAnswer(**rec(decision.recommendation).model_dump(), outcome=decision.outcome),
     )
 
 

@@ -6,7 +6,7 @@ from typing import Annotated, Any, Final, Literal
 
 from pydantic import BaseModel, ConfigDict, Discriminator, Field, Tag
 
-CONTRACT_VERSION: Final = "1.15.0"
+CONTRACT_VERSION: Final = "1.16.0"
 
 Flag = Literal["thin", "immature", "uncalibrated", "no_own_curve", "no_season_precedent", "final"]
 Metric = Literal["conversions", "clicks", "ctr", "cvr", "cpa"]
@@ -43,6 +43,7 @@ Severity = Literal["block", "warn", "info"]
 PreviewLevel = Literal["ok", "warn", "block"]
 Level = Literal["campaign", "ad"]
 Verdict = Literal["pending", "approved", "rejected"]
+DecisionOutcome = Literal["recorded", "already_recorded"]
 Call = Literal["shift", "steady", "too_early"]
 HonestyCode = Literal["about_right", "too_wide", "too_narrow", "too_few_to_judge"]
 JobKind = Literal["commit_upload", "decide", "recompute"]
@@ -204,6 +205,10 @@ class Rec(Wire):
     verdict: Verdict
     say: Say
     basis: list[str]
+
+
+class DecisionAnswer(Rec):
+    outcome: DecisionOutcome
 
 
 class AvailableGroup(Wire):
@@ -627,7 +632,7 @@ def _result_command(value: Any) -> str | None:
 
 
 JobResult = Annotated[
-    Annotated[Envelope[Rec], Tag("decision")]
+    Annotated[Envelope[DecisionAnswer], Tag("decision")]
     | Annotated[Envelope[UploadCommitted], Tag("upload.commit")]
     | Annotated[Envelope[RunPayload], Tag("run")]
     | Annotated[Envelope[BriefPayload], Tag("brief")]
@@ -690,7 +695,7 @@ AnyEnvelope = (
     | Envelope[StaleAnswer]
     | Envelope[Failed]
     | Envelope[Empty]
-    | Envelope[Rec]
+    | Envelope[DecisionAnswer]
     | Envelope[RefusalPayload]
     | Envelope[Say]
 )

@@ -197,8 +197,9 @@ def custom(
     run: Callable[[World], Seen],
     deadline: float = 120.0,
     group: str | None = None,
+    client: Expect | None = None,
 ) -> Case:
-    return Case(id, entry, "service", family, input, expect, run, group, None, deadline)
+    return Case(id, entry, "service", family, input, expect, run, group, client, deadline)
 
 
 def resolved(value: str, w: World) -> str:
@@ -673,6 +674,20 @@ def decision_cases() -> Iterator[Case]:
             "POST", "/decision", body=body(w), content_type="application/json"
         )
 
+    def decided_alone(w: World, extra: dict[str, object]) -> Seen:
+        svc = w.fresh_service("note")
+        if not svc.start():
+            return Seen("silent", "fixture service did not start")
+        recs, _ests, problem = seed_service(svc)
+        if problem or not recs:
+            svc.stop()
+            return Seen("silent", f"fixture seed failed: {problem}")
+        body = json.dumps({"id": recs[0], "verdict": "approved", **extra}).encode()
+        reply = svc.call("POST", "/decision", body=body, content_type="application/json")
+        seen = seen_http(svc, reply)
+        svc.stop()
+        return seen
+
     raw_bodies: list[tuple[str, bytes, Expect]] = [
         ("empty_body", b"", "refuse"),
         ("json_null", b"null", "refuse"),
@@ -758,6 +773,18 @@ def decision_cases() -> Iterator[Case]:
             client = client_id(id_value)
         elif "note" in extra and (note is not None or extra["note"] is None):
             client = "refuse" if note is None else client_note(note)
+        if "note" in extra and expect != "refuse":
+            yield custom(
+                f"http.decision.field.{name}",
+                "POST /decision",
+                f"body.{name.split('_')[0]}",
+                f"{name.replace('_', ' ')}",
+                expect,
+                lambda w, e=extra: decided_alone(w, e),
+                group=f"decision|{name}",
+                client=client,
+            )
+            continue
         yield case(
             f"http.decision.field.{name}",
             "POST /decision",
@@ -768,21 +795,45 @@ def decision_cases() -> Iterator[Case]:
             group=f"decision|{name}",
             client=client,
         )
-    yield case(
+    yield custom(
         "http.decision.valid",
         "POST /decision",
         "body.valid",
         "a real recommendation, approved",
         "handle",
-        post(lambda w: payload(w, id=w.recs[1])),
+        lambda w: decided_alone(w, {}),
     )
-    yield case(
+
+    def repeated(w: World) -> Seen:
+        svc = w.fresh_service("repeat")
+        if not svc.start():
+            return Seen("silent", "fixture service did not start")
+        recs, _ests, problem = seed_service(svc)
+        if problem or not recs:
+            svc.stop()
+            return Seen("silent", f"fixture seed failed: {problem}")
+
+        def send(note: str) -> Reply:
+            body = json.dumps({"id": recs[0], "verdict": "approved", "note": note}).encode()
+            return svc.call("POST", "/decision", body=body, content_type="application/json")
+
+        seen_http(svc, send("first"))
+        again = send("second")
+        seen = seen_http(svc, again)
+        blob = again.json() or {}
+        outcome = (blob.get("data") or {}).get("outcome")
+        svc.stop()
+        if again.status == 200 and outcome != "already_recorded":
+            return Seen("silent", f"a repeat verdict answered {outcome!r}, not already_recorded")
+        return seen
+
+    yield custom(
         "http.decision.repeat_same",
         "POST /decision",
         "body.valid",
         "the same decision twice",
         "handle",
-        post(lambda w: payload(w, id=w.recs[1])),
+        repeated,
     )
     yield case(
         "http.decision.flip",

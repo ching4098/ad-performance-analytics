@@ -1,4 +1,4 @@
-use adperf_client::contract::{Job, Rec, Say};
+use adperf_client::contract::{DecisionAnswer, Job, Say};
 use adperf_client::route::Verdict;
 use ratatui::Frame;
 use ratatui::layout::Rect;
@@ -73,7 +73,7 @@ pub struct Working {
 
 #[derive(Clone, Debug)]
 pub enum Decided {
-    Recorded(Rec),
+    Recorded(DecisionAnswer),
     Queued(Job),
     Refused(Say),
     Broken(String),

@@ -25,7 +25,7 @@ pub enum AdperfContract {
     StaleAnswer(EnvelopeStaleAnswer),
     Failed(EnvelopeFailed),
     Empty(EnvelopeEmpty),
-    Rec(EnvelopeRec),
+    DecisionAnswer(EnvelopeDecisionAnswer),
     RefusalPayload(EnvelopeRefusalPayload),
     Say(EnvelopeSay),
 }
@@ -139,9 +139,9 @@ impl ::std::convert::From<EnvelopeEmpty> for AdperfContract {
         Self::Empty(value)
     }
 }
-impl ::std::convert::From<EnvelopeRec> for AdperfContract {
-    fn from(value: EnvelopeRec) -> Self {
-        Self::Rec(value)
+impl ::std::convert::From<EnvelopeDecisionAnswer> for AdperfContract {
+    fn from(value: EnvelopeDecisionAnswer) -> Self {
+        Self::DecisionAnswer(value)
     }
 }
 impl ::std::convert::From<EnvelopeRefusalPayload> for AdperfContract {
@@ -790,6 +790,118 @@ pub struct DaysGroup {
     pub title: ::std::string::String,
 }
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+pub struct DecisionAnswer {
+    pub basis: ::std::vec::Vec<::std::string::String>,
+    pub outcome: DecisionAnswerOutcome,
+    pub recommendation_id: ::std::string::String,
+    pub say: Say,
+    pub verdict: DecisionAnswerVerdict,
+}
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum DecisionAnswerOutcome {
+    #[serde(rename = "recorded")]
+    Recorded,
+    #[serde(rename = "already_recorded")]
+    AlreadyRecorded,
+}
+impl ::std::fmt::Display for DecisionAnswerOutcome {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Recorded => f.write_str("recorded"),
+            Self::AlreadyRecorded => f.write_str("already_recorded"),
+        }
+    }
+}
+impl ::std::str::FromStr for DecisionAnswerOutcome {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "recorded" => Ok(Self::Recorded),
+            "already_recorded" => Ok(Self::AlreadyRecorded),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for DecisionAnswerOutcome {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for DecisionAnswerOutcome {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum DecisionAnswerVerdict {
+    #[serde(rename = "pending")]
+    Pending,
+    #[serde(rename = "approved")]
+    Approved,
+    #[serde(rename = "rejected")]
+    Rejected,
+}
+impl ::std::fmt::Display for DecisionAnswerVerdict {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Pending => f.write_str("pending"),
+            Self::Approved => f.write_str("approved"),
+            Self::Rejected => f.write_str("rejected"),
+        }
+    }
+}
+impl ::std::str::FromStr for DecisionAnswerVerdict {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "pending" => Ok(Self::Pending),
+            "approved" => Ok(Self::Approved),
+            "rejected" => Ok(Self::Rejected),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for DecisionAnswerVerdict {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for DecisionAnswerVerdict {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 pub struct DecisionRequest {
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub as_of: ::std::option::Option<::chrono::naive::NaiveDate>,
@@ -1256,6 +1368,13 @@ pub struct EnvelopeComputing {
     pub data: Computing,
 }
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+pub struct EnvelopeDecisionAnswer {
+    pub as_of: ::chrono::naive::NaiveDate,
+    pub command: ::std::string::String,
+    pub contract: ::std::string::String,
+    pub data: DecisionAnswer,
+}
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 pub struct EnvelopeEmpty {
     pub as_of: ::chrono::naive::NaiveDate,
     pub command: ::std::string::String,
@@ -1317,13 +1436,6 @@ pub struct EnvelopeJobsPayload {
     pub command: ::std::string::String,
     pub contract: ::std::string::String,
     pub data: JobsPayload,
-}
-#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
-pub struct EnvelopeRec {
-    pub as_of: ::chrono::naive::NaiveDate,
-    pub command: ::std::string::String,
-    pub contract: ::std::string::String,
-    pub data: Rec,
 }
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 pub struct EnvelopeRefusalPayload {
@@ -1748,7 +1860,7 @@ impl ::std::convert::TryFrom<::std::string::String> for FinishedJobKind {
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[serde(untagged)]
 pub enum FinishedJobResult {
-    Rec(EnvelopeRec),
+    DecisionAnswer(EnvelopeDecisionAnswer),
     UploadCommitted(EnvelopeUploadCommitted),
     RunPayload(EnvelopeRunPayload),
     BriefPayload(EnvelopeBriefPayload),
@@ -1759,9 +1871,9 @@ pub enum FinishedJobResult {
     CampaignPayload(EnvelopeCampaignPayload),
     SegmentsPayload(EnvelopeSegmentsPayload),
 }
-impl ::std::convert::From<EnvelopeRec> for FinishedJobResult {
-    fn from(value: EnvelopeRec) -> Self {
-        Self::Rec(value)
+impl ::std::convert::From<EnvelopeDecisionAnswer> for FinishedJobResult {
+    fn from(value: EnvelopeDecisionAnswer) -> Self {
+        Self::DecisionAnswer(value)
     }
 }
 impl ::std::convert::From<EnvelopeUploadCommitted> for FinishedJobResult {

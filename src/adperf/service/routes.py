@@ -324,12 +324,13 @@ def events(svc: Service, params: EventsParams, req: Request) -> Reply:
 
 def decision(svc: Service, body: DecisionRequest, req: Request) -> Reply:
     def work(con: duckdb.DuckDBPyConnection) -> Done:
-        rec = engine.decide(con, body.id, body.verdict, as_of=body.as_of, note=body.note)
+        decision = engine.decide(con, body.id, body.verdict, as_of=body.as_of, note=body.note)
         day = body.as_of or engine.latest_estimates_day(con) or date.today()
         return Done(
-            engine.decision_view(rec, day),
-            say.decision(body.verdict),
-            reread=lambda cur: engine.decision_view(rec, day),
+            engine.decision_view(decision, day),
+            say.decision(body.verdict, decision.outcome),
+            changed=decision.outcome == "recorded",
+            reread=lambda cur: engine.decision_view(decision, day),
         )
 
     record = svc.jobs.submit("decide", work, reason="decision")

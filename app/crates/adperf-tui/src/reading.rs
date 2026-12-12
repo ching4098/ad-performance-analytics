@@ -4,7 +4,9 @@ use adperf_client::contract::{
     EnvelopeSay, EnvelopeSegmentsPayload, EnvelopeStaleAnswer, EnvelopeTrackRecordPayload,
     EnvelopeUploadsPayload, StaleAnswerAnswer,
 };
-use adperf_client::contract::{EnvelopeJob, EnvelopeRec, EnvelopeUploadPreview, Job, JobState};
+use adperf_client::contract::{
+    EnvelopeDecisionAnswer, EnvelopeJob, EnvelopeUploadPreview, Job, JobState,
+};
 use adperf_client::service::{CallError, Reply};
 use serde::de::DeserializeOwned;
 
@@ -150,7 +152,7 @@ pub fn job(reply: Reply) -> Load<Job> {
 
 pub fn decision(reply: Reply) -> Decided {
     match reply.status {
-        200 => match serde_json::from_value::<EnvelopeRec>(reply.body) {
+        200 => match serde_json::from_value::<EnvelopeDecisionAnswer>(reply.body) {
             Ok(envelope) => Decided::Recorded(envelope.data),
             Err(error) => Decided::Broken(error.to_string()),
         },

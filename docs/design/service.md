@@ -63,7 +63,7 @@ A finished job keeps its `result` for `RESULT_TTL` (60 s) and then drops it; the
 
 ## Routes
 
-Every response is an `Envelope` of the contract (`1.15.0`). A refusal of a value the caller sent, in the query, the path or the body, is `Envelope[RefusalPayload]`: the `Say` plus `kind`, `field` and `next_steps`, with the status from `adperf.errors.RULES` (400 for a bad value, 404 for an unknown recommendation, 409 for an upload that is unknown or blocked). Other errors (an unknown route, a missing campaign, a body over its limit) are `Envelope[Say]` with a code `service.<name>`. Auth failures have no body. Each route declares the parameter model it takes (`Route(handler, params=...)` in `service/routes.py`, built from the types in `adperf.inputs`), the dispatcher builds it before the handler runs, and a handler never sees a raw string.
+Every response is an `Envelope` of the contract (`1.16.0`). A refusal of a value the caller sent, in the query, the path or the body, is `Envelope[RefusalPayload]`: the `Say` plus `kind`, `field` and `next_steps`, with the status from `adperf.errors.RULES` (400 for a bad value, 404 for an unknown recommendation, 409 for an upload that is unknown or blocked). Other errors (an unknown route, a missing campaign, a body over its limit) are `Envelope[Say]` with a code `service.<name>`. Auth failures have no body. Each route declares the parameter model it takes (`Route(handler, params=...)` in `service/routes.py`, built from the types in `adperf.inputs`), the dispatcher builds it before the handler runs, and a handler never sees a raw string.
 
 | Route | Verb | Answer |
 |---|---|---|

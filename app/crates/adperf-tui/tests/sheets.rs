@@ -75,7 +75,7 @@ fn unknown_recommendation() -> Reply {
     Reply {
         status: 404,
         body: serde_json::json!({
-            "contract": "1.15.0",
+            "contract": "1.16.0",
             "command": "decision",
             "as_of": "2026-01-09",
             "data": {
@@ -271,6 +271,22 @@ mod decision {
         );
         session.keys("j");
         assert!(session.model.notice.is_none());
+    }
+
+    #[test]
+    fn a_repeat_answer_says_already_recorded_and_changes_nothing_else() {
+        let mut session = brief(NARROW);
+        session.keys("a");
+        session.key(KeyCode::Tab);
+        session.key(KeyCode::Enter);
+        session.send(Msg::Decided(Box::new(reading::decision(reply(
+            "decision_already_recorded",
+        )))));
+        assert!(session.model.sheet.is_none());
+        assert_eq!(
+            session.model.notice.as_deref(),
+            Some("Already approved: nothing changed.")
+        );
     }
 
     #[test]

@@ -349,7 +349,7 @@ fn loading_says_so_instead_of_showing_zeros() {
 #[test]
 fn a_refusal_shows_the_services_sentence() {
     let body = json!({
-        "contract": "1.15.0",
+        "contract": "1.16.0",
         "command": "home",
         "as_of": "2026-01-09",
         "data": {
