@@ -290,6 +290,57 @@ mod decision {
     }
 
     #[test]
+    fn a_queued_repeat_decision_polls_then_shows_the_jobs_words_and_rereads_the_brief() {
+        let mut session = brief(NARROW);
+        session.keys("a");
+        session.key(KeyCode::Tab);
+        session.key(KeyCode::Enter);
+        session.effects.clear();
+        let repeat = fixture("decision_already_recorded");
+        let say = serde_json::json!({
+            "code": "decision.already_recorded",
+            "text": "Already approved: nothing changed.",
+        });
+        let mut queued = fixture("upload_commit_queued");
+        queued["data"]["kind"] = "decide".into();
+        session.send(Msg::Decided(Box::new(reading::decision(Reply {
+            status: 202,
+            body: queued,
+        }))));
+        assert!(session.model.sheet.is_none());
+        assert!(taken(&mut session).iter().any(|e| matches!(
+            e,
+            Effect::PollJob {
+                purpose: Purpose::Decision,
+                ..
+            }
+        )));
+        let mut done = fixture("upload_commit_done");
+        done["data"]["kind"] = "decide".into();
+        done["data"]["say"] = say;
+        done["data"]["result"] = repeat;
+        session.send(Msg::Job {
+            purpose: Purpose::Decision,
+            load: Box::new(reading::job(Reply {
+                status: 200,
+                body: done,
+            })),
+        });
+        assert!(session.model.working.is_none());
+        assert_eq!(
+            session.model.notice.as_deref(),
+            Some("Already approved: nothing changed.")
+        );
+        assert!(taken(&mut session).iter().any(|e| matches!(
+            e,
+            Effect::Fetch {
+                screen: Screen::Brief,
+                ..
+            }
+        )));
+    }
+
+    #[test]
     fn a_refusal_stays_in_the_sheet_in_the_services_words_and_a_retry_is_a_deliberate_enter() {
         let mut session = brief(NARROW);
         session.keys("a");
