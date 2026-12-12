@@ -19,6 +19,7 @@ from adperf.errors import AllRetracted, EmptyLedger, Refusal
 from adperf.loading import LOAD_LOG_DDL, load_parquet
 
 from ._calibration import SIZE_BANDS, SIZE_EDGES, UNKNOWN_SIZE, ScoreTable
+from ._exact import exact_sum
 from ._types import (
     ALL_RETRACTED_TEXT,
     NO_UPLOADS_TEXT,
@@ -505,7 +506,7 @@ def _names_cte(as_of: date, level: EntityLevel) -> str:
 
 
 def _sum_measures(prefix: str = "") -> str:
-    return ", ".join(f"sum({prefix}{m}) AS {m}" for m in MEASURES)
+    return ", ".join(f"{exact_sum(prefix + m)} AS {m}" for m in MEASURES)
 
 
 @dataclass(frozen=True)
@@ -553,9 +554,11 @@ class Snapshot:
                    count(DISTINCT campaign_key) AS campaigns, count(DISTINCT ad_key) AS ads,
                    count(DISTINCT segment) AS segments, count(DISTINCT date) AS days,
                    min(date) AS date_min, max(date) AS date_max,
-                   coalesce(sum(clicks), 0) AS clicks, coalesce(sum(conversions), 0) AS conversions,
+                   coalesce({exact_sum("clicks")}, 0) AS clicks,
+                   coalesce({exact_sum("conversions")}, 0) AS conversions,
                    coalesce(median(conversions), 0) AS median_events,
-                   list(DISTINCT currency) FILTER (WHERE currency IS NOT NULL) AS currencies,
+                   list(DISTINCT currency ORDER BY currency)
+                       FILTER (WHERE currency IS NOT NULL) AS currencies,
                    {present}
             FROM c GROUP BY breakdown ORDER BY breakdown
             """
@@ -742,7 +745,8 @@ def _fill_memo(con: duckdb.DuckDBPyConnection, as_of: date, made: str, level: En
     num = " ".join(f"WHEN '{m.name}' THEN {m.numerator}" for m in Metric)
     den = " ".join(f"WHEN '{m.name}' THEN {m.denominator}" for m in Metric if m.denominator)
     counts = ", ".join(f"'{m.name}'" for m in Metric if not m.denominator)
-    order = "campaign_key, ad_key, breakdown, segment, date"
+    total_num = exact_sum(f"CASE metric {num} END")
+    total_den = exact_sum(f"CASE metric {den} END")
     d = f"DATE '{as_of.isoformat()}'"
     con.execute(
         f"""
@@ -785,11 +789,8 @@ def _fill_memo(con: duckdb.DuckDBPyConnection, as_of: date, made: str, level: En
         actual AS (
             SELECT estimate_id, any_value(resolved_on) AS resolved_on,
                    any_value(cut) AS cut,
-                   CASE WHEN any_value(metric) IN ({counts})
-                        THEN sum(CASE metric {num} END ORDER BY {order})
-                        ELSE sum(CASE metric {num} END ORDER BY {order})
-                             / nullif(sum(CASE metric {den} END ORDER BY {order}), 0)
-                   END AS actual
+                   CASE WHEN any_value(metric) IN ({counts}) THEN {total_num}
+                        ELSE {total_num} / nullif({total_den}, 0) END AS actual
             FROM latest
             GROUP BY estimate_id
         )
