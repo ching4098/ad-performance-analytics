@@ -666,8 +666,12 @@ class Snapshot:
 def latest_upload_day(con: duckdb.DuckDBPyConnection) -> date:
     moved_row = con.execute('SELECT max("at") FROM engine.upload_events').fetchone()
     moved: date | None = moved_row[0] if moved_row else None
-    rows = "engine.delivery_rows" if moved is None else "engine.observations(DATE 'infinity')"
-    row = con.execute(f"SELECT max(known_at) FROM {rows}").fetchone()
+    if moved is None:
+        row = con.execute("SELECT max(known_at) FROM engine.delivery_rows").fetchone()
+    else:
+        row = con.execute(
+            "SELECT max(known_at) FROM engine.observations(DATE 'infinity')"
+        ).fetchone()
     if not row or row[0] is None:
         raise EmptyLedger(NO_UPLOADS_TEXT)
     live: date = row[0]
