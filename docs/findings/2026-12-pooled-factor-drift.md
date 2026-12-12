@@ -174,3 +174,22 @@ The command prints every number in this section:
 - **"Strata in band under age0_seen_shrunk_300 that leave it, full sample".** This is the in-to-out against #29.
 
 The first table's own "in to out" column is against pooled, not #29.
+
+## Recheck from the committed per-day files (13 Dec 2026)
+
+Issue #63 is still open, so this rechecks the verdict from `docs/findings/pooled-drift-63/pooled-factor-by-day-*.csv` alone, with no new replay. Each series is split at its median as-of day. Values are the mean of the daily pooled factor, early / late, and the mean floored share of scores.
+
+| Dataset, band | Factor | Floored share | Factor without floored strata |
+|---|---|---|---|
+| GA360 30d, 5-25 | 0.569 / 0.726 | 0.07 / 0.55 | 0.634 / 1.247 |
+| GA360 30d, 25-100 | 1.981 / 3.370 | 0.08 / 0.55 | 1.958 / 2.989 |
+| GA360 30d, 1-5 | 0.032 / 0.002 | 0.08 / 0.57 | 0.033 / 0.006 |
+| GA360 30d, under 1 | 0.019 / 0.001 | 0.00 / 0.77 | 0.019 / 0.003 |
+| Criteo 7d, 5-25 | 0.914 / 1.234 | 0.31 / 0.18 | 1.233 / 1.334 |
+| Criteo 7d, 25-100 | 3.615 / 2.658 | 0.29 / 0.17 | 3.013 / 2.261 |
+
+- The factor does not fall with the floored share in the band that carries most age-0 scores. In GA360 30-day 5-25 it rises from 0.57 to 0.73 while the floored share goes from 0.07 to 0.55. The gap is in the unfloored fit, which rises to 1.25. That gap is the dilution the note describes: floored strata add near-zero ratios and pull the pooled quantile below the unfloored one.
+- Criteo's floored share falls (0.31 to 0.18) while its large-band factors fall too (3.6 to 2.7). Dropping floored strata does not change the direction (3.0 to 2.3). The floor does not explain Criteo.
+- This agrees with the verdict above and with the earlier tests: dropping floored strata removes the GA360 30-day drift (78.5 / 78.0) and leaves Criteo's (78.8 late).
+
+Verdict, unchanged: the floor hypothesis holds for GA360 30-day ages 0 to 4 (as dilution, not a plain pull-down) and fails for Criteo. No fix is small and clean, so none ships. The next step is a second 30-day source, or GA360 after 1 Aug 2017, to choose an age cutoff out of sample.
