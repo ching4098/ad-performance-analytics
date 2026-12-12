@@ -3,7 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 import tempfile
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import date
@@ -18,6 +18,7 @@ from adperf.errors import EmptyLedger
 from adperf.loading import LOAD_LOG_DDL, load_parquet
 
 from ._calibration import SIZE_BANDS, SIZE_EDGES, UNKNOWN_SIZE, ScoreTable
+from ._ordered import CELL_KEY, ordered_sum
 from ._types import (
     NO_UPLOADS_TEXT,
     AnalysisKey,
@@ -422,8 +423,19 @@ def _names_cte(as_of: date, level: EntityLevel) -> str:
     )"""
 
 
-def _sum_measures(prefix: str = "") -> str:
-    return ", ".join(f"sum({prefix}{m}) AS {m}" for m in MEASURES)
+_VERSION_KEY = (
+    "platform",
+    "account_key",
+    "campaign_key",
+    "ad_key",
+    "segment",
+    "date",
+    "version_at",
+)
+
+
+def _sum_measures(prefix: str = "", key: Sequence[str] = CELL_KEY) -> str:
+    return ", ".join(f"{ordered_sum(prefix + m, key=key, prefix=prefix)} AS {m}" for m in MEASURES)
 
 
 @dataclass(frozen=True)
@@ -472,7 +484,8 @@ class Snapshot:
                    count(DISTINCT campaign_key) AS campaigns, count(DISTINCT ad_key) AS ads,
                    count(DISTINCT segment) AS segments, count(DISTINCT date) AS days,
                    min(date) AS date_min, max(date) AS date_max,
-                   coalesce(sum(clicks), 0) AS clicks, coalesce(sum(conversions), 0) AS conversions,
+                   coalesce({ordered_sum("clicks")}, 0) AS clicks,
+                   coalesce({ordered_sum("conversions")}, 0) AS conversions,
                    coalesce(median(conversions), 0) AS median_events,
                    list(DISTINCT currency) FILTER (WHERE currency IS NOT NULL) AS currencies,
                    {present}
@@ -572,6 +585,7 @@ class Snapshot:
             ),
             v AS (
                 SELECT g.platform, g.account_key, g.entity_key, g.date, g.version_at,
+                       g.campaign_key, g.ad_key, g.segment,
                        {", ".join(f"o.{m}" for m in MEASURES)}
                 FROM grid g ASOF JOIN obs o
                   ON g.platform = o.platform AND g.account_key = o.account_key
@@ -580,7 +594,8 @@ class Snapshot:
                  AND g.version_at >= o.known_at
             )
             SELECT date, platform, account_key, entity_key, version_at AS known_at,
-                   CAST(version_at - date AS INTEGER) AS age_days, {_sum_measures()}
+                   CAST(version_at - date AS INTEGER) AS age_days,
+                   {_sum_measures(key=_VERSION_KEY)}
             FROM v GROUP BY ALL ORDER BY ALL
             """
         ).df()
@@ -648,7 +663,8 @@ def _fill_memo(con: duckdb.DuckDBPyConnection, as_of: date, made: str, level: En
     num = " ".join(f"WHEN '{m.name}' THEN {m.numerator}" for m in Metric)
     den = " ".join(f"WHEN '{m.name}' THEN {m.denominator}" for m in Metric if m.denominator)
     counts = ", ".join(f"'{m.name}'" for m in Metric if not m.denominator)
-    order = "campaign_key, ad_key, breakdown, segment, date"
+    total_num = ordered_sum(f"CASE metric {num} END")
+    total_den = ordered_sum(f"CASE metric {den} END")
     d = f"DATE '{as_of.isoformat()}'"
     con.execute(
         f"""
@@ -692,11 +708,8 @@ def _fill_memo(con: duckdb.DuckDBPyConnection, as_of: date, made: str, level: En
         actual AS (
             SELECT estimate_id, any_value(resolved_on) AS resolved_on,
                    any_value(cut) AS cut,
-                   CASE WHEN any_value(metric) IN ({counts})
-                        THEN sum(CASE metric {num} END ORDER BY {order})
-                        ELSE sum(CASE metric {num} END ORDER BY {order})
-                             / nullif(sum(CASE metric {den} END ORDER BY {order}), 0)
-                   END AS actual
+                   CASE WHEN any_value(metric) IN ({counts}) THEN {total_num}
+                        ELSE {total_num} / nullif({total_den}, 0) END AS actual
             FROM latest
             GROUP BY estimate_id
         )
