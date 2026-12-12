@@ -1,5 +1,5 @@
 {
-  "contract": "1.14.0",
+  "contract": "1.15.0",
   "command": "explain",
   "as_of": "2026-01-28",
   "data": {
@@ -47,7 +47,8 @@
         "platform": "generic",
         "breakdown": [],
         "known_at": "2026-01-28",
-        "rows": 32
+        "rows": 32,
+        "state": "live"
       }
     ]
   }

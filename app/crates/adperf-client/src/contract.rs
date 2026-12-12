@@ -4486,7 +4486,58 @@ pub struct UploadRow {
     pub known_at: ::chrono::naive::NaiveDate,
     pub platform: ::std::string::String,
     pub rows: i64,
+    pub state: UploadRowState,
     pub upload_id: ::std::string::String,
+}
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum UploadRowState {
+    #[serde(rename = "live")]
+    Live,
+    #[serde(rename = "retracted")]
+    Retracted,
+}
+impl ::std::fmt::Display for UploadRowState {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Live => f.write_str("live"),
+            Self::Retracted => f.write_str("retracted"),
+        }
+    }
+}
+impl ::std::str::FromStr for UploadRowState {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "live" => Ok(Self::Live),
+            "retracted" => Ok(Self::Retracted),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for UploadRowState {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for UploadRowState {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
 }
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 pub struct UploadsPayload {

@@ -73,7 +73,8 @@ def revision(con: duckdb.DuckDBPyConnection, q: Question) -> Revision:
         args,
     ).fetchone()
     assert row is not None
-    return Revision(_digest(*row[:3]), _digest(row[3]))
+    moved = _ledger.last_event_seq(con, on=q.as_of)
+    return Revision(_digest(*row[:3], moved), _digest(row[3]))
 
 
 def _digest(*parts: object) -> str:
@@ -285,8 +286,8 @@ def campaign_on(con: duckdb.DuckDBPyConnection, key: str, as_of: date | None) ->
         "EXISTS (SELECT 1 FROM engine.estimates WHERE level = 'campaign' AND entity_key = ? "
         "AND as_of = ? AND list_contains(?, analysis)), "
         "EXISTS (SELECT 1 FROM engine.estimates WHERE as_of = ? AND list_contains(?, analysis)), "
-        "EXISTS (SELECT 1 FROM engine.observations WHERE campaign_key = ? AND known_at <= ?)",
-        [key, day, current, day, current, key, day],
+        "EXISTS (SELECT 1 FROM engine.observations(?) WHERE campaign_key = ?)",
+        [key, day, current, day, current, day, key],
     ).fetchone()  # type: ignore[misc]
     return bool(logged or (observed and not ran))
 

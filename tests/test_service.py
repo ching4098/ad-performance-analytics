@@ -575,6 +575,24 @@ def test_the_uploads_route_as_of_a_day_lists_only_what_was_known_by_then(served)
     assert c.get("/uploads?as_of=yesterday")[0] == 400
 
 
+def test_the_uploads_route_serves_each_uploads_state(served, settings):
+    ledger = engine_ledger(settings)
+    try:
+        listed = engine.uploads_view(ledger).data.uploads
+        retracted = listed[-1].upload_id
+        assert engine.retract_upload(ledger, retracted, today=day(9)) == "retracted"
+    finally:
+        ledger.close()
+
+    status, env = Client(served()).get("/uploads")
+
+    assert status == 200
+    assert {u.upload_id: u.state for u in env.data.uploads} == {
+        u.upload_id: "retracted" if u.upload_id == retracted else "live" for u in listed
+    }
+    assert all(u.state == "live" for u in listed)
+
+
 def test_why_names_its_source_uploads_as_the_uploads_route_lists_them(served):
     c = Client(served())
     _, run = c.get(f"/run?as_of={AS_OF}")

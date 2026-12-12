@@ -176,8 +176,10 @@ def totals_check(con: duckdb.DuckDBPyConnection, total: pd.DataFrame) -> dict:
         select campaign_key, sum(spend) spend, sum(conversions) conv from (
             select campaign_key, date, arg_max(spend, known_at) spend,
                    arg_max(conversions, known_at) conversions
-            from engine.observations where breakdown = '' group by 1, 2) group by 1""").df()
-    last = con.execute("select max(known_at) from engine.observations").fetchone()[0]
+            from engine.observations(DATE 'infinity') where breakdown = '' group by 1, 2) group by 1""").df()
+    last = con.execute("select max(known_at) from engine.observations(DATE 'infinity')").fetchone()[
+        0
+    ]
     src = total[total["date"] <= last].groupby("campaign_id")[["spend", "conversions"]].sum()
     j = led.set_index("campaign_key").join(src.add_suffix("_file"))
     return {
@@ -198,9 +200,11 @@ def run_changes(args: argparse.Namespace, series: list[str]) -> dict:
     print("ingested", round(time.perf_counter() - started), flush=True)
     first, last_click = con.execute(
         "SELECT min(date), max(date) FILTER (WHERE clicks > 0 OR conversions > 0) "
-        "FROM engine.observations"
+        "FROM engine.observations(DATE 'infinity')"
     ).fetchone()
-    last_day = con.execute("SELECT max(known_at) FROM engine.observations").fetchone()[0]
+    last_day = con.execute(
+        "SELECT max(known_at) FROM engine.observations(DATE 'infinity')"
+    ).fetchone()[0]
     ends = range(13, (last_click - first).days + 1, args.step)
     plan: dict[date, list[engine.ChangeDetection]] = {}
     for e in ends:

@@ -350,6 +350,7 @@ export interface UploadRow {
   known_at: string;
   platform: string;
   rows: number;
+  state: "live" | "retracted";
   upload_id: string;
 }
 export interface NoRecord {

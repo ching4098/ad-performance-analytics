@@ -121,7 +121,7 @@ def _begin_both(con: duckdb.DuckDBPyConnection, reader: duckdb.DuckDBPyConnectio
     con.begin()
     try:
         reader.begin()
-        return _ledger.row_count(con) == _ledger.row_count(reader)
+        return _ledger.ledger_mark(con) == _ledger.ledger_mark(reader)
     except BaseException:
         con.rollback()
         raise

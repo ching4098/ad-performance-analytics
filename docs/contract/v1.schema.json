@@ -3431,6 +3431,14 @@
           "title": "Rows",
           "type": "integer"
         },
+        "state": {
+          "enum": [
+            "live",
+            "retracted"
+          ],
+          "title": "State",
+          "type": "string"
+        },
         "upload_id": {
           "title": "Upload Id",
           "type": "string"
@@ -3442,7 +3450,8 @@
         "platform",
         "breakdown",
         "known_at",
-        "rows"
+        "rows",
+        "state"
       ],
       "title": "UploadRow",
       "type": "object"

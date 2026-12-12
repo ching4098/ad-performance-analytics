@@ -1,5 +1,5 @@
 {
-  "contract": "1.14.0",
+  "contract": "1.15.0",
   "command": "uploads",
   "as_of": "2026-01-09",
   "data": {
@@ -10,7 +10,8 @@
         "platform": "generic",
         "breakdown": [],
         "known_at": "2026-01-01",
-        "rows": 4
+        "rows": 4,
+        "state": "live"
       },
       {
         "upload_id": "414970be54924bff",
@@ -20,7 +21,8 @@
           "device"
         ],
         "known_at": "2026-01-01",
-        "rows": 8
+        "rows": 8,
+        "state": "live"
       },
       {
         "upload_id": "ae2ed3352b5957f4",
@@ -28,7 +30,8 @@
         "platform": "generic",
         "breakdown": [],
         "known_at": "2026-01-02",
-        "rows": 8
+        "rows": 8,
+        "state": "live"
       },
       {
         "upload_id": "b85fbacd1341de9d",
@@ -38,7 +41,8 @@
           "device"
         ],
         "known_at": "2026-01-02",
-        "rows": 16
+        "rows": 16,
+        "state": "live"
       },
       {
         "upload_id": "0512e3030a93081a",
@@ -48,7 +52,8 @@
           "device"
         ],
         "known_at": "2026-01-03",
-        "rows": 24
+        "rows": 24,
+        "state": "live"
       },
       {
         "upload_id": "84357d23b8f18ef1",
@@ -56,7 +61,8 @@
         "platform": "generic",
         "breakdown": [],
         "known_at": "2026-01-03",
-        "rows": 12
+        "rows": 12,
+        "state": "live"
       },
       {
         "upload_id": "1aecf0b8f395798b",
@@ -66,7 +72,8 @@
           "device"
         ],
         "known_at": "2026-01-04",
-        "rows": 32
+        "rows": 32,
+        "state": "live"
       },
       {
         "upload_id": "8fae960443db50cc",
@@ -74,7 +81,8 @@
         "platform": "generic",
         "breakdown": [],
         "known_at": "2026-01-04",
-        "rows": 16
+        "rows": 16,
+        "state": "live"
       },
       {
         "upload_id": "301c7c5cb26b8fc5",
@@ -84,7 +92,8 @@
           "device"
         ],
         "known_at": "2026-01-05",
-        "rows": 40
+        "rows": 40,
+        "state": "live"
       },
       {
         "upload_id": "6e34dad0826cf21b",
@@ -92,7 +101,8 @@
         "platform": "generic",
         "breakdown": [],
         "known_at": "2026-01-05",
-        "rows": 20
+        "rows": 20,
+        "state": "live"
       },
       {
         "upload_id": "e316ac577a40da01",
@@ -100,7 +110,8 @@
         "platform": "generic",
         "breakdown": [],
         "known_at": "2026-01-06",
-        "rows": 24
+        "rows": 24,
+        "state": "live"
       },
       {
         "upload_id": "fc377ecef8e3ec0b",
@@ -110,7 +121,8 @@
           "device"
         ],
         "known_at": "2026-01-06",
-        "rows": 48
+        "rows": 48,
+        "state": "live"
       },
       {
         "upload_id": "5507b61d1b000f60",
@@ -120,7 +132,8 @@
           "device"
         ],
         "known_at": "2026-01-07",
-        "rows": 56
+        "rows": 56,
+        "state": "live"
       },
       {
         "upload_id": "d061f6175ac248d1",
@@ -128,7 +141,8 @@
         "platform": "generic",
         "breakdown": [],
         "known_at": "2026-01-07",
-        "rows": 28
+        "rows": 28,
+        "state": "live"
       },
       {
         "upload_id": "5e520054ca1fef9a",
@@ -138,7 +152,8 @@
           "device"
         ],
         "known_at": "2026-01-08",
-        "rows": 64
+        "rows": 64,
+        "state": "live"
       },
       {
         "upload_id": "7828283b35c87d34",
@@ -146,7 +161,8 @@
         "platform": "generic",
         "breakdown": [],
         "known_at": "2026-01-08",
-        "rows": 32
+        "rows": 32,
+        "state": "live"
       },
       {
         "upload_id": "9bc002a45d84f2c6",
@@ -156,7 +172,8 @@
           "device"
         ],
         "known_at": "2026-01-09",
-        "rows": 64
+        "rows": 64,
+        "state": "live"
       },
       {
         "upload_id": "c6137dc00930be48",
@@ -164,7 +181,8 @@
         "platform": "generic",
         "breakdown": [],
         "known_at": "2026-01-09",
-        "rows": 32
+        "rows": 32,
+        "state": "live"
       }
     ]
   }

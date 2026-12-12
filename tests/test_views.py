@@ -127,7 +127,7 @@ def test_an_unavailable_number_must_carry_a_reason():
 
 def test_version_json_names_the_contract_and_every_analysis(settings):
     env = wire.Envelope[wire.VersionPayload].model_validate_json(_cmd("version", "--json"))
-    assert env.data.contract == wire.CONTRACT_VERSION == "1.14.0"
+    assert env.data.contract == wire.CONTRACT_VERSION == "1.15.0"
     assert [a.name for a in env.data.analyses] == [a.key.name for a in engine.ANALYSES]
     assert json.loads(_cmd("version", "--json"))["data"]["engine"] == env.data.engine
 

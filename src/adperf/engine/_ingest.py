@@ -5,7 +5,7 @@ from collections.abc import Collection
 from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 from adperf.contract.types import Code
 from adperf.errors import Refusal
@@ -41,6 +41,7 @@ class UploadReport:
     rows: int
     matched: dict[str, str]
     quality: QualityReport
+    restored: bool = False
 
 
 @dataclass(frozen=True)
@@ -55,6 +56,7 @@ class PreparedUpload:
     matched: dict[str, str]
     ignored_headers: tuple[str, ...]
     quality: QualityReport
+    prepared_on: date
     detected: bool = False
 
     @property
@@ -355,6 +357,7 @@ def _normalise(
         matched=matched or {},
         ignored_headers=tuple(str(c) for c in ignored.columns) if ignored is not None else (),
         quality=QualityReport(tuple(issues)),
+        prepared_on=today or known_at,
     )
 
 
@@ -391,6 +394,9 @@ def commit_upload(
         quality,
     )
     refuse_unaccepted(prepared, accepted)
+    if _ledger.upload_state(con, prepared.upload_id) == "retracted":
+        restored = _ledger.move_upload(con, prepared.upload_id, "restored", at=prepared.prepared_on)
+        return replace(report, restored=restored)
     if prepared.raw is not None:
         archive = (
             get_settings().raw_dir / "upload_csv" / prepared.known_at.isoformat() / "originals"
@@ -424,8 +430,18 @@ def _has_uploads(con: duckdb.DuckDBPyConnection) -> bool:
 def is_loaded(con: duckdb.DuckDBPyConnection, upload_id: str) -> bool:
     if not _has_uploads(con):
         return False
-    row = con.execute("SELECT 1 FROM engine.uploads WHERE upload_id = ?", [upload_id]).fetchone()
-    return row is not None
+    return _ledger.upload_state(con, upload_id) == "live"
+
+
+RetractOutcome = Literal["retracted", "already_retracted"]
+
+
+def retract_upload(
+    con: duckdb.DuckDBPyConnection, upload_id: str, *, today: date
+) -> RetractOutcome:
+    ensure_schema(con)
+    moved = _ledger.move_upload(con, upload_id, "retracted", at=today)
+    return "retracted" if moved else "already_retracted"
 
 
 def ingest_rows(
@@ -438,6 +454,7 @@ def ingest_rows(
     source_file: str,
     matched: dict[str, str] | None = None,
     parse_issues: QualityReport | None = None,
+    today: date | None = None,
 ) -> UploadReport:
     prepared = _normalise(
         frame,
@@ -447,5 +464,6 @@ def ingest_rows(
         source_file=source_file,
         matched=matched,
         parse_issues=parse_issues,
+        today=today,
     )
     return commit_upload(con, prepared)

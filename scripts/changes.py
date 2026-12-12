@@ -58,7 +58,7 @@ def matured_days(con, last: date) -> pd.DataFrame:
     return (
         con.execute(f"""
         SELECT campaign_key AS entity_key, breakdown, segment, date, conversions, clicks
-        FROM engine.observations
+        FROM engine.observations(DATE 'infinity')
         WHERE known_at - date = {HORIZON} AND date <= DATE '{last}'
     """)
         .df()
@@ -367,7 +367,7 @@ def main() -> dict:
                     source_file=f"{args.dataset}_{known}_{name}",
                 )
     first, last_click = con.execute(
-        "SELECT min(date), max(date) FILTER (WHERE clicks > 0) FROM engine.observations"
+        "SELECT min(date), max(date) FILTER (WHERE clicks > 0) FROM engine.observations(DATE 'infinity')"
     ).fetchone()
     ends = range(13, (last_click - first).days + 1, args.step)
     if not args.judge_only:
@@ -382,7 +382,9 @@ def main() -> dict:
         for as_of in sorted(plan):
             engine.run(con, as_of=as_of, analyses=tuple(plan[as_of]))
             print(as_of, round(time.perf_counter() - started), flush=True)
-    last_day = con.execute("SELECT max(known_at) FROM engine.observations").fetchone()[0]
+    last_day = con.execute(
+        "SELECT max(known_at) FROM engine.observations(DATE 'infinity')"
+    ).fetchone()[0]
     df = answers(con, first)
     df = df[df["end"].isin(list(ends))]
     df.to_parquet(args.out.with_suffix(".parquet"))

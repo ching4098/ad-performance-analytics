@@ -14,7 +14,8 @@ from typing import TYPE_CHECKING, Any, Literal
 
 import numpy as np
 
-from adperf.errors import EmptyLedger
+from adperf.contract.types import Code
+from adperf.errors import EmptyLedger, Refusal
 from adperf.loading import LOAD_LOG_DDL, load_parquet
 
 from ._calibration import SIZE_BANDS, SIZE_EDGES, UNKNOWN_SIZE, ScoreTable
@@ -98,23 +99,40 @@ CREATE TABLE IF NOT EXISTS engine.uploads (
     quality      JSON    NOT NULL
 );
 
-CREATE OR REPLACE VIEW engine.observations AS
-SELECT platform,
-       coalesce(account_id, '')                  AS account_key,
-       coalesce(campaign_id, campaign_name, '')  AS campaign_key,
-       coalesce(ad_id, ad_name, '')              AS ad_key,
-       coalesce(breakdown, '')                   AS breakdown,
-       coalesce(segment, '')                     AS segment,
-       CAST(date AS DATE)                        AS date,
-       coalesce(known_at, CAST(_loaded_at AS DATE)) AS known_at,
-       _loaded_at, coalesce(upload_id, _source_file) AS upload_id,
-       campaign_name, ad_name, currency,
-       {measures}
-FROM raw.upload_delivery;
+CREATE TABLE IF NOT EXISTS engine.upload_events (
+    seq        BIGINT  PRIMARY KEY,
+    upload_id  VARCHAR NOT NULL,
+    event      VARCHAR NOT NULL CHECK (event IN ('retracted', 'restored')),
+    "at"       DATE    NOT NULL
+);
+
+CREATE OR REPLACE MACRO engine.retracted_on(d) AS TABLE
+SELECT upload_id FROM (
+    SELECT upload_id, arg_max(event, seq) AS event FROM engine.upload_events
+    WHERE "at" <= d GROUP BY upload_id)
+WHERE event = 'retracted';
+
+DROP VIEW IF EXISTS engine.observations;
+
+CREATE OR REPLACE MACRO engine.observations(d) AS TABLE
+SELECT * FROM (
+    SELECT platform,
+           coalesce(account_id, '')                  AS account_key,
+           coalesce(campaign_id, campaign_name, '')  AS campaign_key,
+           coalesce(ad_id, ad_name, '')              AS ad_key,
+           coalesce(breakdown, '')                   AS breakdown,
+           coalesce(segment, '')                     AS segment,
+           CAST(date AS DATE)                        AS date,
+           coalesce(known_at, CAST(_loaded_at AS DATE)) AS known_at,
+           _loaded_at, coalesce(upload_id, _source_file) AS upload_id,
+           campaign_name, ad_name, currency,
+           {measures}
+    FROM raw.upload_delivery) o
+WHERE o.known_at <= d
+  AND NOT EXISTS (SELECT 1 FROM engine.retracted_on(d) r WHERE r.upload_id = o.upload_id);
 
 CREATE OR REPLACE MACRO engine.delivery_as_of(d) AS TABLE
-SELECT * FROM engine.observations
-WHERE known_at <= d
+SELECT * FROM engine.observations(d)
 QUALIFY row_number() OVER (
     PARTITION BY platform, account_key, campaign_key, ad_key, breakdown, segment, date
     ORDER BY known_at DESC, _loaded_at DESC) = 1;
@@ -312,6 +330,58 @@ def uploaded(con: duckdb.DuckDBPyConnection, upload_id: str) -> tuple[date, int]
     return row[0], int(row[1])
 
 
+UploadState = Literal["live", "retracted"]
+UploadEvent = Literal["retracted", "restored"]
+_MOVES_TO: dict[UploadEvent, UploadState] = {"retracted": "retracted", "restored": "live"}
+
+
+def upload_state(
+    con: duckdb.DuckDBPyConnection, upload_id: str, *, on: date | None = None
+) -> UploadState | None:
+    row = con.execute(
+        "SELECT (SELECT 1 FROM engine.uploads WHERE upload_id = $id), "
+        "(SELECT arg_max(event, seq) FROM engine.upload_events "
+        'WHERE upload_id = $id AND ($on IS NULL OR "at" <= $on))',
+        {"id": upload_id, "on": on},
+    ).fetchone()
+    if row is None or row[0] is None:
+        return None
+    return "retracted" if row[1] == "retracted" else "live"
+
+
+def move_upload(
+    con: duckdb.DuckDBPyConnection, upload_id: str, event: UploadEvent, *, at: date
+) -> bool:
+    con.begin()
+    try:
+        state = upload_state(con, upload_id)
+        if state is None:
+            raise Refusal(
+                Code.unknown_upload, f"No upload {upload_id} is in the ledger.", field="upload_id"
+            )
+        moved = state != _MOVES_TO[event]
+        if moved:
+            con.execute(
+                'INSERT INTO engine.upload_events (seq, upload_id, event, "at") '
+                "SELECT coalesce(max(seq), 0) + 1, $id, $event, "
+                'greatest($at, coalesce(max("at"), $at)) FROM engine.upload_events',
+                {"id": upload_id, "event": event, "at": at},
+            )
+        con.commit()
+    except BaseException:
+        con.rollback()
+        raise
+    return moved
+
+
+def last_event_seq(con: duckdb.DuckDBPyConnection, *, on: date | None = None) -> int:
+    row = con.execute(
+        'SELECT coalesce(max(seq), 0) FROM engine.upload_events WHERE $on IS NULL OR "at" <= $on',
+        {"on": on},
+    ).fetchone()
+    return int(row[0]) if row else 0
+
+
 @dataclass(frozen=True)
 class LoggedUpload:
     upload_id: str
@@ -320,17 +390,25 @@ class LoggedUpload:
     breakdown: Breakdown
     known_at: date
     rows: int
+    state: UploadState
 
 
 _LOGGED_UPLOADS = (
-    "SELECT upload_id, source_file, platform, breakdown, known_at, rows FROM engine.uploads "
+    "SELECT u.upload_id, u.source_file, u.platform, u.breakdown, u.known_at, u.rows, "
+    "CASE WHEN r.upload_id IS NULL THEN 'live' ELSE 'retracted' END "
+    "FROM engine.uploads u "
+    "LEFT JOIN engine.retracted_on(DATE 'infinity') r ON r.upload_id = u.upload_id "
 )
+
+
+def _state(text: str) -> UploadState:
+    return "retracted" if text == "retracted" else "live"
 
 
 def _logged(rows: list[Any]) -> list[LoggedUpload]:
     return [
-        LoggedUpload(str(u), str(f), str(p), Breakdown.parse(str(b)), k, int(n))
-        for u, f, p, b, k, n in rows
+        LoggedUpload(str(u), str(f), str(p), Breakdown.parse(str(b)), k, int(n), _state(str(s)))
+        for u, f, p, b, k, n, s in rows
     ]
 
 
@@ -338,7 +416,7 @@ def upload_rows(
     con: duckdb.DuckDBPyConnection, *, known_by: date | None = None
 ) -> list[LoggedUpload]:
     rows = con.execute(
-        _LOGGED_UPLOADS + "WHERE ? IS NULL OR known_at <= ? ORDER BY known_at, upload_id",
+        _LOGGED_UPLOADS + "WHERE ? IS NULL OR u.known_at <= ? ORDER BY u.known_at, u.upload_id",
         [known_by, known_by],
     ).fetchall()
     return _logged(rows)
@@ -348,7 +426,7 @@ def uploads_named(
     con: duckdb.DuckDBPyConnection, upload_ids: tuple[str, ...]
 ) -> dict[str, LoggedUpload]:
     rows = con.execute(
-        _LOGGED_UPLOADS + "WHERE list_contains(?::VARCHAR[], upload_id)", [list(upload_ids)]
+        _LOGGED_UPLOADS + "WHERE list_contains(?::VARCHAR[], u.upload_id)", [list(upload_ids)]
     ).fetchall()
     return {u.upload_id: u for u in _logged(rows)}
 
@@ -403,8 +481,7 @@ def _cut_cte(as_of: date, level: EntityLevel) -> str:
                      CASE WHEN breakdown = '' THEN 0
                           ELSE length(breakdown) - length(replace(breakdown, '+', '')) + 1 END,
                      breakdown) AS cut
-        FROM engine.observations
-        WHERE known_at <= DATE '{as_of.isoformat()}'
+        FROM engine.observations(DATE '{as_of.isoformat()}')
         GROUP BY ALL
     )"""
 
@@ -414,8 +491,8 @@ def _names_cte(as_of: date, level: EntityLevel) -> str:
     return f"""
     names AS (
         SELECT platform, account_key, {ent} AS entity_key, {name} AS entity_name
-        FROM engine.observations
-        WHERE known_at <= DATE '{as_of.isoformat()}' AND coalesce({name}, '') <> ''
+        FROM engine.observations(DATE '{as_of.isoformat()}')
+        WHERE coalesce({name}, '') <> ''
         QUALIFY row_number() OVER (
             PARTITION BY platform, account_key, {ent}
             ORDER BY known_at DESC, _loaded_at DESC, {name}) = 1
@@ -458,8 +535,7 @@ class Snapshot:
 
     def breakdowns(self) -> list[Breakdown]:
         rows = self._con.execute(
-            f"SELECT DISTINCT breakdown FROM engine.observations WHERE known_at <= {self._d()} "
-            "ORDER BY 1"
+            f"SELECT DISTINCT breakdown FROM engine.observations({self._d()}) ORDER BY 1"
         ).fetchall()
         return [Breakdown.parse(b) for (b,) in rows]
 
@@ -555,11 +631,10 @@ class Snapshot:
             f"""
             WITH {_cut_cte(self.as_of, level)},
             obs AS (
-                SELECT o.*, o.{ent} AS entity_key FROM engine.observations o
+                SELECT o.*, o.{ent} AS entity_key FROM engine.observations({self._d()}) o
                 JOIN cut ON cut.platform = o.platform AND cut.account_key = o.account_key
                         AND cut.entity_key = o.{ent} AND cut.cut = o.breakdown
-                WHERE o.known_at <= {self._d()}
-                  AND o.known_at - o.date <= {int(max_age_days)}
+                WHERE o.known_at - o.date <= {int(max_age_days)}
                 QUALIFY row_number() OVER (
                     PARTITION BY {", ".join("o." + c.strip() for c in cell.split(","))},
                                  o.known_at ORDER BY o._loaded_at DESC) = 1
@@ -587,22 +662,29 @@ class Snapshot:
 
 
 def latest_upload_day(con: duckdb.DuckDBPyConnection) -> date:
-    row = con.execute("SELECT max(known_at) FROM engine.observations").fetchone()
+    row = con.execute(
+        "SELECT (SELECT max(known_at) FROM engine.observations(DATE 'infinity')), "
+        '(SELECT max("at") FROM engine.upload_events)'
+    ).fetchone()
     if not row or row[0] is None:
         raise EmptyLedger(NO_UPLOADS_TEXT)
-    return row[0]
+    live, moved = row
+    return live if moved is None else max(live, moved)
 
 
-def row_count(con: duckdb.DuckDBPyConnection) -> int:
-    row = con.execute("SELECT count(*) FROM raw.upload_delivery").fetchone()
-    return int(row[0]) if row else 0
+def ledger_mark(con: duckdb.DuckDBPyConnection) -> tuple[int, int]:
+    row = con.execute(
+        "SELECT (SELECT count(*) FROM raw.upload_delivery), "
+        "(SELECT coalesce(max(seq), 0) FROM engine.upload_events)"
+    ).fetchone()
+    return (int(row[0]), int(row[1])) if row else (0, 0)
 
 
 def snapshot(con: duckdb.DuckDBPyConnection, as_of: date | None = None) -> Snapshot:
     if as_of is None:
         as_of = latest_upload_day(con)
     ids = con.execute(
-        "SELECT DISTINCT upload_id FROM engine.observations WHERE known_at <= ? ORDER BY 1",
+        "SELECT DISTINCT upload_id FROM engine.observations(?) ORDER BY 1",
         [as_of],
     ).fetchall()
     digest = hashlib.sha256("\n".join(str(i) for (i,) in ids).encode()).hexdigest()[:16]
@@ -613,8 +695,7 @@ def _inputs_by_day(con: duckdb.DuckDBPyConnection, as_of: date) -> pd.DataFrame:
     import pandas as pd
 
     pairs = con.execute(
-        "SELECT DISTINCT known_at, upload_id FROM engine.observations WHERE known_at <= ? "
-        "ORDER BY ALL",
+        "SELECT DISTINCT known_at, upload_id FROM engine.observations(?) ORDER BY ALL",
         [as_of],
     ).fetchall()
     chain = hashlib.sha256()
@@ -663,10 +744,9 @@ def _fill_memo(con: duckdb.DuckDBPyConnection, as_of: date, made: str, level: En
         ),
         o AS (
             SELECT o.*, o.{ent} AS entity_key, cut.cut
-            FROM engine.observations o
+            FROM engine.observations({d}) o
             JOIN cut ON cut.platform = o.platform AND cut.account_key = o.account_key
                     AND cut.entity_key = o.{ent}
-            WHERE o.known_at <= {d}
         ),
         pc AS (
             SELECT p.estimate_id, p.metric, p.t_resolves_on, o.*

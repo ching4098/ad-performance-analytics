@@ -403,7 +403,7 @@ def commit(svc: Service, body: CommitRequest, req: Request) -> Reply:
         return Done(
             engine.upload_committed_view(report),
             engine.say.upload_committed(report.rows),
-            changed=report.rows > 0,
+            changed=report.rows > 0 or report.restored,
             reread=lambda cur: _committed(cur, report),
         )
 

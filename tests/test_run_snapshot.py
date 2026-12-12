@@ -67,7 +67,7 @@ def test_a_failure_while_the_run_starts_leaves_the_connection_usable(
 ):
     con = _history(tmp_path / "ledger.duckdb")
     try:
-        original = _ledger.row_count
+        original = _ledger.ledger_mark
         calls: list[int] = []
 
         def failing(cursor):
@@ -76,10 +76,10 @@ def test_a_failure_while_the_run_starts_leaves_the_connection_usable(
                 raise RuntimeError("boom")
             return original(cursor)
 
-        monkeypatch.setattr(_ledger, "row_count", failing)
+        monkeypatch.setattr(_ledger, "ledger_mark", failing)
         with pytest.raises(RuntimeError, match="boom"):
             engine.run(con, as_of=day(DAYS))
-        monkeypatch.setattr(_ledger, "row_count", original)
+        monkeypatch.setattr(_ledger, "ledger_mark", original)
         assert engine.run(con, as_of=day(DAYS)).estimates
     finally:
         con.close()
@@ -88,12 +88,12 @@ def test_a_failure_while_the_run_starts_leaves_the_connection_usable(
 def test_a_ledger_that_never_settles_stops_after_a_few_attempts(settings, tmp_path, monkeypatch):
     con = _history(tmp_path / "ledger.duckdb")
     try:
-        original = _ledger.row_count
+        original = _ledger.ledger_mark
         counter = iter(range(10**6))
-        monkeypatch.setattr(_ledger, "row_count", lambda cursor: next(counter))
+        monkeypatch.setattr(_ledger, "ledger_mark", lambda cursor: next(counter))
         with pytest.raises(RuntimeError, match="kept changing"):
             engine.run(con, as_of=day(DAYS))
-        monkeypatch.setattr(_ledger, "row_count", original)
+        monkeypatch.setattr(_ledger, "ledger_mark", original)
         assert engine.run(con, as_of=day(DAYS)).estimates
     finally:
         con.close()

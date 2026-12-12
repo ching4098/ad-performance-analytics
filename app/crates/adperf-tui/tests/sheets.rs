@@ -75,7 +75,7 @@ fn unknown_recommendation() -> Reply {
     Reply {
         status: 404,
         body: serde_json::json!({
-            "contract": "1.14.0",
+            "contract": "1.15.0",
             "command": "decision",
             "as_of": "2026-01-09",
             "data": {

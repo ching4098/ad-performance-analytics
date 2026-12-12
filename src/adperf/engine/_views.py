@@ -305,6 +305,7 @@ def upload_row(u: _ledger.LoggedUpload) -> UploadRow:
         breakdown=list(u.breakdown.dims),
         known_at=u.known_at,
         rows=u.rows,
+        state=u.state,
     )
 
 
