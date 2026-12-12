@@ -18,7 +18,7 @@ from adperf.errors import EmptyLedger
 from adperf.loading import LOAD_LOG_DDL, load_parquet
 
 from ._calibration import SIZE_BANDS, SIZE_EDGES, UNKNOWN_SIZE, ScoreTable
-from ._ordered import CELL_KEY, ordered_sum
+from ._ordered import ordered_sums
 from ._types import (
     NO_UPLOADS_TEXT,
     AnalysisKey,
@@ -423,19 +423,16 @@ def _names_cte(as_of: date, level: EntityLevel) -> str:
     )"""
 
 
-_VERSION_KEY = (
-    "platform",
-    "account_key",
-    "campaign_key",
-    "ad_key",
-    "segment",
-    "date",
-    "version_at",
-)
+_CELLS_KEY = ("campaign_key", "ad_key")
+_TOTALS_KEY = ("campaign_key", "ad_key", "segment")
+_VERSION_KEY = ("campaign_key", "ad_key", "segment")
+_STATS_KEY = ("platform", "account_key", "campaign_key", "ad_key", "segment", "date")
+_SCORE_KEY = ("campaign_key", "ad_key", "breakdown", "segment", "date")
 
 
-def _sum_measures(prefix: str = "", key: Sequence[str] = CELL_KEY) -> str:
-    return ", ".join(f"{ordered_sum(prefix + m, key=key, prefix=prefix)} AS {m}" for m in MEASURES)
+def _sum_measures(key: Sequence[str], prefix: str = "") -> str:
+    sums = ordered_sums({m: prefix + m for m in MEASURES}, key=key, prefix=prefix)
+    return ", ".join(f"{expr} AS {m}" for m, expr in sums.items())
 
 
 @dataclass(frozen=True)
@@ -477,6 +474,7 @@ class Snapshot:
 
     def cut_stats(self) -> pd.DataFrame:
         present = ", ".join(f"count({m}) AS n_{m}" for m in MEASURES)
+        stats = ordered_sums({"clicks": "clicks", "conversions": "conversions"}, key=_STATS_KEY)
         return self._con.execute(
             f"""
             WITH c AS (SELECT * FROM engine.delivery_as_of({self._d()}))
@@ -484,8 +482,8 @@ class Snapshot:
                    count(DISTINCT campaign_key) AS campaigns, count(DISTINCT ad_key) AS ads,
                    count(DISTINCT segment) AS segments, count(DISTINCT date) AS days,
                    min(date) AS date_min, max(date) AS date_max,
-                   coalesce({ordered_sum("clicks")}, 0) AS clicks,
-                   coalesce({ordered_sum("conversions")}, 0) AS conversions,
+                   coalesce({stats["clicks"]}, 0) AS clicks,
+                   coalesce({stats["conversions"]}, 0) AS conversions,
                    coalesce(median(conversions), 0) AS median_events,
                    list(DISTINCT currency) FILTER (WHERE currency IS NOT NULL) AS currencies,
                    {present}
@@ -508,7 +506,7 @@ class Snapshot:
             SELECT d.date, d.platform, d.account_key, d.{ent} AS entity_key,
                    coalesce(max(n.entity_name), '') AS entity_name,
                    d.segment, list(DISTINCT d.upload_id ORDER BY d.upload_id) AS upload_ids,
-                   {_sum_measures("d.")}
+                   {_sum_measures(_CELLS_KEY, "d.")}
             FROM engine.delivery_as_of({self._d()}) d
             LEFT JOIN names n ON n.platform = d.platform AND n.account_key = d.account_key
                              AND n.entity_key = d.{ent}
@@ -534,7 +532,7 @@ class Snapshot:
             SELECT d.date, d.platform, d.account_key, d.{ent} AS entity_key,
                    coalesce(max(n.entity_name), '') AS entity_name,
                    list(DISTINCT d.upload_id ORDER BY d.upload_id) AS upload_ids,
-                   {_sum_measures("d.")}
+                   {_sum_measures(_TOTALS_KEY, "d.")}
             FROM engine.delivery_as_of({self._d()}) d
             JOIN cut ON cut.platform = d.platform AND cut.account_key = d.account_key
                     AND cut.entity_key = d.{ent} AND cut.cut = d.breakdown
@@ -595,7 +593,7 @@ class Snapshot:
             )
             SELECT date, platform, account_key, entity_key, version_at AS known_at,
                    CAST(version_at - date AS INTEGER) AS age_days,
-                   {_sum_measures(key=_VERSION_KEY)}
+                   {_sum_measures(_VERSION_KEY)}
             FROM v GROUP BY ALL ORDER BY ALL
             """
         ).df()
@@ -663,8 +661,10 @@ def _fill_memo(con: duckdb.DuckDBPyConnection, as_of: date, made: str, level: En
     num = " ".join(f"WHEN '{m.name}' THEN {m.numerator}" for m in Metric)
     den = " ".join(f"WHEN '{m.name}' THEN {m.denominator}" for m in Metric if m.denominator)
     counts = ", ".join(f"'{m.name}'" for m in Metric if not m.denominator)
-    total_num = ordered_sum(f"CASE metric {num} END")
-    total_den = ordered_sum(f"CASE metric {den} END")
+    totals = ordered_sums(
+        {"num": f"CASE metric {num} END", "den": f"CASE metric {den} END"}, key=_SCORE_KEY
+    )
+    total_num, total_den = totals["num"], totals["den"]
     d = f"DATE '{as_of.isoformat()}'"
     con.execute(
         f"""

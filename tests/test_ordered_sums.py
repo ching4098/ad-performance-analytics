@@ -13,8 +13,7 @@ from adperf import engine
 
 _ledger = import_module("adperf.engine._ledger")
 _ordered = import_module("adperf.engine._ordered")
-CELL_KEY = _ordered.CELL_KEY
-ordered_sum = _ordered.ordered_sum
+ordered_sums = _ordered.ordered_sums
 snapshot = _ledger.snapshot
 ENGINE = Path(__file__).resolve().parents[1] / "src" / "adperf" / "engine"
 FLOAT_AGGREGATE = re.compile(
@@ -42,7 +41,7 @@ def _unordered_float_aggregates(root: Path) -> list[str]:
 
 def test_no_engine_sql_sums_floats_outside_the_ordered_helper():
     assert _unordered_float_aggregates(ENGINE) == [], (
-        "an aggregate over floats depends on row order; build it with ordered_sum"
+        "an aggregate over floats depends on row order; build it with ordered_sums"
     )
 
 
@@ -74,7 +73,10 @@ def test_the_guard_passes_order_free_aggregates(tmp_path, source):
 
 
 def test_the_helper_orders_each_sum_by_the_whole_key():
-    assert ordered_sum("d.x", prefix="d.", key=("a", "b")) == "sum(d.x ORDER BY d.a, d.b)"
+    sums = ordered_sums({"a": "d.x", "b": "d.y"}, key=("k1", "k2"), prefix="d.")
+    assert set(sums) == {"a", "b"}
+    for expr in sums.values():
+        assert "ORDER BY d.k1, d.k2" in expr
 
 
 def _ingest_ads_with_uneven_spend(ledger) -> None:
@@ -145,12 +147,26 @@ def test_every_answer_is_the_same_whatever_order_the_rows_are_stored_in(ledger):
         pd.testing.assert_frame_equal(second[name], frame, check_exact=True, obj=name)
 
 
-def test_the_order_key_names_exactly_one_stored_row(ledger):
+SITES = {
+    "cells": (_ledger._CELLS_KEY, ("date", "platform", "account_key", "breakdown", "segment")),
+    "totals": (_ledger._TOTALS_KEY, ("date", "platform", "account_key", "breakdown")),
+    "restatements": (_ledger._VERSION_KEY, ("date", "platform", "account_key", "breakdown")),
+    "cut_stats": (_ledger._STATS_KEY, ("breakdown",)),
+    "score_memo": (_ledger._SCORE_KEY, ("platform", "account_key")),
+}
+
+
+@pytest.mark.parametrize("level", ["campaign", "ad"])
+@pytest.mark.parametrize("site", SITES)
+def test_each_sums_order_key_names_exactly_one_row_in_its_group(ledger, site, level):
     _ingest_ads_with_uneven_spend(ledger)
-    snap = snapshot(ledger, FIRST_DAY + timedelta(days=DAYS))
-    key = ", ".join(CELL_KEY)
-    rows, keys = ledger.execute(
-        f"SELECT count(*), count(DISTINCT ({key})) FROM engine.delivery_as_of({snap._d()})"
+    key, group = SITES[site]
+    entity = "campaign_key" if level == "campaign" else "ad_key"
+    names = [*group, entity] if site != "cut_stats" else list(group)
+    columns = ", ".join([*names, *key])
+    rows, distinct = ledger.execute(
+        f"SELECT count(*), count(DISTINCT ({columns})) "
+        f"FROM engine.delivery_as_of(DATE '{FIRST_DAY + timedelta(days=DAYS)}')"
     ).fetchone()
     assert rows > 0
-    assert rows == keys
+    assert rows == distinct
