@@ -795,13 +795,13 @@ def decision_cases() -> Iterator[Case]:
             group=f"decision|{name}",
             client=client,
         )
-    yield case(
+    yield custom(
         "http.decision.valid",
         "POST /decision",
         "body.valid",
         "a real recommendation, approved",
         "handle",
-        post(lambda w: payload(w, id=w.recs[1])),
+        lambda w: decided_alone(w, {}),
     )
 
     def repeated(w: World) -> Seen:
