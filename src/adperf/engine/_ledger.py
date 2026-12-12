@@ -114,20 +114,22 @@ WHERE event = 'retracted';
 
 DROP VIEW IF EXISTS engine.observations;
 
+CREATE OR REPLACE VIEW engine.delivery_rows AS
+SELECT platform,
+       coalesce(account_id, '')                  AS account_key,
+       coalesce(campaign_id, campaign_name, '')  AS campaign_key,
+       coalesce(ad_id, ad_name, '')              AS ad_key,
+       coalesce(breakdown, '')                   AS breakdown,
+       coalesce(segment, '')                     AS segment,
+       CAST(date AS DATE)                        AS date,
+       coalesce(known_at, CAST(_loaded_at AS DATE)) AS known_at,
+       _loaded_at, coalesce(upload_id, _source_file) AS upload_id,
+       campaign_name, ad_name, currency,
+       {measures}
+FROM raw.upload_delivery;
+
 CREATE OR REPLACE MACRO engine.observations(d) AS TABLE
-SELECT * FROM (
-    SELECT platform,
-           coalesce(account_id, '')                  AS account_key,
-           coalesce(campaign_id, campaign_name, '')  AS campaign_key,
-           coalesce(ad_id, ad_name, '')              AS ad_key,
-           coalesce(breakdown, '')                   AS breakdown,
-           coalesce(segment, '')                     AS segment,
-           CAST(date AS DATE)                        AS date,
-           coalesce(known_at, CAST(_loaded_at AS DATE)) AS known_at,
-           _loaded_at, coalesce(upload_id, _source_file) AS upload_id,
-           campaign_name, ad_name, currency,
-           {measures}
-    FROM raw.upload_delivery) o
+SELECT * FROM engine.delivery_rows o
 WHERE o.known_at <= d
   AND NOT EXISTS (SELECT 1 FROM engine.retracted_on(d) r WHERE r.upload_id = o.upload_id);
 
@@ -662,13 +664,13 @@ class Snapshot:
 
 
 def latest_upload_day(con: duckdb.DuckDBPyConnection) -> date:
-    row = con.execute(
-        "SELECT (SELECT max(known_at) FROM engine.observations(DATE 'infinity')), "
-        '(SELECT max("at") FROM engine.upload_events)'
-    ).fetchone()
+    moved_row = con.execute('SELECT max("at") FROM engine.upload_events').fetchone()
+    moved: date | None = moved_row[0] if moved_row else None
+    rows = "engine.delivery_rows" if moved is None else "engine.observations(DATE 'infinity')"
+    row = con.execute(f"SELECT max(known_at) FROM {rows}").fetchone()
     if not row or row[0] is None:
         raise EmptyLedger(NO_UPLOADS_TEXT)
-    live, moved = row
+    live: date = row[0]
     return live if moved is None else max(live, moved)
 
 

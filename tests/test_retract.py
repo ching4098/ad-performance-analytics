@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from datetime import date
 
 import pandas as pd
@@ -309,3 +310,15 @@ def test_the_uploads_list_and_the_sources_of_an_answer_show_each_uploads_state(f
     estimate = next(e for e in run.estimates if retracted & set(e.finding.evidence.upload_ids))
     sources = engine.explain_view(filled, estimate.estimate_id).data.sources
     assert {s.state for s in sources if s.upload_id in retracted} == {"retracted"}
+
+
+def test_engine_queries_read_delivery_rows_only_through_the_dated_view():
+    from pathlib import Path
+
+    engine_dir = Path(engine.__file__).parent
+    text = {p.name: p.read_text(encoding="utf-8") for p in engine_dir.glob("*.py")}
+    undated = {n: t.count("engine.delivery_rows") for n, t in text.items() if "delivery_rows" in t}
+    bare = [n for n, t in text.items() if re.search(r"engine\.observations(?!\()", t)]
+
+    assert undated == {"_ledger.py": 3}
+    assert bare == ["_ledger.py"]
