@@ -4,7 +4,7 @@ import pandas as pd
 
 from adperf import engine
 from adperf.config import get_settings
-from adperf.ledger import connect_ledger
+from adperf.ledger import Mode, open_ledger
 from tests import synthetic
 from tests.synthetic import day, ingest_day
 
@@ -16,7 +16,7 @@ def _groupbys_in_a_changes_run(tmp_path, monkeypatch, campaigns: int) -> tuple[i
     monkeypatch.setattr(synthetic, "CAMPAIGNS", dict(list(ALL_CAMPAIGNS.items())[:campaigns]))
     monkeypatch.setenv("ADPERF_DATA_DIR", str(tmp_path / f"data{campaigns}"))
     get_settings.cache_clear()
-    con = connect_ledger(settings=get_settings())
+    con = open_ledger(get_settings(), Mode.read).con
     try:
         for d in range(DAYS):
             ingest_day(con, d)

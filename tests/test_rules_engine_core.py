@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from adperf import engine
-from adperf.ledger import connect_ledger
+from adperf.ledger import Mode, open_ledger
 
 ROOT = Path(__file__).resolve().parents[1]
 ENGINE = ROOT / "src" / "adperf" / "engine"
@@ -49,7 +49,7 @@ def test_hour_is_a_dimension():
 
 
 def test_schema_setup_can_run_again(settings):
-    ledger = connect_ledger(settings=settings)
+    ledger = open_ledger(settings, Mode.read).con
     engine.ensure_schema(ledger)
     engine.ensure_schema(ledger)
     tables = ledger.execute(

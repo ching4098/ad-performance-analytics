@@ -7,7 +7,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import date
 from pathlib import Path
-from typing import TYPE_CHECKING, NoReturn
+from typing import TYPE_CHECKING, Any, NoReturn
 
 import typer
 
@@ -43,7 +43,22 @@ if TYPE_CHECKING:
     from adperf.service.state import ServiceInfo
     from adperf.sources.base import Source
 
-app = typer.Typer(help="Local-first ad performance analytics.", no_args_is_help=True)
+
+class Entry(typer.Typer):
+    def __call__(self, *args: Any, **kwargs: Any) -> Any:
+        try:
+            return super().__call__(*args, **kwargs)
+        except Refusal as refusal:
+            argv = sys.argv[1:]
+            if "--json" in argv:
+                command = next((word for word in argv if not word.startswith("-")), "")
+                typer.echo(_refused(command, refusal).model_dump_json())
+            else:
+                typer.secho(f"error: {refusal}", fg=typer.colors.RED, err=True)
+            raise SystemExit(refusal.exit) from None
+
+
+app = Entry(help="Local-first ad performance analytics.", no_args_is_help=True)
 sources_app = typer.Typer(help="Inspect registered data sources.", no_args_is_help=True)
 ingest_app = typer.Typer(help="Ingest your own files.", no_args_is_help=True)
 analyze_app = typer.Typer(help="Run starter analyses on the marts.", no_args_is_help=True)
@@ -82,10 +97,6 @@ JsonOpt = typer.Option(False, "--json", help="Print the versioned JSON contract,
 DAY = "YYYY-MM-DD"
 
 
-LEDGER_HELD = (
-    "the ledger is in use by the adperf service or another process; "
-    "run `adperf service stop` and try again"
-)
 JsonAnswer = Envelope[RefusalPayload] | Envelope[Say] | Envelope[Empty]
 
 
@@ -100,8 +111,7 @@ def _friendly_errors(as_json: bool = False, command: str = "") -> Iterator[None]
         if answer is not None:
             typer.echo(answer.model_dump_json())
         else:
-            shown = LEDGER_HELD if _ledger_held(exc) else str(exc)
-            typer.secho(f"error: {shown}", fg=typer.colors.RED, err=True)
+            typer.secho(f"error: {exc}", fg=typer.colors.RED, err=True)
         raise typer.Exit(exc.exit if isinstance(exc, Refusal) else 1) from exc
 
 
@@ -109,8 +119,6 @@ def _json_answer(command: str, exc: Exception) -> JsonAnswer | None:
     today = date.today()
     if isinstance(exc, Refusal):
         return _refused(command, exc)
-    if _ledger_held(exc):
-        return _refused(command, Refusal(Code.ledger_locked))
     if isinstance(exc, Unanswered):
         return Envelope[Say](contract=CONTRACT_VERSION, command=command, as_of=today, data=exc.say)
     if isinstance(exc, EmptyLedger):
@@ -140,20 +148,13 @@ def _parsed[P: Params](model: type[P], **given: str | list[str] | None) -> P:
     return parse_query(model, values, today=date.today())
 
 
-def _ledger_held(exc: Exception) -> bool:
-    from adperf.ledger import LedgerInUse
-
-    return isinstance(exc, LedgerInUse)
-
-
 def _reportable(exc: Exception) -> bool:
     if isinstance(exc, ValueError):
         return True
     from adperf.http import HttpError
-    from adperf.ledger import LedgerInUse
     from adperf.sources.base import SourceError
 
-    return isinstance(exc, SourceError | HttpError | LedgerInUse)
+    return isinstance(exc, SourceError | HttpError)
 
 
 def _parse_options(options: list[str] | None) -> dict[str, str]:
@@ -451,19 +452,13 @@ def serve_cmd() -> None:
 
     import duckdb
 
-    from adperf.ledger import LedgerInUse
     from adperf.service import state
     from adperf.service.app import Service
 
     settings = get_settings()
     try:
-        service = Service(settings)
-    except LedgerInUse:
         with _friendly_errors():
-            running = state.read_info(settings)
-        who = f"service pid {running.pid} on port {running.port}" if running else "another process"
-        typer.secho(f"error: the ledger {settings.ledger} is in use by {who}", fg="red", err=True)
-        raise typer.Exit(1) from None
+            service = Service(settings)
     except (OSError, duckdb.Error) as exc:
         _startup_failed(exc)
     signal.signal(signal.SIGTERM, lambda *_: service.stop_soon())

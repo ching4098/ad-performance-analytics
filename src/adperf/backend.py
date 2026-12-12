@@ -118,7 +118,7 @@ class LocalUpload:
     def commit(self, accepted: Sequence[str] = ()) -> Envelope[UploadCommitted]:
         from adperf import engine
 
-        with self.local.ledger() as con:
+        with self.local.ledger(write=True) as con:
             report = engine.commit_upload(
                 con,
                 self.prepared,
@@ -133,14 +133,23 @@ class Local:
         self._announce = announce
 
     @contextmanager
-    def ledger(self) -> Iterator[duckdb.DuckDBPyConnection]:
-        from adperf.ledger import connect_ledger
+    def ledger(self, write: bool = False) -> Iterator[duckdb.DuckDBPyConnection]:
+        import duckdb
 
-        con = connect_ledger(announce=self._announce)
+        from adperf.ledger import Mode, open_ledger
+        from adperf.ledger_faults import refusal_for
+
+        mode = Mode.write if write else Mode.read
+        opened = open_ledger(get_settings(), mode, announce=self._announce)
         try:
-            yield con
+            yield opened.con
+        except (OSError, duckdb.Error) as exc:
+            fault = refusal_for(exc, opened.path)
+            if fault is None:
+                raise
+            raise fault from exc
         finally:
-            con.close()
+            opened.close()
 
     def run(self, as_of: AsOf | None, show: Show) -> Envelope[RunPayload]:
         from adperf import engine
@@ -188,7 +197,7 @@ class Local:
     ) -> Envelope[DecisionAnswer]:
         from adperf import engine
 
-        with self.ledger() as con:
+        with self.ledger(write=True) as con:
             try:
                 decision = engine.decide(con, recommendation_id, verdict, note=note)
             except (EmptyLedger, Refusal):

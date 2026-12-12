@@ -16,7 +16,8 @@ from adperf import __version__
 from adperf.config import Settings
 from adperf.contract.types import CONTRACT_VERSION
 from adperf.engine import PreparedUpload
-from adperf.ledger import connect_ledger
+from adperf.ledger import Mode, open_ledger
+from adperf.ledger_faults import refusal_for
 
 from . import say, state
 from .events import EventLog
@@ -42,14 +43,15 @@ class Service:
         self.today = today
         self.token = secrets.token_urlsafe(32)
         self.service_id = secrets.token_hex(8)
-        self.ledger = connect_ledger(settings=settings)
+        self.opened = open_ledger(settings, Mode.write)
+        self.ledger = self.opened.con
         self.events = EventLog()
         self.jobs = Jobs(self.ledger, self.events)
         try:
             self._http = ServiceHTTPServer(self)
         except BaseException:
             self.jobs.stop()
-            self.ledger.close()
+            self.opened.close()
             raise
         self.port: int = self._http.server_address[1]
         self.stopped = threading.Event()
@@ -100,6 +102,11 @@ class Service:
             yield cursor
         except duckdb.InterruptException:
             raise _refuse_stopping() from None
+        except (OSError, duckdb.Error) as exc:
+            fault = refusal_for(exc, self.opened.path)
+            if fault is None:
+                raise
+            raise fault from exc
         finally:
             with self._cursors:
                 self._open.discard(cursor)
@@ -174,7 +181,7 @@ class Service:
     def _close_ledger(self) -> None:
         with self._cursors:
             try:
-                self.ledger.close()
+                self.opened.close()
             except Exception:
                 log.exception("the ledger did not close cleanly")
 

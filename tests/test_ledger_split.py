@@ -12,7 +12,7 @@ from typer.testing import CliRunner
 from adperf import engine
 from adperf.commands import app
 from adperf.contract.render import text_of
-from adperf.ledger import connect_ledger
+from adperf.ledger import Mode, open_ledger
 from adperf.warehouse import connect
 from tests.conftest import FIXTURES
 from tests.synthetic import day_exports
@@ -56,7 +56,7 @@ def _ok(*args: str) -> str:
 @pytest.fixture
 def installed(settings):
     _ok("init")
-    con = connect_ledger(settings=settings)
+    con = open_ledger(settings, Mode.read).con
     for d in range(12):
         for s in day_exports(d):
             engine.ingest_rows(
@@ -140,7 +140,7 @@ def test_an_existing_install_moves_into_the_ledger_once(legacy):
         ).strip()
         == expected.strip()
     )
-    con = connect_ledger(settings=settings)
+    con = open_ledger(settings, Mode.read).con
     assert _counts(con) == counts
     con.close()
     wh = connect(settings=settings)
@@ -149,7 +149,7 @@ def test_an_existing_install_moves_into_the_ledger_once(legacy):
 
     again = runner.invoke(app, ["brief"])
     assert "moved" not in again.output and again.output.strip() == expected.strip()
-    con = connect_ledger(settings=settings)
+    con = open_ledger(settings, Mode.read).con
     assert _counts(con) == counts
     con.close()
 
@@ -172,7 +172,7 @@ def test_a_retraction_in_an_existing_install_moves_into_the_ledger(settings):
     events = con.execute("SELECT * FROM engine.upload_events").fetchall()
     con.close()
 
-    ledger = connect_ledger(settings=settings)
+    ledger = open_ledger(settings, Mode.read).con
     try:
         assert ledger.execute("SELECT * FROM engine.upload_events").fetchall() == events
         assert engine.upload_state(ledger, upload) == "retracted"
@@ -195,7 +195,7 @@ def test_a_copy_cut_short_leaves_no_ledger_and_the_next_run_finishes_it(legacy, 
 
     done = runner.invoke(app, ["brief"])
     assert done.exit_code == 0, done.output
-    con = connect_ledger(settings=settings)
+    con = open_ledger(settings, Mode.read).con
     assert _counts(con) == counts
     con.close()
     assert not stale.exists()

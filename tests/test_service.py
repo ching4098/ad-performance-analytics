@@ -124,9 +124,9 @@ def served(settings, tmp_path):
 
 
 def engine_ledger(settings):
-    from adperf.ledger import connect_ledger
+    from adperf.ledger import Mode, open_ledger
 
-    return connect_ledger(settings=settings)
+    return open_ledger(settings, Mode.read).con
 
 
 def test_every_request_needs_the_token_the_right_host_and_no_foreign_origin(served):

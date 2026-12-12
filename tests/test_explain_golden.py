@@ -74,14 +74,14 @@ def _scenarios(con_factory):
 
 def test_every_kind_of_explanation_reads_as_it_always_has(settings, tmp_path, monkeypatch):
     from adperf.config import get_settings
-    from adperf.ledger import connect_ledger
+    from adperf.ledger import Mode, open_ledger
 
     opened = []
 
     def fresh():
         monkeypatch.setenv("ADPERF_DATA_DIR", str(tmp_path / f"data{len(opened)}"))
         get_settings.cache_clear()
-        ledger = connect_ledger(settings=get_settings())
+        ledger = open_ledger(get_settings(), Mode.read).con
         opened.append(ledger)
         return ledger
 

@@ -28,7 +28,7 @@ from adperf.contract.types import (
     StaleAnswer,
     TrackRecordPayload,
 )
-from adperf.ledger import connect_ledger
+from adperf.ledger import Mode, open_ledger
 from adperf.service import say
 from adperf.service.app import Service
 from adperf.service.jobs import JobRecord
@@ -201,7 +201,7 @@ def build_all(names: list[str] | None = None) -> dict[str, dict]:
         first = wanted[members[0]]
         with tempfile.TemporaryDirectory() as tmp:
             settings = settings_in(Path(tmp))
-            ledger = connect_ledger(settings=settings)
+            ledger = open_ledger(settings, Mode.read).con
             first.ingest(ledger, range(first.days))
             for i, run_day in enumerate(first.runs):
                 engine.answer_run(ledger, as_of=day(run_day))
@@ -229,7 +229,7 @@ def build(name: str) -> dict:
 def decision_replies() -> dict[str, dict]:
     with tempfile.TemporaryDirectory() as tmp:
         settings = settings_in(Path(tmp))
-        ledger = connect_ledger(settings=settings)
+        ledger = open_ledger(settings, Mode.read).con
         big_c4(ledger, range(9))
         engine.answer_run(ledger, as_of=day(8))
         top = engine.brief(ledger, as_of=day(8), limit=1).items[0]
@@ -349,7 +349,7 @@ def upload_cases() -> dict[str, dict]:
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         settings = settings_in(root)
-        connect_ledger(settings=settings).close()
+        open_ledger(settings, Mode.read).con.close()
         files = write_exports(root / "exports")
         svc = Service(settings)
         svc.start()

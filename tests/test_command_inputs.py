@@ -223,9 +223,9 @@ def test_a_command_refuses_what_its_route_refuses_with_the_same_answer(
 
 @pytest.fixture
 def served(alone: Settings, tmp_path: Path) -> Iterator[Service]:
-    from adperf.ledger import connect_ledger
+    from adperf.ledger import Mode, open_ledger
 
-    ledger = connect_ledger(settings=alone)
+    ledger = open_ledger(alone, Mode.read).con
     for d in range(9):
         ingest_day(ledger, d)
     engine.answer_run(ledger, as_of=day(8))
@@ -413,9 +413,9 @@ def test_an_upload_of_a_file_that_cannot_be_read_answers_with_json(alone: Settin
 
 @pytest.fixture
 def ledgered(alone: Settings) -> Settings:
-    from adperf.ledger import connect_ledger
+    from adperf.ledger import Mode, open_ledger
 
-    ledger = connect_ledger(settings=alone)
+    ledger = open_ledger(alone, Mode.read).con
     for d in range(9):
         ingest_day(ledger, d)
     engine.answer_run(ledger, as_of=day(8))
@@ -425,9 +425,9 @@ def ledgered(alone: Settings) -> Settings:
 
 def test_the_engine_refuses_since_after_the_answered_day_on_its_own(ledgered: Settings) -> None:
     from adperf.errors import Refusal
-    from adperf.ledger import connect_ledger
+    from adperf.ledger import Mode, open_ledger
 
-    ledger = connect_ledger(settings=ledgered)
+    ledger = open_ledger(ledgered, Mode.read).con
     try:
         with pytest.raises(Refusal) as refused:
             engine.answer_changes(ledger, as_of=day(5), since=day(7))
@@ -456,9 +456,10 @@ def test_the_local_backend_refuses_since_after_the_answered_day_before_the_engin
 
 class _Held:
     def run(self, *args: object) -> None:
-        from adperf.ledger import LedgerInUse
+        from adperf.contract.types import Code
+        from adperf.errors import Refusal
 
-        raise LedgerInUse("the ledger is open in another process")
+        raise Refusal(Code.ledger_locked)
 
 
 def test_a_held_ledger_answers_ledger_locked_with_json(

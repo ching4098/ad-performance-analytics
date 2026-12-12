@@ -10,8 +10,9 @@ import pytest
 
 from adperf import engine
 from adperf.build import run_build
+from adperf.config import get_settings
 from adperf.errors import Refusal
-from adperf.ledger import connect_ledger
+from adperf.ledger import Mode, open_ledger
 from tests.conftest import explain_data, explain_text
 from tests.synthetic import (
     CAMPAIGNS,
@@ -190,8 +191,8 @@ def _answers(report: engine.RunReport) -> list[tuple]:
 
 
 def test_a_run_never_sees_uploads_known_after_its_day(settings, tmp_path):
-    clean = connect_ledger(tmp_path / "clean.duckdb")
-    altered = connect_ledger(tmp_path / "altered.duckdb")
+    clean = open_ledger(get_settings(), Mode.read, path=tmp_path / "clean.duckdb").con
+    altered = open_ledger(get_settings(), Mode.read, path=tmp_path / "altered.duckdb").con
     try:
         for d in range(10):
             ingest_day(clean, d)

@@ -180,19 +180,19 @@ RULES: list[Rule] = [
     (
         r"^config\.init\.(http_timeout|backoff|cache_ttl|retries|rate)",
         "src/adperf/config.py",
-        "http_timeout: float = 60.0",
+        "http_timeout: Positive = 60.0",
         "Yes. Field constraints (finite, ge/gt) on Settings.",
     ),
     (
         r"^config\.init\.(contact|user_agent)",
         "src/adperf/config.py",
-        'contact: str = "unset@example.invalid"',
+        'contact: OneLine = "unset@example.invalid"',
         "Yes. A header-safe string type on Settings.",
     ),
     (
         r"^config\.init\.origins",
         "src/adperf/config.py",
-        "service_origins: list[str]",
+        "service_origins: list[Origin]",
         "Yes. An Origin type on Settings; the env source also needs error mapping.",
     ),
     (
@@ -216,14 +216,14 @@ RULES: list[Rule] = [
     (
         r"^ledger\.serve\.",
         "src/adperf/service/app.py",
-        "self.ledger = connect_ledger(settings=settings)",
-        "Yes. connect_ledger is the one opener; map duckdb.Error to LedgerError there.",
+        "self.opened = open_ledger(settings, Mode.write)",
+        "Yes. open_ledger is the one opener; it maps duckdb.Error to a Refusal there.",
     ),
     (
         r"^ledger\.",
         "src/adperf/ledger.py",
-        "con = open_duckdb(path)",
-        "Yes. connect_ledger is the one opener; map duckdb.Error to LedgerError there.",
+        "con = open_duckdb(target)",
+        "Yes. open_ledger is the one opener; it maps duckdb.Error to a Refusal there.",
     ),
     (
         r"^state\.",
