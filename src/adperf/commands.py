@@ -118,15 +118,15 @@ def _json_answer(command: str, exc: Exception) -> JsonAnswer | None:
             contract=CONTRACT_VERSION,
             command=command,
             as_of=today,
-            data=exc.empty or _empty_answer(),
+            data=exc.empty or _empty_answer(exc),
         )
     return None
 
 
-def _empty_answer() -> Empty:
+def _empty_answer(empty: EmptyLedger) -> Empty:
     from adperf import engine
 
-    return Empty(state="empty", reason=engine.empty_reason())
+    return Empty(state="empty", reason=engine.empty_reason(empty))
 
 
 def _refused(command: str, refusal: Refusal) -> Envelope[RefusalPayload]:

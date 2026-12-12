@@ -56,7 +56,6 @@ class PreparedUpload:
     matched: dict[str, str]
     ignored_headers: tuple[str, ...]
     quality: QualityReport
-    prepared_on: date
     detected: bool = False
 
     @property
@@ -214,8 +213,9 @@ def note_overlap(con: duckdb.DuckDBPyConnection, prepared: PreparedUpload) -> Pr
     if not _has_uploads(con):
         return prepared
     row = con.execute(
-        "SELECT count(*) FROM engine.uploads WHERE known_at = ? AND upload_id <> ? "
-        "AND date_min <= ? AND date_max >= ?",
+        "SELECT count(*) FROM engine.uploads u WHERE known_at = ? AND upload_id <> ? "
+        "AND date_min <= ? AND date_max >= ? AND NOT EXISTS "
+        "(SELECT 1 FROM engine.retracted_on(DATE 'infinity') r WHERE r.upload_id = u.upload_id)",
         [
             prepared.known_at,
             prepared.upload_id,
@@ -357,7 +357,6 @@ def _normalise(
         matched=matched or {},
         ignored_headers=tuple(str(c) for c in ignored.columns) if ignored is not None else (),
         quality=QualityReport(tuple(issues)),
-        prepared_on=today or known_at,
     )
 
 
@@ -375,6 +374,8 @@ def commit_upload(
     con: duckdb.DuckDBPyConnection,
     prepared: PreparedUpload,
     accepted: Collection[IssueCode] = (),
+    *,
+    today: date,
 ) -> UploadReport:
     from adperf.config import get_settings
 
@@ -395,7 +396,7 @@ def commit_upload(
     )
     refuse_unaccepted(prepared, accepted)
     if _ledger.upload_state(con, prepared.upload_id) == "retracted":
-        restored = _ledger.move_upload(con, prepared.upload_id, "restored", at=prepared.prepared_on)
+        restored = _ledger.move_upload(con, prepared.upload_id, "restored", at=today)
         return replace(report, restored=restored)
     if prepared.raw is not None:
         archive = (
@@ -466,4 +467,4 @@ def ingest_rows(
         parse_issues=parse_issues,
         today=today,
     )
-    return commit_upload(con, prepared)
+    return commit_upload(con, prepared, today=today or known_at)

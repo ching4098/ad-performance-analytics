@@ -160,13 +160,17 @@ def _require_campaign(svc: Service, campaign: str, as_of: date | None) -> None:
         raise Refusal(404, "no_such_campaign", engine.say.no_campaign_data(campaign, as_of))
 
 
-def _empty(command: str, as_of: date | None) -> Envelope[Empty]:
+def _empty(command: str, as_of: date | None, empty: engine.EmptyLedger) -> Envelope[Empty]:
     return Envelope[Empty](
         contract=CONTRACT_VERSION,
         command=command,
         as_of=as_of or date.today(),
-        data=Empty(state="empty", reason=engine.empty_reason()),
+        data=Empty(state="empty", reason=engine.empty_reason(empty)),
     )
+
+
+def _held_on(as_of: date | None, empty: engine.EmptyLedger) -> bool:
+    return isinstance(empty, engine.AllRetracted) and as_of is not None and as_of < empty.since
 
 
 def _answer[E: Envelope](
@@ -175,8 +179,9 @@ def _answer[E: Envelope](
     with svc.reader() as cur:
         try:
             engine.latest_upload_day(cur)
-        except engine.EmptyLedger:
-            return Reply(200, _empty(command, plan.question.as_of))
+        except engine.EmptyLedger as empty:
+            if not _held_on(plan.question.as_of, empty):
+                return Reply(200, _empty(command, plan.question.as_of, empty))
         hit = engine.peek(cur, plan)
     if hit is not None and hit.fresh:
         return Reply(200, hit.env)
@@ -293,8 +298,8 @@ def uploads(svc: Service, params: AsOfParams, req: Request) -> Reply:
     with svc.reader() as cur:
         try:
             return Reply(200, engine.uploads_view(cur, as_of=params.as_of))
-        except engine.EmptyLedger:
-            return Reply(200, _empty("uploads", params.as_of))
+        except engine.EmptyLedger as empty:
+            return Reply(200, _empty("uploads", params.as_of, empty))
 
 
 def job(svc: Service, params: RouteIdParams, req: Request) -> Reply:
@@ -389,7 +394,9 @@ def _committed(
     cur: duckdb.DuckDBPyConnection, report: engine.UploadReport
 ) -> Envelope[UploadCommitted]:
     known_at, rows = engine.uploaded(cur, report.upload_id)
-    return engine.upload_written_view(report.upload_id, known_at, rows if report.rows else 0)
+    return engine.upload_written_view(
+        report.upload_id, known_at, rows if report.rows else 0, restored=report.restored
+    )
 
 
 def commit(svc: Service, body: CommitRequest, req: Request) -> Reply:
@@ -399,10 +406,10 @@ def commit(svc: Service, body: CommitRequest, req: Request) -> Reply:
     engine.refuse_unaccepted(prepared, body.accepted)
 
     def work(con: duckdb.DuckDBPyConnection) -> Done:
-        report = engine.commit_upload(con, prepared, body.accepted)
+        report = engine.commit_upload(con, prepared, body.accepted, today=svc.today())
         return Done(
             engine.upload_committed_view(report),
-            engine.say.upload_committed(report.rows),
+            engine.say.upload_committed(report.rows, report.restored),
             changed=report.rows > 0 or report.restored,
             reread=lambda cur: _committed(cur, report),
         )

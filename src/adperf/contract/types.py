@@ -21,6 +21,7 @@ ReasonCode = Literal[
     "needs_restated_history",
     "metric_substituted",
     "no_uploads",
+    "all_retracted",
 ]
 IssueCode = Literal[
     "unmapped_breakdown",
@@ -555,6 +556,7 @@ class UploadCommitted(Wire):
     upload_id: str
     rows_written: int
     already_loaded: bool
+    restored: bool
     say: Say
 
 

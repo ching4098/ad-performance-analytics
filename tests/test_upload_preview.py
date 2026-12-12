@@ -64,7 +64,7 @@ def test_commit_stores_exactly_the_previewed_rows_even_if_the_file_changes(ledge
     )
     previewed = engine.upload_preview_view(prepared, already_loaded=False).data
     export.write_text("Day,Impressions\n2026-01-01,1\n", encoding="utf-8")
-    report = engine.commit_upload(ledger, prepared)
+    report = engine.commit_upload(ledger, prepared, today=prepared.known_at)
     assert report.upload_id == previewed.upload_id and report.rows == previewed.rows
     stored = _upload_rows(ledger)
     assert len(stored) == previewed.rows

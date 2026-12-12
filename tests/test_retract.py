@@ -2,21 +2,22 @@ from __future__ import annotations
 
 import re
 from datetime import date
+from importlib import import_module
 
 import pandas as pd
 import pytest
 
 from adperf import engine
 from adperf.contract.types import Code
-from adperf.errors import Refusal
+from adperf.errors import AllRetracted, Refusal
 from tests.synthetic import day, day_exports, ingest_day
 
+_ledger = import_module("adperf.engine._ledger")
+
 MARCH = {d: date(2026, 3, d) for d in range(1, 31)}
-EXPORT = (
-    "Day,Campaign name,Impressions,Link clicks,Amount spent,Purchases\n"
-    "2026-03-01,Spring,1000,50,100,5\n"
-    "2026-03-02,Spring,1200,60,110,7\n"
-)
+HEADER = "Day,Campaign name,Impressions,Link clicks,Amount spent,Purchases\n"
+EXPORT = HEADER + "2026-03-01,Spring,1000,50,100,5\n2026-03-02,Spring,1200,60,110,7\n"
+CORRECTED = HEADER + "2026-03-01,Spring,1000,50,100,6\n2026-03-02,Spring,1200,60,110,7\n"
 
 
 def _one_cell(conversions: float) -> pd.DataFrame:
@@ -30,7 +31,7 @@ def _one_cell(conversions: float) -> pd.DataFrame:
     )
 
 
-def _upload(ledger, conversions: float, known: date) -> str:
+def _upload(ledger, conversions: float, known: date, today: date | None = None) -> str:
     return engine.ingest_rows(
         ledger,
         _one_cell(conversions),
@@ -38,6 +39,7 @@ def _upload(ledger, conversions: float, known: date) -> str:
         breakdown=engine.TOTAL,
         known_at=known,
         source_file=f"x_{known}.csv",
+        today=today,
     ).upload_id
 
 
@@ -137,33 +139,186 @@ def test_retracting_an_unknown_upload_is_refused_and_writes_nothing(ledger):
     assert ledger.execute("SELECT count(*) FROM engine.upload_events").fetchone() == (0,)
 
 
-def test_a_reupload_of_a_retracted_file_restores_it_without_writing_a_row(ledger, tmp_path):
+def test_a_reupload_of_a_retracted_file_restores_it_on_the_commit_day_without_writing_a_row(
+    ledger, tmp_path, monkeypatch
+):
     export = tmp_path / "spring.csv"
     export.write_text(EXPORT, encoding="utf-8")
 
     def prepared(today: date) -> engine.PreparedUpload:
         return engine.prepare_upload(export, platform="meta", known_at=MARCH[3], today=today)
 
-    written = engine.commit_upload(ledger, prepared(MARCH[3]))
+    written = engine.commit_upload(ledger, prepared(MARCH[3]), today=MARCH[3])
     days = (MARCH[3], MARCH[13], MARCH[30])
     before = _state(ledger, days)
+    previewed = prepared(MARCH[10])
     assert engine.retract_upload(ledger, written.upload_id, today=MARCH[12]) == "retracted"
     assert not engine.is_loaded(ledger, written.upload_id)
 
-    again = engine.commit_upload(ledger, prepared(MARCH[15]))
+    def no_append(*args, **kwargs):
+        raise AssertionError("a restore writes no rows")
+
+    monkeypatch.setattr(_ledger, "append_upload", no_append)
+    again = engine.commit_upload(ledger, previewed, today=MARCH[15])
+    monkeypatch.undo()
 
     assert again.upload_id == written.upload_id
     assert (again.rows, again.restored) == (0, True)
     assert engine.is_loaded(ledger, written.upload_id)
-    assert written.upload_id not in _seen(ledger, MARCH[13])
+    states = {d: engine.upload_state(ledger, written.upload_id, on=MARCH[d]) for d in (11, 12, 14)}
+    assert states == {11: "live", 12: "retracted", 14: "retracted"}
+    assert written.upload_id not in _seen(ledger, MARCH[14])
     assert written.upload_id in _seen(ledger, MARCH[15])
     after = _state(ledger, days)
     assert after[:2] == before[:2]
     assert after[3][0] == before[3][0] and after[3][2] == before[3][2]
     assert after[2] == [(written.upload_id, "retracted"), (written.upload_id, "restored")]
-    third = engine.commit_upload(ledger, prepared(MARCH[16]))
+    third = engine.commit_upload(ledger, prepared(MARCH[16]), today=MARCH[16])
     assert (third.rows, third.restored) == (0, False)
     assert _state(ledger, days) == after
+
+
+def test_a_restore_is_reported_as_a_restore_not_as_a_skip(ledger):
+    upload = _upload(ledger, 4, MARCH[2])
+    engine.retract_upload(ledger, upload, today=MARCH[12])
+
+    restored = engine.upload_committed_view(
+        engine.ingest_rows(
+            ledger,
+            _one_cell(4),
+            platform="generic",
+            breakdown=engine.TOTAL,
+            known_at=MARCH[2],
+            source_file="x.csv",
+            today=MARCH[13],
+        )
+    ).data
+    skipped = engine.upload_committed_view(
+        engine.ingest_rows(
+            ledger,
+            _one_cell(4),
+            platform="generic",
+            breakdown=engine.TOTAL,
+            known_at=MARCH[2],
+            source_file="x.csv",
+            today=MARCH[14],
+        )
+    ).data
+
+    assert (restored.restored, restored.already_loaded, restored.say.code) == (
+        True,
+        False,
+        "upload.restored",
+    )
+    assert (skipped.restored, skipped.already_loaded, skipped.say.code) == (
+        False,
+        True,
+        "upload.skipped",
+    )
+
+
+def test_an_event_dated_before_the_last_one_takes_the_last_ones_day(ledger):
+    first = _upload(ledger, 4, MARCH[2])
+    second = _upload(ledger, 9, MARCH[5])
+    engine.retract_upload(ledger, first, today=MARCH[14])
+
+    engine.retract_upload(ledger, second, today=MARCH[12])
+
+    assert ledger.execute('SELECT "at" FROM engine.upload_events ORDER BY seq').fetchall() == [
+        (MARCH[14],),
+        (MARCH[14],),
+    ]
+    assert engine.upload_state(ledger, second, on=MARCH[13]) == "live"
+    assert second in _seen(ledger, MARCH[13])
+    assert _seen(ledger, MARCH[14]) == set()
+
+
+def test_a_retract_and_a_restore_on_the_same_day_leave_the_later_one_in_force(ledger):
+    upload = _upload(ledger, 4, MARCH[2])
+    other = _upload(ledger, 9, MARCH[5])
+    for _ in range(3):
+        engine.retract_upload(ledger, upload, today=MARCH[14])
+        _upload(ledger, 4, MARCH[2], today=MARCH[14])
+    engine.retract_upload(ledger, other, today=MARCH[14])
+
+    assert _seen(ledger, MARCH[14]) == {upload}
+    listed = {
+        u.upload_id: u.state for u in engine.uploads_view(ledger, as_of=MARCH[14]).data.uploads
+    }
+    assert listed == {upload: "live", other: "retracted"}
+
+
+def test_the_snapshot_id_follows_the_dated_view(filled):
+    ids = {d: engine.run(filled, as_of=day(d)).snapshot_id for d in (8, 9)}
+    day_nine = _uploads_on(filled, day(9))
+
+    for upload in day_nine:
+        engine.retract_upload(filled, upload, today=day(9))
+    retracted = {d: engine.run(filled, as_of=day(d)).snapshot_id for d in (8, 9)}
+    _reupload(filled, 9, today=day(9))
+    restored = engine.run(filled, as_of=day(9)).snapshot_id
+
+    assert retracted[8] == ids[8]
+    assert retracted[9] != ids[9]
+    assert restored == ids[9]
+
+
+def test_a_preview_overlaps_only_live_uploads(ledger, tmp_path):
+    old, new = tmp_path / "old.csv", tmp_path / "new.csv"
+    old.write_text(EXPORT, encoding="utf-8")
+    new.write_text(CORRECTED, encoding="utf-8")
+
+    def overlaps(file) -> list:
+        prepared = engine.prepare_upload(file, platform="meta", known_at=MARCH[3], today=MARCH[3])
+        noted = engine.note_overlap(ledger, prepared)
+        return [i for i in noted.quality.issues if i.code is engine.IssueCode.OVERLAPS_UPLOAD]
+
+    written = engine.commit_upload(
+        ledger,
+        engine.prepare_upload(old, platform="meta", known_at=MARCH[3], today=MARCH[3]),
+        today=MARCH[3],
+    )
+    assert overlaps(new)
+    engine.retract_upload(ledger, written.upload_id, today=MARCH[4])
+
+    assert overlaps(new) == []
+
+
+def test_the_uploads_list_as_of_a_day_shows_each_uploads_state_on_that_day(ledger):
+    upload = _upload(ledger, 4, MARCH[2])
+    engine.retract_upload(ledger, upload, today=MARCH[5])
+
+    def state_on(d: date | None) -> str:
+        (row,) = engine.uploads_view(ledger, as_of=d).data.uploads
+        return row.state
+
+    assert (state_on(MARCH[2]), state_on(MARCH[4]), state_on(MARCH[5]), state_on(None)) == (
+        "live",
+        "live",
+        "retracted",
+        "retracted",
+    )
+
+
+def test_when_every_upload_is_retracted_the_list_still_shows_them_and_answers_say_so(ledger):
+    first = _upload(ledger, 4, MARCH[2])
+    second = _upload(ledger, 9, MARCH[5])
+    engine.retract_upload(ledger, first, today=MARCH[12])
+    engine.retract_upload(ledger, second, today=MARCH[13])
+
+    listed = engine.uploads_view(ledger)
+    assert listed.as_of == MARCH[13]
+    assert [(u.upload_id, u.state) for u in listed.data.uploads] == [
+        (first, "retracted"),
+        (second, "retracted"),
+    ]
+    with pytest.raises(AllRetracted) as every:
+        engine.latest_upload_day(ledger)
+    assert every.value.since == MARCH[13]
+    reason = engine.empty_reason(every.value)
+    assert reason.code == "all_retracted"
+    assert reason.say.text.startswith("Every upload has been retracted")
+    assert engine.empty_reason().code == "no_uploads"
 
 
 @pytest.fixture
@@ -197,7 +352,7 @@ def _no_new(env) -> str:
     ).model_dump_json()
 
 
-def _reupload(ledger, d: int) -> list[engine.UploadReport]:
+def _reupload(ledger, d: int, today: date | None = None) -> list[engine.UploadReport]:
     return [
         engine.ingest_rows(
             ledger,
@@ -206,7 +361,7 @@ def _reupload(ledger, d: int) -> list[engine.UploadReport]:
             breakdown=s.breakdown,
             known_at=s.known_at,
             source_file=s.source_file,
-            today=day(13),
+            today=today or day(13),
         )
         for s in day_exports(d)
     ]
@@ -247,7 +402,27 @@ def test_time_travel_and_the_answer_cache_agree_after_a_retract_its_repeat_and_a
     assert _seen(filled, day(13)) == everything
     assert _no_new(restored) == _fresh(filled, day(13))
     assert _no_new(engine.answer_run(filled, as_of=early)) == _no_new(before)
-    assert engine.answer_run(filled).as_of == day(13)
+
+
+def test_a_retract_moves_the_default_day_and_a_restore_gives_back_the_answers_from_before(
+    filled,
+):
+    run_before = _no_new(engine.answer_run(filled))
+    home_before = engine.answer_home(filled).model_dump_json()
+    assert engine.latest_upload_day(filled) == day(9)
+
+    for upload in _uploads_on(filled, day(9)):
+        engine.retract_upload(filled, upload, today=day(14))
+    retracted = engine.answer_run(filled)
+    assert retracted.as_of == day(14)
+    assert _no_new(retracted) == _fresh(filled, day(14))
+    assert _no_new(retracted) != run_before
+
+    _reupload(filled, 9, today=day(14))
+
+    assert engine.latest_upload_day(filled) == day(9)
+    assert _no_new(engine.answer_run(filled)) == run_before
+    assert engine.answer_home(filled).model_dump_json() == home_before
 
 
 LATE_FROM_DAY_8 = {"late": 2.0, "late_from": 8}

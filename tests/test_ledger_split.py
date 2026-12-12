@@ -154,6 +154,32 @@ def test_an_existing_install_moves_into_the_ledger_once(legacy):
     con.close()
 
 
+def test_a_retraction_in_an_existing_install_moves_into_the_ledger(settings):
+    con = connect(settings=settings)
+    engine.ensure_schema(con)
+    for d in range(2):
+        for s in day_exports(d):
+            engine.ingest_rows(
+                con,
+                s.frame,
+                platform=s.platform,
+                breakdown=s.breakdown,
+                known_at=s.known_at,
+                source_file=s.source_file,
+            )
+    upload = engine.uploads_view(con).data.uploads[0].upload_id
+    engine.retract_upload(con, upload, today=day_exports(1)[0].known_at)
+    events = con.execute("SELECT * FROM engine.upload_events").fetchall()
+    con.close()
+
+    ledger = connect_ledger(settings=settings)
+    try:
+        assert ledger.execute("SELECT * FROM engine.upload_events").fetchall() == events
+        assert engine.upload_state(ledger, upload) == "retracted"
+    finally:
+        ledger.close()
+
+
 def test_a_copy_cut_short_leaves_no_ledger_and_the_next_run_finishes_it(legacy, monkeypatch):
     settings, counts, _ = legacy
     stale = settings.ledger.with_name(settings.ledger.name + ".partial")

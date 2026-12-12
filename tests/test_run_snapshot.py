@@ -90,10 +90,44 @@ def test_a_ledger_that_never_settles_stops_after_a_few_attempts(settings, tmp_pa
     try:
         original = _ledger.ledger_mark
         counter = iter(range(10**6))
-        monkeypatch.setattr(_ledger, "ledger_mark", lambda cursor: next(counter))
+        monkeypatch.setattr(
+            _ledger, "ledger_mark", lambda cursor: (original(cursor)[0], next(counter))
+        )
         with pytest.raises(RuntimeError, match="kept changing"):
             engine.run(con, as_of=day(DAYS))
         monkeypatch.setattr(_ledger, "ledger_mark", original)
         assert engine.run(con, as_of=day(DAYS)).estimates
+    finally:
+        con.close()
+
+
+def test_a_retract_committed_as_the_run_starts_makes_it_start_again(
+    settings, tmp_path, monkeypatch
+):
+    con = _history(tmp_path / "ledger.duckdb")
+    try:
+        upload = engine.uploads_view(con).data.uploads[-1].upload_id
+        original = _ledger.ledger_mark
+        marks: list[tuple[int, int]] = []
+
+        def retracting(cursor):
+            mark = original(cursor)
+            if not marks:
+                writer = con.cursor()
+                try:
+                    engine.retract_upload(writer, upload, today=day(DAYS))
+                finally:
+                    writer.close()
+            marks.append(mark)
+            return mark
+
+        monkeypatch.setattr(_ledger, "ledger_mark", retracting)
+        report = engine.run(con, as_of=day(DAYS))
+        monkeypatch.setattr(_ledger, "ledger_mark", original)
+
+        assert marks[0] != marks[1]
+        assert marks[0][0] == marks[1][0]
+        assert len(marks) == 4 and marks[2] == marks[3]
+        assert report.snapshot_id == engine.run(con, as_of=day(DAYS)).snapshot_id
     finally:
         con.close()

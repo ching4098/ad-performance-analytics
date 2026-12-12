@@ -15,11 +15,12 @@ from typing import TYPE_CHECKING, Any, Literal
 import numpy as np
 
 from adperf.contract.types import Code
-from adperf.errors import EmptyLedger, Refusal
+from adperf.errors import AllRetracted, EmptyLedger, Refusal
 from adperf.loading import LOAD_LOG_DDL, load_parquet
 
 from ._calibration import SIZE_BANDS, SIZE_EDGES, UNKNOWN_SIZE, ScoreTable
 from ._types import (
+    ALL_RETRACTED_TEXT,
     NO_UPLOADS_TEXT,
     AnalysisKey,
     Breakdown,
@@ -399,7 +400,8 @@ _LOGGED_UPLOADS = (
     "SELECT u.upload_id, u.source_file, u.platform, u.breakdown, u.known_at, u.rows, "
     "CASE WHEN r.upload_id IS NULL THEN 'live' ELSE 'retracted' END "
     "FROM engine.uploads u "
-    "LEFT JOIN engine.retracted_on(DATE 'infinity') r ON r.upload_id = u.upload_id "
+    "LEFT JOIN engine.retracted_on(coalesce(?::DATE, DATE 'infinity')) r "
+    "ON r.upload_id = u.upload_id "
 )
 
 
@@ -419,7 +421,7 @@ def upload_rows(
 ) -> list[LoggedUpload]:
     rows = con.execute(
         _LOGGED_UPLOADS + "WHERE ? IS NULL OR u.known_at <= ? ORDER BY u.known_at, u.upload_id",
-        [known_by, known_by],
+        [known_by, known_by, known_by],
     ).fetchall()
     return _logged(rows)
 
@@ -428,7 +430,8 @@ def uploads_named(
     con: duckdb.DuckDBPyConnection, upload_ids: tuple[str, ...]
 ) -> dict[str, LoggedUpload]:
     rows = con.execute(
-        _LOGGED_UPLOADS + "WHERE list_contains(?::VARCHAR[], u.upload_id)", [list(upload_ids)]
+        _LOGGED_UPLOADS + "WHERE list_contains(?::VARCHAR[], u.upload_id)",
+        [None, list(upload_ids)],
     ).fetchall()
     return {u.upload_id: u for u in _logged(rows)}
 
@@ -664,18 +667,22 @@ class Snapshot:
 
 
 def latest_upload_day(con: duckdb.DuckDBPyConnection) -> date:
-    moved_row = con.execute('SELECT max("at") FROM engine.upload_events').fetchone()
-    moved: date | None = moved_row[0] if moved_row else None
-    if moved is None:
+    held = con.execute(
+        'SELECT count(*), (SELECT max("at") FROM engine.upload_events) '
+        "FROM engine.retracted_on(DATE 'infinity')"
+    ).fetchone()
+    if not held or not held[0]:
         row = con.execute("SELECT max(known_at) FROM engine.delivery_rows").fetchone()
-    else:
-        row = con.execute(
-            "SELECT max(known_at) FROM engine.observations(DATE 'infinity')"
-        ).fetchone()
+        if not row or row[0] is None:
+            raise EmptyLedger(NO_UPLOADS_TEXT)
+        newest: date = row[0]
+        return newest
+    moved: date = held[1]
+    row = con.execute("SELECT max(known_at) FROM engine.observations(DATE 'infinity')").fetchone()
     if not row or row[0] is None:
-        raise EmptyLedger(NO_UPLOADS_TEXT)
+        raise AllRetracted(ALL_RETRACTED_TEXT, moved)
     live: date = row[0]
-    return live if moved is None else max(live, moved)
+    return max(live, moved)
 
 
 def ledger_mark(con: duckdb.DuckDBPyConnection) -> tuple[int, int]:
