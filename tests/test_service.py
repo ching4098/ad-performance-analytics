@@ -9,7 +9,7 @@ import sys
 import threading
 import time
 import typing
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
@@ -574,6 +574,88 @@ def test_the_uploads_route_as_of_a_day_lists_only_what_was_known_by_then(served)
     assert early.data.uploads == [u for u in everything.data.uploads if u.known_at <= day(2)]
     assert 0 < len(early.data.uploads) < len(everything.data.uploads)
     assert c.get("/uploads?as_of=yesterday")[0] == 400
+
+
+def test_the_uploads_route_serves_each_uploads_state(served, settings):
+    ledger = engine_ledger(settings)
+    try:
+        listed = engine.uploads_view(ledger).data.uploads
+        retracted = listed[-1].upload_id
+        assert engine.retract_upload(ledger, retracted, today=day(9)) == "retracted"
+    finally:
+        ledger.close()
+
+    status, env = Client(served()).get("/uploads")
+
+    assert status == 200
+    assert {u.upload_id: u.state for u in env.data.uploads} == {
+        u.upload_id: "retracted" if u.upload_id == retracted else "live" for u in listed
+    }
+    assert all(u.state == "live" for u in listed)
+
+
+def test_a_retracted_upload_is_live_in_the_uploads_route_as_of_a_day_before_the_retract(
+    served, settings
+):
+    ledger = engine_ledger(settings)
+    try:
+        first = engine.uploads_view(ledger).data.uploads[0]
+        engine.retract_upload(ledger, first.upload_id, today=day(9))
+    finally:
+        ledger.close()
+    c = Client(served())
+
+    def state_on(query: str) -> str:
+        _, env = c.get(f"/uploads{query}")
+        return next(u.state for u in env.data.uploads if u.upload_id == first.upload_id)
+
+    assert state_on(f"?as_of={day(8).isoformat()}") == "live"
+    assert state_on(f"?as_of={day(9).isoformat()}") == "retracted"
+    assert state_on("") == "retracted"
+
+
+def test_when_every_upload_is_retracted_the_routes_say_so_and_a_reupload_restores_it(
+    served_empty,
+):
+    first_day = date.today()
+    clock = [first_day]
+    svc = served_empty(today=lambda: clock[0])
+    c = Client(svc)
+    _, previewed = c.post("/uploads/preview", {"path": str(META), "platform": "meta"})
+    upload_id = previewed.data.upload_id
+    _, job = c.post("/uploads/commit", {"upload_id": upload_id})
+    c.until_job_done(job.data.id)
+    clock[0] = first_day + timedelta(days=2)
+    writer = svc.ledger.cursor()
+    try:
+        engine.retract_upload(writer, upload_id, today=clock[0])
+    finally:
+        writer.close()
+
+    status, home = c.get("/home")
+    assert status == 200 and isinstance(home.data, Empty)
+    assert home.data.reason.code == "all_retracted"
+    assert home.data.reason.say.text.startswith("Every upload has been retracted")
+    status, listed = c.get("/uploads")
+    assert status == 200 and isinstance(listed.data, UploadsPayload)
+    assert [(u.upload_id, u.state) for u in listed.data.uploads] == [(upload_id, "retracted")]
+    _, earlier = c.get(f"/home?as_of={first_day.isoformat()}")
+    assert not isinstance(earlier.data, Empty)
+
+    cursor = c.events(0, 0).cursor
+    _, again = c.post("/uploads/preview", {"path": str(META), "platform": "meta"})
+    assert not again.data.already_loaded
+    _, job = c.post("/uploads/commit", {"upload_id": upload_id})
+    done = c.until_job_done(job.data.id)
+
+    assert done.state == "done"
+    assert done.say.code == "upload.restored"
+    assert (done.result.data.rows_written, done.result.data.restored) == (0, True)
+    assert not done.result.data.already_loaded
+    changed = [e for e in c.events(cursor, 0).events if e.kind == "ledger_changed"]
+    assert [e.reason for e in changed if e.reason == "upload"] == ["upload"]
+    _, home = c.get("/home")
+    assert not isinstance(home.data, Empty)
 
 
 def test_why_names_its_source_uploads_as_the_uploads_route_lists_them(served):

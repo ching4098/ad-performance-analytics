@@ -121,7 +121,7 @@ def ledger(warehouse: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
     truth = con.execute("""
         SELECT date, campaign_key AS entity_key, segment, sum(impressions) AS impressions,
                sum(clicks) AS clicks, sum(spend) AS spend, sum(conversions) AS conversions
-        FROM (SELECT * FROM engine.observations
+        FROM (SELECT * FROM engine.observations(DATE 'infinity')
               WHERE breakdown <> '' AND known_at <= date + 7
               QUALIFY row_number() OVER (PARTITION BY platform, account_key, campaign_key,
                                          ad_key, breakdown, segment, date

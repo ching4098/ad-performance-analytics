@@ -128,7 +128,8 @@ export interface Reason {
     | "single_upload"
     | "needs_restated_history"
     | "metric_substituted"
-    | "no_uploads";
+    | "no_uploads"
+    | "all_retracted";
   next_steps: NextStep[];
   reminders: Reminder[];
   say: Say;
@@ -350,6 +351,7 @@ export interface UploadRow {
   known_at: string;
   platform: string;
   rows: number;
+  state: "live" | "retracted";
   upload_id: string;
 }
 export interface NoRecord {
@@ -533,6 +535,7 @@ export interface EnvelopeUploadCommitted {
 }
 export interface UploadCommitted {
   already_loaded: boolean;
+  restored: boolean;
   rows_written: number;
   say: Say;
   upload_id: string;

@@ -76,6 +76,7 @@ from adperf.contract.types import (
     Volume,
     Window,
 )
+from adperf.errors import AllRetracted, EmptyLedger
 from adperf.platforms import PLATFORM_NAMES, PLATFORMS
 
 from . import _calibration, _capability, _ledger, _say
@@ -146,8 +147,9 @@ def reasons(unmet: Iterable[Unmet]) -> list[Reason]:
     return out
 
 
-def empty_reason() -> Reason:
-    return reasons([Unmet(ReasonKind.NO_UPLOADS)])[0]
+def empty_reason(empty: EmptyLedger | None = None) -> Reason:
+    kind = ReasonKind.ALL_RETRACTED if isinstance(empty, AllRetracted) else ReasonKind.NO_UPLOADS
+    return reasons([Unmet(kind)])[0]
 
 
 def _flags(est: Estimate) -> list[Flag]:
@@ -310,6 +312,7 @@ def upload_row(u: _ledger.LoggedUpload) -> UploadRow:
         breakdown=list(u.breakdown.dims),
         known_at=u.known_at,
         rows=u.rows,
+        state=u.state,
     )
 
 
@@ -317,7 +320,10 @@ def uploads_view(
     con: duckdb.DuckDBPyConnection, *, as_of: date | None = None
 ) -> Envelope[UploadsPayload]:
     ensure_schema(con)
-    latest = _ledger.latest_upload_day(con)
+    try:
+        latest = _ledger.latest_upload_day(con)
+    except AllRetracted as every:
+        latest = every.since
     return Envelope[UploadsPayload](
         contract=CONTRACT_VERSION,
         command="uploads",
@@ -555,7 +561,9 @@ def upload_preview_view(
     )
 
 
-def upload_written_view(upload_id: str, known_at: date, written: int) -> Envelope[UploadCommitted]:
+def upload_written_view(
+    upload_id: str, known_at: date, written: int, *, restored: bool = False
+) -> Envelope[UploadCommitted]:
     return Envelope[UploadCommitted](
         contract=CONTRACT_VERSION,
         command="upload.commit",
@@ -563,14 +571,17 @@ def upload_written_view(upload_id: str, known_at: date, written: int) -> Envelop
         data=UploadCommitted(
             upload_id=upload_id,
             rows_written=written,
-            already_loaded=written == 0,
-            say=_say.upload_committed(written),
+            already_loaded=written == 0 and not restored,
+            restored=restored,
+            say=_say.upload_committed(written, restored),
         ),
     )
 
 
 def upload_committed_view(report: UploadReport) -> Envelope[UploadCommitted]:
-    return upload_written_view(report.upload_id, report.known_at, report.rows)
+    return upload_written_view(
+        report.upload_id, report.known_at, report.rows, restored=report.restored
+    )
 
 
 def _figure(claim: ForecastClaim) -> Figure:

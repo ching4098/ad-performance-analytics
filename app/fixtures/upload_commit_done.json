@@ -1,5 +1,5 @@
 {
-  "contract": "1.15.0",
+  "contract": "1.16.0",
   "command": "job",
   "as_of": "2026-03-02",
   "data": {
@@ -11,13 +11,14 @@
       "text": "Wrote 16 rows."
     },
     "result": {
-      "contract": "1.15.0",
+      "contract": "1.16.0",
       "command": "upload.commit",
       "as_of": "2026-03-02",
       "data": {
         "upload_id": "a26ca29558adae79",
         "rows_written": 16,
         "already_loaded": false,
+        "restored": false,
         "say": {
           "code": "upload.committed",
           "text": "Wrote 16 rows."

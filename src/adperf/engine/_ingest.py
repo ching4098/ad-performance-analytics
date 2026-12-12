@@ -5,7 +5,7 @@ from collections.abc import Collection
 from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 from adperf.contract.types import Code
 from adperf.errors import Refusal
@@ -41,6 +41,7 @@ class UploadReport:
     rows: int
     matched: dict[str, str]
     quality: QualityReport
+    restored: bool = False
 
 
 @dataclass(frozen=True)
@@ -212,8 +213,9 @@ def note_overlap(con: duckdb.DuckDBPyConnection, prepared: PreparedUpload) -> Pr
     if not _has_uploads(con):
         return prepared
     row = con.execute(
-        "SELECT count(*) FROM engine.uploads WHERE known_at = ? AND upload_id <> ? "
-        "AND date_min <= ? AND date_max >= ?",
+        "SELECT count(*) FROM engine.uploads u WHERE known_at = ? AND upload_id <> ? "
+        "AND date_min <= ? AND date_max >= ? AND NOT EXISTS "
+        "(SELECT 1 FROM engine.retracted_on(DATE 'infinity') r WHERE r.upload_id = u.upload_id)",
         [
             prepared.known_at,
             prepared.upload_id,
@@ -372,6 +374,8 @@ def commit_upload(
     con: duckdb.DuckDBPyConnection,
     prepared: PreparedUpload,
     accepted: Collection[IssueCode] = (),
+    *,
+    today: date,
 ) -> UploadReport:
     from adperf.config import get_settings
 
@@ -391,6 +395,9 @@ def commit_upload(
         quality,
     )
     refuse_unaccepted(prepared, accepted)
+    if _ledger.upload_state(con, prepared.upload_id) == "retracted":
+        restored = _ledger.move_upload(con, prepared.upload_id, "restored", at=today)
+        return replace(report, restored=restored)
     if prepared.raw is not None:
         archive = (
             get_settings().raw_dir / "upload_csv" / prepared.known_at.isoformat() / "originals"
@@ -424,8 +431,18 @@ def _has_uploads(con: duckdb.DuckDBPyConnection) -> bool:
 def is_loaded(con: duckdb.DuckDBPyConnection, upload_id: str) -> bool:
     if not _has_uploads(con):
         return False
-    row = con.execute("SELECT 1 FROM engine.uploads WHERE upload_id = ?", [upload_id]).fetchone()
-    return row is not None
+    return _ledger.upload_state(con, upload_id) == "live"
+
+
+RetractOutcome = Literal["retracted", "already_retracted"]
+
+
+def retract_upload(
+    con: duckdb.DuckDBPyConnection, upload_id: str, *, today: date
+) -> RetractOutcome:
+    ensure_schema(con)
+    moved = _ledger.move_upload(con, upload_id, "retracted", at=today)
+    return "retracted" if moved else "already_retracted"
 
 
 def ingest_rows(
@@ -438,6 +455,7 @@ def ingest_rows(
     source_file: str,
     matched: dict[str, str] | None = None,
     parse_issues: QualityReport | None = None,
+    today: date | None = None,
 ) -> UploadReport:
     prepared = _normalise(
         frame,
@@ -447,5 +465,6 @@ def ingest_rows(
         source_file=source_file,
         matched=matched,
         parse_issues=parse_issues,
+        today=today,
     )
-    return commit_upload(con, prepared)
+    return commit_upload(con, prepared, today=today or known_at)

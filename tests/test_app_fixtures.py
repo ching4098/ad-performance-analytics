@@ -162,7 +162,7 @@ def test_the_uploads_fixtures_list_each_upload_and_an_empty_ledger_is_the_first_
     listed = built["uploads_ready"]["data"]["uploads"]
     assert listed
     assert all(
-        u.keys() == {"upload_id", "file", "platform", "breakdown", "known_at", "rows"}
+        u.keys() == {"upload_id", "file", "platform", "breakdown", "known_at", "rows", "state"}
         and u["rows"] > 0
         for u in listed
     )

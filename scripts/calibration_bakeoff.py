@@ -47,7 +47,7 @@ def _size(metric: str, raw_point: float, evidence: str) -> float:
 def load(path: Path) -> pd.DataFrame:
     con = duckdb.connect(str(path), read_only=False)
     scored = sum(r.n for r in engine.track_record(con))
-    first = con.execute("SELECT min(date) FROM engine.observations").fetchone()[0]
+    first = con.execute("SELECT min(date) FROM engine.observations(DATE 'infinity')").fetchone()[0]
     scores = con.execute(
         "SELECT estimate_id, any_value(resolved_on) AS resolved_on, any_value(actual) AS actual "
         "FROM engine.score_memo WHERE actual IS NOT NULL GROUP BY 1"

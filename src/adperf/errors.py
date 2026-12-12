@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from datetime import date
 from enum import StrEnum
 from typing import NamedTuple
 
@@ -13,6 +14,12 @@ class EmptyLedger(ValueError):
     def __init__(self, text: str, empty: Empty | None = None) -> None:
         super().__init__(text)
         self.empty = empty
+
+
+class AllRetracted(EmptyLedger):
+    def __init__(self, text: str, since: date) -> None:
+        super().__init__(text)
+        self.since = since
 
 
 class Unanswered(ValueError):
