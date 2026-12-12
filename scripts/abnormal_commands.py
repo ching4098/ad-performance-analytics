@@ -177,6 +177,15 @@ def option_cases() -> Iterator[Case]:
                 lambda w, v=value: ["changes", f"--since={resolved(v, w)}"],
                 group=f"changes|since={name}",
             )
+    yield cmd(
+        "cmd.changes.since_after_as_of",
+        "command changes",
+        "option.since",
+        "since later than as_of",
+        "refuse",
+        ["changes", "--since=2098-06-01"],
+        group="changes|since_after_as_of",
+    )
     for name, value, expect in COMMAND_NUMBERS:
         yield cmd(
             f"cmd.run.show.{name}",
@@ -438,6 +447,7 @@ def upload_cases() -> Iterator[Case]:
         ("empty_header", "device=", "refuse"),
         ("unknown_name", "unknown=device", "refuse"),
         ("missing_header", "age=Age", "refuse"),
+        ("typo_header", "device=devise", "refuse"),
         ("upper_name", "DEVICE=device", "either"),
         ("custom_name", "x_foo=device", "either"),
         ("equals_in_header", "device=a=b", "refuse"),

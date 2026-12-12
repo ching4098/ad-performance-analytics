@@ -110,7 +110,7 @@ def prepare_upload(
     dimensions: dict[str, str] | None = None,
     today: date,
 ) -> PreparedUpload:
-    from adperf.mapping import detect_platform, load_mapping, map_export
+    from adperf.mapping import detect_platform, load_mapping, map_export, normalise_header
 
     raw = _read_file(file)
     table = read_export(raw, file.name, mapping)
@@ -141,6 +141,14 @@ def prepare_upload(
             f"{file.name} has no rows with a date adperf can read.",
             field="upload",
         )
+    for name, header in (dimensions or {}).items():
+        found = mapped.matched.get(name.strip().casefold())
+        if found is None or normalise_header(found) != normalise_header(header):
+            raise Refusal(
+                Code.bad_text,
+                f"The breakdown {name} names the header {header!r}, which is not in {file.name}.",
+                field="dimensions",
+            )
     issues = [
         Issue.of(
             IssueCode.UNPARSED_NUMBERS,

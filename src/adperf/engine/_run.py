@@ -8,6 +8,9 @@ from datetime import date
 from itertools import groupby
 from typing import TYPE_CHECKING, Literal
 
+from adperf.contract.types import Code
+from adperf.errors import Refusal
+
 from . import _calibration, _capability, _ledger, _say
 from ._analyses import ANALYSES
 from ._capability import Analysis, Capability
@@ -263,10 +266,17 @@ def decide(
     if len(recs) != 1:
         raise ValueError(f"no single recommendation {recommendation_id!r} as of {as_of}")
     rec = recs[0]
+    current = _ledger.decisions(con).get(rec.recommendation_id, "pending")
     if verdict == "pending":
         _ledger.clear_decision(con, rec.recommendation_id)
-    else:
+    elif current == "pending":
         _ledger.record_decision(con, rec.recommendation_id, verdict, rec.action, rec.basis, note)
+    elif current != verdict:
+        raise Refusal(
+            Code.already_decided,
+            f"Recommendation {rec.recommendation_id} is already {current}.",
+            field="verdict",
+        )
     return replace(rec, verdict=verdict)
 
 

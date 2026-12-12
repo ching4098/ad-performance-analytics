@@ -376,14 +376,17 @@ def segment_cases() -> Iterator[Case]:
         if not svc.start():
             return Seen("silent", "fixture service did not start")
         rows = (
-            "date,account_id,campaign_id,campaign_name,impressions,clicks,spend,currency\n"
+            "date,account_id,campaign_id,campaign_name,device,impressions,clicks,spend,currency\n"
             + "".join(
-                f"{(w.today - timedelta(days=i)).isoformat()},{a},dup,Dup,1000,10,5.0,USD\n"
+                f"{(w.today - timedelta(days=i)).isoformat()},{a},dup,Dup,mobile,1000,10,5.0,USD\n"
                 for i in range(1, 15)
                 for a in ("a1", "a2")
             )
         )
-        _recs, _ests, _problem = seed_service(svc, "dup.csv", rows)
+        _recs, _ests, problem = seed_service(svc, "dup.csv", rows)
+        logged = (svc.get("uploads").json() or {}).get("data", {}).get("uploads", [])
+        if not any(u.get("file") == "dup.csv" for u in logged):
+            return Seen("crash", f"fixture upload of dup.csv was not logged: {problem}")
         return seen_http(svc, svc.get("campaigns/dup"))
 
     yield custom(
@@ -866,6 +869,7 @@ def upload_param_cases() -> Iterator[Case]:
         ("empty_header", "dimension=device%3D", "refuse"),
         ("unknown_name", "dimension=unknown%3Ddevice", "refuse"),
         ("missing_header", "dimension=age%3DAge", "refuse"),
+        ("typo_header", "dimension=device%3Ddevise", "refuse"),
         ("upper_name", "dimension=DEVICE%3Ddevice", "either"),
         ("custom_name", "dimension=x_foo%3Ddevice", "either"),
         ("repeated_same", "dimension=device%3Ddevice&dimension=device%3Ddevice", "either"),
