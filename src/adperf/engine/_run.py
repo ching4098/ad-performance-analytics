@@ -20,6 +20,7 @@ from ._totals import CampaignTotal
 from ._types import (
     IDENTITY,
     Breakdown,
+    Decision,
     Estimate,
     Finding,
     Flag,
@@ -252,7 +253,7 @@ def decide(
     *,
     as_of: date | None = None,
     note: str | None = None,
-) -> Recommendation:
+) -> Decision:
     ensure_schema(con)
     if as_of is None:
         as_of = _ledger.latest_estimates_day(con)
@@ -267,17 +268,19 @@ def decide(
         raise ValueError(f"no single recommendation {recommendation_id!r} as of {as_of}")
     rec = recs[0]
     current = _ledger.decisions(con).get(rec.recommendation_id, "pending")
+    if current == verdict:
+        return Decision(replace(rec, verdict=verdict), "already_recorded")
     if verdict == "pending":
         _ledger.clear_decision(con, rec.recommendation_id)
     elif current == "pending":
         _ledger.record_decision(con, rec.recommendation_id, verdict, rec.action, rec.basis, note)
-    elif current != verdict:
+    else:
         raise Refusal(
             Code.already_decided,
             f"Recommendation {rec.recommendation_id} is already {current}.",
             field="verdict",
         )
-    return replace(rec, verdict=verdict)
+    return Decision(replace(rec, verdict=verdict), "recorded")
 
 
 @dataclass(frozen=True)

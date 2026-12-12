@@ -49,7 +49,8 @@ fn the_job_states_and_the_empty_state_land_on_their_own_types() {
         ("state_failed", "Failed"),
         ("home_no_uploads", "Empty"),
         ("home_ready", "HomePayload"),
-        ("decision_approved", "Rec"),
+        ("decision_approved", "DecisionAnswer"),
+        ("decision_already_recorded", "DecisionAnswer"),
         ("why_calibrated", "ExplainPayload"),
         ("upload_preview_clean", "UploadPreview"),
     ];

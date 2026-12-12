@@ -499,6 +499,7 @@ def test_decisions_are_recorded_in_order_and_twice_is_the_same_answer(served):
 
     assert [s for s, _ in results] == [200] * 4
     assert {e.data.verdict for _, e in results} == {"approved"}
+    assert sorted(e.data.outcome for _, e in results) == ["already_recorded"] * 3 + ["recorded"]
     status, env = c.get(f"/run?as_of={AS_OF}")
     assert {r.recommendation_id: r.verdict for r in env.data.recommendations}[rec_id] == "approved"
     status, env = c.post("/decision", {"id": "zzzz", "verdict": "rejected", "as_of": AS_OF})

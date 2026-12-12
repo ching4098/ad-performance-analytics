@@ -460,7 +460,7 @@ def test_recommendations_need_non_overlapping_intervals(ledger):
         assert best.value.lo > second.value.hi
         assert engine.Flag.THIN not in best.finding.flags | second.finding.flags
     rec = engine.decide(ledger, report.recommendations[0].recommendation_id, "approved")
-    assert rec.verdict == "approved"
+    assert rec.recommendation.verdict == "approved"
     assert engine.run(ledger, as_of=day(7)).recommendations[0].verdict == "approved"
 
 

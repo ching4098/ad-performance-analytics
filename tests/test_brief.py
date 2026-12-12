@@ -128,7 +128,7 @@ def test_the_brief_lists_its_decided_picks_newest_first_and_undo_returns_one(led
 
     undone = engine.decide(ledger, first, "pending", as_of=day(8))
 
-    assert undone.verdict == "pending"
+    assert undone.recommendation.verdict == "pending"
     after = engine.brief(ledger, as_of=day(8), limit=2)
     assert first in _ids(after.items)
     assert _ids(after.decided) == [second]
@@ -142,8 +142,24 @@ def test_undoing_a_pick_nobody_decided_leaves_it_pending(ledger):
 
     rec = engine.decide(ledger, top.recommendation.recommendation_id, "pending", as_of=day(8))
 
-    assert rec.verdict == "pending"
+    assert rec.recommendation.verdict == "pending"
+    assert rec.outcome == "already_recorded"
     assert engine.brief(ledger, as_of=day(8), limit=1).items == (top,)
+
+
+def test_a_repeat_verdict_is_already_recorded_and_writes_nothing(ledger):
+    _ingest(ledger, range(9))
+    engine.run(ledger, as_of=day(8))
+    rid = _ids(engine.brief(ledger, as_of=day(8), limit=1).items)[0]
+    first = engine.decide(ledger, rid, "approved", as_of=day(8), note="first note")
+    assert first.outcome == "recorded"
+    stored = ledger.execute("SELECT * FROM engine.decisions").fetchall()
+
+    again = engine.decide(ledger, rid, "approved", as_of=day(8), note="a different note")
+
+    assert again.outcome == "already_recorded"
+    assert again.recommendation.verdict == "approved"
+    assert ledger.execute("SELECT * FROM engine.decisions").fetchall() == stored
 
 
 def test_a_verdict_changes_only_through_an_undo_and_that_makes_it_the_newest_decision(ledger):

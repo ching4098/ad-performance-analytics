@@ -148,6 +148,10 @@ export type Verdict = "approved" | "rejected";
 
 export type DecisionVerdict = Verdict | "pending";
 
+export type DecisionOutcome = "recorded" | "already_recorded";
+
+export const ALREADY_RECORDED = "decision.already_recorded";
+
 export interface DecisionInput {
   id: string;
   verdict: DecisionVerdict;
@@ -155,7 +159,7 @@ export interface DecisionInput {
 }
 
 export type Decided =
-  | { kind: "recorded"; verdict: DecisionVerdict }
+  | { kind: "recorded"; verdict: DecisionVerdict; outcome: DecisionOutcome }
   | { kind: "queued"; job: Job }
   | { kind: "refused"; status: number; say: Say | null };
 
@@ -165,7 +169,11 @@ export function parseDecision(reply: Reply): Decided {
     reply.status === 200 &&
     (data?.verdict === "approved" || data?.verdict === "rejected" || data?.verdict === "pending")
   ) {
-    return { kind: "recorded", verdict: data.verdict };
+    return {
+      kind: "recorded",
+      verdict: data.verdict,
+      outcome: data.outcome === "already_recorded" ? "already_recorded" : "recorded",
+    };
   }
   if (reply.status === 202 && data && typeof data.id === "string") {
     return { kind: "queued", job: data as unknown as Job };
@@ -175,14 +183,14 @@ export function parseDecision(reply: Reply): Decided {
 
 export type Settled =
   | { kind: "pending"; say: Say | null }
-  | { kind: "done" }
+  | { kind: "done"; say: Say | null }
   | { kind: "failed"; say: Say }
   | { kind: "refused"; status: number; say: Say | null };
 
 export function parseJob(reply: Reply): Settled {
   const data = dataOf(reply.body);
   if (reply.status === 200 && data) {
-    if (data.state === "done") return { kind: "done" };
+    if (data.state === "done") return { kind: "done", say: sayOf({ data: data.say }) };
     if (data.state === "queued" || data.state === "running") return { kind: "pending", say: sayOf({ data: data.say }) };
     const say = data.state === "failed" ? sayOf({ data: data.say }) : null;
     if (say) return { kind: "failed", say };

@@ -240,6 +240,9 @@ def decision_replies() -> dict[str, dict]:
         try:
             return {
                 "decision_approved": fetch(svc, "/decision", {"id": rid, "verdict": "approved"}),
+                "decision_already_recorded": fetch(
+                    svc, "/decision", {"id": rid, "verdict": "approved"}
+                ),
                 "decision_undone": fetch(svc, "/decision", {"id": rid, "verdict": "pending"}),
             }
         finally:

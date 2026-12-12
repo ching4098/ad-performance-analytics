@@ -270,8 +270,10 @@ def test_a_second_different_verdict_is_refused_alike_by_route_served_and_local_c
     rec = env["data"]["recommendations"][0]["recommendation_id"]
     status, first = route.ask(_decision(id=rec, verdict="approved"))
     assert status == 200 and first["data"]["verdict"] == "approved"
-    status, again = route.ask(_decision(id=rec, verdict="approved"))
+    assert first["data"]["outcome"] == "recorded"
+    status, again = route.ask(_decision(id=rec, verdict="approved", note="a different note"))
     assert status == 200 and again["data"]["verdict"] == "approved"
+    assert again["data"]["outcome"] == "already_recorded"
     status, answer = route.ask(_decision(id=rec, verdict="rejected"))
     assert status == 409 and answer["data"]["kind"] == "already_decided"
     assert _both_ways(served, ["recommend", "reject", rec]) == [answer["data"], answer["data"]]
@@ -287,8 +289,11 @@ def test_an_undo_reopens_a_decision_for_another_verdict(served: Service) -> None
     rec = RecommendationId(
         json.loads(out.stdout)["data"]["recommendations"][0]["recommendation_id"]
     )
-    assert local.decide(rec, "rejected", None).data.verdict == "rejected"
-    assert local.decide(rec, "rejected", None).data.verdict == "rejected"
+    assert local.decide(rec, "rejected", None).data.outcome == "recorded"
+    repeated = local.decide(rec, "rejected", "a different note")
+    assert (repeated.data.verdict, repeated.data.outcome) == ("rejected", "already_recorded")
+    again = runner.invoke(app, ["recommend", "reject", rec])
+    assert again.exit_code == 0 and "already recorded" in again.stdout
     refused = runner.invoke(app, ["recommend", "approve", rec, "--json"])
     assert refused.exit_code == 2
     assert json.loads(refused.stdout)["data"]["kind"] == "already_decided"
