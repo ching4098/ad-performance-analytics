@@ -43,7 +43,7 @@ Why the peak does not move. At the end of a 768MB run DuckDB accounts for 50 MB 
 What else the numbers could be measuring, and the check:
 
 - Errors or skipped work: every run returned 12 answers. Time rose with a tighter limit, as spilling predicts.
-- A setting that did not apply: each run printed `memory_limit` back from `duckdb_settings()`.
+- A setting that did not apply: DuckDB's own accounting at the end of a 768MB or 1GB run is 50 to 54 MB against 152 MB in base, so the limit took effect.
 - Noise: peak spread is under 2% inside every configuration except 1GB (3.6%). The time spread is large only in base (one 74.5 s run).
 
 ## Answers are identical, but the 12-answer hash is not a usable gate
@@ -64,11 +64,11 @@ DuckDB allows one read-write process per file, and a read-write holder also lock
 
 What the service would have to give up:
 
-1. Close the ledger around each recompute, so the child can open it. Every read route fails or waits for the whole recompute (about 5 s warm, longer cold), and the event log and job records that read the ledger go dark.
+1. Close the ledger around each recompute, so the child can open it. Every read route fails or waits for the whole recompute (about 5 s warm, longer cold).
 2. Or let the child work on a copy and send results back. The parent would copy 130 MB per recompute, then replay the child's writes, which duplicates the answer-cache, estimate and score-memo logic.
 3. Either way the parent still receives the answer and holds it, but the child's heap goes back to the OS when it exits. That part would work.
 
-Cost against value: the first form removes the service's "reads stay up during a recompute" behaviour to win back memory that is only a high-water mark on a laptop. Not built. If the 1.4 GB matters enough later, the cheaper first move is to restart the service worker after N recomputes, which needs no ledger hand-off.
+Cost against value: the first form removes the service's "reads stay up during a recompute" behaviour to win back memory that is only a high-water mark on a laptop. Not built. If the 1.4 GB matters enough later, a cheaper first move to try (a guess, not measured) is restarting the service after N recomputes, which needs no ledger hand-off.
 
 ## Reproduce
 
