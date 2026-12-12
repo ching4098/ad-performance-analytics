@@ -27,7 +27,7 @@ The GA360 replay also found that corrected lower ends sit a hair above a whole c
 
 ## What is left
 
-- GA4 at 71.8% is still under 75%. The GA360 replay found the December holiday weeks break the raw forecast (2.65 times the actual on GA360, 2.49 on GA4), which no calibration of the range can fix.
+- GA4 at 71.8% is still under 75%. The GA360 replay found the December holiday weeks break the raw forecast (2.65 times the actual on GA360, 2.49 on GA4 as first measured; 2.44 on the 12 Dec rerun, see the correction below), which no calibration of the range can fix.
 - The whole-number rule for count lower ends, as above.
 
 ## Correction (2026-12-11): GA4 figures rerun on the fixed loader
@@ -37,6 +37,6 @@ The GA4 loader (`replay_ga4.py::load_events`) collapsed every purchase with tran
 | GA4 claim | Original | Rerun, fixed loader, today's engine (main at ce35829) |
 |---|---|---|
 | Change-detection next-window coverage after the floor fix, rule 75% | 71.8% (390 forecasts), still under 75% | 74.5% (432 forecasts, `changes.py ga4 --lags 0 --noises day`, judged with `ranges.py`), still under 75% |
-| December holiday weeks, raw forecast against actual on GA4 | 2.49 times | **not rerun**: not a script output |
+| December holiday weeks, raw forecast against actual on GA4 | 2.49 times | 2.44 times (rerun 12 Dec, see below) |
 
-Verdict unchanged: GA4 is still under 75%. The comparison is of two engines as well as two loaders (the floor fix was the first of the engine changes since November), so the 2.7-point rise is not attributable to the loader alone. The "2.49 times" figure came from the old loader's 4,475 conversions and should not be quoted until it is recomputed.
+Verdict unchanged: GA4 is still under 75%. The comparison is of two engines as well as two loaders (the floor fix was the first of the engine changes since November), so the 2.7-point rise is not attributable to the loader alone. The "2.49 times" figure came from the old loader's 4,475 conversions. It was recomputed on 12 Dec 2026 at main `fe6a8f0`: the 42 forecasts made 14 to 20 December (`scripts/changes.py ga4 --lags 0 --noises day`, raw point against actual, median of (point + 0.5) / (actual + 0.5)) are 2.44 times the actual; the total is 2.29 times. The definition is inferred, not recorded: a match on 42 forecasts proves nothing, because every 7-day window has 42, and forecasts made 13 to 19 December give 2.17. On the same engine the whole-sample coverage is 74.5% (432 forecasts), as above, and the Christmas-week forecast is 3.27 times (`2026-12-holiday-forecast.md`). The claim holds: the December holiday weeks break the raw forecast. GA360's 2.65 was not rerun.
