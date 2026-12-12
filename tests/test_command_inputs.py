@@ -11,8 +11,10 @@ import pytest
 from typer.testing import CliRunner
 
 from adperf import engine
+from adperf.backend import Remote
 from adperf.commands import app
 from adperf.config import Settings, get_settings
+from adperf.contract.types import CONTRACT_VERSION
 from adperf.service.app import Service
 from tests.conftest import FIXTURES
 from tests.synthetic import day, day_exports, ingest_day
@@ -21,6 +23,11 @@ runner = CliRunner()
 EXPORT = FIXTURES / "meta_export.csv"
 FUTURE = (date.today() + timedelta(days=2)).isoformat()
 TOMORROW = (date.today() + timedelta(days=1)).isoformat()
+TYPO = (
+    "date,campaign_id,campaign_name,device,impressions,clicks,spend,currency\n"
+    "2026-09-01,c1,Camp,mobile,100,5,2.5,USD\n"
+    "2026-09-02,c1,Camp,mobile,100,5,2.5,USD\n"
+)
 
 DAYS = [
     "",
@@ -397,3 +404,147 @@ def test_an_upload_of_a_file_that_cannot_be_read_answers_with_json(alone: Settin
     assert body["data"]["kind"] == "unreadable_file" and body["command"] == "upload.preview"
     plain = runner.invoke(app, ["ingest", "upload", name, "--yes"])
     assert plain.exit_code == 2 and plain.stderr.startswith("error: ")
+
+
+@pytest.fixture
+def ledgered(alone: Settings) -> Settings:
+    from adperf.ledger import connect_ledger
+
+    ledger = connect_ledger(settings=alone)
+    for d in range(9):
+        ingest_day(ledger, d)
+    engine.answer_run(ledger, as_of=day(8))
+    ledger.close()
+    return alone
+
+
+def test_the_engine_refuses_since_after_the_answered_day_on_its_own(ledgered: Settings) -> None:
+    from adperf.errors import Refusal
+    from adperf.ledger import connect_ledger
+
+    ledger = connect_ledger(settings=ledgered)
+    try:
+        with pytest.raises(Refusal) as refused:
+            engine.answer_changes(ledger, as_of=day(5), since=day(7))
+    finally:
+        ledger.close()
+    assert refused.value.code == "since_after_answer" and refused.value.field == "since"
+
+
+def test_the_local_backend_refuses_since_after_the_answered_day_before_the_engine_answers(
+    ledgered: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from adperf.backend import Local
+    from adperf.errors import Refusal
+    from adperf.inputs.types import AsOf, Day
+
+    def never(*args: object, **kwargs: object) -> None:
+        raise AssertionError("the engine was asked")
+
+    monkeypatch.setattr(engine, "answer_changes", never)
+    with pytest.raises(Refusal) as refused:
+        Local(lambda text: None).changes(AsOf(day(5)), Day(day(7)))
+    assert refused.value.code == "since_after_answer" and refused.value.field == "since"
+    with pytest.raises(Refusal):
+        Local(lambda text: None).changes(None, Day(date.today()))
+
+
+class _Held:
+    def run(self, *args: object) -> None:
+        from adperf.ledger import LedgerInUse
+
+        raise LedgerInUse("the ledger is open in another process")
+
+
+def test_a_held_ledger_answers_ledger_locked_with_json(
+    alone: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from adperf import backend
+    from adperf.contract.types import Code
+    from adperf.errors import Refusal
+
+    monkeypatch.setattr(backend, "choose", lambda **kw: _Held())
+    result = runner.invoke(app, ["run", "--json"])
+    assert result.exit_code == 1 and result.stderr == ""
+    body = json.loads(result.stdout)
+    assert body["data"] == Refusal(Code.ledger_locked).payload().model_dump(mode="json")
+    assert body["command"] == "run" and body["as_of"] == date.today().isoformat()
+    plain = runner.invoke(app, ["run"])
+    assert plain.exit_code == 1 and "adperf service stop" in plain.stderr
+
+
+def test_analyze_ctr_without_a_built_mart_says_to_build_first(alone: Settings) -> None:
+    result = runner.invoke(app, ["analyze", "ctr", "--dataset=nosuch"])
+    assert result.exit_code == 1, result.output
+    assert result.exception is None or isinstance(result.exception, SystemExit)
+    assert result.stderr.strip() == "error: no rows for dataset 'nosuch'; run `adperf build` first"
+
+
+def _dead_service() -> Remote:
+    import socket
+
+    from adperf.service.state import ServiceInfo
+
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    return Remote(
+        ServiceInfo(
+            pid=1, port=port, token="t", service_id="s", engine="e", contract=CONTRACT_VERSION
+        )
+    )
+
+
+def test_a_service_that_does_not_answer_is_service_not_running_with_json(
+    alone: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from adperf import backend
+
+    monkeypatch.setattr(backend, "choose", lambda **kw: _dead_service())
+    result = runner.invoke(app, ["run", "--json"])
+    assert result.exit_code == 1 and result.stderr == ""
+    body = json.loads(result.stdout)
+    assert body["data"]["kind"] == "service_not_running"
+    assert body["data"]["text"].startswith("the adperf service did not answer: ")
+    assert body["command"] == "run"
+    plain = runner.invoke(app, ["run"])
+    assert plain.exit_code == 1
+    assert plain.stderr.startswith("error: the adperf service did not answer: ")
+
+
+def test_a_job_that_failed_after_a_202_is_answered_with_its_say() -> None:
+    from adperf.contract.types import Envelope, Job, Rec, Say
+    from adperf.errors import Unanswered
+
+    say = Say(code="job.failed", text="The job did not finish.")
+    failed = Job(id="j1", kind="decide", state="failed", say=say)
+    with pytest.raises(Unanswered) as unanswered:
+        _dead_service().result(failed, Envelope[Rec])
+    assert unanswered.value.say == say
+
+
+def test_a_named_header_the_platform_would_alias_is_still_refused_when_misspelt(
+    alone: Settings, route: Route
+) -> None:
+    status, answer = route.ask(
+        (
+            "POST",
+            _query(
+                "uploads/preview", name="typo.csv", platform="generic", dimension="device=devise"
+            ),
+            TYPO.encode(),
+            "application/octet-stream",
+        )
+    )
+    assert status == 400 and answer["data"]["kind"] == "bad_text"
+    assert answer["data"]["field"] == "dimensions"
+    path = alone.data_dir / "typo.csv"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(TYPO, encoding="utf-8")
+    args = ["ingest", "upload", str(path), "--platform=generic", "--dimension=device=devise"]
+    result = runner.invoke(app, [*args, "--json", "--yes"])
+    assert result.exit_code == 2 and json.loads(result.stdout)["data"] == answer["data"]
+    assert not alone.ledger.exists()
+    assert "2 rows" in _ok(
+        "ingest", "upload", str(path), "--platform=generic", "--dimension=device=device", "--yes"
+    )

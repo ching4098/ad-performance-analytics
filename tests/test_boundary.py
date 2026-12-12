@@ -17,6 +17,7 @@ PARSE_CALLS = frozenset({"_parsed", "_accepted_codes"})
 DAY_PARSERS = frozenset({"fromisoformat", "strptime"})
 NUMBER_CASTS = frozenset({"int", "float"})
 BACKEND_PLAIN = frozenset({"Path", "Verdict", "None"})
+BACKEND_MODULE = "adperf.backend"
 INPUT_TYPES = frozenset(name for name, value in vars(types).items() if isinstance(value, NewType))
 
 
@@ -55,7 +56,45 @@ def _call_name(call: ast.Call) -> str:
     return ""
 
 
-def _reaches_backend(name: str, functions: dict[str, ast.FunctionDef]) -> bool:
+def _imports_backend(node: ast.AST) -> set[str]:
+    bound: set[str] = set()
+    for item in ast.walk(node):
+        if isinstance(item, ast.Import):
+            bound |= {
+                (alias.asname or alias.name).split(".")[0]
+                for alias in item.names
+                if alias.name == BACKEND_MODULE
+            }
+        elif isinstance(item, ast.ImportFrom) and item.module == BACKEND_MODULE:
+            bound |= {alias.asname or alias.name for alias in item.names}
+        elif isinstance(item, ast.ImportFrom) and item.module == "adperf":
+            bound |= {alias.asname or alias.name for alias in item.names if alias.name == "backend"}
+    return bound
+
+
+def _backend_names(tree: ast.Module) -> set[str]:
+    names = {"backend"} | {
+        name
+        for node in tree.body
+        if not isinstance(node, ast.FunctionDef)
+        for name in _imports_backend(node)
+    }
+    assigns = [node for node in tree.body if isinstance(node, ast.Assign | ast.AnnAssign)]
+    grown = True
+    while grown:
+        grown = False
+        for node in assigns:
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            bound = {t.id for t in targets if isinstance(t, ast.Name)}
+            if not bound <= names and _names(node.value) & names:
+                names |= bound
+                grown = True
+    return names
+
+
+def _reaches_backend(
+    name: str, functions: dict[str, ast.FunctionDef], backend_names: set[str]
+) -> bool:
     seen: set[str] = set()
     todo = [name]
     while todo:
@@ -64,7 +103,8 @@ def _reaches_backend(name: str, functions: dict[str, ast.FunctionDef]) -> bool:
             continue
         seen.add(current)
         body = functions[current]
-        if "backend" in {n.id for n in ast.walk(body) if isinstance(n, ast.Name)}:
+        used = {n.id for n in ast.walk(body) if isinstance(n, ast.Name)}
+        if used & backend_names or _imports_backend(body):
             return True
         todo.extend(_call_name(call) for call in _calls(body))
     return False
@@ -110,11 +150,12 @@ def _is_parsed(
 def command_problems(source: str, research: frozenset[str] = RESEARCH_COMMANDS) -> list[str]:
     tree = ast.parse(source)
     functions = _functions(tree)
+    backend_names = _backend_names(tree)
     problems: list[str] = []
     for name, node in functions.items():
         if not _is_command(node):
             continue
-        reaches = _reaches_backend(name, functions)
+        reaches = _reaches_backend(name, functions, backend_names)
         if name in research:
             if reaches:
                 problems.append(f"{name} is on the research list but reaches the backend")
@@ -178,6 +219,21 @@ def brief_cmd(limit: int = 5) -> None:
     params = _parsed(RecommendationsParams)
     backend.choose().brief(None, params.limit)
 """
+MODULE_ALIAS = """
+_pick = backend.choose
+
+
+@app.command("explain")
+def explain_cmd(estimate_id: str) -> None:
+    _pick().explain(estimate_id)
+"""
+LOCAL_IMPORT = """
+@app.command("explain")
+def explain_cmd(estimate_id: str) -> None:
+    from adperf.backend import choose
+
+    choose().explain(estimate_id)
+"""
 HELPER_SKIPS_THE_PARSE = """
 @app.command("approve")
 def approve(recommendation_id: str, note: str | None = None) -> None:
@@ -196,6 +252,18 @@ def test_the_lint_passes_a_command_that_parses_every_option_itself_or_in_a_helpe
 
 def test_the_lint_flags_a_backend_reached_through_an_alias() -> None:
     assert command_problems(ALIASED) == [
+        "explain_cmd(estimate_id) reaches the backend without _parsed"
+    ]
+
+
+def test_the_lint_flags_a_backend_reached_through_a_module_level_alias() -> None:
+    assert command_problems(MODULE_ALIAS) == [
+        "explain_cmd(estimate_id) reaches the backend without _parsed"
+    ]
+
+
+def test_the_lint_flags_a_backend_imported_inside_a_command() -> None:
+    assert command_problems(LOCAL_IMPORT) == [
         "explain_cmd(estimate_id) reaches the backend without _parsed"
     ]
 

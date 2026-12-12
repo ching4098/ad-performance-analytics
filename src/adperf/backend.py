@@ -273,7 +273,9 @@ class Remote:
             response = conn.getresponse()
             return response.status, response.read()
         except (OSError, http.client.HTTPException) as exc:
-            raise ValueError(f"the adperf service did not answer: {exc}") from exc
+            raise Refusal(
+                Code.service_not_running, text=f"the adperf service did not answer: {exc}"
+            ) from exc
         finally:
             conn.close()
 
@@ -303,7 +305,7 @@ class Remote:
 
     def result(self, job: Job | FinishedJob, model: type[E]) -> E:
         if not isinstance(job, FinishedJob):
-            raise ValueError(job.say.text)
+            raise Unanswered(job.say)
         if not isinstance(job.result, model):
             raise ValueError("the service finished the job with an answer adperf did not expect")
         return job.result
@@ -333,6 +335,8 @@ class Remote:
             if status != 202:
                 raise _refusal(raw)
             job = self.finish(json.loads(raw)["data"]["job"]["id"])
+            if job.state == "failed":
+                raise Unanswered(job.say)
             if isinstance(job, FinishedJob) and isinstance(job.result, model):
                 return job.result
 

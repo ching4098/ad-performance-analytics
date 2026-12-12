@@ -447,6 +447,7 @@ def upload_cases() -> Iterator[Case]:
         ("empty_header", "device=", "refuse"),
         ("unknown_name", "unknown=device", "refuse"),
         ("missing_header", "age=Age", "refuse"),
+        ("typo_header", "device=devise", "refuse"),
         ("upper_name", "DEVICE=device", "either"),
         ("custom_name", "x_foo=device", "either"),
         ("equals_in_header", "device=a=b", "refuse"),
