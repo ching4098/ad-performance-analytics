@@ -13,7 +13,7 @@ import pandas as pd
 
 from adperf import engine
 from adperf.config import get_settings
-from adperf.ledger import connect_ledger
+from adperf.ledger import Mode, open_ledger
 
 ROOT = Path(__file__).resolve().parents[1]
 HORIZON = 7
@@ -353,7 +353,7 @@ def main() -> dict:
         _, _, days = exports(args.dataset, args.derived, args.source)
         for stale in (args.scratch, args.scratch.with_suffix(".duckdb.wal")):
             stale.unlink(missing_ok=True)
-    con = connect_ledger(args.scratch)
+    con = open_ledger(get_settings(), Mode.read, path=args.scratch).con
     started = time.perf_counter()
     if not args.judge_only:
         for known, parts in days:

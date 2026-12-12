@@ -208,9 +208,9 @@ def test_a_recomputed_answer_replaces_the_stale_one_for_the_same_question(filled
 
 
 def test_the_script_command_prints_the_same_text_from_the_cache(settings):
-    from adperf.ledger import connect_ledger
+    from adperf.ledger import Mode, open_ledger
 
-    con = connect_ledger(settings=settings)
+    con = open_ledger(settings, Mode.read).con
     for d in range(10):
         ingest_day(con, d)
     con.close()
@@ -263,9 +263,9 @@ def test_a_stale_answer_still_shows_the_current_decisions(filled):
 def test_a_ledger_with_a_current_schema_needs_no_ddl_to_answer(settings):
     import duckdb
 
-    from adperf.ledger import connect_ledger
+    from adperf.ledger import Mode, open_ledger
 
-    con = connect_ledger(settings=settings)
+    con = open_ledger(settings, Mode.read).con
     for d in range(9):
         ingest_day(con, d)
     engine.answer_run(con, as_of=day(8))

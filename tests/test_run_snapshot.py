@@ -5,7 +5,8 @@ from importlib import import_module
 import pytest
 
 from adperf import engine
-from adperf.ledger import connect_ledger
+from adperf.config import get_settings
+from adperf.ledger import Mode, open_ledger
 from tests.synthetic import day, ingest_day
 
 _ledger = import_module("adperf.engine._ledger")
@@ -14,7 +15,7 @@ LATE = 3.0
 
 
 def _history(path, *, extra: float = 0.0):
-    con = connect_ledger(path)
+    con = open_ledger(get_settings(), Mode.read, path=path).con
     for d in range(DAYS):
         ingest_day(con, d)
         engine.run(con, as_of=day(d))

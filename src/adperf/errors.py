@@ -178,7 +178,10 @@ RULES: Mapping[Code, Rule] = {
         409, 1, "{detail} Move the damaged ledger aside.", NextStepKind.move_ledger_aside
     ),
     Code.ledger_locked: Rule(
-        503, 1, "{detail} Another process is using the ledger.", NextStepKind.stop_service
+        503,
+        1,
+        "{detail} Wait for it to finish, or stop the service with `adperf service stop`.",
+        NextStepKind.stop_service,
     ),
     Code.ledger_read_only: Rule(
         409, 1, "{detail} The data folder cannot be written.", NextStepKind.make_writable
@@ -190,9 +193,7 @@ RULES: Mapping[Code, Rule] = {
         409, 1, "{detail} This ledger was written by a newer adperf.", NextStepKind.update_adperf
     ),
     Code.ledger_full: Rule(503, 1, "{detail} The disk is full.", NextStepKind.free_space),
-    Code.config_invalid: Rule(
-        409, 1, "{detail} A setting has a value adperf cannot use.", NextStepKind.fix_setting
-    ),
+    Code.config_invalid: Rule(409, 1, "{detail}", NextStepKind.fix_setting),
     Code.service_not_running: Rule(
         503, 1, "{detail} The adperf service is not running.", NextStepKind.start_service
     ),

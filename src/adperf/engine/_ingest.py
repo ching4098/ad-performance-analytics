@@ -1,11 +1,15 @@
 from __future__ import annotations
 
 import hashlib
+import os
+import uuid
 from collections.abc import Collection
 from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
+
+import duckdb
 
 from adperf.contract.types import Code
 from adperf.errors import Refusal
@@ -26,7 +30,6 @@ from ._types import (
 )
 
 if TYPE_CHECKING:
-    import duckdb
     import pandas as pd
 
     from adperf.inputs import Table
@@ -404,20 +407,35 @@ def commit_upload(
         )
         archive.mkdir(parents=True, exist_ok=True)
         original = archive / f"{hashlib.sha256(prepared.raw).hexdigest()[:12]}-{prepared.file_name}"
-        if not original.exists():
-            original.write_bytes(prepared.raw)
-    written = _ledger.append_upload(
-        con,
-        frame=prepared.rows.assign(upload_id=prepared.upload_id),
-        breakdown=prepared.breakdown,
-        known_at=prepared.known_at,
-        upload_id=prepared.upload_id,
-        platform=prepared.platform,
-        source_file=prepared.file_name,
-        matched=prepared.matched,
-        quality=quality,
-    )
+        _archive_once(original, prepared.raw)
+    try:
+        written = _ledger.append_upload(
+            con,
+            frame=prepared.rows.assign(upload_id=prepared.upload_id),
+            breakdown=prepared.breakdown,
+            known_at=prepared.known_at,
+            upload_id=prepared.upload_id,
+            platform=prepared.platform,
+            source_file=prepared.file_name,
+            matched=prepared.matched,
+            quality=quality,
+        )
+    except duckdb.ConstraintException:
+        if _ledger.upload_state(con, prepared.upload_id) != "live":
+            raise
+        written = 0
     return replace(report, rows=written)
+
+
+def _archive_once(original: Path, raw: bytes) -> None:
+    if original.exists():
+        return
+    partial = original.with_name(f"{original.name}.{uuid.uuid4().hex}.part")
+    try:
+        partial.write_bytes(raw)
+        os.replace(partial, original)
+    finally:
+        partial.unlink(missing_ok=True)
 
 
 def _has_uploads(con: duckdb.DuckDBPyConnection) -> bool:

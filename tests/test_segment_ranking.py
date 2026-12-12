@@ -10,7 +10,8 @@ from typer.testing import CliRunner
 
 from adperf import engine
 from adperf.commands import app
-from adperf.ledger import connect_ledger
+from adperf.config import get_settings
+from adperf.ledger import Mode, open_ledger
 from tests.conftest import explain_data
 from tests.synthetic import CAMPAIGNS, EPOCH, day, day_exports
 
@@ -202,7 +203,7 @@ impressions).
 
 
 def test_explain_text_of_a_default_ranking_answer(settings):
-    ledger = connect_ledger(settings=settings)
+    ledger = open_ledger(settings, Mode.read).con
     try:
         _upload(ledger)
         answer = _ranked(engine.run(ledger, as_of=LAST))[("big", "mobile")]
@@ -265,7 +266,7 @@ def test_counts_noisier_than_binomial_get_a_wider_range(ledger, tmp_path):
 
     _exact_click_rate_upload(ledger, lambda t: 0.10)
     smooth = _ctr_forecasts(ledger)[0].finding.value
-    other = connect_ledger(tmp_path / "noisy.duckdb")
+    other = open_ledger(get_settings(), Mode.read, path=tmp_path / "noisy.duckdb").con
     try:
         _exact_click_rate_upload(other, alternating_8_and_12_percent_with_no_drift)
         noisy = _ctr_forecasts(other)[0].finding.value
@@ -289,7 +290,7 @@ def test_counts_noisier_than_binomial_get_a_wider_window_range_too(ledger, tmp_p
 
     _exact_click_rate_upload(ledger, lambda t: 0.10)
     smooth = _window_range(ledger)
-    other = connect_ledger(tmp_path / "noisy.duckdb")
+    other = open_ledger(get_settings(), Mode.read, path=tmp_path / "noisy.duckdb").con
     try:
         _exact_click_rate_upload(other, alternating_8_and_12_percent_with_no_drift)
         noisy = _window_range(other)

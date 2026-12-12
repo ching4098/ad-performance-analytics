@@ -10,7 +10,7 @@ from adperf import engine
 from adperf.commands import app
 from adperf.contract.types import Code
 from adperf.errors import Refusal
-from adperf.ledger import connect_ledger
+from adperf.ledger import Mode, open_ledger
 from tests.conftest import FIXTURES
 from tests.synthetic import CAMPAIGNS, IMPRESSIONS_PER_CLICK, day, day_exports
 
@@ -225,7 +225,7 @@ def test_undo_means_the_decision_never_happened_so_its_follow_up_and_note_go(led
 
 
 def test_recommend_undo_puts_an_approved_recommendation_back_to_pending(settings):
-    ledger = connect_ledger(settings=settings)
+    ledger = open_ledger(settings, Mode.read).con
     _ingest(ledger, range(9))
     ledger.close()
     runner = CliRunner()
@@ -279,7 +279,7 @@ GOLDEN = FIXTURES / "golden_brief.txt"
 
 
 def test_brief_script_golden(settings):
-    ledger = connect_ledger(settings=settings)
+    ledger = open_ledger(settings, Mode.read).con
     day_the_approved_week_is_scored = 15
     _ingest(ledger, range(day_the_approved_week_is_scored + 1))
     ledger.close()

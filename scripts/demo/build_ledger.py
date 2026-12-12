@@ -61,7 +61,7 @@ def pick(source: Path, days: int, count: int) -> list[str]:
 def build(days: int, count: int, restate: int) -> str:
     from adperf import engine
     from adperf.config import get_settings
-    from adperf.ledger import connect_ledger
+    from adperf.ledger import Mode, open_ledger
 
     settings = get_settings()
     replay = load_replay()
@@ -78,7 +78,7 @@ def build(days: int, count: int, restate: int) -> str:
     channel = channel.assign(campaign_name=channel["campaign_id"].map(names))
     for stale in (settings.ledger_path, settings.ledger_path.with_suffix(".duckdb.wal")):
         stale.unlink(missing_ok=True)
-    con = connect_ledger(settings.ledger_path)
+    con = open_ledger(get_settings(), Mode.read, path=settings.ledger_path).con
     replay.ingest(con, replay.uploads(total, channel, restate, last))
     engine.run(con, as_of=last)
     con.close()

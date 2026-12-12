@@ -120,10 +120,10 @@ def test_run_leads_with_each_campaigns_total(settings):
     import re
 
     from adperf import engine
-    from adperf.ledger import connect_ledger
+    from adperf.ledger import Mode, open_ledger
     from tests.synthetic import day_exports
 
-    ledger = connect_ledger(settings=settings)
+    ledger = open_ledger(settings, Mode.read).con
     for d in range(12):
         for s in day_exports(d):
             if not s.breakdown.dims:
@@ -149,10 +149,10 @@ def test_run_leads_with_each_campaigns_total(settings):
 
 def test_track_record_reports_by_stratum_and_by_size(settings):
     from adperf import engine
-    from adperf.ledger import connect_ledger
+    from adperf.ledger import Mode, open_ledger
     from tests.synthetic import day, day_exports
 
-    ledger = connect_ledger(settings=settings)
+    ledger = open_ledger(settings, Mode.read).con
     for d in range(17):
         for s in day_exports(d, late=2.0, late_from=8):
             engine.ingest_rows(
@@ -177,10 +177,10 @@ GOLDEN = FIXTURES / "two_horizons.txt"
 
 def test_run_and_explain_tell_the_early_forecast_from_the_30_day_one(settings):
     from adperf import engine
-    from adperf.ledger import connect_ledger
+    from adperf.ledger import Mode, open_ledger
     from tests.synthetic import day, slow_campaign_export
 
-    ledger = connect_ledger(settings=settings)
+    ledger = open_ledger(settings, Mode.read).con
     for d in range(35):
         s = slow_campaign_export(d)
         engine.ingest_rows(

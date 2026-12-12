@@ -13,7 +13,7 @@ from adperf import engine
 from adperf.config import Settings, get_settings
 from adperf.contract.render import text_of
 from adperf.http import PoliteClient
-from adperf.ledger import connect_ledger
+from adperf.ledger import Mode, open_ledger
 from adperf.warehouse import connect
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -62,7 +62,7 @@ def warehouse(settings: Settings):
 
 @pytest.fixture
 def ledger(settings: Settings):
-    c = connect_ledger(settings=settings)
+    c = open_ledger(settings, Mode.read).con
     yield c
     c.close()
 

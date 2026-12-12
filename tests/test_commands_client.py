@@ -15,7 +15,9 @@ from typer.testing import CliRunner
 from adperf import engine
 from adperf.commands import app
 from adperf.config import get_settings
-from adperf.ledger import LedgerInUse, connect_ledger
+from adperf.contract.types import Code
+from adperf.errors import Refusal
+from adperf.ledger import Mode, open_ledger
 from adperf.service import routes, state
 from adperf.service.app import Service
 from tests.conftest import FIXTURES
@@ -43,7 +45,7 @@ def _cmd(*args: str):
 
 @pytest.fixture
 def history(settings):
-    con = connect_ledger(settings=settings)
+    con = open_ledger(settings, Mode.read).con
     for d in range(9):
         ingest_day(con, d)
     con.close()
@@ -70,9 +72,9 @@ def start_service(monkeypatch, tmp_path) -> Callable[[], Service]:
 
 def hold_ledger(monkeypatch) -> None:
     def held(*args, **kwargs):
-        raise LedgerInUse("held by the service")
+        raise Refusal(Code.ledger_locked, "held by the service")
 
-    monkeypatch.setattr("adperf.ledger.connect_ledger", held)
+    monkeypatch.setattr("adperf.ledger.open_ledger", held)
 
 
 def _twice(*args: str) -> tuple[int, str, str]:
@@ -155,7 +157,7 @@ def test_explain_through_the_service_matches_in_process_and_refuses_the_same_way
     history, start_service, monkeypatch
 ):
     _twice("run")
-    con = connect_ledger(settings=history)
+    con = open_ledger(history, Mode.read).con
     row = con.execute("SELECT estimate_id FROM engine.estimates LIMIT 1").fetchone()
     con.close()
     assert row is not None
@@ -223,7 +225,7 @@ def test_a_first_served_answer_on_a_cold_ledger_prints_what_a_first_in_process_a
 ):
     if answer[0] == "brief":
         _cmd("run")
-        con = connect_ledger(settings=history)
+        con = open_ledger(history, Mode.read).con
         con.execute("DELETE FROM engine.answers")
         con.close()
     cold = tmp_path / "cold.duckdb"
@@ -294,7 +296,7 @@ def test_an_accepted_block_commits_through_the_service_as_it_does_in_process(
 
     assert refused.exit_code != 0 and "measure_lost" in refused.output
     assert (served.exit_code, served.stdout) == (0, local.stdout)
-    con = connect_ledger(settings=get_settings())
+    con = open_ledger(get_settings(), Mode.read).con
     try:
         assert con.execute("SELECT count(*) FROM raw.upload_delivery").fetchone() == (2,)
     finally:
@@ -345,7 +347,7 @@ def test_the_served_path_never_imports_the_engine(history, start_service, tmp_pa
 def test_an_in_process_decision_is_dated_the_day_the_ledger_resolved_it_against(settings):
     from adperf.backend import Local
 
-    con = connect_ledger(settings=settings)
+    con = open_ledger(settings, Mode.read).con
     for d in range(9):
         ingest_day(con, d)
     rec = engine.answer_run(con, as_of=day(8)).data.recommendations[0]
@@ -362,7 +364,7 @@ def test_an_in_process_decision_on_no_recommendation_names_the_id_field(settings
     from adperf.contract.types import Code
     from adperf.errors import Refusal
 
-    con = connect_ledger(settings=settings)
+    con = open_ledger(settings, Mode.read).con
     for d in range(9):
         ingest_day(con, d)
     con.close()

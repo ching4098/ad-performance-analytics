@@ -20,6 +20,7 @@ from adperf.contract.types import (
     LedgerReason,
     Say,
 )
+from adperf.ledger_faults import refusal_for
 
 from . import say
 from .events import EventLog
@@ -203,8 +204,8 @@ class Jobs:
             self._settle(record, "done")
         except Exception as exc:
             log.exception("job %s failed", record.id)
-            record.error = exc
-            record.detail = say.failed(str(exc) or type(exc).__name__)
+            record.error = refusal_for(exc) or exc
+            record.detail = say.failed(str(record.error) or type(exc).__name__)
             self._settle(record, "failed")
         if changed:
             self._revision += 1

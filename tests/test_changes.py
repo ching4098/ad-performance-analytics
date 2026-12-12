@@ -11,7 +11,8 @@ from typer.testing import CliRunner
 
 from adperf import engine
 from adperf.commands import app
-from adperf.ledger import connect_ledger
+from adperf.config import get_settings
+from adperf.ledger import Mode, open_ledger
 from tests.conftest import FIXTURES, explain_text
 from tests.synthetic import CellScale, day, ingest_day, ingest_seasonal_history
 
@@ -81,7 +82,7 @@ def test_a_call_is_logged_with_a_next_window_forecast_that_gets_scored(ledger):
 
 
 def test_changes_script_golden(settings):
-    ledger = connect_ledger(settings=settings)
+    ledger = open_ledger(settings, Mode.read).con
     _ingest(ledger, range(28))
     ledger.close()
     runner = CliRunner()
@@ -125,7 +126,7 @@ def test_the_next_window_range_holds_the_poisson_noise_of_both_windows(ledger):
 def test_a_move_before_two_matured_windows_widens_next_window_ranges(ledger, tmp_path):
     _ingest(ledger, range(15), step=None)
     steady = _next_window_forecast_by_campaign(ledger, 14)["c3"]
-    other = connect_ledger(tmp_path / "moved.duckdb")
+    other = open_ledger(get_settings(), Mode.read, path=tmp_path / "moved.duckdb").con
     try:
         _ingest(other, range(15), step=C1_MOBILE_DOUBLES_FROM_DAY_7)
         moved = _next_window_forecast_by_campaign(other, 14)["c3"]

@@ -9,7 +9,7 @@ from typer.testing import CliRunner
 from adperf import engine
 from adperf.commands import app
 from adperf.contract.types import AnyEnvelope
-from adperf.ledger import connect_ledger
+from adperf.ledger import Mode, open_ledger
 from tests.conftest import FIXTURES
 
 runner = CliRunner()
@@ -42,7 +42,7 @@ def test_preview_writes_nothing(settings):
     assert result.exit_code == 2
     assert "matched columns:" in result.output and "2 rows" in result.output
     assert _snapshot(settings) == before
-    ledger = connect_ledger(settings=settings)
+    ledger = open_ledger(settings, Mode.read).con
     try:
         assert ledger.execute("SELECT count(*) FROM engine.uploads").fetchone()[0] == 0
     finally:
