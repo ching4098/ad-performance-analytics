@@ -3,15 +3,19 @@ from __future__ import annotations
 import ast
 import re
 from datetime import date, timedelta
+from importlib import import_module
 from pathlib import Path
 
 import pandas as pd
 import pytest
 
 from adperf import engine
-from adperf.engine._ledger import snapshot
-from adperf.engine._ordered import CELL_KEY, ordered_sum
 
+_ledger = import_module("adperf.engine._ledger")
+_ordered = import_module("adperf.engine._ordered")
+CELL_KEY = _ordered.CELL_KEY
+ordered_sum = _ordered.ordered_sum
+snapshot = _ledger.snapshot
 ENGINE = Path(__file__).resolve().parents[1] / "src" / "adperf" / "engine"
 FLOAT_AGGREGATE = re.compile(
     r"\b(sum|avg|mean|favg|fsum|sumkahan|kahan_sum|product|stddev\w*|var_\w+|variance|"
