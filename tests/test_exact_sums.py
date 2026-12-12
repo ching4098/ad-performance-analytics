@@ -97,13 +97,16 @@ def _sum_in_duckdb(values: list[float], expr: str = "x") -> float | None:
         return con.execute(f"SELECT {exact_sum(expr)} FROM t").fetchone()[0]
 
 
-def test_exact_sum_is_the_correctly_rounded_sum_in_any_order():
+def test_exact_sum_gives_one_answer_in_any_order_within_an_ulp_of_the_true_sum():
     rng = random.Random(7)
-    values = [rng.uniform(1e-5, 9.0) for _ in range(2000)]
+    values = [rng.choice((-1, 1)) * rng.uniform(1e-5, 9.0) for _ in range(2000)]
     expected = math.fsum(values)
+    answers = set()
     for _ in range(3):
         rng.shuffle(values)
-        assert _sum_in_duckdb(values) == expected
+        answers.add(_sum_in_duckdb(values))
+    assert len(answers) == 1
+    assert abs(answers.pop() - expected) <= math.ulp(expected)
 
 
 def test_exact_sum_of_nothing_is_null():

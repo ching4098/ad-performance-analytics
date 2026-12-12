@@ -35,4 +35,6 @@ Cold 12-answer sequence on a scratch copy of the mem21 ledger, three interleaved
 | main | 68.8 s | 68.4 s | 67.8 s | 68.3 s |
 | exact sums | 69.1 s | 71.0 s | 69.4 s | 69.8 s |
 
-That is +2%, against +25% for the sorted version. The 12-answer hash is `ccbfac30b4ae9bdb` on all three runs of this branch. Main gives `4c0dae1ab9471dca` on its three runs, but only because the row order happened to repeat; the sums differ from this branch in the last bits, since this branch gives the correctly rounded exact sum and main gives a sequential float sum.
+That is +2%, against +25% for the sorted version. The 12-answer hash is `ccbfac30b4ae9bdb` on all three runs of this branch. Main gives `4c0dae1ab9471dca` on its three runs, but only because the row order happened to repeat; the sums differ from this branch in the last bits, since this branch sums exactly and rounds once, and main rounds after every addition.
+
+The single rounding is DuckDB's HUGEINT to DOUBLE cast, and that cast is not always correctly rounded: in review it was 1 ulp off `math.fsum` for 295 of 10006 small negative group totals and 5 of 9994 positive ones (for example `exact_sum` of -1e-5 gives -9.999999999999999e-06). The cast is a pure function of the integer sum, so the answer is still the same whatever the row order. This change promises that, and a result within an ulp of the true sum; it does not promise the correctly rounded sum.
