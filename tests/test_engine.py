@@ -100,7 +100,7 @@ def test_rows_colliding_on_a_cell_are_refused_with_the_fix(ledger, tmp_path):
     assert "2 rows share a day and an ad" in message
     assert '--dimension x_audience="Audience"' in message
     with pytest.raises(Refusal):
-        engine.commit_upload(ledger, prepared)
+        engine.commit_upload(ledger, prepared, today=prepared.known_at)
     assert ledger.execute("SELECT count(*) FROM raw.upload_delivery").fetchone()[0] == 0
 
     fixed = engine.prepare_upload(
@@ -110,7 +110,7 @@ def test_rows_colliding_on_a_cell_are_refused_with_the_fix(ledger, tmp_path):
         dimensions={"x_audience": "Audience"},
         today=date(2026, 12, 9),
     )
-    report = engine.commit_upload(ledger, fixed)
+    report = engine.commit_upload(ledger, fixed, today=fixed.known_at)
     assert report.rows == 2 and report.breakdown.key == "x_audience"
     assert _cell(ledger, date(2026, 3, 2), "x_audience") == [("lookalike", 5.0), ("retarget", 9.0)]
 

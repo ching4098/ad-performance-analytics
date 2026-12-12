@@ -31,11 +31,13 @@ def scored(path: Path) -> pd.DataFrame:
         copy = Path(tmp) / "ledger.duckdb"
         shutil.copy(path, copy)
         con = duckdb.connect(str(copy))
-        last = con.execute("SELECT max(known_at) FROM engine.observations").fetchone()[0]
+        last = con.execute(
+            "SELECT max(known_at) FROM engine.observations(DATE 'infinity')"
+        ).fetchone()[0]
         engine.track_record(con, as_of=last)
         df = con.execute(
             """SELECT e.analysis, e.metric, e.stratum, e.events,
-                      e.as_of - (SELECT min(date) FROM engine.observations) AS day,
+                      e.as_of - (SELECT min(date) FROM engine.observations(DATE 'infinity')) AS day,
                       e.raw_point, e.raw_lo, e.raw_hi, e.point, e.lo, e.hi, m.actual
                FROM engine.estimates e
                JOIN (SELECT estimate_id, any_value(actual) AS actual FROM engine.score_memo

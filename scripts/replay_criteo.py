@@ -133,7 +133,7 @@ def main() -> dict:
                        e.baselines['naive'] AS naive, e.baselines['pooled_curve'] AS pooled_curve,
                        e.baselines['own_curve'] AS own_curve, o.conversions AS actual
                 FROM engine.estimates e
-                JOIN engine.observations o
+                JOIN engine.observations(DATE 'infinity') o
                   ON o.campaign_key = e.entity_key AND o.date = e.t_date_from
                  AND o.known_at = e.t_resolves_on AND o.breakdown = ''
                 WHERE e.t_resolves_on <= DATE '{last.isoformat()}' AND e.breakdown = ''

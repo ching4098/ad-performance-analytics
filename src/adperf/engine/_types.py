@@ -190,6 +190,9 @@ class Step:
 
 
 NO_UPLOADS_TEXT = "Nothing has been uploaded yet. Upload an export to begin."
+ALL_RETRACTED_TEXT = (
+    "Every upload has been retracted. Upload an export, or the same file again to restore it."
+)
 
 
 class Reason(enum.Enum):
@@ -203,6 +206,7 @@ class Reason(enum.Enum):
     NEEDS_RESTATED_HISTORY = "needs_restated_history"
     METRIC_SUBSTITUTED = "metric_substituted"
     NO_UPLOADS = "no_uploads"
+    ALL_RETRACTED = "all_retracted"
 
 
 @dataclass(frozen=True)

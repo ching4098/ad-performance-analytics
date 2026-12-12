@@ -120,7 +120,10 @@ class LocalUpload:
 
         with self.local.ledger() as con:
             report = engine.commit_upload(
-                con, self.prepared, [engine.IssueCode(code) for code in accepted]
+                con,
+                self.prepared,
+                [engine.IssueCode(code) for code in accepted],
+                today=date.today(),
             )
         return engine.upload_committed_view(report)
 

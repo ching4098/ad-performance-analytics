@@ -3286,6 +3286,8 @@ pub enum ReasonCode {
     MetricSubstituted,
     #[serde(rename = "no_uploads")]
     NoUploads,
+    #[serde(rename = "all_retracted")]
+    AllRetracted,
 }
 impl ::std::fmt::Display for ReasonCode {
     fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
@@ -3300,6 +3302,7 @@ impl ::std::fmt::Display for ReasonCode {
             Self::NeedsRestatedHistory => f.write_str("needs_restated_history"),
             Self::MetricSubstituted => f.write_str("metric_substituted"),
             Self::NoUploads => f.write_str("no_uploads"),
+            Self::AllRetracted => f.write_str("all_retracted"),
         }
     }
 }
@@ -3317,6 +3320,7 @@ impl ::std::str::FromStr for ReasonCode {
             "needs_restated_history" => Ok(Self::NeedsRestatedHistory),
             "metric_substituted" => Ok(Self::MetricSubstituted),
             "no_uploads" => Ok(Self::NoUploads),
+            "all_retracted" => Ok(Self::AllRetracted),
             _ => Err("invalid value".into()),
         }
     }
@@ -4454,6 +4458,7 @@ impl ::std::convert::TryFrom<::std::string::String> for UnclearWhy {
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 pub struct UploadCommitted {
     pub already_loaded: bool,
+    pub restored: bool,
     pub rows_written: i64,
     pub say: Say,
     pub upload_id: ::std::string::String,
@@ -4598,7 +4603,58 @@ pub struct UploadRow {
     pub known_at: ::chrono::naive::NaiveDate,
     pub platform: ::std::string::String,
     pub rows: i64,
+    pub state: UploadRowState,
     pub upload_id: ::std::string::String,
+}
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum UploadRowState {
+    #[serde(rename = "live")]
+    Live,
+    #[serde(rename = "retracted")]
+    Retracted,
+}
+impl ::std::fmt::Display for UploadRowState {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Live => f.write_str("live"),
+            Self::Retracted => f.write_str("retracted"),
+        }
+    }
+}
+impl ::std::str::FromStr for UploadRowState {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "live" => Ok(Self::Live),
+            "retracted" => Ok(Self::Retracted),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for UploadRowState {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for UploadRowState {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
 }
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 pub struct UploadsPayload {

@@ -21,6 +21,7 @@ from adperf.contract.types import (
 from . import _delay
 from ._changes import LEVEL, ChangeDetection, _date
 from ._types import (
+    ALL_RETRACTED_TEXT,
     NO_UPLOADS_TEXT,
     Estimate,
     Finding,
@@ -447,6 +448,9 @@ def unmet(u: Unmet) -> tuple[Say, tuple[NextStep, ...]]:
         case Reason.NO_UPLOADS:
             text = NO_UPLOADS_TEXT
             steps = (_upload("Choose an export"),)
+        case Reason.ALL_RETRACTED:
+            text = ALL_RETRACTED_TEXT
+            steps = (_upload("Choose an export"),)
         case Reason.METRIC_SUBSTITUTED:
             chosen = Metric[str(v["chosen"]).upper()]
             has = "has" if chosen is Metric.CTR else "has no"
@@ -738,7 +742,12 @@ def upload_steps(p: PreparedUpload, already_loaded: bool) -> tuple[NextStep, ...
     return (_upload("Write these rows", *flags, "--yes"),)
 
 
-def upload_committed(written: int) -> Say:
+def upload_committed(written: int, restored: bool = False) -> Say:
+    if restored:
+        return Say(
+            code="upload.restored",
+            text="Restored the retracted upload; its rows were already in the ledger.",
+        )
     if written == 0:
         return Say(code="upload.skipped", text="skipped (already loaded)")
     return Say(code="upload.committed", text=f"Wrote {written:,} rows.")

@@ -72,11 +72,13 @@ def test_the_detected_platform_loses_no_measure():
 def test_a_lossy_upload_is_refused_until_its_code_is_accepted(ledger):
     prepared = _prepare(META, "google_ads")
     with pytest.raises(Refusal) as refused:
-        engine.commit_upload(ledger, prepared)
+        engine.commit_upload(ledger, prepared, today=prepared.known_at)
     assert refused.value.code is Code.upload_blocked and "measure_lost" in str(refused.value)
     with pytest.raises(Refusal):
-        engine.commit_upload(ledger, prepared, [IssueCode.MIXED_CURRENCY])
-    report = engine.commit_upload(ledger, prepared, [IssueCode.MEASURE_LOST])
+        engine.commit_upload(ledger, prepared, [IssueCode.MIXED_CURRENCY], today=prepared.known_at)
+    report = engine.commit_upload(
+        ledger, prepared, [IssueCode.MEASURE_LOST], today=prepared.known_at
+    )
     assert report.rows == 2
     stored = ledger.execute("SELECT quality FROM engine.uploads").fetchone()[0]
     kept = {i.code: i for i in engine.QualityReport.from_json(stored).issues}
@@ -106,7 +108,7 @@ def test_rows_dated_after_tomorrow_are_blocked_and_cannot_be_accepted(tmp_path):
 
 def test_a_second_upload_of_the_same_days_on_the_same_known_day_warns(ledger, tmp_path):
     first = _prepare(META, "google_ads")
-    engine.commit_upload(ledger, first, [IssueCode.MEASURE_LOST])
+    engine.commit_upload(ledger, first, [IssueCode.MEASURE_LOST], today=first.known_at)
     second = engine.note_overlap(ledger, _prepare(META, AUTO))
     issue = _codes(second)["overlaps_upload"]
     assert issue.severity is Severity.WARN and issue.count == 1

@@ -15,6 +15,7 @@ MOVED_TABLES = (
     "raw.upload_delivery",
     "main._load_log",
     "engine.uploads",
+    "engine.upload_events",
     "engine.estimates",
     "engine.score_memo",
     "engine.decisions",

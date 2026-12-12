@@ -6,7 +6,7 @@ from typing import Annotated, Any, Final, Literal
 
 from pydantic import BaseModel, ConfigDict, Discriminator, Field, Tag
 
-CONTRACT_VERSION: Final = "1.15.0"
+CONTRACT_VERSION: Final = "1.16.0"
 
 Flag = Literal["thin", "immature", "uncalibrated", "no_own_curve", "no_season_precedent", "final"]
 Metric = Literal["conversions", "clicks", "ctr", "cvr", "cpa"]
@@ -21,6 +21,7 @@ ReasonCode = Literal[
     "needs_restated_history",
     "metric_substituted",
     "no_uploads",
+    "all_retracted",
 ]
 IssueCode = Literal[
     "unmapped_breakdown",
@@ -459,6 +460,7 @@ class UploadRow(Wire):
     breakdown: list[str]
     known_at: date
     rows: int
+    state: Literal["live", "retracted"]
 
 
 class ExplainPayload(Wire):
@@ -559,6 +561,7 @@ class UploadCommitted(Wire):
     upload_id: str
     rows_written: int
     already_loaded: bool
+    restored: bool
     say: Say
 
 

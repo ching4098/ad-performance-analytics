@@ -20,6 +20,7 @@ SAMPLE: dict[engine.Reason, dict[str, float | int | str]] = {
     },
     engine.Reason.METRIC_SUBSTITUTED: {"chosen": "cvr"},
     engine.Reason.NO_UPLOADS: {},
+    engine.Reason.ALL_RETRACTED: {},
 }
 
 
