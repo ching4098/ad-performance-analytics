@@ -21,7 +21,7 @@ export type AdperfContract =
   | EnvelopeStaleAnswer
   | EnvelopeFailed
   | EnvelopeEmpty
-  | EnvelopeRec
+  | EnvelopeDecisionAnswer
   | EnvelopeRefusalPayload
   | EnvelopeSay;
 export type Code =
@@ -579,7 +579,7 @@ export interface FinishedJob {
   id: string;
   kind: "commit_upload" | "decide" | "recompute";
   result:
-    | EnvelopeRec
+    | EnvelopeDecisionAnswer
     | EnvelopeUploadCommitted
     | EnvelopeRunPayload
     | EnvelopeBriefPayload
@@ -592,11 +592,18 @@ export interface FinishedJob {
   say: Say;
   state: "queued" | "running" | "done" | "failed";
 }
-export interface EnvelopeRec {
+export interface EnvelopeDecisionAnswer {
   as_of: string;
   command: string;
   contract: string;
-  data: Rec;
+  data: DecisionAnswer;
+}
+export interface DecisionAnswer {
+  basis: string[];
+  outcome: "recorded" | "already_recorded";
+  recommendation_id: string;
+  say: Say;
+  verdict: "pending" | "approved" | "rejected";
 }
 export interface EnvelopeJobsPayload {
   as_of: string;

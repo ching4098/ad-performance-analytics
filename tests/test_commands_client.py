@@ -477,7 +477,8 @@ def test_a_decision_read_after_the_result_expired_prints_what_the_in_process_com
     served = _cmd("recommend", "approve", rec_id[:6])
     svc.stop()
 
-    assert (served.exit_code, served.stdout) == (local.exit_code, local.stdout), served.stderr
+    assert served.exit_code == local.exit_code, served.stderr
+    assert served.stdout == local.stdout.rstrip("\n") + "  (already recorded, nothing changed)\n"
 
 
 @pytest.mark.parametrize("flags", UPLOADS[:2])

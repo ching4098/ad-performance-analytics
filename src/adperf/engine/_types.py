@@ -506,3 +506,12 @@ class Recommendation:
     action: str
     basis: tuple[str, ...]
     verdict: Literal["pending", "approved", "rejected"] = "pending"
+
+
+DecisionOutcome = Literal["recorded", "already_recorded"]
+
+
+@dataclass(frozen=True)
+class Decision:
+    recommendation: Recommendation
+    outcome: DecisionOutcome

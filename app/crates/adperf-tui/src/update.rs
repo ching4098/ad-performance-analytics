@@ -9,7 +9,9 @@ use crate::shapes;
 use crate::sheet::{Decided, Exit, Purpose, Sheet, Working};
 use crate::upload::{Upload, UploadMsg};
 use crate::view;
-use adperf_client::contract::{JobState, PickVerdict, RecVerdict};
+use adperf_client::contract::{
+    DecisionAnswerOutcome, DecisionAnswerVerdict, JobState, PickVerdict,
+};
 use adperf_client::route::Verdict;
 use adperf_client::startup::Step;
 use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
@@ -424,12 +426,19 @@ fn decided_msg(model: &mut Model, decided: Decided, effects: &mut Vec<Effect>) {
             if open {
                 model.sheet = None;
             }
-            let word = match rec.verdict {
-                RecVerdict::Approved => "Approved",
-                RecVerdict::Rejected => "Rejected",
-                RecVerdict::Pending => "Recorded",
-            };
-            model.notice = Some(format!("{word}: {}", rec.say.text));
+            model.notice = Some(match rec.outcome {
+                DecisionAnswerOutcome::AlreadyRecorded => {
+                    format!("Already {}: nothing changed.", rec.verdict)
+                }
+                DecisionAnswerOutcome::Recorded => {
+                    let word = match rec.verdict {
+                        DecisionAnswerVerdict::Approved => "Approved",
+                        DecisionAnswerVerdict::Rejected => "Rejected",
+                        DecisionAnswerVerdict::Pending => "Recorded",
+                    };
+                    format!("{word}: {}", rec.say.text)
+                }
+            });
             reread(model, effects);
         }
         Decided::Queued(job) => {

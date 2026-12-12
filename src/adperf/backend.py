@@ -19,13 +19,13 @@ from adperf.contract.types import (
     CapabilitiesPayload,
     ChangesPayload,
     Code,
+    DecisionAnswer,
     Empty,
     Envelope,
     ExplainPayload,
     Failed,
     FinishedJob,
     Job,
-    Rec,
     RefusalPayload,
     RunPayload,
     Say,
@@ -99,7 +99,7 @@ class Backend(Protocol):
 
     def decide(
         self, recommendation_id: RecommendationId, verdict: Verdict, note: Note | None
-    ) -> Envelope[Rec]: ...
+    ) -> Envelope[DecisionAnswer]: ...
 
     def upload(
         self,
@@ -182,18 +182,18 @@ class Local:
 
     def decide(
         self, recommendation_id: RecommendationId, verdict: Verdict, note: Note | None
-    ) -> Envelope[Rec]:
+    ) -> Envelope[DecisionAnswer]:
         from adperf import engine
 
         with self.ledger() as con:
             try:
-                rec = engine.decide(con, recommendation_id, verdict, note=note)
+                decision = engine.decide(con, recommendation_id, verdict, note=note)
             except (EmptyLedger, Refusal):
                 raise
             except ValueError as exc:
                 raise Refusal(Code.unknown_recommendation, str(exc), field="id") from None
             day = engine.latest_estimates_day(con) or date.today()
-        return engine.decision_view(rec, day)
+        return engine.decision_view(decision, day)
 
     def upload(
         self,
@@ -363,17 +363,17 @@ class Remote:
 
     def decide(
         self, recommendation_id: RecommendationId, verdict: Verdict, note: Note | None
-    ) -> Envelope[Rec]:
+    ) -> Envelope[DecisionAnswer]:
         body: dict[str, object] = {"id": recommendation_id, "verdict": verdict}
         if note is not None:
             body["note"] = note
         status, raw = self.request("POST", "decision", body)
         if status == 200:
-            return Envelope[Rec].model_validate_json(raw, extra="ignore")
+            return Envelope[DecisionAnswer].model_validate_json(raw, extra="ignore")
         if status != 202:
             raise _refusal(raw)
         job = self.finish(Envelope[Job].model_validate_json(raw, extra="ignore").data.id)
-        return self.result(job, Envelope[Rec])
+        return self.result(job, Envelope[DecisionAnswer])
 
     def upload(
         self,

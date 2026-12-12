@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { EnvelopeBriefPayload } from "../../generated/contract";
+import decisionAlreadyRecorded from "../../fixtures/decision_already_recorded.json";
 import decisionApproved from "../../fixtures/decision_approved.json";
 import decisionUndone from "../../fixtures/decision_undone.json";
 import decidedBrief from "../../fixtures/brief_decided.json";
@@ -99,6 +100,18 @@ describe("Brief decisions", () => {
     expect(send).toHaveBeenCalledWith({ id: first.recommendation_id, verdict: "approved" });
     expect(reload).toHaveBeenCalledTimes(1);
     expect(card.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
+  });
+
+  it("says a repeated verdict was already recorded and that nothing changed", async () => {
+    const send = vi.fn(async (): Promise<Reply> => ({ status: 200, body: decisionAlreadyRecorded }));
+    const reload = vi.fn();
+    view(fresh(ready), { send, reload });
+    const card = within(screen.getAllByTestId("pick")[0] as HTMLElement);
+    fireEvent.click(card.getByRole("button", { name: "Approve" }));
+    await waitFor(() =>
+      expect(card.getByText("Already approved: nothing changed.")).toBeInTheDocument(),
+    );
+    expect(reload).toHaveBeenCalledTimes(1);
   });
 
   it("sends a rejection", async () => {
@@ -303,6 +316,15 @@ describe("Brief decisions", () => {
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
+  it("shows the job's already-recorded sentence when a queued decision was a repeat", async () => {
+    const say = { code: "decision.already_recorded", text: "Already approved: nothing changed." };
+    const watch = vi.fn(async (_id: string) => jobReply("done", { say }));
+    view(fresh(ready), { send: vi.fn(async () => queued), watch, pollMs: 1 });
+    const card = within(screen.getAllByTestId("pick")[0] as HTMLElement);
+    fireEvent.click(card.getByRole("button", { name: "Approve" }));
+    await waitFor(() => expect(card.getByText(say.text)).toBeInTheDocument());
+  });
+
   it("shows the job's failure sentence when a queued decision fails", async () => {
     const say = { code: "service.failed", text: "The decision could not be saved." };
     const watch = vi.fn(async (_id: string) => jobReply("failed", { say }));
@@ -364,10 +386,17 @@ describe("Brief decisions", () => {
     expect(parseDecision({ status: 200, body: decisionApproved })).toEqual({
       kind: "recorded",
       verdict: "approved",
+      outcome: "recorded",
+    });
+    expect(parseDecision({ status: 200, body: decisionAlreadyRecorded })).toEqual({
+      kind: "recorded",
+      verdict: "approved",
+      outcome: "already_recorded",
     });
     expect(parseDecision({ status: 200, body: decisionUndone })).toEqual({
       kind: "recorded",
       verdict: "pending",
+      outcome: "recorded",
     });
     expect(parseDecision({ status: 202, body: { data: job } })).toEqual({ kind: "queued", job });
     const refusal = {
