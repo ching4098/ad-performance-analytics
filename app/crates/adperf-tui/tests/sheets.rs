@@ -290,7 +290,7 @@ mod decision {
     }
 
     #[test]
-    fn a_queued_repeat_decision_polls_then_says_already_recorded_and_changes_nothing_else() {
+    fn a_queued_repeat_decision_polls_then_shows_the_jobs_words_and_rereads_the_brief() {
         let mut session = brief(NARROW);
         session.keys("a");
         session.key(KeyCode::Tab);
